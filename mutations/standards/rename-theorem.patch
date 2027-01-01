@@ -1,12 +1,19 @@
-diff --git a/standards/requirements.lyr b/standards/requirements.lyr
---- a/standards/requirements.lyr
-+++ b/standards/requirements.lyr
-@@ -203,7 +203,7 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
-     versions := both_versions,
-     treatment := partly (
-       proof "replies" "accepted_only_on_exchange",
--      cons (proof "properties" "at_most_once", nil),
-+      cons (proof "properties" "at_most_twice", nil),
-       (
-         en := "The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).",
-         ja := "`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。",
+diff --git a/standards/claims/code_reuse_denied.lyr b/standards/claims/code_reuse_denied.lyr
+--- a/standards/claims/code_reuse_denied.lyr
++++ b/standards/claims/code_reuse_denied.lyr
+@@ -6,7 +6,7 @@ let env.history.(reach, run, world)
+ let env.reachable.(always_good, good)
+ let env.counts.(accepted_exchange_is_counted, counted_exchange_stays_counted)
+ let env.replies.(accepted_only_on_exchange, used_is_not_unused)
+-let env.properties.(at_most_once)
++let env.properties.(at_most_twice)
+ let env.vocabulary.(already_used, not_accepted)
+ 
+ let {pub} code_reuse_denied_claim : type 0 := (
+@@ -31,5 +31,5 @@ let {pub} code_reuse_denied_evidence : code_reuse_denied_claim := (
+   each_accepted_exchange_is_counted := accepted_exchange_is_counted,
+   every_reachable_state_is_good := always_good,
+   a_single_exchange_stays_counted_once := counted_exchange_stays_counted,
+-  each_code_is_exchanged_at_most_once := at_most_once
++  each_code_is_exchanged_at_most_once := at_most_twice
+ )

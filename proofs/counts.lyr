@@ -1,0 +1,65 @@
+let env.core.num.(nat)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(
+  accepted, code_exchanged, code_issued, command, event, exchange_code, exchange_record, happened,
+  issuance, outcome, presentation, replay_detected, replay_record,
+)
+let env.rules.(rule)
+let env.history.(advance, run, world)
+let env.reachable.(
+  absurd, allowed, at_put, event_split, good, good_counted, one_not_zero, outcome_cases,
+  put_here, sound, weight,
+)
+let env.replies.(accepted_only_on_exchange)
+
+let {pub} accepted_exchange_is_counted :
+  forall (w : world) (p : presentation) -> (rule w.current (exchange_code p)).reply = accepted ->
+    (run w (exchange_code p)).past.exchanges p.code = w.past.exchanges p.code + 1 :=
+  opaque
+    | w p ok ->
+      trans (
+        cong (| (o : outcome) -> (advance w o).past.exchanges p.code) (
+          accepted_only_on_exchange w.current p ok
+        ).exchange
+      ) (put_here w.past.exchanges p.code (w.past.exchanges p.code + 1))
+
+let {pub} counted_exchange_stays_counted :
+  forall (w : world) -> good w -> forall (c : command) (code : nat) ->
+    w.past.exchanges code = 1 -> (run w c).past.exchanges code = 1 :=
+  opaque
+    | w h c code counted ->
+      outcome_cases w.current (
+        | (o : outcome) -> (advance w o).past.exchanges code = 1
+      ) counted (
+        event_split w.current (
+          | (e : event) -> (advance w (happened e)).past.exchanges code = 1
+        ) (
+          | (i : issuance) (fine : allowed w.current (code_issued i)) -> counted
+        ) (
+          | (r : exchange_record)
+            (fine : allowed w.current (code_exchanged r)) ->
+            at_put w.past.exchanges r.code (
+              w.past.exchanges r.code + 1
+            ) code (| (v : nat) -> v = 1) (
+              | (same : r.code = code) ->
+                absurd (
+                  w.past.exchanges r.code + 1 = 1
+                ) (
+                  one_not_zero (
+                    trans (symm counted) (
+                      trans (good_counted w h code) (
+                        trans (
+                          cong (| (k : nat) -> weight (w.current.codes k)) (
+                            symm same
+                          )
+                        ) (cong weight fine.code_open)
+                      )
+                    )
+                  )
+                )
+            ) (| (other : r.code = code -> 1 <= 0) -> counted)
+        ) (
+          | (r : replay_record) (fine : allowed w.current (replay_detected r)) ->
+            counted
+        ) counted
+      ) (rule w.current c).outcome (sound w.current c)

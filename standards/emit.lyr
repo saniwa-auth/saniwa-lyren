@@ -22,25 +22,6 @@ let env.render.(in_document)
 let cite : ref citation -> () / alloc, fail oom, log :=
   | c -> println "let env.${c.module_name}.(${c.theorem_name})"
 
-let cite_treatment : ref treatment -> () / alloc, fail oom, log :=
-  | (met (first, rest)) -> (
-    cite first;
-    list.each cite rest
-  )
-  | (partly (first, rest, remaining)) -> (
-    cite first;
-    list.each cite rest
-  )
-  | (host_duty duty) -> ()
-  | (unaddressed reason) -> ()
-  | (not_applicable reason) -> ()
-
-let cite_requirement : ref requirement_id -> () / alloc, fail oom, log :=
-  | x -> (
-    let r := requirement_of x;
-    cite_treatment r.treatment
-  )
-
 let cite_decision : ref decision_id -> () / alloc, fail oom, log :=
   | x -> (
     let d := decision_of x;
@@ -67,12 +48,27 @@ let cite_effect : ref effect_id -> () / alloc, fail oom, log :=
 
 let {pub} citations : () -> () / alloc, fail oom, log :=
   | () -> (
-    each_requirement cite_requirement;
     let decisions := all_decisions ();
     list.each cite_decision decisions;
     let effects := all_effects ();
     list.each cite_effect effects
   )
+
+let treatment_kind : ref treatment -> str :=
+  | met -> "met"
+  | (partly remaining) -> "partly"
+  | (host_duty duty) -> "host_duty"
+  | (unaddressed reason) -> "unaddressed"
+  | (not_applicable reason) -> "not_applicable"
+
+let treatment_line : ref requirement_id -> () / alloc, fail oom, log :=
+  | x -> (
+    let r := requirement_of x;
+    println "${r.name} ${treatment_kind r.treatment}"
+  )
+
+let {pub} treatments : () -> () / alloc, fail oom, log :=
+  | () -> each_requirement treatment_line
 
 let document_item : ref document_id -> () / alloc, fail oom, log :=
   | rfc6749 -> println "document_id rfc6749"

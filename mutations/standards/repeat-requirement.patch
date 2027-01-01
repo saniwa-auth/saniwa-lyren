@@ -1,7 +1,7 @@
 diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 --- a/standards/requirements.lyr
 +++ b/standards/requirements.lyr
-@@ -70,7 +70,7 @@ let rfc7636_sections_4_4_to_4_6 := [
+@@ -69,7 +69,7 @@ let rfc7636_sections_4_4_to_4_6 := [
  ]
  
  let oauth21_sections_7_5_3_and_10_2 := [

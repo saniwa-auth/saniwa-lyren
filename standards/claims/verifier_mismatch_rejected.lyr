@@ -1,0 +1,18 @@
+let env.core.universe.(type)
+let env.redemption.(check_redirect, redirect_missing, verifier_differs, with_challenge)
+let env.model.(exchange_code, grant, invalid_grant, presentation)
+let env.history.(world)
+let env.owner_mismatch.(owner_wrong_verifier_is_invalid_grant)
+let env.vocabulary.(never, passes_client_check, presented_by_owner, refused_with)
+
+let {pub} verifier_mismatch_rejected_claim : type 0 :=
+  forall (w : world) (p : presentation) (g : grant) ->
+    presented_by_owner w p g -> passes_client_check p g ->
+    g.challenge = with_challenge -> p.verifier = verifier_differs ->
+    (check_redirect g.version p.redirect = redirect_missing -> never) ->
+    refused_with w (exchange_code p) invalid_grant
+
+let {pub} verifier_mismatch_rejected_evidence : verifier_mismatch_rejected_claim :=
+  | w p g q client challenged differs present ->
+    owner_wrong_verifier_is_invalid_grant w.current p g q.issued q.own client challenged differs
+      present

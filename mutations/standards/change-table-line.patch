@@ -1,7 +1,7 @@
 diff --git a/generated/standards/conformance.md b/generated/standards/conformance.md
 --- a/generated/standards/conformance.md
 +++ b/generated/standards/conformance.md
-@@ -477,7 +477,7 @@ What remains: The theorems show this for two examples and not for every state. T
+@@ -546,7 +546,7 @@ What remains: The theorems show this for two examples and not for every state. T
  - Maturity: Internet-Draft. This document is a draft, not a published standard.
  - URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
  

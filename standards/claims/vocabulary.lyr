@@ -1,0 +1,84 @@
+let env.core.universe.(type)
+let env.redemption.(
+  authenticated, client_accepted, confidential, no_credentials, oauth_2_1, public,
+  same_redirect_uri, verifier_matches, with_challenge,
+)
+let env.issue.(without_nonce)
+let env.model.(
+  accepted, command, exchange_code, grant, issue_code, no_event, outcome, presentation, reply,
+  spent, unused, used,
+)
+let env.rules.(rule)
+let env.history.(run, world)
+let env.stranger.(grant_of, held_by)
+let env.reachable.(client_for)
+
+// Spelled as the premises in proofs/ spell a false proposition.
+let {pub} never : type 0 := 1 <= 0
+
+let {pub} code_was_issued_as : world -> presentation -> grant -> type 0 :=
+  | w p g -> grant_of (w.current.codes p.code) = held_by g
+
+let {pub} already_used : world -> presentation -> spent -> type 0 :=
+  | w p s -> w.current.codes p.code = used s
+
+let {pub} unused_and_expired : world -> presentation -> grant -> type 0 :=
+  | w p g -> (
+    still_unused : w.current.codes p.code = unused g,
+    past_expiry : g.expires_at <= w.current.clock
+  )
+
+let {pub} presented_by_owner : world -> presentation -> grant -> type 0 :=
+  | w p g -> (
+    issued : code_was_issued_as w p g,
+    own : p.client = g.client
+  )
+
+let {pub} presented_by_stranger : world -> presentation -> grant -> type 0 :=
+  | w p g -> (
+    issued : code_was_issued_as w p g,
+    other : p.client = g.client -> never
+  )
+
+let {pub} passes_client_check : presentation -> grant -> type 0 :=
+  | p g -> client_for g p = client_accepted
+
+let {pub} changes_nothing : world -> presentation -> type 0 :=
+  | w p -> run w (exchange_code p) = w
+
+let {pub} emits_nothing : world -> presentation -> type 0 :=
+  | w p -> (rule w.current (exchange_code p)).outcome = no_event
+
+let {pub} not_accepted : world -> presentation -> type 0 :=
+  | w p -> (rule w.current (exchange_code p)).reply = accepted -> never
+
+let {pub} replies_with : world -> command -> reply -> type 0 :=
+  | w c r -> (rule w.current c).reply = r
+
+let {pub} refused_with : world -> command -> reply -> type 0 :=
+  | w c r -> rule w.current c = (reply := r, outcome := no_event)
+
+// examples.lyr keeps its commands private, so a value here that differs from it fails the check.
+let {pub} example_confidential_issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
+
+let {pub} example_public_issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := public, nonce := without_nonce
+  )
+
+let {pub} example_matching_exchange : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} example_matching_exchange_without_credentials : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := no_credentials,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )

@@ -21,7 +21,7 @@ let env.rules.(
 )
 let env.reachable.(
   absurd, client_for, exchange_cases, one_not_zero, present_cases, used_never_redeems,
-  verifier_for,
+  verifier_for, weight,
 )
 
 let {pub} match_same : forall (x y : nat) -> x = y -> match_client x y = same_client :=
@@ -276,3 +276,18 @@ let {pub} unauthenticated_gets_invalid_client :
         | (s : spent) (q : used s = w.codes p.code) ->
           unauthenticated_is_rejected w p s.granted code_redeemed (used s) failed
       )
+
+let {pub} unknown_code_is_not_accepted :
+  forall (w : state) (p : presentation) -> w.codes p.code = absent ->
+    (rule w (exchange_code p)).reply = accepted -> 1 <= 0 :=
+  opaque
+    | w p unknown ok ->
+      unknown_never_accepts p.authentication (
+        trans (symm (cong (| (x : code_state) -> (present_at w p x).reply) unknown)) ok
+      )
+
+let {pub} used_is_not_unused :
+  forall (w : state) (c : nat) (s : spent) (g : grant) ->
+    w.codes c = used s -> w.codes c = unused g -> 1 <= 0 :=
+  opaque
+    | w c s g redeemed open -> one_not_zero (cong weight (trans (symm redeemed) open))

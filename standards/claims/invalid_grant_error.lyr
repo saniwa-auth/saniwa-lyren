@@ -1,0 +1,33 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(different_redirect_uri, verifier_unpaired)
+let env.model.(exchange_code, grant, invalid_grant, presentation, verdict)
+let env.history.(run, start, world)
+let env.reachable.(verifier_for)
+let env.owner_mismatch.(owner_wrong_redirect_is_invalid_grant)
+let env.examples.(owner_replay_is_invalid_grant, unknown_code_is_invalid_grant)
+let env.vocabulary.(
+  example_confidential_issue, example_matching_exchange, never, passes_client_check,
+  presented_by_owner, replies_with,
+)
+
+let {pub} invalid_grant_error_claim : type 0 := (
+  owner_with_different_redirect :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> p.redirect = different_redirect_uri ->
+      (verifier_for g p = verifier_unpaired -> never) ->
+      replies_with w (exchange_code p) invalid_grant,
+  unknown_code_example : replies_with start example_matching_exchange invalid_grant,
+  used_code_example :
+    replies_with (run (run start example_confidential_issue) example_matching_exchange)
+      example_matching_exchange invalid_grant
+)
+
+let {pub} invalid_grant_error_evidence : invalid_grant_error_claim := (
+  owner_with_different_redirect := | w p g q client differs paired ->
+    cong (| (v : verdict) -> v.reply) (
+      owner_wrong_redirect_is_invalid_grant w.current p g q.issued q.own client differs paired
+    ),
+  unknown_code_example := cong (| (v : verdict) -> v.reply) unknown_code_is_invalid_grant,
+  used_code_example := cong (| (v : verdict) -> v.reply) owner_replay_is_invalid_grant
+)

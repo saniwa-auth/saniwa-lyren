@@ -1,0 +1,49 @@
+let env.core.num.(nat)
+let env.core.universe.(type)
+let env.redemption.(check_redirect, redirect_allowed, verifier_allowed)
+let env.model.(command, exchange_code, issued_token, presentation, revoked, spent, token_of)
+let env.history.(reach, replayed, run, start, world)
+let env.reachable.(always_good, good, good_stopped, verifier_for)
+let env.records.(replay_by_owner_is_recorded, replay_by_owner_revokes_tokens, replay_record_is_kept)
+let env.examples.(owner_replay_revokes)
+let env.vocabulary.(
+  already_used, example_confidential_issue, example_matching_exchange, passes_client_check,
+)
+
+let {pub} code_reuse_revokes_claim : type 0 := (
+  every_reachable_state_is_good :
+    forall (commands : nat -> command) (n : nat) -> good (reach commands n),
+  replay_by_the_owner_revokes_the_tokens :
+    forall (w : world) -> good w -> forall (p : presentation) (s : spent) ->
+      already_used w p s -> p.client = s.granted.client -> passes_client_check p s.granted ->
+      check_redirect s.granted.version p.redirect = redirect_allowed ->
+      verifier_for s.granted p = verifier_allowed ->
+      forall (t : nat) (r : issued_token) ->
+        (run w (exchange_code p)).current.tokens t = token_of r -> r.code = p.code ->
+        r.status = revoked,
+  the_replay_is_recorded :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> p.client = s.granted.client -> passes_client_check p s.granted ->
+      check_redirect s.granted.version p.redirect = redirect_allowed ->
+      verifier_for s.granted p = verifier_allowed ->
+      (run w (exchange_code p)).past.replays p.code = replayed,
+  the_record_is_kept :
+    forall (w : world) (c : command) (code : nat) -> w.past.replays code = replayed ->
+      (run w c).past.replays code = replayed,
+  tokens_of_a_recorded_code_are_revoked :
+    forall (w : world) -> good w -> forall (t : nat) (r : issued_token) ->
+      w.current.tokens t = token_of r -> w.past.replays r.code = replayed -> r.status = revoked,
+  revoked_token_example :
+    (run (run (run start example_confidential_issue) example_matching_exchange)
+      example_matching_exchange).current.tokens 1 =
+      token_of (code := 0, client := 1, status := revoked)
+)
+
+let {pub} code_reuse_revokes_evidence : code_reuse_revokes_claim := (
+  every_reachable_state_is_good := always_good,
+  replay_by_the_owner_revokes_the_tokens := replay_by_owner_revokes_tokens,
+  the_replay_is_recorded := replay_by_owner_is_recorded,
+  the_record_is_kept := replay_record_is_kept,
+  tokens_of_a_recorded_code_are_revoked := good_stopped,
+  revoked_token_example := owner_replay_revokes
+)

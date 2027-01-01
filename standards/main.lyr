@@ -1,7 +1,7 @@
 let env.std.io.(println)
 let env.words.(english, japanese)
 let env.render.(render)
-let env.emit.(citations, items)
+let env.emit.(citations, items, treatments)
 
 // scripts/check-standards.sh splits the output at the lines that start with %%%.
 let main :=
@@ -13,5 +13,7 @@ let main :=
     println "%%% citations";
     citations ();
     println "%%% items";
-    items ()
+    items ();
+    println "%%% treatments";
+    treatments ()
   )
