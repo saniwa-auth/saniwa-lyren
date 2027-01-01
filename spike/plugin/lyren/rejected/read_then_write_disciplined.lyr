@@ -1,0 +1,99 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.interleaving.(
+  claimed, granted, missed, pending, quiet, read, refused, response, rest, row, saw, unused, used,
+  write, wrote,
+)
+let env.safety.(
+  absurd, disciplined, either, first, granted_mark, second, write_mark, zero_not_one,
+)
+let env.read_then_write.(lost, progress, read_then_write, unread, unwritten, won)
+
+let {pub} read_then_write_disciplined : disciplined read_then_write :=
+  opaque (
+    fresh := | (q : pending = granted) -> zero_not_one (cong granted_mark q),
+    no_write := | (i : nat) (x : progress) (v : row) ->
+      elim (| (y : progress) -> read_then_write.next i y = write v -> 1 <= 0) (
+        | (q : read = write v) -> zero_not_one (cong write_mark q)
+      ) (
+        | (q : write (used i) = write v) -> zero_not_one (cong write_mark q)
+      ) (
+        | (q : rest = write v) -> zero_not_one (cong write_mark q)
+      ) (
+        | (q : rest = write v) -> zero_not_one (cong write_mark q)
+      ) x,
+    earned := | (x : progress) (r : response) ->
+      elim (
+        | (y : progress) ->
+          read_then_write.answer_of (read_then_write.resume y r) = granted ->
+            either (read_then_write.answer_of y = granted) (r = claimed)
+      ) (
+        elim (
+          | (z : response) ->
+            read_then_write.answer_of (read_then_write.resume unread z) = granted ->
+              either (pending = granted) (z = claimed)
+        ) (
+          | (v : row) ->
+            elim (
+              | (w : row) ->
+                read_then_write.answer_of (read_then_write.resume unread (saw w)) = granted ->
+                  either (pending = granted) (saw w = claimed)
+            ) (
+              | (q : pending = granted) ->
+                absurd (either (pending = granted) (saw unused = claimed))
+                  (zero_not_one (cong granted_mark q))
+            ) (
+              | (j : nat) (q : refused = granted) ->
+                absurd (either (pending = granted) (saw (used j) = claimed))
+                  (zero_not_one (cong granted_mark q))
+            ) v
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (wrote = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (claimed = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (missed = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (quiet = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) r
+      ) (
+        elim (
+          | (z : response) ->
+            read_then_write.answer_of (read_then_write.resume unwritten z) = granted ->
+              either (pending = granted) (z = claimed)
+        ) (
+          | (v : row) (q : refused = granted) ->
+            absurd (either (pending = granted) (saw v = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : granted = granted) -> second refl
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (claimed = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (missed = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (quiet = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) r
+      ) (
+        | (q : granted = granted) -> first refl
+      ) (
+        | (q : refused = granted) ->
+          absurd (either (refused = granted) (r = claimed)) (zero_not_one (cong granted_mark q))
+      ) x
+  )

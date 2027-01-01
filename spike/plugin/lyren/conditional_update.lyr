@@ -1,0 +1,78 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.interleaving.(
+  answer, claim, claimed, granted, missed, operation, pending, plugin, quiet, refused, response,
+  rest, row, run, saw, write, wrote,
+)
+let env.safety.(
+  absurd, at_most_one_ever, at_most_one_winner, disciplined, either, first, granted_mark, one, second,
+  write_mark, zero, zero_not_one,
+)
+
+let verdict_of : response -> answer :=
+  | r ->
+    elim (| (y : response) -> answer) (| (v : row) -> refused) refused granted refused refused r
+
+let {pub} conditional_update : plugin answer := (
+  begin := pending,
+  next := | (i : nat) (a : answer) -> elim (| (y : answer) -> operation) claim rest rest a,
+  resume := | (a : answer) (r : response) ->
+    elim (| (y : answer) -> answer) (verdict_of r) granted refused a,
+  answer_of := | (a : answer) -> a
+)
+
+let {pub} conditional_update_disciplined : disciplined conditional_update :=
+  opaque (
+    fresh := | (q : pending = granted) -> zero_not_one (cong granted_mark q),
+    no_write := | (i : nat) (x : answer) (v : row) ->
+      elim (| (y : answer) -> conditional_update.next i y = write v -> 1 <= 0) (
+        | (q : claim = write v) -> zero_not_one (cong write_mark q)
+      ) (
+        | (q : rest = write v) -> zero_not_one (cong write_mark q)
+      ) (
+        | (q : rest = write v) -> zero_not_one (cong write_mark q)
+      ) x,
+    earned := | (x : answer) (r : response) ->
+      elim (
+        | (y : answer) -> conditional_update.resume y r = granted ->
+          either (y = granted) (r = claimed)
+      ) (
+        elim (
+          | (z : response) -> verdict_of z = granted -> either (pending = granted) (z = claimed)
+        ) (
+          | (v : row) (q : refused = granted) ->
+            absurd (either (pending = granted) (saw v = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (wrote = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : granted = granted) -> second refl
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (missed = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) (
+          | (q : refused = granted) ->
+            absurd (either (pending = granted) (quiet = claimed))
+              (zero_not_one (cong granted_mark q))
+        ) r
+      ) (
+        | (q : granted = granted) -> first refl
+      ) (
+        | (q : refused = granted) ->
+          absurd (either (refused = granted) (r = claimed)) (zero_not_one (cong granted_mark q))
+      ) x
+  )
+
+let {pub} conditional_update_wins_once : at_most_one_ever conditional_update :=
+  opaque at_most_one_winner conditional_update conditional_update_disciplined
+
+let {pub} conditional_update_grants :
+  conditional_update.answer_of (
+    (run conditional_update (| (t : nat) -> zero) one).requests zero
+  ) = granted :=
+  opaque refl

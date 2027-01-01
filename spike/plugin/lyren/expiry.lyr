@@ -1,0 +1,39 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm)
+
+let {pub} grant : type 0 := (client : nat, expires_at : nat)
+
+let {pub} storage : type 0 -> type 0 :=
+  | r -> (encode : grant -> r, decode : r -> grant)
+
+let {pub} round_trips : forall {r : type 0} -> storage r -> type 0 :=
+  | p -> forall (g : grant) -> p.decode (p.encode g) = g
+
+let {pub} record : type 0 := (owner : nat, deadline : nat)
+
+let {pub} kept : storage record := (
+  encode := | (g : grant) -> (owner := g.client, deadline := g.expires_at),
+  decode := | (x : record) -> (client := x.owner, expires_at := x.deadline)
+)
+
+let {pub} kept_round_trips : round_trips kept :=
+  opaque
+  | g -> refl
+
+let {pub} dropped : storage nat := (
+  encode := | (g : grant) -> g.client,
+  decode := | (x : nat) -> (client := x, expires_at := 0)
+)
+
+let zero : nat := 0
+
+let one : nat := 1
+
+let {pub} dropped_does_not_round_trip : round_trips dropped -> 1 <= 0 :=
+  opaque
+  | law ->
+    elim (| (m : nat) (q : one = m) -> 1 <= m) refl (
+      symm (cong (| (g : grant) -> g.expires_at) (law (client := zero, expires_at := one)))
+    )

@@ -1,0 +1,6 @@
+let env.core.proof.(refl)
+let env.expiry.(dropped, round_trips)
+
+let {pub} dropped_round_trips : round_trips dropped :=
+  opaque
+  | g -> refl

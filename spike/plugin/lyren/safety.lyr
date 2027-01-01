@@ -1,0 +1,187 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
+let env.interleaving.(
+  after, answer, choose, claim, claimed, granted, missed, operation, pending, plugin, put, quiet,
+  read, refused, respond, response, rest, row, run, saw, start, step, system, unused, used, write,
+  wrote,
+)
+
+let {pub} either :=
+  | (a : type 0) (b : type 0) : type 0 -> (
+    | first a
+    | second b
+  )
+
+let {pub} absurd : forall (a : type 0) -> 1 <= 0 -> a :=
+  opaque
+  | a h -> elim (| (f : 1 <= 0) -> a) h
+
+let {pub} zero : nat := 0
+
+let {pub} one : nat := 1
+
+let {pub} zero_not_one : zero = one -> 1 <= 0 :=
+  opaque
+  | p -> elim (| (m : nat) (q : one = m) -> 1 <= m) refl (symm p)
+
+let {pub} disciplined : forall {l : type 0} -> plugin l -> type 0 :=
+  | p -> (
+    fresh : p.answer_of p.begin = granted -> 1 <= 0,
+    no_write : forall (i : nat) (x : l) (v : row) -> p.next i x = write v -> 1 <= 0,
+    earned : forall (x : l) (r : response) -> p.answer_of (p.resume x r) = granted ->
+      either (p.answer_of x = granted) (r = claimed)
+  )
+
+let {pub} later : nat -> nat -> nat :=
+  | n delay -> elim (| (m : nat) -> nat) n (| (m r : nat) -> r + 1) delay
+
+let {pub} at_most_one_ever : forall {l : type 0} -> plugin l -> type 0 :=
+  | p ->
+    forall (schedule : nat -> nat) (n delay i j : nat) ->
+      p.answer_of ((run p schedule n).requests i) = granted ->
+      p.answer_of ((run p schedule (later n delay)).requests j) = granted -> i = j
+
+let {pub} holds : forall {l : type 0} -> plugin l -> system l -> type 0 :=
+  | p s -> forall (i : nat) -> p.answer_of (s.requests i) = granted -> s.stored = used i
+
+let {pub} granted_mark : answer -> nat :=
+  | a -> elim (| (y : answer) -> nat) 0 1 0 a
+
+let {pub} write_mark : operation -> nat :=
+  | o -> elim (| (y : operation) -> nat) 0 (| (v : row) -> 1) 0 0 o
+
+let claimed_mark : response -> nat :=
+  | r ->
+    elim (| (y : response) -> nat) (| (v : row) -> 0) 0 1 0 0 r
+
+let row_owner : row -> nat :=
+  | v -> elim (| (y : row) -> nat) 0 (| (j : nat) -> j) v
+
+let {pub} at_put :
+  forall {a : type 0} (f : nat -> a) (k : nat) (v : a) (i : nat) (p : a -> type 0) ->
+    (k = i -> p v) -> ((k = i -> 1 <= 0) -> p (f i)) -> p (put f k v i) :=
+  opaque
+  | f k v i p here other ->
+    elim (| (d : decision (k = i)) -> p (choose d v (f i))) here other (nat_decided k i)
+
+let {pub} keeps_used :
+  forall (k : nat) (o : operation) (j : nat) -> (forall (v : row) -> o = write v -> 1 <= 0) ->
+    after k o (used j) = used j :=
+  opaque
+  | k o j no ->
+    elim (
+      | (y : operation) ->
+        (forall (v : row) -> y = write v -> 1 <= 0) -> after k y (used j) = used j
+    ) (| (h : forall (v : row) -> read = write v -> 1 <= 0) -> refl) (
+      | (w : row) (h : forall (v : row) -> write w = write v -> 1 <= 0) ->
+        absurd (after k (write w) (used j) = used j) (h w refl)
+    ) (| (h : forall (v : row) -> claim = write v -> 1 <= 0) -> refl) (
+      | (h : forall (v : row) -> rest = write v -> 1 <= 0) -> refl
+    ) o no
+
+let {pub} claimed_takes :
+  forall (k : nat) (o : operation) (v : row) -> respond o v = claimed -> after k o v = used k :=
+  opaque
+  | k o v ->
+    elim (| (y : operation) -> respond y v = claimed -> after k y v = used k) (
+      | (q : saw v = claimed) ->
+        absurd (v = used k) (zero_not_one (cong claimed_mark q))
+    ) (
+      | (w : row) (q : wrote = claimed) ->
+        absurd (w = used k) (zero_not_one (cong claimed_mark q))
+    ) (
+      elim (| (z : row) -> respond claim z = claimed -> after k claim z = used k) (
+        | (q : claimed = claimed) -> refl
+      ) (
+        | (j : nat) (q : missed = claimed) ->
+          absurd (used j = used k) (zero_not_one (cong claimed_mark q))
+      ) v
+    ) (
+      | (q : quiet = claimed) ->
+        absurd (v = used k) (zero_not_one (cong claimed_mark q))
+    ) o
+
+let {pub} start_holds :
+  forall {l : type 0} (p : plugin l) -> disciplined p -> holds p (start p) :=
+  opaque
+  | p d i won -> absurd (unused = used i) (d.fresh won)
+
+let {pub} step_holds :
+  forall {l : type 0} (p : plugin l) -> disciplined p -> forall (s : system l) (k : nat) ->
+    holds p s -> holds p (step p s k) :=
+  opaque
+  | p d s k h i ->
+    at_put s.requests k (
+      p.resume (s.requests k) (respond (p.next k (s.requests k)) s.stored)
+    ) i (
+      | (x : l) ->
+        p.answer_of x = granted -> after k (p.next k (s.requests k)) s.stored = used i
+    ) (
+      | (same : k = i)
+        (won : p.answer_of (
+          p.resume (s.requests k) (respond (p.next k (s.requests k)) s.stored)
+        ) = granted) ->
+        trans (
+          elim (
+            | (e : either (p.answer_of (s.requests k) = granted) (
+                respond (p.next k (s.requests k)) s.stored = claimed
+              )) -> after k (p.next k (s.requests k)) s.stored = used k
+          ) (
+            | (before : p.answer_of (s.requests k) = granted) ->
+              trans (cong (after k (p.next k (s.requests k))) (h k before)) (
+                keeps_used k (p.next k (s.requests k)) k (d.no_write k (s.requests k))
+              )
+          ) (
+            | (now : respond (p.next k (s.requests k)) s.stored = claimed) ->
+              claimed_takes k (p.next k (s.requests k)) s.stored now
+          ) (d.earned (s.requests k) (respond (p.next k (s.requests k)) s.stored) won)
+        ) (cong (| (m : nat) -> used m) same)
+    ) (
+      | (other : k = i -> 1 <= 0) (won : p.answer_of (s.requests i) = granted) ->
+        trans (cong (after k (p.next k (s.requests k))) (h i won)) (
+          keeps_used k (p.next k (s.requests k)) i (d.no_write k (s.requests k))
+        )
+    )
+
+let {pub} run_holds :
+  forall {l : type 0} (p : plugin l) -> disciplined p ->
+    forall (schedule : nat -> nat) (n : nat) -> holds p (run p schedule n) :=
+  opaque
+  | p d schedule n ->
+    elim (| (m : nat) -> holds p (run p schedule m)) (start_holds p d) (
+      | (m : nat) (r : holds p (run p schedule m)) ->
+        step_holds p d (run p schedule m) (schedule m) r
+    ) n
+
+let {pub} step_keeps_winner :
+  forall {l : type 0} (p : plugin l) -> disciplined p -> forall (s : system l) (k i : nat) ->
+    s.stored = used i -> (step p s k).stored = used i :=
+  opaque
+  | p d s k i kept ->
+    trans (cong (after k (p.next k (s.requests k))) kept) (
+      keeps_used k (p.next k (s.requests k)) i (d.no_write k (s.requests k))
+    )
+
+let {pub} winner_stays :
+  forall {l : type 0} (p : plugin l) -> disciplined p ->
+    forall (schedule : nat -> nat) (n i : nat) -> (run p schedule n).stored = used i ->
+      forall (delay : nat) -> (run p schedule (later n delay)).stored = used i :=
+  opaque
+  | p d schedule n i kept delay ->
+    elim (| (m : nat) -> (run p schedule (later n m)).stored = used i) kept (
+      | (m : nat) (r : (run p schedule (later n m)).stored = used i) ->
+        step_keeps_winner p d (run p schedule (later n m)) (schedule (later n m)) i r
+    ) delay
+
+let {pub} at_most_one_winner :
+  forall {l : type 0} (p : plugin l) -> disciplined p -> at_most_one_ever p :=
+  opaque
+  | p d schedule n delay i j won_i won_j ->
+    cong row_owner (
+      trans (
+        symm (winner_stays p d schedule n i (run_holds p d schedule n i won_i) delay)
+      ) (run_holds p d schedule (later n delay) j won_j)
+    )
