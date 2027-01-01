@@ -1,0 +1,114 @@
+# コード生成
+
+[English](../code-generation.md) | 日本語
+
+この文書では、Lyren で書いた規則から実装を生成するしくみを説明します。対象は、出力するすべての言語に共通する部分です。
+
+## 対象の言語
+
+次の順に対応する予定です。
+
+1. Rust
+2. Blood
+3. TypeScript
+
+Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript だけです。言語ごとの内容は次の文書で説明します。
+
+- [TypeScript のコード生成](code-generation-typescript.md)
+
+## 全体の流れ
+
+```mermaid
+flowchart TD
+    spec["spec/ の規則"] -->|検査してエクスポート| terms["検査済みの項"]
+    terms --> generator["生成器 codegen/main.ts"]
+    declarations["codegen/representation.ts の宣言"] --> generator
+    generator --> output["生成コード"]
+    generator --> readback["Lyren に逆変換した規則"]
+    readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
+    spec --> reading
+    output --> comparison["出力の検査: 実行結果を spec/ と比較"]
+    spec --> comparison
+```
+
+2つの検査の合否は、どちらも Lyren の型検査器が判定します。この流れは `scripts/check-codegen.sh` が実行します。コマンドは [開発](development.md) で説明します。
+
+## 生成器の入力と出力
+
+Lyren の型検査器は、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器が Lyren のソースコードから読み取るのは、公開する宣言の名前と import だけです。
+
+`codegen/main.ts` には次のサブコマンドがあります。`SPEC` は規則のディレクトリで、`WORK` は作業用のディレクトリです。
+
+- `modules SPEC WORK`: 型検査器に渡すモジュールを `WORK` に用意
+- `typescript SPEC WORK`: エクスポートから TypeScript を生成して標準出力に出力
+- `readback SPEC WORK`: 読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
+
+`modules` は `spec/` のモジュールをコピーし、次の2つのモジュールを追加します。
+
+- `representation_fields.lyr`: レコードのフィールドを読み取る関数のモジュール。`spec/` の項のエクスポートに使用
+- `representation_base.lyr`: `spec/` が使う標準ライブラリの import だけのモジュール。標準ライブラリの宣言と `spec/` の宣言の区別に使用
+
+`scripts/generate.sh` は `modules` とエクスポートと `typescript` を順に実行します。
+
+## 表現の宣言
+
+Lyren の規則は、識別子と時刻を自然数で表現します。自然数だけでは値の種類を区別できないため、`codegen/representation.ts` で種類を宣言します。
+
+このファイルは次の内容を宣言します。
+
+- `records`: 各レコードフィールドの型
+- `generated`: 生成の起点にする関数と定数
+- `helpers`: 起点から呼び出される関数
+- `primitives`: 生成器が固定の実装に置き換える関数
+- `initial`: 初期状態の定数
+
+数値型のレコードフィールドと関数引数は、次のいずれかの種類を持ちます。
+
+- `authorization_code`
+- `client_id`
+- `token_id`
+- `time`
+
+生成器は次の関数をプリミティブとして扱います。
+
+- `match_client`: 識別子の一致判定
+- `timeliness_at`: 時刻の比較
+- `put`: 表の更新
+
+公開する関数や定数とレコードを `spec/` に追加する開発者は、このファイルにも宣言を追加する必要があります。次の場合、生成器はエラーを報告します。
+
+- 宣言が不足している場合
+- `spec/` にないものをこのファイルが宣言している場合
+- 規則が異なる種類の識別子を比較する場合
+- 規則が識別子の大小を比較するか、識別子を計算に使う場合
+
+## 扱う型と扱わない型
+
+生成器は次のものに対応しています。
+
+- コンストラクターの引数が0個または1個の直和型
+- レコード
+- 関数
+- 場合分け
+- 定数
+
+生成器は次のものに対応していません。
+
+- 再帰型
+- 型パラメーター
+- 乗算
+- `opaque` の定義
+
+対応していない項がある場合、生成器はエラーを報告して何も出力しません。
+
+`codegen/unsupported/` には、Lyren の型検査には合格するものの生成器が拒否すべきサンプルがあります。各サンプルの1行目は、期待するエラーメッセージを示します。`scripts/check-codegen.sh` は、生成器が各サンプルをそのメッセージで拒否して何も出力しないことを確認します。
+
+## 読み取りの検査
+
+証明の対象は、生成器が逆変換する関数と定数です。Lyren の型検査器は、それぞれが全入力で正本の規則と等しいことを検証します。
+
+3つのプリミティブは、この証明の対象外です。プリミティブは、生成した TypeScript を代表的な入力で比較することだけで検査します。
+
+`mutations/readback/` の各パッチは、逆変換した規則に誤りを加えます。`scripts/check-codegen.sh` は、パッチごとに定めた証明が失敗することを確認します。
+
+検査が保証しない範囲は [制限事項](limitations.md) で説明します。
