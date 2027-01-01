@@ -542,7 +542,8 @@ describe("the end session endpoint", () => {
   test("a sign-out confirmed after the session has expired still ends its tokens", async () => {
     const { session, access_token, asked } = await askedAtTheEnd();
     assert.equal(await userinfoStatus(access_token), 200);
-    const response = await confirm(asked, session);
+    // The browser has dropped the session cookie, whose Max-Age ran out with the session.
+    const response = await confirm(asked, "");
     assert.equal(response.status, 303);
     assert.equal(response.headers.get("location"), `${signedOutUri}?state=out-1`);
     assert.ok(
@@ -550,7 +551,7 @@ describe("the end session endpoint", () => {
     );
     assert.deepEqual(rowOf(session), { status: "ended", expires_at: second() + 660 });
     assert.equal(await userinfoStatus(access_token), 401);
-    assert.equal((await confirm(asked, session)).headers.get("location"), `${signedOutUri}?state=out-1`);
+    assert.equal((await confirm(asked, "")).headers.get("location"), `${signedOutUri}?state=out-1`);
   });
 
   test("a cancel after the session has expired ends no token", async () => {
@@ -560,12 +561,12 @@ describe("the end session endpoint", () => {
     assert.equal(await userinfoStatus(access_token), 200);
   });
 
-  test("an expired session with a wrong secret, or another one than was asked about, is not ended", async () => {
+  test("a sign-out ends the session that was asked about, whatever the session cookie shows", async () => {
     const { session, access_token, asked } = await askedAtTheEnd();
     const other = `${idOnly(session)}.${"A".repeat(43)}`;
     assert.equal((await confirm(asked, other)).status, 303);
-    assert.equal(rowOf(session)?.["status"], "ongoing");
-    assert.equal(await userinfoStatus(access_token), 200);
+    assert.equal(rowOf(session)?.["status"], "ended");
+    assert.equal(await userinfoStatus(access_token), 401);
 
     const hanako = await signedIn("hanako");
     const again = await confirmation(await leave(full(hanako.id_token), hanako.session));
@@ -576,8 +577,48 @@ describe("the end session endpoint", () => {
       digest(parts(taro.session).id),
     );
     assert.equal((await confirm(again, taro.session)).status, 303);
+    assert.equal(rowOf(hanako.session)?.["status"], "ended");
+    assert.equal(await userinfoStatus(hanako.access_token), 401);
     assert.equal(rowOf(taro.session)?.["status"], "ongoing");
     assert.equal(await userinfoStatus(taro.access_token), 200);
+  });
+
+  test("a sign-out ends a valid session whose cookie alone is gone", async () => {
+    const { session, id_token, access_token } = await signedIn();
+    const asked = await confirmation(await leave(full(id_token), session));
+    const response = await confirm(asked, "");
+    assert.equal(response.headers.get("location"), `${signedOutUri}?state=out-1`);
+    assert.deepEqual(rowOf(session), { status: "ended", expires_at: second() + 660 });
+    assert.equal(await userinfoStatus(access_token), 401);
+  });
+
+  test("another valid session is asked about again, and no session ends", async () => {
+    const hanako = await signedIn("hanako");
+    const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signedIn("taro");
+    const response = await confirm(asked, taro.session);
+    assert.equal(response.status, 200);
+    assert.ok((await response.text()).includes("You are signed in as Taro."));
+    for (const user of [hanako, taro]) {
+      assert.equal(rowOf(user.session)?.["status"], "ongoing");
+      assert.equal(await userinfoStatus(user.access_token), 200);
+    }
+    assert.equal((await confirm(asked, taro.session)).status, 303);
+    assert.equal(rowOf(taro.session)?.["status"], "ended");
+    assert.equal(rowOf(hanako.session)?.["status"], "ongoing");
+  });
+
+  test("without the cookie or the binding of its request no session ends", async () => {
+    const { session, access_token } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
+    const other = await confirmation(await leave({}, session));
+    for (const cookies of [session, ""]) {
+      await assertRefused(await confirm({ ...asked, cookie: other.cookie }, cookies), "another cookie");
+      await assertRefused(await confirm({ ...asked, cookie: "" }, cookies), "no cookie");
+      await assertRefused(await confirm({ ...asked, binding: other.binding }, cookies), "another binding");
+    }
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(await userinfoStatus(access_token), 200);
   });
 
   test("the answer needs the cookie and the binding of its request, and comes in time", async () => {
