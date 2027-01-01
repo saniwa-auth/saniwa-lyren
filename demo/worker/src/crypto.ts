@@ -29,6 +29,12 @@ const storedSetup = (sql: Sql, name: string): string | undefined => {
   return row === undefined ? undefined : String(row["value"]);
 };
 
+export const readClientSecret = (sql: Sql): string => {
+  const secret = storedSetup(sql, "client_secret");
+  if (secret === undefined) throw new Error("the client secret is not made yet");
+  return secret;
+};
+
 const keepSetup = (sql: Sql, name: string, value: string): void => {
   sql.all("INSERT OR IGNORE INTO rows (tbl, key, value, expires_at) VALUES ('setup', ?, ?, NULL)", name, value);
 };

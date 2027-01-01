@@ -39,17 +39,16 @@ let shared : list json -> list json / alloc, fail oom :=
 let unstored : list json -> list json / alloc, fail oom :=
   | rest -> shared (cons (pair "Cache-Control" "no-store", rest))
 
-let policy : str -> string / alloc, fail oom :=
-  | targets ->
-    "default-src 'none'; style-src 'self'; form-action 'self'${targets}; frame-ancestors 'none'; base-uri 'none'"
+let policy :
+  str :=
+  "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-let {pub} page : i64 -> str -> list json -> string -> json / alloc, fail oom :=
-  | status extra more body -> (
-    let rules   := policy extra;
+let {pub} page : i64 -> list json -> string -> json / alloc, fail oom :=
+  | status more body -> (
     let headers := unstored (
       cons (
         pair "Content-Type" "text/html; charset=utf-8",
-        cons (pair "Content-Security-Policy" (string.view rules), more)
+        cons (pair "Content-Security-Policy" policy, more)
       )
     );
     respond status headers body
@@ -67,8 +66,8 @@ let {pub} public_data : json -> json / alloc, fail oom :=
     respond 200 headers (wire.written value)
   )
 
-let {pub} redirect : str -> json / alloc, fail oom :=
-  | location -> respond 303 (unstored (cons (pair "Location" location, nil))) ""
+let {pub} redirect : str -> list json -> json / alloc, fail oom :=
+  | location more -> respond 303 (unstored (cons (pair "Location" location, more))) ""
 
 let {pub} header : str -> str -> json / alloc, fail oom :=
   | name value -> pair name value

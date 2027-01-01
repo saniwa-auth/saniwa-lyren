@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #222;
+  background: #fafaf8;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #c9c2a6;
+  background: #f4f1e4;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  margin: 0 0.25rem 0.5rem 0;
+}
+
+pre {
+  padding: 0.75rem;
+  background: #efeee9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+dd,
+p {
+  overflow-wrap: anywhere;
+}
