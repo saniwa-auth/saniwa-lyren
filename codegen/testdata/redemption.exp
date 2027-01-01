@@ -19,77 +19,109 @@ ctor 15 15 code_redeemed
 sumgroup 1 15 2 16 17
 lconst 0
 univ 19
-sum 0 20 redirect_match
-ctor 21 21 same_redirect_uri
-ctor 21 21 different_redirect_uri
+sum 0 20 oauth_version
+ctor 21 21 oauth_2_0
+ctor 21 21 oauth_2_1
 sumgroup 1 21 2 22 23
 lconst 0
 univ 25
-sum 0 26 verifier_match
-ctor 27 27 verifier_matches
-ctor 27 27 verifier_differs
-sumgroup 1 27 2 28 29
+sum 0 26 redirect_match
+ctor 27 27 same_redirect_uri
+ctor 27 27 different_redirect_uri
+ctor 27 27 no_redirect_uri
+sumgroup 1 27 3 28 29 30
 lconst 0
-univ 31
-sum 0 32 timeliness
-ctor 33 33 in_time
-ctor 33 33 expired
-sumgroup 1 33 2 34 35
+univ 32
+sum 0 33 redirect_check
+ctor 34 34 redirect_allowed
+ctor 34 34 redirect_mismatch
+ctor 34 34 redirect_missing
+sumgroup 1 34 3 35 36 37
 lconst 0
-univ 37
-sum 0 38 redemption
-ctor 39 39 redeem
-ctor 39 39 report_replay
-ctor 39 39 reject_client
-ctor 39 39 reject_grant
-sumgroup 1 39 4 40 41 42 43
+univ 39
+sum 0 40 verifier_match
+ctor 41 41 verifier_matches
+ctor 41 41 verifier_differs
+sumgroup 1 41 2 42 43
+lconst 0
+univ 45
+sum 0 46 timeliness
+ctor 47 47 in_time
+ctor 47 47 expired
+sumgroup 1 47 2 48 49
+lconst 0
+univ 51
+sum 0 52 redemption
+ctor 53 53 redeem
+ctor 53 53 report_replay
+ctor 53 53 reject_client
+ctor 53 53 reject_grant
+ctor 53 53 reject_request
+sumgroup 1 53 5 54 55 56 57 58
 key 0
 key 0
+pi 61 27 34
+pi 60 21 62
 key 0
 key 0
-key 0
-key 0
-pi 50 33 39
-pi 49 27 51
-pi 48 21 52
-pi 47 15 53
-pi 46 9 54
-pi 45 3 55
-key 0
-key 0
-key 0
-key 0
-key 0
-key 0
-var 57
+var 65
 key 2
-lam 64 3 39
-var 58
+lam 67 27 34
+var 64
 key 2
-lam 67 9 39
-var 60
+lam 70 21 34
+elim_sum 69 1 21 71 2 37 35
+elim_sum 66 1 27 68 3 35 36 72
+lam 65 27 73
+lam 64 21 74
+def 63 75 check_redirect
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+pi 82 47 53
+pi 81 41 83
+pi 80 34 84
+pi 79 15 85
+pi 78 9 86
+pi 77 3 87
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+var 89
 key 2
-lam 70 21 39
-var 61
+lam 96 3 53
+var 90
 key 2
-lam 73 27 39
-var 59
+lam 99 9 53
+var 92
 key 2
-lam 76 15 39
-var 62
+lam 102 34 53
+var 93
 key 2
-lam 79 33 39
-elim_sum 78 1 33 80 2 40 43
-elim_sum 75 1 15 77 2 81 41
-elim_sum 72 1 27 74 2 82 43
-elim_sum 69 1 21 71 2 83 43
-elim_sum 66 1 9 68 2 84 43
-elim_sum 63 1 3 65 2 85 42
-lam 62 33 86
-lam 61 27 87
-lam 60 21 88
-lam 59 15 89
-lam 58 9 90
-lam 57 3 91
-def 56 92 decide
-end 93 8
+lam 105 41 53
+var 91
+key 2
+lam 108 15 53
+var 94
+key 2
+lam 111 47 53
+elim_sum 110 1 47 112 2 54 57
+elim_sum 107 1 15 109 2 113 55
+elim_sum 104 1 41 106 2 114 57
+elim_sum 101 1 34 103 3 115 57 58
+elim_sum 98 1 9 100 2 116 57
+elim_sum 95 1 3 97 2 117 56
+lam 94 47 118
+lam 93 41 119
+lam 92 34 120
+lam 91 15 121
+lam 90 9 122
+lam 89 3 123
+def 88 124 decide
+end 125 11

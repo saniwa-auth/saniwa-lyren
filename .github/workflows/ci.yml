@@ -45,6 +45,8 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated code
         run: sh scripts/check-codegen.sh
+      - name: Check generated rules
+        run: sh scripts/check-codegen-rules.sh
   demo:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

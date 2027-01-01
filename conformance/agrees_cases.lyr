@@ -2,8 +2,8 @@ let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  different_client, different_redirect_uri, expired, in_time, redemption, redirect_match,
-  same_client, same_redirect_uri, timeliness, unauthenticated, verifier_differs, verifier_match,
+  different_client, expired, in_time, redemption, redirect_allowed, redirect_check,
+  redirect_mismatch, redirect_missing, same_client, timeliness, unauthenticated, verifier_differs, verifier_match,
   verifier_matches,
 )
 
@@ -42,39 +42,55 @@ let by_verifier :
       elim (| (y : verifier_match) -> forall (t : timeliness) -> f y t = h y t) one two v
 
 let {pub} by_rest :
-  forall (f h : redirect_match -> verifier_match -> timeliness -> redemption) ->
-    f same_redirect_uri verifier_matches in_time = h same_redirect_uri verifier_matches in_time ->
-    f same_redirect_uri verifier_matches expired = h same_redirect_uri verifier_matches expired ->
-    f same_redirect_uri verifier_differs in_time = h same_redirect_uri verifier_differs in_time ->
-    f same_redirect_uri verifier_differs expired = h same_redirect_uri verifier_differs expired ->
-    f different_redirect_uri verifier_matches in_time =
-      h different_redirect_uri verifier_matches in_time ->
-    f different_redirect_uri verifier_matches expired =
-      h different_redirect_uri verifier_matches expired ->
-    f different_redirect_uri verifier_differs in_time =
-      h different_redirect_uri verifier_differs in_time ->
-    f different_redirect_uri verifier_differs expired =
-      h different_redirect_uri verifier_differs expired ->
-    forall (u : redirect_match) (v : verifier_match) (t : timeliness) -> f u v t = h u v t :=
+  forall (f h : redirect_check -> verifier_match -> timeliness -> redemption) ->
+    f redirect_allowed verifier_matches in_time = h redirect_allowed verifier_matches in_time ->
+    f redirect_allowed verifier_matches expired = h redirect_allowed verifier_matches expired ->
+    f redirect_allowed verifier_differs in_time = h redirect_allowed verifier_differs in_time ->
+    f redirect_allowed verifier_differs expired = h redirect_allowed verifier_differs expired ->
+    f redirect_mismatch verifier_matches in_time =
+      h redirect_mismatch verifier_matches in_time ->
+    f redirect_mismatch verifier_matches expired =
+      h redirect_mismatch verifier_matches expired ->
+    f redirect_mismatch verifier_differs in_time =
+      h redirect_mismatch verifier_differs in_time ->
+    f redirect_mismatch verifier_differs expired =
+      h redirect_mismatch verifier_differs expired ->
+    f redirect_missing verifier_matches in_time =
+      h redirect_missing verifier_matches in_time ->
+    f redirect_missing verifier_matches expired =
+      h redirect_missing verifier_matches expired ->
+    f redirect_missing verifier_differs in_time =
+      h redirect_missing verifier_differs in_time ->
+    f redirect_missing verifier_differs expired =
+      h redirect_missing verifier_differs expired ->
+    forall (u : redirect_check) (v : verifier_match) (t : timeliness) -> f u v t = h u v t :=
   opaque
-    | f h one two three four five six seven eight u ->
+    | f h one two three four five six seven eight nine ten eleven twelve u ->
       elim (
-        | (y : redirect_match) ->
+        | (y : redirect_check) ->
           forall (v : verifier_match) (t : timeliness) -> f y v t = h y v t
       ) (
-        by_verifier (f same_redirect_uri) (h same_redirect_uri) (
-          by_timeliness (f same_redirect_uri verifier_matches)
-            (h same_redirect_uri verifier_matches) one two
+        by_verifier (f redirect_allowed) (h redirect_allowed) (
+          by_timeliness (f redirect_allowed verifier_matches)
+            (h redirect_allowed verifier_matches) one two
         ) (
-          by_timeliness (f same_redirect_uri verifier_differs)
-            (h same_redirect_uri verifier_differs) three four
+          by_timeliness (f redirect_allowed verifier_differs)
+            (h redirect_allowed verifier_differs) three four
         )
       ) (
-        by_verifier (f different_redirect_uri) (h different_redirect_uri) (
-          by_timeliness (f different_redirect_uri verifier_matches)
-            (h different_redirect_uri verifier_matches) five six
+        by_verifier (f redirect_mismatch) (h redirect_mismatch) (
+          by_timeliness (f redirect_mismatch verifier_matches)
+            (h redirect_mismatch verifier_matches) five six
         ) (
-          by_timeliness (f different_redirect_uri verifier_differs)
-            (h different_redirect_uri verifier_differs) seven eight
+          by_timeliness (f redirect_mismatch verifier_differs)
+            (h redirect_mismatch verifier_differs) seven eight
+        )
+      ) (
+        by_verifier (f redirect_missing) (h redirect_missing) (
+          by_timeliness (f redirect_missing verifier_matches)
+            (h redirect_missing verifier_matches) nine ten
+        ) (
+          by_timeliness (f redirect_missing verifier_differs)
+            (h redirect_missing verifier_differs) eleven twelve
         )
       ) u

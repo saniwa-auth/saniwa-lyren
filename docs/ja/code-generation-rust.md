@@ -6,7 +6,7 @@
 
 生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/representation.ts` の宣言も同じ文書で説明しています。
 
-`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `decide`・`rule`・`apply`・`initial` の各関数を提供します。
+`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
 
 生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトはクレートを crates.io に公開しません。
 
@@ -25,7 +25,8 @@
 
 規則から生成した関数は引数を参照で受け取り、新しい値を返します。これらの関数は引数を変更しません。
 
-- `decide` はそれぞれ2つの値のいずれかを取る6つの引数を受け取り、`Redemption` を返します。
+- `check_redirect` は OAuth の区分と `redirect_uri` の比較結果を受け取り、`RedirectCheck` を返します。
+- `decide` は `RedirectCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。`Err(TimeOverflow)` を返すのは `apply` だけです。時刻が `u64::MAX` を超える場合に、`apply` はこのエラーを返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
@@ -55,6 +56,7 @@ fn main() {
         code: code.clone(),
         client: client.clone(),
         expires_at: Time::new(1),
+        version: OauthVersion::Oauth20,
     });
     let (state, reply) = step(initial(), &issue).expect("time overflow");
     assert_eq!(reply, Reply::Accepted);

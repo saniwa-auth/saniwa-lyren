@@ -15,7 +15,7 @@ const generated = file("../generated/typescript/exchange.ts");
 const mixedModule = file("testdata/mixed.ts");
 
 const specs = ["--spec", `redemption=${file("testdata/redemption.exp")}`];
-const targets = ["decide=observed"];
+const targets = ["decide=observed", "check_redirect=observed_check_redirect"];
 const mixedSpec = ["--spec", `mixed=${file("testdata/mixed.exp")}`];
 const mixedTargets = [
   "fallback=o_fallback",
@@ -75,8 +75,11 @@ test("imports each name from the first module that declares it", () => {
 
 test("writes a row for every input, including constructor arguments", () => {
   const text = output([generated, ...specs, ...targets]);
-  const decide = text.slice(text.indexOf("  | x1 x2"));
-  assert.equal(decide.match(/\b(redeem|report_replay|reject_client|reject_grant)\b/g)?.length, 64);
+  const [, decide = "", checkRedirect = ""] = text.split("\nlet {pub} ");
+  const redemption = /\b(redeem|report_replay|reject_client|reject_grant|reject_request)\b/g;
+  assert.equal(decide.slice(decide.indexOf("  | x1 x2")).match(redemption)?.length, 96);
+  const check = /\bredirect_(allowed|mismatch|missing)\b/g;
+  assert.equal(checkRedirect.slice(checkRedirect.indexOf("  | x1 x2")).match(check)?.length, 6);
   assert.match(
     output([mixedModule, ...mixedSpec, ...mixedTargets]),
     /elim \(\| \(y1 : choice\) -> side\) .*\(\| \(z1 : side\) -> elim \(\| \(y2 : side\) -> side\)/,

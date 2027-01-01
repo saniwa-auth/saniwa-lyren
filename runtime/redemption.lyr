@@ -13,9 +13,10 @@ let {pub} code_status := (
   | code_redeemed
 )
 
-let {pub} redirect_match := (
-  | same_redirect_uri
-  | different_redirect_uri
+let {pub} redirect_check := (
+  | redirect_allowed
+  | redirect_mismatch
+  | redirect_missing
 )
 
 let {pub} verifier_match := (
@@ -33,18 +34,20 @@ let {pub} redemption := (
   | report_replay
   | reject_client
   | reject_grant
+  | reject_request
 )
 
 let {pub} decide :
-  client_authentication -> client_match -> code_status -> redirect_match ->
+  client_authentication -> client_match -> code_status -> redirect_check ->
     verifier_match -> timeliness -> redemption :=
   | a m s u v t -> match a with
     | unauthenticated -> reject_client
     | authenticated -> match m with
       | different_client -> reject_grant
       | same_client -> match u with
-        | different_redirect_uri -> reject_grant
-        | same_redirect_uri -> match v with
+        | redirect_missing -> reject_request
+        | redirect_mismatch -> reject_grant
+        | redirect_allowed -> match v with
           | verifier_differs -> reject_grant
           | verifier_matches -> match s with
             | code_redeemed -> report_replay

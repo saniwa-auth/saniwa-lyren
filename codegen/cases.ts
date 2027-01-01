@@ -107,10 +107,20 @@ export const casesFor = (program: Program): readonly Case[] => {
   const authentications = every("client_authentication");
   const redemptions = every("redemption");
 
-  const grant = one("grant", { client: naturals(1), expires_at: naturals(2) });
-  const unused = tagged("unused", grant);
-  const used = tagged("used", one("spent", { granted: [grant], token: naturals(1) }));
-  const codeStates = complete("code_state", [tagged("absent"), unused, used]);
+  const oauth20 = tagged("oauth_2_0");
+  const oauth21 = tagged("oauth_2_1");
+  complete("oauth_version", [oauth20, oauth21]);
+  const sentRedirects = [tagged("same_redirect_uri"), tagged("different_redirect_uri")];
+  const noRedirect = [tagged("no_redirect_uri")];
+  complete("redirect_match", [...sentRedirects, ...noRedirect]);
+
+  const grantOf = (version: Datum): Datum =>
+    one("grant", { client: naturals(1), expires_at: naturals(2), version: [version] });
+  const unusedOf = (version: Datum): Datum => tagged("unused", grantOf(version));
+  const usedOf = (version: Datum): Datum =>
+    tagged("used", one("spent", { granted: [grantOf(version)], token: naturals(1) }));
+  const grant = grantOf(oauth20);
+  const codeStates = complete("code_state", [tagged("absent"), unusedOf(oauth20), usedOf(oauth21)]);
 
   const issued = (status: Datum): Datum =>
     tagged(
@@ -120,24 +130,44 @@ export const casesFor = (program: Program): readonly Case[] => {
   const noToken = tagged("no_token");
   const slots = complete("token_slot", [noToken, ...every("token_status").map(issued)]);
 
-  const codes = table([
-    [1, unused],
-    [2, used],
-  ]);
+  const codesOf = (unused: Datum, used: Datum): Datum =>
+    table([
+      [1, unusedOf(unused)],
+      [2, usedOf(used)],
+    ]);
   const tokens = table([
     [1, issued(tagged("active"))],
     [3, issued(tagged("revoked"))],
   ]);
-  const stateAt = (clock: number): Datum =>
-    one("state", { clock: naturals(clock), codes: [codes], tokens: [tokens] });
-  const states = [1, 2, 3].map(stateAt);
-  const state = stateAt(1);
+  const stateAt = (clock: number, unused: Datum, used: Datum): Datum =>
+    one("state", { clock: naturals(clock), codes: [codesOf(unused, used)], tokens: [tokens] });
+  const state = stateAt(1, oauth20, oauth21);
+  const states = [state, stateAt(2, oauth21, oauth20), stateAt(3, oauth20, oauth21)];
+  const swapped = stateAt(1, oauth21, oauth20);
 
-  const presentations = records("presentation", {
-    code: naturals(1, 2, 3),
-    client: naturals(1, 2),
-    token: naturals(1, 2),
-  });
+  const presentationsOf = (
+    codes: readonly number[],
+    clients: readonly number[],
+    chosen: readonly number[],
+    redirect: readonly Datum[],
+  ): readonly Datum[] =>
+    records("presentation", {
+      code: naturals(...codes),
+      client: naturals(...clients),
+      token: naturals(...chosen),
+      redirect,
+    });
+  const exchanges = [
+    ...product(states, presentationsOf([1, 2, 3], [1, 2], [1, 2], sentRedirects)),
+    ...product([...states, swapped], presentationsOf([1, 2], [1, 2], [2], noRedirect)),
+    ...product(
+      [swapped],
+      [
+        ...presentationsOf([1, 2], [1], [2], sentRedirects),
+        ...presentationsOf([1], [1], [1], noRedirect),
+      ],
+    ),
+  ];
   const valid = (token: number): Datum =>
     one("presentation", {
       code: naturals(2),
@@ -150,22 +180,33 @@ export const casesFor = (program: Program): readonly Case[] => {
   const presentation = valid(2);
   const takenNumber = valid(1);
 
-  const issuances = records("issuance", {
-    code: naturals(1, 2, 3),
-    client: naturals(2),
-    expires_at: naturals(3),
-  });
+  const issuanceOf = (code: number, version: Datum): Datum =>
+    one("issuance", {
+      code: naturals(code),
+      client: naturals(2),
+      expires_at: naturals(3),
+      version: [version],
+    });
+  const issuances = [
+    issuanceOf(1, oauth20),
+    issuanceOf(2, oauth21),
+    issuanceOf(3, oauth20),
+    issuanceOf(3, oauth21),
+  ];
 
-  const commands = complete("command", [
-    ...presentations.map((value) => tagged("exchange_code", value)),
-    ...issuances.map((value) => tagged("issue_code", value)),
-    tagged("pass_time"),
-  ]);
+  const requests = [
+    ...product(states, [
+      ...issuances.map((value) => tagged("issue_code", value)),
+      tagged("pass_time"),
+    ]),
+    ...exchanges.map(([current, value]) => [current, tagged("exchange_code", value)] as const),
+  ];
+  complete("command", requests.map(([, command]) => command));
 
-  const exchanged = (code: number, token: number): Datum =>
+  const exchanged = (code: number, granted: Datum, token: number): Datum =>
     tagged(
       "code_exchanged",
-      one("exchange_record", { code: naturals(code), granted: [grant], token: naturals(token) }),
+      one("exchange_record", { code: naturals(code), granted: [granted], token: naturals(token) }),
     );
   const replayed = (token: number): Datum =>
     tagged(
@@ -174,8 +215,8 @@ export const casesFor = (program: Program): readonly Case[] => {
     );
   const events = complete("event", [
     ...issuances.map((value) => tagged("code_issued", value)),
-    exchanged(1, 2),
-    exchanged(3, 1),
+    exchanged(1, grant, 2),
+    exchanged(3, grantOf(oauth21), 1),
     replayed(1),
     replayed(2),
     replayed(3),
@@ -202,11 +243,12 @@ export const casesFor = (program: Program): readonly Case[] => {
   return [
     call("initial"),
 
-    ...product(states, commands).map(([current, command]) => call("rule", current, command)),
+    ...requests.map(([current, command]) => call("rule", current, command)),
     ...product(states, events).map(([current, event]) => call("apply", current, event)),
     ...events.map((event) => call("apply", initial, event)),
 
     ...inputs("decide").map((values) => call("decide", ...values)),
+    ...inputs("check_redirect").map((values) => call("check_redirect", ...values)),
 
     ...[presentation, takenNumber].map((value) => call("exchange_with", state, value, grant)),
     ...codeStates.map((value) => call("replay_of", presentation, value)),
@@ -234,7 +276,7 @@ export const casesFor = (program: Program): readonly Case[] => {
     ...product(OPERANDS, OPERANDS).map(([now, limit]) =>
       call("timeliness_at", natural(now), natural(limit)),
     ),
-    ...updates("codes", codes, codeStates),
+    ...updates("codes", codesOf(oauth20, oauth21), codeStates),
     ...updates("tokens", tokens, slots),
   ];
 };

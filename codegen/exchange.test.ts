@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   apply,
   authorizationCode,
+  checkRedirect,
   clientId,
   decide,
   initial,
@@ -26,7 +27,7 @@ const accept = <Value>(parsed: Parsed<Value>): Value => {
 const code = accept(authorizationCode("code"));
 const unused: CodeState = {
   kind: "unused",
-  value: { client: accept(clientId("client")), expiresAt: accept(time(2)) },
+  value: { client: accept(clientId("client")), expiresAt: accept(time(2)), version: "oauth_2_1" },
 };
 
 test("identifiers reject an empty string", () => {
@@ -62,7 +63,7 @@ test("an update writes a copy and keeps the original", () => {
 
   const issued = apply(initial, {
     kind: "code_issued",
-    value: { code, client: accept(clientId("client")), expiresAt: accept(time(2)) },
+    value: { code, client: accept(clientId("client")), expiresAt: accept(time(2)), version: "oauth_2_1" },
   });
   assert.deepEqual([...issued.codes], [[code, unused]]);
   assert.equal(initial.codes.size, 0);
@@ -119,6 +120,8 @@ test("a string that is not in a union is not named in the error", () => {
     forged(decide, "authenticated", SECRET, SECRET, SECRET, SECRET, SECRET),
     "unexpected ClientMatch",
   );
+  throwsWithout(forged(checkRedirect, SECRET, "no_redirect_uri"), "unexpected OauthVersion");
+  throwsWithout(forged(checkRedirect, SECRET, SECRET), "unexpected RedirectMatch");
 });
 
 test("a clock that is not a number is not named in the error", () => {
@@ -127,7 +130,7 @@ test("a clock that is not a number is not named in the error", () => {
 });
 
 test("a table that is not a map is not named in the error", () => {
-  const issuance = { code: SECRET, client: SECRET, expiresAt: 2 };
+  const issuance = { code: SECRET, client: SECRET, expiresAt: 2, version: SECRET };
   const issued = { kind: "code_issued", value: issuance };
   const listed = { ...initial, codes: [SECRET] };
   throwsWithout(forged(apply, listed, issued), "unexpected table");

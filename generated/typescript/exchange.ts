@@ -44,17 +44,22 @@ export type ClientMatch = "same_client" | "different_client";
 
 export type CodeStatus = "code_unused" | "code_redeemed";
 
-export type RedirectMatch = "same_redirect_uri" | "different_redirect_uri";
+export type OauthVersion = "oauth_2_0" | "oauth_2_1";
+
+export type RedirectMatch = "same_redirect_uri" | "different_redirect_uri" | "no_redirect_uri";
+
+export type RedirectCheck = "redirect_allowed" | "redirect_mismatch" | "redirect_missing";
 
 export type VerifierMatch = "verifier_matches" | "verifier_differs";
 
 export type Timeliness = "in_time" | "expired";
 
-export type Redemption = "redeem" | "report_replay" | "reject_client" | "reject_grant";
+export type Redemption = "redeem" | "report_replay" | "reject_client" | "reject_grant" | "reject_request";
 
 export type Grant = {
   readonly client: ClientId;
   readonly expiresAt: Time;
+  readonly version: OauthVersion;
 };
 
 export type Spent = {
@@ -89,6 +94,7 @@ export type Issuance = {
   readonly code: AuthorizationCode;
   readonly client: ClientId;
   readonly expiresAt: Time;
+  readonly version: OauthVersion;
 };
 
 export type Presentation = {
@@ -126,7 +132,7 @@ export type Outcome =
   | { readonly kind: "no_event" }
   | { readonly kind: "happened"; readonly value: Event };
 
-export type Reply = "accepted" | "invalid_client" | "invalid_grant" | "host_reused_number";
+export type Reply = "accepted" | "invalid_client" | "invalid_grant" | "host_reused_number" | "invalid_request";
 
 export type Verdict = {
   readonly reply: Reply;
@@ -166,11 +172,34 @@ export const put = <Key, Value>(
   }
 };
 
+export const checkRedirect = (
+  oauthVersion: OauthVersion,
+  redirectMatch: RedirectMatch,
+): RedirectCheck => {
+  switch (redirectMatch) {
+    case "same_redirect_uri":
+      return "redirect_allowed";
+    case "different_redirect_uri":
+      return "redirect_mismatch";
+    case "no_redirect_uri":
+      switch (oauthVersion) {
+        case "oauth_2_0":
+          return "redirect_missing";
+        case "oauth_2_1":
+          return "redirect_allowed";
+        default:
+          return unexpected(oauthVersion, "OauthVersion");
+      }
+    default:
+      return unexpected(redirectMatch, "RedirectMatch");
+  }
+};
+
 export const decide = (
   clientAuthentication: ClientAuthentication,
   clientMatch: ClientMatch,
   codeStatus: CodeStatus,
-  redirectMatch: RedirectMatch,
+  redirectCheck: RedirectCheck,
   verifierMatch: VerifierMatch,
   timeliness: Timeliness,
 ): Redemption => {
@@ -178,8 +207,8 @@ export const decide = (
     case "authenticated":
       switch (clientMatch) {
         case "same_client":
-          switch (redirectMatch) {
-            case "same_redirect_uri":
+          switch (redirectCheck) {
+            case "redirect_allowed":
               switch (verifierMatch) {
                 case "verifier_matches":
                   switch (codeStatus) {
@@ -202,10 +231,12 @@ export const decide = (
                 default:
                   return unexpected(verifierMatch, "VerifierMatch");
               }
-            case "different_redirect_uri":
+            case "redirect_mismatch":
               return "reject_grant";
+            case "redirect_missing":
+              return "reject_request";
             default:
-              return unexpected(redirectMatch, "RedirectMatch");
+              return unexpected(redirectCheck, "RedirectCheck");
           }
         case "different_client":
           return "reject_grant";
@@ -251,7 +282,10 @@ export const apply = (
         codes: put(
           state.codes,
           issuance.code,
-          { kind: "unused", value: { client: issuance.client, expiresAt: issuance.expiresAt } },
+          {
+            kind: "unused",
+            value: { client: issuance.client, expiresAt: issuance.expiresAt, version: issuance.version },
+          },
         ),
         tokens: state.tokens,
       };
@@ -359,6 +393,8 @@ export const answer = (
       return { kind: "no_event" };
     case "reject_grant":
       return { kind: "no_event" };
+    case "reject_request":
+      return { kind: "no_event" };
     default:
       return unexpected(redemption, "Redemption");
   }
@@ -396,6 +432,8 @@ export const replyFor = (
       return "invalid_client";
     case "reject_grant":
       return "invalid_grant";
+    case "reject_request":
+      return "invalid_request";
     default:
       return unexpected(redemption, "Redemption");
   }
@@ -442,9 +480,10 @@ export const presentAt = (
           case "authenticated": {
             const clientMatch = matchClient(presentation.client, grant.client);
             switch (clientMatch) {
-              case "same_client":
-                switch (presentation.redirect) {
-                  case "same_redirect_uri":
+              case "same_client": {
+                const redirectCheck = checkRedirect(grant.version, presentation.redirect);
+                switch (redirectCheck) {
+                  case "redirect_allowed":
                     switch (presentation.verifier) {
                       case "verifier_matches": {
                         const timeliness = timelinessAt(state.clock, grant.expiresAt);
@@ -462,11 +501,14 @@ export const presentAt = (
                       default:
                         return unexpected(presentation.verifier, "VerifierMatch");
                     }
-                  case "different_redirect_uri":
+                  case "redirect_mismatch":
                     return "reject_grant";
+                  case "redirect_missing":
+                    return "reject_request";
                   default:
-                    return unexpected(presentation.redirect, "RedirectMatch");
+                    return unexpected(redirectCheck, "RedirectCheck");
                 }
+              }
               case "different_client":
                 return "reject_grant";
               default:
@@ -488,9 +530,10 @@ export const presentAt = (
           case "authenticated": {
             const clientMatch2 = matchClient(presentation.client, spent.granted.client);
             switch (clientMatch2) {
-              case "same_client":
-                switch (presentation.redirect) {
-                  case "same_redirect_uri":
+              case "same_client": {
+                const redirectCheck2 = checkRedirect(spent.granted.version, presentation.redirect);
+                switch (redirectCheck2) {
+                  case "redirect_allowed":
                     switch (presentation.verifier) {
                       case "verifier_matches":
                         return "report_replay";
@@ -499,11 +542,14 @@ export const presentAt = (
                       default:
                         return unexpected(presentation.verifier, "VerifierMatch");
                     }
-                  case "different_redirect_uri":
+                  case "redirect_mismatch":
                     return "reject_grant";
+                  case "redirect_missing":
+                    return "reject_request";
                   default:
-                    return unexpected(presentation.redirect, "RedirectMatch");
+                    return unexpected(redirectCheck2, "RedirectCheck");
                 }
+              }
               case "different_client":
                 return "reject_grant";
               default:
