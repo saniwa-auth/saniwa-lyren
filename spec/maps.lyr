@@ -1,0 +1,13 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.set.(decision, nat_decided)
+
+let {pub} choose : forall {a : type 0} {k i : nat} -> decision (k = i) -> a -> a -> a :=
+  | d changed kept ->
+    elim (| (e : decision (k = i)) -> a) (| (same : k = i) -> changed) (
+      | (other : k = i -> 1 <= 0) -> kept
+    ) d
+
+let {pub} put : forall {a : type 0} -> (nat -> a) -> nat -> a -> nat -> a :=
+  | f k v -> (| (i : nat) -> choose (nat_decided k i) v (f i))

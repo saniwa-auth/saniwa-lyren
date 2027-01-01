@@ -1,0 +1,70 @@
+let env.core.num.(nat)
+let env.core.universe.(type)
+let env.redemption.(client_authentication, redirect_match, verifier_match)
+
+let {pub} grant : type 0 := (client : nat, expires_at : nat)
+
+let {pub} spent : type 0 := (granted : grant, token : nat)
+
+let {pub} code_state : type 0 := (
+  | absent
+  | unused grant
+  | used spent
+)
+
+let {pub} token_status : type 0 := (
+  | active
+  | revoked
+)
+
+let {pub} issued_token : type 0 := (code : nat, client : nat, status : token_status)
+
+let {pub} token_slot : type 0 := (
+  | no_token
+  | token_of issued_token
+)
+
+let {pub} state : type 0 := (
+  clock : nat,
+  codes : nat -> code_state,
+  tokens : nat -> token_slot
+)
+
+let {pub} initial : state := (
+  clock := 0,
+  codes := | (c : nat) -> absent,
+  tokens := | (t : nat) -> no_token
+)
+
+let {pub} issuance : type 0 := (code : nat, client : nat, expires_at : nat)
+
+let {pub} presentation : type 0 := (
+  code : nat,
+  client : nat,
+  token : nat,
+  authentication : client_authentication,
+  redirect : redirect_match,
+  verifier : verifier_match
+)
+
+let {pub} command : type 0 := (
+  | issue_code issuance
+  | exchange_code presentation
+  | pass_time
+)
+
+let {pub} exchange_record : type 0 := (code : nat, granted : grant, token : nat)
+
+let {pub} replay_record : type 0 := (code : nat, token : nat)
+
+let {pub} event : type 0 := (
+  | code_issued issuance
+  | code_exchanged exchange_record
+  | replay_detected replay_record
+  | time_passed
+)
+
+let {pub} outcome : type 0 := (
+  | no_event
+  | happened event
+)

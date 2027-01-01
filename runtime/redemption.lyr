@@ -1,11 +1,30 @@
-let {pub} code_status := (
-  | code_unused
-  | code_redeemed
+let env.settings.(
+  on_other_client_replay, reject_only, revoke_tokens, settings,
+)
+
+let {pub} client_authentication := (
+  | authenticated
+  | unauthenticated
 )
 
 let {pub} client_match := (
   | same_client
   | different_client
+)
+
+let {pub} code_status := (
+  | code_unused
+  | code_redeemed
+)
+
+let {pub} redirect_match := (
+  | same_redirect_uri
+  | different_redirect_uri
+)
+
+let {pub} verifier_match := (
+  | verifier_matches
+  | verifier_differs
 )
 
 let {pub} timeliness := (
@@ -16,14 +35,27 @@ let {pub} timeliness := (
 let {pub} redemption := (
   | redeem
   | report_replay
-  | reject
+  | reject_client
+  | reject_grant
 )
 
-let {pub} decide : code_status -> client_match -> timeliness -> redemption :=
-  | s c t -> match c with
-    | different_client -> reject
-    | same_client -> match s with
-      | code_redeemed -> report_replay
-      | code_unused -> match t with
-        | in_time -> redeem
-        | expired -> reject
+let {pub} decide :
+  settings -> client_authentication -> client_match -> code_status -> redirect_match ->
+    verifier_match -> timeliness -> redemption :=
+  | g a m s u v t -> match a with
+    | unauthenticated -> reject_client
+    | authenticated -> match m with
+      | different_client -> (match s with
+        | code_unused -> reject_grant
+        | code_redeemed -> match on_other_client_replay g with
+          | reject_only -> reject_grant
+          | revoke_tokens -> report_replay)
+      | same_client -> match s with
+        | code_redeemed -> report_replay
+        | code_unused -> match u with
+          | different_redirect_uri -> reject_grant
+          | same_redirect_uri -> match v with
+            | verifier_differs -> reject_grant
+            | verifier_matches -> match t with
+              | in_time -> redeem
+              | expired -> reject_grant

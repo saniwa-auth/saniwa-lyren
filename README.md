@@ -1,40 +1,82 @@
 # saniwa-lyren
 
-saniwa-lyren is an experimental project that writes the rules of an OAuth 2.0 / OpenID Connect authorization server directly in [Lyren](https://github.com/lyren-lang/lyren). The project aims to keep both the proofs and the implementation in Lyren.
+saniwa-lyren is an experimental project that writes the rules of an OAuth 2.0 / OpenID Connect authorization server directly in [Lyren](https://github.com/lyren-lang/lyren). The project also keeps the proofs of these rules in Lyren. The Lyren rules are authoritative.
 
-The project has so far tried its agreement check on only one small decision in the authorization code exchange. The decision takes three two-valued facts and returns one of three outcomes. You cannot use saniwa-lyren as an authorization server.
+The project aims to generate implementations in various languages from these rules. The repository does not generate any implementation yet.
+
+The rules currently cover only the authorization code exchange. You cannot use saniwa-lyren as an authorization server.
+
+## Properties
+
+The model starts from an empty state and runs one command at a time. A command issues a code, requests an exchange or advances the clock. The theorems below are in `proofs/`.
+
+### Every setting
+
+- `at_most_once`: The rules exchange each code at most once.
+- `replayed_tokens_are_revoked`: Once the rules record a replay of a code, every token issued from the code is revoked.
+- `never_overwritten`: A later command never removes an issued token or changes its code or client.
+- `expired_unused_changes_nothing`: A request with an expired and unused code changes nothing.
+- `stranger_never_exchanges` and `stranger_gets_no_token`: A request from a client other than the original one exchanges nothing and issues no token.
+- `stranger_unused_changes_nothing`: A request from another client with an unused code changes nothing.
+
+The original client is the client that received the code.
+
+### One setting
+
+- `stranger_changes_nothing`: Under `reject_only`, a request from another client changes nothing.
+- `reports_replay`: Under `revoke_tokens`, the rules record a replay for every authenticated request with a used code.
+- `stranger_replay_revokes`: Under `revoke_tokens`, an authenticated request from another client with a used code revokes the tokens issued from the code.
+
+## Setting
+
+One setting controls what the rules do when another client presents a used code. Neither value issues a token to that client.
+
+- `reject_only`: The rules reject the request and keep the issued tokens. This value is the default.
+- `revoke_tokens`: The rules reject the request and revoke the tokens issued from the code. The revocation requires an authenticated client.
+
+`runtime/settings_text.lyr` describes what each value means for the user, the legitimate client and a third party. Each description names a theorem or says `not_modeled`.
 
 ## Mechanism
 
-Lyren has a `dependent` dialect for proofs and a `full` dialect for executable programs. The two dialects share no modules. The project therefore writes the decision twice. The definition in `spec/` is authoritative.
+The rules in `spec/` take a state and a command and return either an event or nothing. A separate function applies the event to the state.
 
-The agreement check compares the two versions as follows:
+For an exchange request, the rules call the decision function `decide`. The function takes the setting and six two-valued facts. It returns `redeem`, `report_replay`, `reject_client` or `reject_grant`.
 
-1. The executable program `runtime/main.lyr` evaluates the runtime decision for every input.
+Lyren has a `dependent` dialect for proofs and a `full` dialect for executable programs. The two dialects share no modules. `runtime/redemption.lyr` therefore rewrites `decide` by hand. The agreement check compares the two versions on all 128 inputs:
+
+1. The program `runtime/main.lyr` evaluates the runtime decision for every input.
 2. The program prints the results as a table in the `dependent` dialect.
-3. The `dependent` checker verifies a proof that the table agrees with `spec/` on every input.
+3. The `dependent` checker verifies a proof in `conformance/` that the table agrees with `spec/`.
 
-Each patch in `mutations/` breaks the runtime decision. `scripts/check.sh` applies each patch separately. The script fails unless the checker rejects every patched version with a type mismatch.
+The check script also confirms that broken rules fail:
+
+- Each patch in `mutations/runtime/` breaks the runtime decision. The agreement check must reject the result.
+- Each patch in `mutations/spec/` breaks the authoritative rules. A specific lemma must fail and a counterexample must check.
 
 ## Limitations
 
-- The project does not verify how a server establishes the input facts. Examples are string comparison and time calculation.
-- The agreement check trusts `runtime/main.lyr`. This program produces the table that the checker reads.
-- The program lists the input values by hand. If you add a value to a runtime input type but not to that list, the check never compares the value.
-- The project has not yet proved properties that span multiple states. One example is that a server exchanges a code at most once.
+- The host supplies the results of client authentication, the `redirect_uri` comparison and the `code_verifier` check. The project does not verify how the host establishes these facts, including its string comparisons.
+- The runtime code contains only the decision. It does not handle states or events.
+- The model does not describe concurrent execution.
+- The model does not distinguish public clients from confidential clients.
+- The host chooses each token number. The rules exchange nothing if the number is already in use.
+- No general theorem states that `reject_only` records every replay by the original client. `proofs/examples.lyr` shows only a concrete case.
+- The checks trust `runtime/main.lyr` and `runtime/evidence.lyr`. These programs print the table and the cited theorems. They list their input values by hand.
+- The check script verifies only that each cited theorem exists and checks. A person has to confirm that each description matches its theorem.
 
 ## Layout
 
-- `spec/`: authoritative definition of the decision
-- `runtime/`: executable decision and table program
-- `conformance/`: proof of agreement between the table and the definition
-- `mutations/`: patches that break the runtime decision
+- `spec/`: authoritative settings, state model and rules
+- `proofs/`: theorems about the rules and concrete examples
+- `runtime/`: hand-written decision, setting descriptions and the two printing programs
+- `conformance/`: proof of agreement between the table and `spec/`
+- `mutations/`: patches that break the rules, with counterexamples
 - `scripts/`: check script
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 
 ## Checks
 
-The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it.
+The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it. GitHub Actions runs `scripts/check.sh` on every pull request and every push to `main`.
 
 Run the following commands from the repository root.
 

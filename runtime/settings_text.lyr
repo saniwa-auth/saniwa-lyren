@@ -1,0 +1,77 @@
+let env.core.text.(str)
+let env.settings.(reject_only, replay_by_other_client, revoke_tokens)
+
+let {pub} strength := (
+  | should
+  | may
+)
+
+let {pub} requirement := (
+  source : str,
+  strength : strength,
+)
+
+let {pub} theorem := (
+  place : str,
+  name : str,
+)
+
+let {pub} evidence := (
+  | shown_by theorem
+  | not_modeled
+)
+
+let {pub} statement := (
+  text : str,
+  evidence : evidence,
+)
+
+let {pub} setting_text := | choice party -> (
+  title : str,
+  basis : requirement,
+  summary : choice -> str,
+  experience : choice -> party -> statement,
+)
+
+let {pub} replay_party := (
+  | replay_user
+  | replay_legitimate_client
+  | replay_third_party
+)
+
+let replay_summary : replay_by_other_client -> str :=
+  | reject_only -> "The server rejects the request and keeps the issued tokens."
+  | revoke_tokens -> "The server rejects the request and revokes the tokens issued from the code."
+
+let replay_experience : replay_by_other_client -> replay_party -> statement :=
+  | reject_only replay_user -> (
+    text := "The user stays signed in.",
+    evidence := not_modeled,
+  )
+  | reject_only replay_legitimate_client -> (
+    text := "The client keeps using its tokens and receives no sign that the code leaked.",
+    evidence := shown_by (place := "reject_only", name := "stranger_changes_nothing",),
+  )
+  | reject_only replay_third_party -> (
+    text := "A third party that presents the code as another client receives no tokens and cannot revoke the tokens of the legitimate client.",
+    evidence := shown_by (place := "reject_only", name := "stranger_changes_nothing",),
+  )
+  | revoke_tokens replay_user -> (
+    text := "The user may have to sign in again.",
+    evidence := not_modeled,
+  )
+  | revoke_tokens replay_legitimate_client -> (
+    text := "The client loses its tokens and has to start a new authorization request.",
+    evidence := shown_by (place := "revoking", name := "stranger_replay_revokes",),
+  )
+  | revoke_tokens replay_third_party -> (
+    text := "A third party that presents the code as another authenticated client receives no tokens but can revoke the tokens of the legitimate client.",
+    evidence := shown_by (place := "revoking", name := "stranger_replay_revokes",),
+  )
+
+let {pub} replay_by_other_client_text : setting_text replay_by_other_client replay_party := (
+  title := "Replay of a redeemed code by another client",
+  basis := (source := "RFC 6749 section 4.1.2", strength := should,),
+  summary := replay_summary,
+  experience := replay_experience,
+)

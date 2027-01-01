@@ -1,0 +1,11 @@
+--- a/runtime/redemption.lyr
++++ b/runtime/redemption.lyr
+@@ -48,7 +48,7 @@
+       | different_client -> (match s with
+         | code_unused -> reject_grant
+         | code_redeemed -> match on_other_client_replay g with
+-          | reject_only -> reject_grant
++          | reject_only -> report_replay
+           | revoke_tokens -> report_replay)
+       | same_client -> match s with
+         | code_redeemed -> report_replay
