@@ -7,4 +7,5 @@
 
 ## Documentation
 
-- When you change `README.md`, update `README.ja.md` in the same pull request so that both describe the same content.
+- When you change `README.md` or an English file in `docs/`, update its Japanese counterpart in the same pull request so that both describe the same content. The counterpart of `README.md` is `README.ja.md`, and the counterpart of a file in `docs/` is the file of the same name in `docs/ja/`.
+- Keep `README.md` and `README.ja.md` to an overview. Write detailed explanations in `docs/`.

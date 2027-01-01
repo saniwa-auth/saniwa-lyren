@@ -77,6 +77,11 @@ jobs:
       - name: Test on workerd
         working-directory: demo
         run: pnpm test:workerd
+      - name: Check the deployment settings
+        working-directory: demo
+        run: pnpm check:deploy
+        env:
+          WRANGLER_SEND_METRICS: "false"
   codegen-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
