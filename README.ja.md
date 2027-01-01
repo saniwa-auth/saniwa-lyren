@@ -2,6 +2,8 @@
 
 [English](README.md) | 日本語
 
+このプロジェクトの目的は、標準仕様への準拠と実装の自由度を両立した OpenID Provider を構築できるようにすることです。
+
 saniwa-lyren は、OAuth 2.0 / OpenID Connect の認可サーバーの規則を [Lyren](https://github.com/lyren-lang/lyren) で直接記述する実験的なプロジェクトです。規則の証明も Lyren で記述し、Lyren で書いた規則を正本とします。
 
 このプロジェクトは、これらの規則から各種のプログラミング言語の実装を生成することを目指しています。このプロジェクトは Rust、Blood、TypeScript の順に対応を予定しています。このプロジェクトは Go と Java への対応を後の課題にしています。現時点でリポジトリが生成するのは TypeScript だけです。
