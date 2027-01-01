@@ -108,7 +108,7 @@ GitHub Actions runs the following five jobs on every pull request and every push
 - `check`: installs Lyren and runs `scripts/check.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
-- `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd
+- `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 
 ## Adding a function to `spec/`
@@ -119,7 +119,7 @@ To add a function that will be generated, change the files in the following orde
 2. `codegen/representation.ts`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. See [Representation declarations](code-generation.md#representation-declarations).
 3. `generated/typescript/exchange.ts`: [regenerate](code-generation-typescript.md#regeneration) the file.
 4. `generated/rust/src/exchange.rs`: [regenerate](code-generation-rust.md#regeneration) the file with the output of `sh scripts/generate.sh rust`.
-5. `mutations/typescript/`, `mutations/rust/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail.
+5. `mutations/typescript/`, `mutations/rust/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
 6. `codegen/testdata/`: [update the exports](#updating-the-exports).
 7. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks and the Rust checks share these cases.
 8. `codegen/main.test.ts`: update the number of proofs that the test expects.
@@ -130,7 +130,7 @@ Steps 7 to 9 apply only when the function appears in the generated code as its o
 A function that you add to `spec/redemption.lyr` also requires the following updates:
 
 - the comparison targets in `scripts/check-codegen.sh`
-- the proof of the comparison, such as `codegen/agrees_check_redirect.lyr`
+- the proof of the comparison, such as `codegen/agrees_check_redirect.lyr`. A new proof file alone is not checked. Add to `scripts/check-codegen.sh` a line that copies the file and a line that runs `lyr check` on it. The check passes even if you forget these lines
 - `codegen/testdata/redemption.exp`
 - the expected values in `codegen/table.test.ts` and `codegen/export.test.ts`
 
@@ -152,6 +152,12 @@ Then run the checks for the rules and for code generation. The checks for code g
 - `redemption.exp`: the export of `spec/redemption.lyr`
 
 On Linux x86_64, put `lyr` on `PATH` and pass an existing directory to `scripts/generate.sh`. The first two exports remain in that directory. For `redemption.exp`, copy `spec/*.lyr` into a temporary directory and run `lyr check --dependent --export r.exp redemption.lyr` there.
+
+Then copy the exports to the following files:
+
+- `representation_fields.exp`: `codegen/testdata/exchange.exp`
+- `representation_base.exp`: `codegen/testdata/standard.exp`
+- `r.exp`: `codegen/testdata/redemption.exp`
 
 On macOS, run the following commands. The container mounts the repository read-only, so each command writes the export to standard output:
 

@@ -108,7 +108,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `check`: Lyren をインストールして `scripts/check.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
-- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む
+- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
 
 ## `spec/` に関数を追加する場合
@@ -119,7 +119,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 2. `codegen/representation.ts`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
 3. `generated/typescript/exchange.ts`: [再生成](code-generation-typescript.md#再生成) します。
 4. `generated/rust/src/exchange.rs`: `sh scripts/generate.sh rust` の出力で [再生成](code-generation-rust.md#再生成) します。
-5. `mutations/typescript/`・`mutations/rust/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。
+5. `mutations/typescript/`・`mutations/rust/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
 6. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
 7. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。
 8. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
@@ -130,7 +130,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 `spec/redemption.lyr` に関数を追加する場合は、次の内容も更新します。
 
 - `scripts/check-codegen.sh` の照合の指定
-- 照合の証明。例は `codegen/agrees_check_redirect.lyr`
+- 照合の証明。例は `codegen/agrees_check_redirect.lyr`。証明のファイルを加えるだけでは検査されないため、ファイルをコピーする行と `lyr check` を実行する行を `scripts/check-codegen.sh` に加えます。これらの行を加え忘れても検査は合格するので注意してください
 - `codegen/testdata/redemption.exp`
 - `codegen/table.test.ts` と `codegen/export.test.ts` の期待値
 
@@ -152,6 +152,12 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `redemption.exp`: `spec/redemption.lyr` のエクスポート
 
 Linux x86_64 では、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。最初の2つのエクスポートは、そのディレクトリに残ります。`redemption.exp` を取得するには、`spec/*.lyr` を一時ディレクトリにコピーします。そのディレクトリで `lyr check --dependent --export r.exp redemption.lyr` を実行してください。
+
+取得したエクスポートは、次の対応でコピーしてください。
+
+- `representation_fields.exp`: `codegen/testdata/exchange.exp`
+- `representation_base.exp`: `codegen/testdata/standard.exp`
+- `r.exp`: `codegen/testdata/redemption.exp`
 
 macOS では次のコマンドを実行します。コンテナはリポジトリを読み取り専用でマウントするため、各コマンドはエクスポートを標準出力に出力します。
 
