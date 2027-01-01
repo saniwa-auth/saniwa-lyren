@@ -1,0 +1,81 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.set.(decision, nat_decided)
+
+let {pub} row : type 0 := (
+  | unused
+  | used nat
+)
+
+let {pub} operation : type 0 := (
+  | read
+  | write row
+  | claim
+  | rest
+)
+
+let {pub} response : type 0 := (
+  | saw row
+  | wrote
+  | claimed
+  | missed
+  | quiet
+)
+
+let {pub} answer : type 0 := (
+  | pending
+  | granted
+  | refused
+)
+
+let {pub} plugin : type 0 -> type 0 :=
+  | l -> (
+    begin : l,
+    next : nat -> l -> operation,
+    resume : l -> response -> l,
+    answer_of : l -> answer
+  )
+
+let {pub} system : type 0 -> type 0 :=
+  | l -> (stored : row, requests : nat -> l)
+
+let {pub} choose : forall {a : type 0} {k i : nat} -> decision (k = i) -> a -> a -> a :=
+  | d changed kept ->
+    elim (| (e : decision (k = i)) -> a) (| (same : k = i) -> changed) (
+      | (other : k = i -> 1 <= 0) -> kept
+    ) d
+
+let {pub} put : forall {a : type 0} -> (nat -> a) -> nat -> a -> nat -> a :=
+  | f k v -> (| (i : nat) -> choose (nat_decided k i) v (f i))
+
+let claim_row : nat -> row -> row :=
+  | k v -> elim (| (y : row) -> row) (used k) (| (j : nat) -> used j) v
+
+let claim_response : row -> response :=
+  | v -> elim (| (y : row) -> response) claimed (| (j : nat) -> missed) v
+
+// Assumption: no other request interrupts a single operation.
+let {pub} after : nat -> operation -> row -> row :=
+  | k o v -> elim (| (y : operation) -> row) v (| (w : row) -> w) (claim_row k v) v o
+
+let {pub} respond : operation -> row -> response :=
+  | o v ->
+    elim (| (y : operation) -> response) (saw v) (| (w : row) -> wrote) (claim_response v) quiet o
+
+let {pub} start : forall {l : type 0} -> plugin l -> system l :=
+  | p -> (stored := unused, requests := | (k : nat) -> p.begin)
+
+let {pub} step : forall {l : type 0} -> plugin l -> system l -> nat -> system l :=
+  | p s k -> (
+    stored := after k (p.next k (s.requests k)) s.stored,
+    requests := put s.requests k (
+      p.resume (s.requests k) (respond (p.next k (s.requests k)) s.stored)
+    )
+  )
+
+let {pub} run : forall {l : type 0} -> plugin l -> (nat -> nat) -> nat -> system l :=
+  | p schedule n ->
+    elim (| (m : nat) -> system l) (start p) (
+      | (m : nat) (s : system l) -> step p s (schedule m)
+    ) n
