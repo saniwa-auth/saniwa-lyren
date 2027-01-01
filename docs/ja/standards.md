@@ -33,8 +33,9 @@
 
 ### 要求と扱い
 
-要求は、文書から引用した1つの記述です。`standards/requirements.lyr` は、要求ごとに次の項目を記録します。
+要求は、文書から引用した1つの記述です。`standards/requirements.lyr` は、1つの要求を `requirement_of` の1つの分岐で宣言します。分岐は次の項目を記録します。
 
+- 名前: 識別子と同じ文字列
 - 引用元の文書と節番号
 - 強さ: `must`・`must_not`・`should`・`should_not`・`may`・`unstated`
   - 原文の REQUIRED・RECOMMENDED・OPTIONAL は、それぞれ `must`・`should`・`may` として宣言する
@@ -45,7 +46,7 @@
   - RFC の要求が OAuth 2.1 の草案と矛盾する場合は、`only_2_0` を宣言する。草案がその点をどう定めているかは、扱いの説明に書く。たとえば草案は `plain` を禁止しているため、`challenge_method_defaults_to_plain` の区分は `only_2_0`
   - RFC の文言が草案の文言と違っていても要求が草案と矛盾しない場合は、`both_versions` を宣言する
 
-同じファイルは、要求ごとに扱いを1つ宣言します。扱いは次の5種類です。
+同じ分岐が、その要求の扱いを1つ宣言します。扱いは次の5種類です。
 
 - `met`: 引用した定理が要求を示す。対応表の表示は「満たす」
 - `partly`: 引用した定理が要求の一部だけを示す。残る部分の説明も宣言する。対応表の表示は「一部を満たす」
@@ -92,7 +93,7 @@
 
 次の点は人がレビューで確認します。
 
-- 要求の載せ忘れがないこと。検査が見つけるのは、`ids.lyr` に定義して一覧に書き忘れた要求だけです。
+- 要求の載せ忘れがないこと。検査が見つけるのは、`ids.lyr` にある識別子がどの配列にもない場合だけです。
 - 原文の写し間違いがないこと。
 - 引用した定理が要求を本当に満たすこと。
 - 説明の文が引用した定理と合っていること。
@@ -102,11 +103,14 @@
 コマンドはリポジトリのルートディレクトリで実行してください。事前に [証明の検査](../../README.ja.md#証明の検査) の手順で Lyren をインストールしてください。
 
 1. `standards/ids.lyr` の `requirement_id` に識別子を追加します。
-2. `standards/requirements.lyr` の `let env.ids.(...)` で識別子を import します。該当する文書の一覧に識別子を追加し、`requirement_of` に分岐を追加します。`met` のようにまだ import していないコンストラクターは、`let env.types.(...)` に追加します。
+2. `standards/documents.lyr` の URL にある原文書で、節番号・強さ・原文を確認します。検査はこれらを原文書と照合しません。
 
-   `all_requirements` は、文書と節ごとの6つの一覧を連結します。6つの一覧は `rfc6749_sections_2_and_3`・`rfc6749_section_4`・`rfc6749_sections_5_and_10`・`rfc7636_sections_4_1_to_4_4`・`rfc7636_sections_4_5_and_4_6`・`oauth21_requirements` です。RFC 6749 と RFC 7636 の要求は、節に合う一覧に追加してください。1つの一覧は12件までにしてください。一覧に13件を入れると、Lyren のビルドが `limit depth` で失敗するためです。一覧が12件を超える場合は、一覧を分けて `all_requirements` に連結してください。
+   文書が未宣言の場合は、先に文書を宣言します。
 
-3. 節番号・強さ・原文を、`standards/documents.lyr` の URL にある原文書と照合します。検査はこの照合をしません。文書が未宣言の場合は、`ids.lyr` の `document_id` にも追加します。さらに `documents.lyr` の `all_documents`・`document_number`・`document_of` に追加します。`emit.lyr` では `let env.ids.(...)` で識別子を import し、`document_item` に追加します。また `requirements.lyr` にその文書の一覧を作り、`all_requirements` に連結します。
+   - `ids.lyr` の `document_id` に識別子を追加する
+   - `documents.lyr` の `all_documents`・`document_number`・`document_of` に追加する
+   - `emit.lyr` の `let env.ids.(...)` で識別子を import して `document_item` に追加する
+   - `requirements.lyr` の `let env.ids.(...)` で識別子を import する
 
    原文は次のように引用してください。
 
@@ -115,8 +119,16 @@
    - 箇条書きの項目は、導入文の後に項目を続けて引用する。例は "The authorization server MUST: verify that the authorization code is valid"
    - 改行と連続する空白は、空白1つに置き換える
 
-4. `proofs/` の定理の主張を読んで、扱いを決めます。定理の名前から判断しないでください。定理が要求の一部しか示さない場合は `partly` にします。`requirements.lyr` の `treatment_of` に分岐を追加し、説明は英語と日本語の両方を書きます。引用できるのは `proofs/` の名前だけです。
-5. `standards/render.lyr` の `let env.ids.(...)` で識別子を import して、`requirement_name` に分岐を追加します。
+3. `proofs/` の定理の主張を読んで、扱いを決めます。定理の名前から判断しないでください。定理が要求の一部しか示さない場合は `partly` にします。扱いの説明は英語と日本語の両方を書きます。引用できるのは `proofs/` の名前だけです。
+4. `standards/requirements.lyr` の `requirement_of` に分岐を追加します。分岐には `name`・`document`・`section`・`strength`・`text`・`versions`・`treatment` の欄を書きます。分岐の識別子は `ids.code_reuse_denied` のような修飾名で書きます。この識別子の import は不要です。`name` には識別子と同じ文字列を指定します。`met` のようにまだ import していないコンストラクターは、`let env.types.(...)` に追加します。
+5. `standards/requirements.lyr` の配列の1つに、識別子を修飾名で1行追加します。次に、`each_requirement` にあるその配列の範囲の終わりを配列の件数に合わせます。範囲は `rfc7636_sections_4_1_to_4_3[0..6]` のように書きます。終わりが件数より大きいと、`lyr check` が `This range ends past the last element` で止まります。終わりが件数より小さいと、検査は要求の漏れを見つけて `completeness` の段階で失敗します。
+
+   配列は文書と節ごとに分かれています。たとえば `rfc7636_sections_4_1_to_4_3` は RFC 7636 の 4.1 節から 4.3 節の要求の配列です。`each_requirement` は配列を順に処理します。文書と節に合う配列を選んでください。
+
+   1つの配列は10件以下にしてください。配列が10件を超える場合は、配列を分けて新しい配列を `each_requirement` に加えてください。配列の長さの上限は、要求の総数が増えると下がります。1つの配列を10件以下にした測定では、要求の合計が94件まで `lyr build` が成功しました。この測定は `code_reuse_denied` の宣言を複写して実施しました。そのため、宣言の長さや形によって上限は変わる可能性があります。上限に当たった場合も `lyr check` は成功します。このとき `lyr build` は `Not compiled: the generator's limit on text literals was reached` と `limit steps` を出力します。
+
+   新しい文書の場合は、その文書の配列を作って `each_requirement` に加えます。宣言済みの文書の要求を追加する場合は、`render.lyr` と `emit.lyr` を編集しません。
+
 6. 英語と日本語の対応表を再生成します。出力は一時ファイルに書き込み、その後で生成先に移動します。出力先に直接リダイレクトすると、プログラムが実行される前にファイルが空になります。そのため生成に失敗すると、空のファイルが残ります。
 
    Linux x86_64 で再生成します。
@@ -137,7 +149,7 @@
      mv generated/standards/conformance.ja.md.tmp generated/standards/conformance.ja.md
    ```
 
-7. `mutations/standards/` のすべてのパッチが適用できることを確認します。一部のパッチは、編集した行を変更対象にしています。たとえば `drop-requirement.patch` と `repeat-requirement.patch` は `oauth21_requirements` の一覧を変更します。次のコマンドが報告したパッチは作り直してください。
+7. `mutations/standards/` のすべてのパッチが適用できることを確認します。一部のパッチは、編集した行を変更対象にしています。たとえば `drop-requirement.patch` と `repeat-requirement.patch` は配列 `oauth21_sections_7_5_3_and_10_2` を変更します。`drop-requirement.patch` は `each_requirement` にあるこの配列の範囲も変更します。`drop-treatment-arm.patch` は `requirement_of` の分岐を削除します。次のコマンドが報告したパッチは作り直してください。
 
    ```sh
    for patch in mutations/standards/*.patch; do

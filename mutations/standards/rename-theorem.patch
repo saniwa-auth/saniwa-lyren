@@ -1,9 +1,9 @@
 diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 --- a/standards/requirements.lyr
 +++ b/standards/requirements.lyr
-@@ -73,7 +73,7 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
-   | code_reuse_denied ->
-     partly (
+@@ -203,7 +203,7 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
+     versions := both_versions,
+     treatment := partly (
        proof "replies" "accepted_only_on_exchange",
 -      cons (proof "properties" "at_most_once", nil),
 +      cons (proof "properties" "at_most_twice", nil),
