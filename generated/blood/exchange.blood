@@ -88,8 +88,15 @@ pub struct EmptyIdentifier {}
 pub struct TimeOverflow {}
 
 @derive(Copy, Eq, Show)
+pub enum ClientKind {
+    Confidential,
+    Public,
+}
+
+@derive(Copy, Eq, Show)
 pub enum ClientAuthentication {
     Authenticated,
+    NoCredentials,
     Unauthenticated,
 }
 
@@ -97,6 +104,12 @@ pub enum ClientAuthentication {
 pub enum ClientMatch {
     SameClient,
     DifferentClient,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ClientCheck {
+    ClientAccepted,
+    ClientRejected,
 }
 
 @derive(Copy, Eq, Show)
@@ -126,9 +139,23 @@ pub enum RedirectCheck {
 }
 
 @derive(Copy, Eq, Show)
+pub enum CodeChallenge {
+    WithChallenge,
+    WithoutChallenge,
+}
+
+@derive(Copy, Eq, Show)
 pub enum VerifierMatch {
     VerifierMatches,
     VerifierDiffers,
+    NoVerifier,
+}
+
+@derive(Copy, Eq, Show)
+pub enum VerifierCheck {
+    VerifierAllowed,
+    VerifierMismatch,
+    VerifierUnpaired,
 }
 
 @derive(Copy, Eq, Show)
@@ -146,11 +173,25 @@ pub enum Redemption {
     RejectRequest,
 }
 
+@derive(Copy, Eq, Show)
+pub enum NoncePresence {
+    WithNonce,
+    WithoutNonce,
+}
+
+@derive(Copy, Eq, Show)
+pub enum IssueCheck {
+    IssueAllowed,
+    ChallengeMissing,
+}
+
 @derive(Eq, Show)
 pub struct Grant {
     pub client: ClientId,
     pub expires_at: Time,
     pub version: OauthVersion,
+    pub challenge: CodeChallenge,
+    pub kind: ClientKind,
 }
 
 @derive(Eq, Show)
@@ -198,6 +239,9 @@ pub struct Issuance {
     pub client: ClientId,
     pub expires_at: Time,
     pub version: OauthVersion,
+    pub challenge: CodeChallenge,
+    pub kind: ClientKind,
+    pub nonce: NoncePresence,
 }
 
 @derive(Eq, Show)
@@ -297,33 +341,107 @@ pub fn check_redirect(oauth_version: OauthVersion, redirect_match: RedirectMatch
     }
 }
 
-pub fn decide(
+pub fn check_client(
+    client_match: ClientMatch,
+    client_kind: ClientKind,
     client_authentication: ClientAuthentication,
+) -> ClientCheck {
+    match client_authentication {
+        .Authenticated => ClientCheck.ClientAccepted,
+        .NoCredentials => match client_match {
+            .SameClient => match client_kind {
+                .Confidential => ClientCheck.ClientRejected,
+                .Public => ClientCheck.ClientAccepted,
+            },
+            .DifferentClient => ClientCheck.ClientAccepted,
+        },
+        .Unauthenticated => ClientCheck.ClientRejected,
+    }
+}
+
+pub fn check_absent_pair(oauth_version: OauthVersion, client_kind: ClientKind) -> VerifierCheck {
+    match oauth_version {
+        .Oauth20 => match client_kind {
+            .Confidential => VerifierCheck.VerifierAllowed,
+            .Public => VerifierCheck.VerifierUnpaired,
+        },
+        .Oauth21 => VerifierCheck.VerifierUnpaired,
+    }
+}
+
+pub fn check_verifier(
+    oauth_version: OauthVersion,
+    client_kind: ClientKind,
+    code_challenge: CodeChallenge,
+    verifier_match: VerifierMatch,
+) -> VerifierCheck {
+    match code_challenge {
+        .WithChallenge => match verifier_match {
+            .VerifierMatches => VerifierCheck.VerifierAllowed,
+            .VerifierDiffers => VerifierCheck.VerifierMismatch,
+            .NoVerifier => VerifierCheck.VerifierMismatch,
+        },
+        .WithoutChallenge => match verifier_match {
+            .VerifierMatches => VerifierCheck.VerifierUnpaired,
+            .VerifierDiffers => VerifierCheck.VerifierUnpaired,
+            .NoVerifier => check_absent_pair(oauth_version, client_kind),
+        },
+    }
+}
+
+pub fn decide(
+    client_check: ClientCheck,
     client_match: ClientMatch,
     code_status: CodeStatus,
     redirect_check: RedirectCheck,
-    verifier_match: VerifierMatch,
+    verifier_check: VerifierCheck,
     timeliness: Timeliness,
 ) -> Redemption {
-    match client_authentication {
-        .Authenticated => match client_match {
+    match client_check {
+        .ClientAccepted => match client_match {
             .SameClient => match redirect_check {
-                .RedirectAllowed => match verifier_match {
-                    .VerifierMatches => match code_status {
+                .RedirectAllowed => match verifier_check {
+                    .VerifierAllowed => match code_status {
                         .CodeUnused => match timeliness {
                             .InTime => Redemption.Redeem,
                             .Expired => Redemption.RejectGrant,
                         },
                         .CodeRedeemed => Redemption.ReportReplay,
                     },
-                    .VerifierDiffers => Redemption.RejectGrant,
+                    .VerifierMismatch => Redemption.RejectGrant,
+                    .VerifierUnpaired => Redemption.RejectRequest,
                 },
-                .RedirectMismatch => Redemption.RejectGrant,
+                .RedirectMismatch => match verifier_check {
+                    .VerifierAllowed => Redemption.RejectGrant,
+                    .VerifierMismatch => Redemption.RejectGrant,
+                    .VerifierUnpaired => Redemption.RejectRequest,
+                },
                 .RedirectMissing => Redemption.RejectRequest,
             },
             .DifferentClient => Redemption.RejectGrant,
         },
-        .Unauthenticated => Redemption.RejectClient,
+        .ClientRejected => Redemption.RejectClient,
+    }
+}
+
+pub fn check_issue(
+    oauth_version: OauthVersion,
+    client_kind: ClientKind,
+    code_challenge: CodeChallenge,
+    nonce_presence: NoncePresence,
+) -> IssueCheck {
+    match code_challenge {
+        .WithChallenge => IssueCheck.IssueAllowed,
+        .WithoutChallenge => match oauth_version {
+            .Oauth20 => match client_kind {
+                .Confidential => match nonce_presence {
+                    .WithNonce => IssueCheck.IssueAllowed,
+                    .WithoutNonce => IssueCheck.ChallengeMissing,
+                },
+                .Public => IssueCheck.ChallengeMissing,
+            },
+            .Oauth21 => IssueCheck.ChallengeMissing,
+        },
     }
 }
 
@@ -353,6 +471,8 @@ pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
                     client: issuance.client.clone(),
                     expires_at: issuance.expires_at,
                     version: issuance.version,
+                    challenge: issuance.challenge,
+                    kind: issuance.kind,
                 }),
             ),
             tokens: state.tokens.clone(),
@@ -485,6 +605,7 @@ pub fn ruled(
 pub fn unknown_code_reply(client_authentication: ClientAuthentication) -> Reply {
     match client_authentication {
         .Authenticated => Reply.InvalidGrant,
+        .NoCredentials => Reply.InvalidGrant,
         .Unauthenticated => Reply.InvalidClient,
     }
 }
@@ -495,54 +616,106 @@ pub fn present_at(state: State, presentation: Presentation, code_state: CodeStat
             Verdict { reply: unknown_code_reply(presentation.authentication), outcome: Outcome.NoEvent }
         },
         .Unused(grant) => {
-            let redemption = match presentation.authentication {
-                .Authenticated => {
+            let client_check = check_client(
+                match_client(presentation.client, grant.client),
+                grant.kind,
+                presentation.authentication,
+            )
+            let redemption = match client_check {
+                .ClientAccepted => {
                     let client_match = match_client(presentation.client, grant.client)
                     match client_match {
                         .SameClient => {
                             let redirect_check = check_redirect(grant.version, presentation.redirect)
                             match redirect_check {
-                                .RedirectAllowed => match presentation.verifier {
-                                    .VerifierMatches => {
-                                        let timeliness = timeliness_at(state.clock, grant.expires_at)
-                                        match timeliness {
-                                            .InTime => Redemption.Redeem,
-                                            .Expired => Redemption.RejectGrant,
-                                        }
-                                    },
-                                    .VerifierDiffers => Redemption.RejectGrant,
+                                .RedirectAllowed => {
+                                    let verifier_check = check_verifier(
+                                        grant.version,
+                                        grant.kind,
+                                        grant.challenge,
+                                        presentation.verifier,
+                                    )
+                                    match verifier_check {
+                                        .VerifierAllowed => {
+                                            let timeliness = timeliness_at(state.clock, grant.expires_at)
+                                            match timeliness {
+                                                .InTime => Redemption.Redeem,
+                                                .Expired => Redemption.RejectGrant,
+                                            }
+                                        },
+                                        .VerifierMismatch => Redemption.RejectGrant,
+                                        .VerifierUnpaired => Redemption.RejectRequest,
+                                    }
                                 },
-                                .RedirectMismatch => Redemption.RejectGrant,
+                                .RedirectMismatch => {
+                                    let verifier_check2 = check_verifier(
+                                        grant.version,
+                                        grant.kind,
+                                        grant.challenge,
+                                        presentation.verifier,
+                                    )
+                                    match verifier_check2 {
+                                        .VerifierAllowed => Redemption.RejectGrant,
+                                        .VerifierMismatch => Redemption.RejectGrant,
+                                        .VerifierUnpaired => Redemption.RejectRequest,
+                                    }
+                                },
                                 .RedirectMissing => Redemption.RejectRequest,
                             }
                         },
                         .DifferentClient => Redemption.RejectGrant,
                     }
                 },
-                .Unauthenticated => Redemption.RejectClient,
+                .ClientRejected => Redemption.RejectClient,
             }
             ruled(redemption, state, presentation, grant, code_state)
         },
         .Used(spent) => {
-            let redemption2 = match presentation.authentication {
-                .Authenticated => {
+            let client_check2 = check_client(
+                match_client(presentation.client, spent.granted.client),
+                spent.granted.kind,
+                presentation.authentication,
+            )
+            let redemption2 = match client_check2 {
+                .ClientAccepted => {
                     let client_match2 = match_client(presentation.client, spent.granted.client)
                     match client_match2 {
                         .SameClient => {
                             let redirect_check2 = check_redirect(spent.granted.version, presentation.redirect)
                             match redirect_check2 {
-                                .RedirectAllowed => match presentation.verifier {
-                                    .VerifierMatches => Redemption.ReportReplay,
-                                    .VerifierDiffers => Redemption.RejectGrant,
+                                .RedirectAllowed => {
+                                    let verifier_check3 = check_verifier(
+                                        spent.granted.version,
+                                        spent.granted.kind,
+                                        spent.granted.challenge,
+                                        presentation.verifier,
+                                    )
+                                    match verifier_check3 {
+                                        .VerifierAllowed => Redemption.ReportReplay,
+                                        .VerifierMismatch => Redemption.RejectGrant,
+                                        .VerifierUnpaired => Redemption.RejectRequest,
+                                    }
                                 },
-                                .RedirectMismatch => Redemption.RejectGrant,
+                                .RedirectMismatch => {
+                                    let verifier_check4 = check_verifier(
+                                        spent.granted.version,
+                                        spent.granted.kind,
+                                        spent.granted.challenge,
+                                        presentation.verifier,
+                                    )
+                                    match verifier_check4 {
+                                        .VerifierAllowed => Redemption.RejectGrant,
+                                        .VerifierMismatch => Redemption.RejectGrant,
+                                        .VerifierUnpaired => Redemption.RejectRequest,
+                                    }
+                                },
                                 .RedirectMissing => Redemption.RejectRequest,
                             }
                         },
                         .DifferentClient => Redemption.RejectGrant,
                     }
                 },
-                .Unauthenticated => Redemption.RejectClient,
+                .ClientRejected => Redemption.RejectClient,
             }
             ruled(redemption2, state, presentation, spent.granted, code_state)
         },
@@ -557,11 +730,19 @@ pub fn issue_at(issuance: Issuance, code_state: CodeState) -> Outcome {
     }
 }
 
+pub fn issue_checked(issue_check: IssueCheck, verdict: Verdict) -> Verdict {
+    match issue_check {
+        .IssueAllowed => verdict.clone(),
+        .ChallengeMissing => Verdict { reply: Reply.InvalidRequest, outcome: Outcome.NoEvent },
+    }
+}
+
 pub fn rule(state: State, command: Command) -> Verdict {
     match command {
-        .IssueCode(issuance) => {
-            numbered(issue_at(issuance, state_codes_at(state.codes, issuance.code)))
-        },
+        .IssueCode(issuance) => issue_checked(
+            check_issue(issuance.version, issuance.kind, issuance.challenge, issuance.nonce),
+            numbered(issue_at(issuance, state_codes_at(state.codes, issuance.code))),
+        ),
         .ExchangeCode(presentation) => {
             present_at(state, presentation, state_codes_at(state.codes, presentation.code))
         },

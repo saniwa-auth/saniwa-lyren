@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -270,7 +270,13 @@
+@@ -314,7 +314,15 @@
      table: Map<AuthorizationCode, CodeState>,
      key: AuthorizationCode,
  ) -> CodeState {
@@ -10,6 +10,8 @@
 +            client: ClientId { text: key.text.clone() },
 +            expires_at: Time.new(0),
 +            version: OauthVersion.Oauth20,
++            challenge: CodeChallenge.WithChallenge,
++            kind: ClientKind.Confidential,
 +        },
 +    )
  }

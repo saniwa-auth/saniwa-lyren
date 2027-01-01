@@ -18,6 +18,9 @@ fn sample_issuance() -> Issuance fails { EmptyIdentifier } {
         client: sample_client()?,
         expires_at: Time.new(1),
         version: OauthVersion.Oauth21,
+        challenge: CodeChallenge.WithChallenge,
+        kind: ClientKind.Confidential,
+        nonce: NoncePresence.WithoutNonce,
     }
 }
 
@@ -28,6 +31,8 @@ fn sample_exchange() -> Event fails { EmptyIdentifier } {
             client: sample_client()?,
             expires_at: Time.new(1),
             version: OauthVersion.Oauth21,
+            challenge: CodeChallenge.WithChallenge,
+            kind: ClientKind.Confidential,
         },
         token: sample_token()?,
     })

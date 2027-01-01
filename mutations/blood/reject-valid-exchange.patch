@@ -1,8 +1,8 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -311,7 +311,7 @@
-                 .RedirectAllowed => match verifier_match {
-                     .VerifierMatches => match code_status {
+@@ -403,7 +403,7 @@
+                 .RedirectAllowed => match verifier_check {
+                     .VerifierAllowed => match code_status {
                          .CodeUnused => match timeliness {
 -                            .InTime => Redemption.Redeem,
 +                            .InTime => Redemption.RejectGrant,

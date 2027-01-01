@@ -1,9 +1,9 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -319,7 +319,7 @@
-                     .VerifierDiffers => Redemption.RejectGrant,
+@@ -416,7 +416,7 @@
+                     .VerifierMismatch => Redemption.RejectGrant,
+                     .VerifierUnpaired => Redemption.RejectRequest,
                  },
-                 .RedirectMismatch => Redemption.RejectGrant,
 -                .RedirectMissing => Redemption.RejectRequest,
 +                .RedirectMissing => Redemption.Redeem,
              },
