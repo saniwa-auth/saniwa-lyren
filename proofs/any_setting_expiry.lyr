@@ -10,6 +10,7 @@ let env.redemption.(
 )
 let env.model.(
   absent, code_state, exchange_code, grant, no_event, outcome, presentation, spent, unused, used,
+  verdict,
 )
 let env.rules.(answer, exchange_with, judge, match_client, rule, timeliness_at)
 let env.history.(advance, run, world)
@@ -93,10 +94,10 @@ let grant_in : code_state -> grant :=
 let expired_rule :
   forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
     w.current.codes p.code = unused g -> g.expires_at <= w.current.clock ->
-    rule cfg w.current (exchange_code p) = no_event :=
+    (rule cfg w.current (exchange_code p)).outcome = no_event :=
   opaque
     | cfg w p g open late ->
-      present_cases cfg w.current p (| (o : outcome) -> o = no_event) (
+      present_cases cfg w.current p (| (x : verdict) -> x.outcome = no_event) (
         | (q : absent = w.current.codes p.code) -> refl
       ) (
         | (held : grant) (q : unused held = w.current.codes p.code) ->

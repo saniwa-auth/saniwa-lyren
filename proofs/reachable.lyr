@@ -15,11 +15,11 @@ let env.model.(
   absent, active, code_exchanged, code_issued, code_state, command, event, exchange_code,
   exchange_record, grant, happened, issuance, issue_code, issued_token, no_event, no_token,
   outcome, pass_time, presentation, replay_detected, replay_record, revoked, spent, state,
-  time_passed, token_of, token_slot, token_status, unused, used,
+  time_passed, token_of, token_slot, token_status, unused, used, verdict,
 )
 let env.rules.(
-  answer, exchange_with, issue_at, judge, match_client, present_at, replay_of, rule,
-  timeliness_at,
+  answer, exchange_with, issue_at, judge, match_client, present_at, replay_of, rule, ruled,
+  timeliness_at, unknown_code_reply,
 )
 let env.apply.(revoke)
 let env.history.(advance, evolve, not_replayed, reach, replay_mark, replayed, run, start, world)
@@ -462,12 +462,13 @@ let {pub} exchange_cases :
       ) (w.tokens p.token) refl
 
 let {pub} present_cases :
-  forall (g : settings) (w : state) (p : presentation) (goal : outcome -> type 0) ->
-    (absent = w.codes p.code -> goal no_event) ->
+  forall (g : settings) (w : state) (p : presentation) (goal : verdict -> type 0) ->
+    (absent = w.codes p.code ->
+      goal (reply := unknown_code_reply p.authentication, outcome := no_event)) ->
     (forall (held : grant) -> unused held = w.codes p.code ->
-      goal (answer (judge g w.clock p held code_unused) w p held (unused held))) ->
+      goal (ruled (judge g w.clock p held code_unused) w p held (unused held))) ->
     (forall (s : spent) -> used s = w.codes p.code ->
-      goal (answer (judge g w.clock p s.granted code_redeemed) w p s.granted (used s))) ->
+      goal (ruled (judge g w.clock p s.granted code_redeemed) w p s.granted (used s))) ->
     goal (present_at g w p (w.codes p.code)) :=
   opaque
     | g w p goal none open closed ->
@@ -541,10 +542,10 @@ let sound_issue :
 
 let sound_present :
   forall (g : settings) (w : state) (p : presentation) ->
-    all_of (allowed w) (rule g w (exchange_code p)) :=
+    all_of (allowed w) (rule g w (exchange_code p)).outcome :=
   opaque
     | g w p ->
-      present_cases g w p (| (o : outcome) -> all_of (allowed w) o) (
+      present_cases g w p (| (v : verdict) -> all_of (allowed w) v.outcome) (
         | (q : absent = w.codes p.code) -> refl
       ) (
         | (held : grant) (q : unused held = w.codes p.code) ->
@@ -578,10 +579,10 @@ let sound_present :
       )
 
 let {pub} sound :
-  forall (g : settings) (w : state) (c : command) -> all_of (allowed w) (rule g w c) :=
+  forall (g : settings) (w : state) (c : command) -> all_of (allowed w) (rule g w c).outcome :=
   opaque
     | g w c ->
-      elim (| (y : command) -> all_of (allowed w) (rule g w y)) (
+      elim (| (y : command) -> all_of (allowed w) (rule g w y).outcome) (
         | (i : issuance) -> sound_issue w i (w.codes i.code) refl
       ) (
         | (p : presentation) -> sound_present g w p
@@ -633,7 +634,7 @@ let {pub} start_good : good start :=
 let {pub} run_keeps :
   forall (cfg : settings) (w : world) (c : command) -> good w -> good (run cfg w c) :=
   opaque
-    | cfg w c h -> keeps_outcome w (rule cfg w.current c) (sound cfg w.current c) h
+    | cfg w c h -> keeps_outcome w (rule cfg w.current c).outcome (sound cfg w.current c) h
 
 let {pub} always_good :
   forall (cfg : settings) (commands : nat -> command) (n : nat) -> good (reach cfg commands n) :=

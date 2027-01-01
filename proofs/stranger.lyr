@@ -14,7 +14,7 @@ let env.redemption.(
 )
 let env.model.(
   absent, code_state, exchange_code, grant, happened, no_event, outcome, presentation,
-  replay_detected, spent, unused, used,
+  replay_detected, spent, unused, used, verdict,
 )
 let env.rules.(exchange_with, judge, match_client, replay_of, rule, timeliness_at)
 let env.history.(world)
@@ -118,10 +118,10 @@ let {pub} stranger_rule :
     (forall (s : spent) -> used s = w.current.codes p.code ->
       (on_other_client_replay cfg = reject_only -> 1 <= 0) ->
       goal (happened (replay_detected (code := p.code, token := s.token)))) ->
-    goal (rule cfg w.current (exchange_code p)) :=
+    goal (rule cfg w.current (exchange_code p)).outcome :=
   opaque
     | cfg w p g issued other goal nothing reported ->
-      present_cases cfg w.current p goal (
+      present_cases cfg w.current p (| (v : verdict) -> goal v.outcome) (
         | (q : absent = w.current.codes p.code) -> nothing
       ) (
         | (held : grant) (q : unused held = w.current.codes p.code) ->

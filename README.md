@@ -18,6 +18,9 @@ The model starts from an empty state and runs one command at a time. A command i
 - `expired_unused_changes_nothing`: A request with an expired and unused code changes nothing.
 - `stranger_never_exchanges` and `stranger_gets_no_token`: A request from a client other than the original one exchanges nothing and issues no token.
 - `stranger_unused_changes_nothing`: A request from another client with an unused code changes nothing.
+- `owner_replay_is_detected`: The rules record a replay when the authenticated original client presents a used code with the matching `redirect_uri` and `code_verifier`.
+- `accepted_only_on_exchange`: The rules accept an exchange request only if they exchange an unused code.
+- `unauthenticated_gets_invalid_client`: An unauthenticated exchange request gets `invalid_client` and changes nothing.
 
 The original client is the client that received the code.
 
@@ -38,7 +41,9 @@ One setting controls what the rules do when another client presents a used code.
 
 ## Mechanism
 
-The rules in `spec/` take a state and a command and return either an event or nothing. A separate function applies the event to the state.
+The rules in `spec/` take a state and a command. They return a reply and at most one event. A separate function applies the event to the state.
+
+The reply is `accepted`, `invalid_client`, `invalid_grant` or `host_reused_number`. The last value reports that the host chose a code or token number that is already in use. It is not an error for the client.
 
 For an exchange request, the rules call the decision function `decide`. The function takes the setting and six two-valued facts. It returns `redeem`, `report_replay`, `reject_client` or `reject_grant`.
 
@@ -60,7 +65,8 @@ The check script also confirms that broken rules fail:
 - The model does not describe concurrent execution.
 - The model does not distinguish public clients from confidential clients.
 - The host chooses each token number. The rules exchange nothing if the number is already in use.
-- No general theorem states that `reject_only` records every replay by the original client. `proofs/examples.lyr` shows only a concrete case.
+- The agreement check does not cover the reply, because the runtime code contains only the decision.
+- The proofs are close to the capacity of the Lyren checker. Larger rules may need a different proof structure.
 - The checks trust `runtime/main.lyr` and `runtime/evidence.lyr`. These programs print the table and the cited theorems. They list their input values by hand.
 - The check script verifies only that each cited theorem exists and checks. A person has to confirm that each description matches its theorem.
 
