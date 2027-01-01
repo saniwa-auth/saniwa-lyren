@@ -6,7 +6,7 @@
 
 `standards/` は、このリポジトリが標準仕様の要求をどう扱うかを Lyren で宣言します。プログラムがこの宣言から対応表を生成します。対応表には [英語版](../../generated/standards/conformance.md) と [日本語版](../../generated/standards/conformance.ja.md) があります。
 
-`standards/` がいま宣言している要求は6件だけです。これは対象の標準仕様の全要求ではありません。規則の正本は `spec/` のままです。`standards/` は規則を変えません。
+`standards/` はいま、認可コードの発行と交換に関する RFC 6749 と RFC 7636 の要求を宣言しています。`standards/` は OAuth 2.1 の草案の要求も一部だけ宣言しています。`standards/` が宣言している要求は、対象の標準仕様の全要求ではありません。規則の正本は `spec/` のままです。`standards/` は規則を変えません。
 
 ## 宣言の内容
 
@@ -36,9 +36,14 @@
 要求は、文書から引用した1つの記述です。`standards/requirements.lyr` は、要求ごとに次の項目を記録します。
 
 - 引用元の文書と節番号
-- 強さ: `must`・`must_not`・`should`・`should_not`
+- 強さ: `must`・`must_not`・`should`・`should_not`・`may`・`unstated`
+  - 原文の REQUIRED・RECOMMENDED・OPTIONAL は、それぞれ `must`・`should`・`may` として宣言する
+  - 引用した文に MUST などの RFC 2119 の要求語がない場合は、`unstated` を宣言する。エラーコードの定義がその例
+  - 1つの文に要求語が複数ある場合は、宣言する要求にかかる要求語の強さを宣言する。文を1つの要求として宣言する場合は、最も強い要求語の強さを宣言する
 - 原文
 - 対象の区分: `both_versions`・`only_2_0`・`only_2_1`
+  - RFC の要求が OAuth 2.1 の草案と矛盾する場合は、`only_2_0` を宣言する。草案がその点をどう定めているかは、扱いの説明に書く。たとえば草案は `plain` を禁止しているため、`challenge_method_defaults_to_plain` の区分は `only_2_0`
+  - RFC の文言が草案の文言と違っていても要求が草案と矛盾しない場合は、`both_versions` を宣言する
 
 同じファイルは、要求ごとに扱いを1つ宣言します。扱いは次の5種類です。
 
@@ -48,7 +53,7 @@
 - `unaddressed`: このプロジェクトは要求に対応していない。理由を説明する。対応表の表示は「未対応」
 - `not_applicable`: 要求はこのプロジェクトに当てはまらない。理由を説明する。対応表の表示は「対象外」
 
-`met` と `partly` は定理を1つ以上引用します。宣言している6件の扱いは、すべて `partly` です。
+`met` と `partly` は定理を1つ以上引用します。`met` と宣言した要求はまだありません。
 
 ### 設計判断
 
@@ -97,10 +102,21 @@
 コマンドはリポジトリのルートディレクトリで実行してください。事前に [証明の検査](../../README.ja.md#証明の検査) の手順で Lyren をインストールしてください。
 
 1. `standards/ids.lyr` の `requirement_id` に識別子を追加します。
-2. `standards/requirements.lyr` の `let env.ids.(...)` で識別子を import します。`all_requirements` に識別子を追加し、`requirement_of` に分岐を追加します。`must_not` や `met` のようにまだ import していないコンストラクターは、`let env.types.(...)` に追加します。
-3. 節番号・強さ・原文を、`standards/documents.lyr` の URL にある原文書と照合します。検査はこの照合をしません。文書が未宣言の場合は、`ids.lyr` の `document_id` にも追加します。さらに `documents.lyr` の `all_documents`・`document_number`・`document_of` と、`emit.lyr` の `document_item` に追加します。
+2. `standards/requirements.lyr` の `let env.ids.(...)` で識別子を import します。該当する文書の一覧に識別子を追加し、`requirement_of` に分岐を追加します。`met` のようにまだ import していないコンストラクターは、`let env.types.(...)` に追加します。
+
+   `all_requirements` は、文書と節ごとの6つの一覧を連結します。6つの一覧は `rfc6749_sections_2_and_3`・`rfc6749_section_4`・`rfc6749_sections_5_and_10`・`rfc7636_sections_4_1_to_4_4`・`rfc7636_sections_4_5_and_4_6`・`oauth21_requirements` です。RFC 6749 と RFC 7636 の要求は、節に合う一覧に追加してください。1つの一覧は12件までにしてください。一覧に13件を入れると、Lyren のビルドが `limit depth` で失敗するためです。一覧が12件を超える場合は、一覧を分けて `all_requirements` に連結してください。
+
+3. 節番号・強さ・原文を、`standards/documents.lyr` の URL にある原文書と照合します。検査はこの照合をしません。文書が未宣言の場合は、`ids.lyr` の `document_id` にも追加します。さらに `documents.lyr` の `all_documents`・`document_number`・`document_of` に追加します。`emit.lyr` では `let env.ids.(...)` で識別子を import し、`document_item` に追加します。また `requirements.lyr` にその文書の一覧を作り、`all_requirements` に連結します。
+
+   原文は次のように引用してください。
+
+   - 適用条件を含めて、文全体を引用する
+     - 例外: 1つの文が述べる複数の要求を別々の要求として宣言する場合は、要求ごとに該当する部分だけを引用してもよい
+   - 箇条書きの項目は、導入文の後に項目を続けて引用する。例は "The authorization server MUST: verify that the authorization code is valid"
+   - 改行と連続する空白は、空白1つに置き換える
+
 4. `proofs/` の定理の主張を読んで、扱いを決めます。定理の名前から判断しないでください。定理が要求の一部しか示さない場合は `partly` にします。`requirements.lyr` の `treatment_of` に分岐を追加し、説明は英語と日本語の両方を書きます。引用できるのは `proofs/` の名前だけです。
-5. `standards/emit.lyr` で識別子を import して、`requirement_item` に分岐を追加します。
+5. `standards/render.lyr` の `let env.ids.(...)` で識別子を import して、`requirement_name` に分岐を追加します。
 6. 英語と日本語の対応表を再生成します。出力は一時ファイルに書き込み、その後で生成先に移動します。出力先に直接リダイレクトすると、プログラムが実行される前にファイルが空になります。そのため生成に失敗すると、空のファイルが残ります。
 
    Linux x86_64 で再生成します。
@@ -121,7 +137,7 @@
      mv generated/standards/conformance.ja.md.tmp generated/standards/conformance.ja.md
    ```
 
-7. `mutations/standards/` のすべてのパッチが適用できることを確認します。一部のパッチは、編集した行を変更対象にしています。たとえば `drop-requirement.patch` と `repeat-requirement.patch` は `all_requirements` の末尾を変更します。次のコマンドが報告したパッチは作り直してください。
+7. `mutations/standards/` のすべてのパッチが適用できることを確認します。一部のパッチは、編集した行を変更対象にしています。たとえば `drop-requirement.patch` と `repeat-requirement.patch` は `oauth21_requirements` の一覧を変更します。次のコマンドが報告したパッチは作り直してください。
 
    ```sh
    for patch in mutations/standards/*.patch; do

@@ -1,12 +1,12 @@
 diff --git a/generated/standards/conformance.md b/generated/standards/conformance.md
 --- a/generated/standards/conformance.md
 +++ b/generated/standards/conformance.md
-@@ -103,7 +103,7 @@ Theorems:
+@@ -477,7 +477,7 @@ What remains: The theorems show this for two examples and not for every state. T
+ - Maturity: Internet-Draft. This document is a draft, not a published standard.
+ - URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
  
- What remains: The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.
- 
--### Section 7.5.3, SHOULD NOT
-+### Section 7.5.3, MUST NOT
+-### Section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
++### Section 7.5.3, MUST NOT: `invalid_replay_keeps_tokens`
  
  > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
  

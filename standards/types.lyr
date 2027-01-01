@@ -27,6 +27,8 @@ let {pub} strength := (
   | must_not
   | should
   | should_not
+  | may
+  | unstated
 )
 
 let {pub} version_scope := (

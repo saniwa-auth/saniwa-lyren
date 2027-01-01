@@ -1,31 +1,237 @@
 let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref))
 let env.std.(list, list.(cons, nil))
 let env.ids.(
-  code_reuse_denied, code_reuse_revokes, invalid_replay_keeps_tokens, oauth21_draft,
-  redirect_uri_compatibility, redirect_uri_enforced, requirement_id, rfc6749, rfc7636,
-  verifier_mismatch_rejected,
+  basic_authentication_is_supported, basic_failure_returns_401, challenge_is_bound_to_code,
+  challenge_is_not_exposed, challenge_is_required, challenge_method_defaults_to_plain,
+  client_authentication_is_required, client_id_alone_is_not_authentication,
+  client_uses_one_authentication_method, client_uses_s256, clients_with_credentials_authenticate,
+  code_belongs_to_client, code_expires_shortly, code_is_bound, code_is_valid,
+  code_lifetime_is_limited, code_reuse_denied, code_reuse_revokes,
+  credentials_in_body_may_be_supported, credentials_resist_guessing, error_status_is_400,
+  grant_type_is_authorization_code, guessing_probability_is_limited,
+  included_authentication_is_checked, invalid_client_error, invalid_client_may_return_401,
+  invalid_grant_error, invalid_replay_keeps_tokens, invalid_request_error,
+  matching_verifier_continues, missing_challenge_error, oauth21_draft,
+  password_endpoints_resist_brute_force, password_requests_use_tls,
+  public_authentication_is_not_relied_on, redirect_uri_compatibility, redirect_uri_enforced,
+  requirement_id, rfc6749, rfc7636, s256_transformation, unauthenticated_client_sends_client_id,
+  unsupported_grant_type_error, unsupported_method_error, verifier_format,
+  verifier_has_enough_entropy, verifier_mismatch_rejected, verifier_uses_bound_method,
+  verifier_is_required,
 )
 let env.types.(
-  both_versions, must, only_2_0, only_2_1, partly, proof, requirement, should, should_not, treatment,
+  both_versions, host_duty, may, must, must_not, not_applicable, only_2_0, only_2_1, partly, proof,
+  requirement, should, should_not, treatment, unaddressed, unstated,
 )
 
-let {pub} all_requirements : () -> list.list requirement_id / alloc, fail oom :=
+let rfc6749_sections_2_and_3 : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    cons (
+      client_id_alone_is_not_authentication,
+      cons (
+        public_authentication_is_not_relied_on,
+        cons (
+          client_uses_one_authentication_method,
+          cons (
+            basic_authentication_is_supported,
+            cons (
+              password_requests_use_tls,
+              cons (
+                password_endpoints_resist_brute_force,
+                cons (
+                  credentials_in_body_may_be_supported,
+                  cons (
+                    clients_with_credentials_authenticate,
+                    cons (unauthenticated_client_sends_client_id, nil),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+
+let rfc6749_section_4 : () -> list.list requirement_id / alloc, fail oom :=
   | () ->
     cons (
       code_reuse_denied,
       cons (
         code_reuse_revokes,
         cons (
-          redirect_uri_enforced,
+          code_expires_shortly,
           cons (
-            verifier_mismatch_rejected,
-            cons (redirect_uri_compatibility, cons (invalid_replay_keeps_tokens, nil)),
+            code_lifetime_is_limited,
+            cons (
+              code_is_bound,
+              cons (
+                redirect_uri_enforced,
+                cons (
+                  client_authentication_is_required,
+                  cons (
+                    included_authentication_is_checked,
+                    cons (
+                      code_belongs_to_client,
+                      cons (code_is_valid, cons (grant_type_is_authorization_code, nil)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     )
 
+let rfc6749_sections_5_and_10 : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    cons (
+      invalid_client_error,
+      cons (
+        invalid_grant_error,
+        cons (
+          invalid_request_error,
+          cons (
+            unsupported_grant_type_error,
+            cons (
+              error_status_is_400,
+              cons (
+                basic_failure_returns_401,
+                cons (
+                  invalid_client_may_return_401,
+                  cons (credentials_resist_guessing, cons (guessing_probability_is_limited, nil)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+
+let rfc7636_sections_4_1_to_4_4 : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    cons (
+      verifier_format,
+      cons (
+        verifier_has_enough_entropy,
+        cons (
+          s256_transformation,
+          cons (
+            client_uses_s256,
+            cons (
+              challenge_method_defaults_to_plain,
+              cons (
+                challenge_is_required,
+                cons (
+                  challenge_is_bound_to_code,
+                  cons (
+                    challenge_is_not_exposed,
+                    cons (missing_challenge_error, cons (unsupported_method_error, nil)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+
+let rfc7636_sections_4_5_and_4_6 : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    cons (
+      verifier_is_required,
+      cons (
+        verifier_uses_bound_method,
+        cons (verifier_mismatch_rejected, cons (matching_verifier_continues, nil)),
+      ),
+    )
+
+let oauth21_requirements : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    cons (invalid_replay_keeps_tokens, cons (redirect_uri_compatibility, nil))
+
+let {pub} all_requirements : () -> list.list requirement_id / alloc, fail oom :=
+  | () ->
+    list.flatten (
+      cons (
+        rfc6749_sections_2_and_3 (),
+        cons (
+          rfc6749_section_4 (),
+          cons (
+            rfc6749_sections_5_and_10 (),
+            cons (
+              rfc7636_sections_4_1_to_4_4 (),
+              cons (rfc7636_sections_4_5_and_4_6 (), cons (oauth21_requirements (), nil)),
+            ),
+          ),
+        ),
+      )
+    )
+
 let {pub} requirement_of : ref requirement_id -> requirement :=
+  | client_id_alone_is_not_authentication -> (
+    document := rfc6749,
+    section := "2.2",
+    strength := must_not,
+    text := "The client identifier is not a secret; it is exposed to the resource owner and MUST NOT be used alone for client authentication.",
+    versions := both_versions,
+  )
+  | public_authentication_is_not_relied_on -> (
+    document := rfc6749,
+    section := "2.3",
+    strength := must_not,
+    text := "However, the authorization server MUST NOT rely on public client authentication for the purpose of identifying the client.",
+    versions := both_versions,
+  )
+  | client_uses_one_authentication_method -> (
+    document := rfc6749,
+    section := "2.3",
+    strength := must_not,
+    text := "The client MUST NOT use more than one authentication method in each request.",
+    versions := both_versions,
+  )
+  | basic_authentication_is_supported -> (
+    document := rfc6749,
+    section := "2.3.1",
+    strength := must,
+    text := "The authorization server MUST support the HTTP Basic authentication scheme for authenticating clients that were issued a client password.",
+    versions := only_2_0,
+  )
+  | password_requests_use_tls -> (
+    document := rfc6749,
+    section := "2.3.1",
+    strength := must,
+    text := "The authorization server MUST require the use of TLS as described in Section 1.6 when sending requests using password authentication.",
+    versions := both_versions,
+  )
+  | password_endpoints_resist_brute_force -> (
+    document := rfc6749,
+    section := "2.3.1",
+    strength := must,
+    text := "Since this client authentication method involves a password, the authorization server MUST protect any endpoint utilizing it against brute force attacks.",
+    versions := both_versions,
+  )
+  | credentials_in_body_may_be_supported -> (
+    document := rfc6749,
+    section := "2.3.1",
+    strength := may,
+    text := "Alternatively, the authorization server MAY support including the client credentials in the request-body using the following parameters:",
+    versions := only_2_0,
+  )
+  | clients_with_credentials_authenticate -> (
+    document := rfc6749,
+    section := "3.2.1",
+    strength := must,
+    text := "Confidential clients or other clients issued client credentials MUST authenticate with the authorization server as described in Section 2.3 when making requests to the token endpoint.",
+    versions := both_versions,
+  )
+  | unauthenticated_client_sends_client_id -> (
+    document := rfc6749,
+    section := "3.2.1",
+    strength := must,
+    text := "In the \"authorization_code\" \"grant_type\" request to the token endpoint, an unauthenticated client MUST send its \"client_id\" to prevent itself from inadvertently accepting a code intended for a client with a different \"client_id\".",
+    versions := both_versions,
+  )
   | code_reuse_denied -> (
     document := rfc6749,
     section := "4.1.2",
@@ -40,12 +246,215 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "If an authorization code is used more than once, the authorization server MUST deny the request and SHOULD revoke (when possible) all tokens previously issued based on that authorization code.",
     versions := both_versions,
   )
+  | code_expires_shortly -> (
+    document := rfc6749,
+    section := "4.1.2",
+    strength := must,
+    text := "The authorization code MUST expire shortly after it is issued to mitigate the risk of leaks.",
+    versions := both_versions,
+  )
+  | code_lifetime_is_limited -> (
+    document := rfc6749,
+    section := "4.1.2",
+    strength := should,
+    text := "A maximum authorization code lifetime of 10 minutes is RECOMMENDED.",
+    versions := both_versions,
+  )
+  | code_is_bound -> (
+    document := rfc6749,
+    section := "4.1.2",
+    strength := unstated,
+    text := "The authorization code is bound to the client identifier and redirection URI.",
+    versions := both_versions,
+  )
   | redirect_uri_enforced -> (
     document := rfc6749,
     section := "4.1.3",
     strength := must,
     text := "The authorization server MUST: ensure that the \"redirect_uri\" parameter is present if the \"redirect_uri\" parameter was included in the initial authorization request as described in Section 4.1.1, and if included ensure that their values are identical.",
     versions := only_2_0,
+  )
+  | client_authentication_is_required -> (
+    document := rfc6749,
+    section := "4.1.3",
+    strength := must,
+    text := "The authorization server MUST: require client authentication for confidential clients or for any client that was issued client credentials (or with other authentication requirements)",
+    versions := both_versions,
+  )
+  | included_authentication_is_checked -> (
+    document := rfc6749,
+    section := "4.1.3",
+    strength := must,
+    text := "The authorization server MUST: authenticate the client if client authentication is included",
+    versions := both_versions,
+  )
+  | code_belongs_to_client -> (
+    document := rfc6749,
+    section := "4.1.3",
+    strength := must,
+    text := "The authorization server MUST: ensure that the authorization code was issued to the authenticated confidential client, or if the client is public, ensure that the code was issued to \"client_id\" in the request",
+    versions := both_versions,
+  )
+  | code_is_valid -> (
+    document := rfc6749,
+    section := "4.1.3",
+    strength := must,
+    text := "The authorization server MUST: verify that the authorization code is valid",
+    versions := both_versions,
+  )
+  | grant_type_is_authorization_code -> (
+    document := rfc6749,
+    section := "4.1.3",
+    strength := must,
+    text := "Value MUST be set to \"authorization_code\".",
+    versions := both_versions,
+  )
+  | invalid_client_error -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := unstated,
+    text := "Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method).",
+    versions := both_versions,
+  )
+  | invalid_grant_error -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := unstated,
+    text := "The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.",
+    versions := both_versions,
+  )
+  | invalid_request_error -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := unstated,
+    text := "The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, or is otherwise malformed.",
+    versions := both_versions,
+  )
+  | unsupported_grant_type_error -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := unstated,
+    text := "The authorization grant type is not supported by the authorization server.",
+    versions := both_versions,
+  )
+  | error_status_is_400 -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := unstated,
+    text := "The authorization server responds with an HTTP 400 (Bad Request) status code (unless specified otherwise) and includes the following parameters with the response:",
+    versions := both_versions,
+  )
+  | basic_failure_returns_401 -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := must,
+    text := "If the client attempted to authenticate via the \"Authorization\" request header field, the authorization server MUST respond with an HTTP 401 (Unauthorized) status code and include the \"WWW-Authenticate\" response header field matching the authentication scheme used by the client.",
+    versions := both_versions,
+  )
+  | invalid_client_may_return_401 -> (
+    document := rfc6749,
+    section := "5.2",
+    strength := may,
+    text := "The authorization server MAY return an HTTP 401 (Unauthorized) status code to indicate which HTTP authentication schemes are supported.",
+    versions := both_versions,
+  )
+  | credentials_resist_guessing -> (
+    document := rfc6749,
+    section := "10.10",
+    strength := must,
+    text := "The authorization server MUST prevent attackers from guessing access tokens, authorization codes, refresh tokens, resource owner passwords, and client credentials.",
+    versions := both_versions,
+  )
+  | guessing_probability_is_limited -> (
+    document := rfc6749,
+    section := "10.10",
+    strength := must,
+    text := "The probability of an attacker guessing generated tokens (and other credentials not intended for handling by end-users) MUST be less than or equal to 2^(-128) and SHOULD be less than or equal to 2^(-160).",
+    versions := both_versions,
+  )
+  | verifier_format -> (
+    document := rfc7636,
+    section := "4.1",
+    strength := unstated,
+    text := "code_verifier = high-entropy cryptographic random STRING using the unreserved characters [A-Z] / [a-z] / [0-9] / \"-\" / \".\" / \"_\" / \"~\" from Section 2.3 of [RFC3986], with a minimum length of 43 characters and a maximum length of 128 characters.",
+    versions := both_versions,
+  )
+  | verifier_has_enough_entropy -> (
+    document := rfc7636,
+    section := "4.1",
+    strength := should,
+    text := "NOTE: The code verifier SHOULD have enough entropy to make it impractical to guess the value.",
+    versions := both_versions,
+  )
+  | s256_transformation -> (
+    document := rfc7636,
+    section := "4.2",
+    strength := unstated,
+    text := "code_challenge = BASE64URL-ENCODE(SHA256(ASCII(code_verifier)))",
+    versions := both_versions,
+  )
+  | client_uses_s256 -> (
+    document := rfc7636,
+    section := "4.2",
+    strength := must,
+    text := "If the client is capable of using \"S256\", it MUST use \"S256\", as \"S256\" is Mandatory To Implement (MTI) on the server.",
+    versions := both_versions,
+  )
+  | challenge_method_defaults_to_plain -> (
+    document := rfc7636,
+    section := "4.3",
+    strength := may,
+    text := "OPTIONAL, defaults to \"plain\" if not present in the request.",
+    versions := only_2_0,
+  )
+  | challenge_is_required -> (
+    document := rfc7636,
+    section := "4.3",
+    strength := must,
+    text := "REQUIRED. Code challenge.",
+    versions := both_versions,
+  )
+  | challenge_is_bound_to_code -> (
+    document := rfc7636,
+    section := "4.4",
+    strength := must,
+    text := "When the server issues the authorization code in the authorization response, it MUST associate the \"code_challenge\" and \"code_challenge_method\" values with the authorization code so it can be verified later.",
+    versions := both_versions,
+  )
+  | challenge_is_not_exposed -> (
+    document := rfc7636,
+    section := "4.4",
+    strength := must_not,
+    text := "The server MUST NOT include the \"code_challenge\" value in client requests in a form that other entities can extract.",
+    versions := both_versions,
+  )
+  | missing_challenge_error -> (
+    document := rfc7636,
+    section := "4.4.1",
+    strength := must,
+    text := "If the server requires Proof Key for Code Exchange (PKCE) by OAuth public clients and the client does not send the \"code_challenge\" in the request, the authorization endpoint MUST return the authorization error response with the \"error\" value set to \"invalid_request\".",
+    versions := both_versions,
+  )
+  | unsupported_method_error -> (
+    document := rfc7636,
+    section := "4.4.1",
+    strength := must,
+    text := "If the server supporting PKCE does not support the requested transformation, the authorization endpoint MUST return the authorization error response with \"error\" value set to \"invalid_request\".",
+    versions := both_versions,
+  )
+  | verifier_is_required -> (
+    document := rfc7636,
+    section := "4.5",
+    strength := must,
+    text := "REQUIRED. Code verifier",
+    versions := both_versions,
+  )
+  | verifier_uses_bound_method -> (
+    document := rfc7636,
+    section := "4.5",
+    strength := must,
+    text := "The \"code_challenge_method\" is bound to the Authorization Code when the Authorization Code is issued. That is the method that the token endpoint MUST use to verify the \"code_verifier\".",
+    versions := both_versions,
   )
   | verifier_mismatch_rejected -> (
     document := rfc7636,
@@ -54,11 +463,11 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "If the values are not equal, an error response indicating \"invalid_grant\" as described in Section 5.2 of [RFC6749] MUST be returned.",
     versions := both_versions,
   )
-  | redirect_uri_compatibility -> (
-    document := oauth21_draft,
-    section := "10.2",
+  | matching_verifier_continues -> (
+    document := rfc7636,
+    section := "4.6",
     strength := must,
-    text := "To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].",
+    text := "If the values are equal, the token endpoint MUST continue processing as normal (as defined by OAuth 2.0 [RFC6749]).",
     versions := both_versions,
   )
   | invalid_replay_keeps_tokens -> (
@@ -68,8 +477,60 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.",
     versions := only_2_1,
   )
+  | redirect_uri_compatibility -> (
+    document := oauth21_draft,
+    section := "10.2",
+    strength := must,
+    text := "To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].",
+    versions := both_versions,
+  )
 
 let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
+  | client_id_alone_is_not_authentication ->
+    host_duty (
+      en := "The host authenticates clients. It must not report a successful authentication for a request that contains only a `client_id`.",
+      ja := "クライアントの認証はホストが行います。ホストは、`client_id` だけのリクエストを認証の成功として規則に渡してはいけません。",
+    )
+  | public_authentication_is_not_relied_on ->
+    host_duty (
+      en := "The rules treat a public client in the same way whether the host reports `authenticated` or `no_credentials`. The host must not use the authentication of a public client to identify it.",
+      ja := "公開クライアントについて、規則は `authenticated` と `no_credentials` を同じ扱いにします。ホストは、公開クライアントの認証の結果を、クライアントを特定する根拠にしてはいけません。",
+    )
+  | client_uses_one_authentication_method ->
+    not_applicable (
+      en := "This is a requirement on the client. `invalid_request_error` declares the error for such a request.",
+      ja := "これはクライアントに対する要求です。このようなリクエストへのエラーは `invalid_request_error` で宣言しています。",
+    )
+  | basic_authentication_is_supported ->
+    host_duty (
+      en := "The rules do not handle HTTP. A host that issues client passwords must support HTTP Basic authentication for OAuth 2.0. In section 2.4.1 of the OAuth 2.1 draft, this support is optional, and support for credentials in the request body is mandatory.",
+      ja := "規則は HTTP を扱いません。クライアントのパスワードを発行するホストは、OAuth 2.0 では HTTP Basic 認証に対応する必要があります。OAuth 2.1 の草案の 2.4.1 節では、HTTP Basic 認証への対応は任意で、リクエスト本文の認証情報への対応が必須です。",
+    )
+  | password_requests_use_tls ->
+    host_duty (
+      en := "The rules do not handle connections. The host must require TLS.",
+      ja := "規則は通信を扱いません。ホストは TLS を必須にする必要があります。",
+    )
+  | password_endpoints_resist_brute_force ->
+    host_duty (
+      en := "The rules do not count failed attempts. The host must protect the endpoint, for example by limiting the number of attempts.",
+      ja := "規則は失敗の回数を数えません。ホストは、試行回数の制限などでエンドポイントを保護する必要があります。",
+    )
+  | credentials_in_body_may_be_supported ->
+    not_applicable (
+      en := "This sentence permits a behavior and does not require it. The host chooses the authentication methods for OAuth 2.0. In section 2.4.1 of the OAuth 2.1 draft, this support is mandatory.",
+      ja := "この文は動作を許可するもので、義務ではありません。OAuth 2.0 の認証方式はホストが選びます。OAuth 2.1 の草案の 2.4.1 節では、この対応は必須です。",
+    )
+  | clients_with_credentials_authenticate ->
+    not_applicable (
+      en := "This is a requirement on the client. `client_authentication_is_required` declares the corresponding requirement on the authorization server.",
+      ja := "これはクライアントに対する要求です。対応する認可サーバーへの要求は `client_authentication_is_required` で宣言しています。",
+    )
+  | unauthenticated_client_sends_client_id ->
+    not_applicable (
+      en := "This is a requirement on the client. `code_belongs_to_client` declares the corresponding requirement on the authorization server.",
+      ja := "これはクライアントに対する要求です。対応する認可サーバーへの要求は `code_belongs_to_client` で宣言しています。",
+    )
   | code_reuse_denied ->
     partly (
       proof "replies" "accepted_only_on_exchange",
@@ -86,6 +547,32 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
       (
         en := "The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.",
         ja := "規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。",
+      ),
+    )
+  | code_expires_shortly ->
+    partly (
+      proof "expired" "expired_never_redeems",
+      cons (proof "expired" "expired_unused_changes_nothing", nil),
+      (
+        en := "The theorems show that an expired code cannot be exchanged. A code expires when the clock in the state reaches its expiry time, so the host must keep this clock up to date. The rules take the expiry time from the host and do not limit the lifetime. The host must choose a short lifetime.",
+        ja := "定理は、期限切れのコードを交換できないことを示します。状態の時刻が有効期限に達すると、コードは期限切れになります。ホストは、状態の時刻を現在の時刻に合わせる必要があります。規則は有効期限をホストから受け取り、有効期間の長さを制限しません。ホストは短い有効期間を設定する必要があります。",
+      ),
+    )
+  | code_lifetime_is_limited ->
+    host_duty (
+      en := "The host calculates the expiry time when it issues a code. The rules accept any expiry time. The host should set a lifetime of 10 minutes or less.",
+      ja := "ホストは、コードの発行時に有効期限の時刻を計算します。規則はどの時刻も受け付けます。ホストは有効期間を10分以内に設定してください。",
+    )
+  | code_is_bound ->
+    partly (
+      proof "stranger_properties" "stranger_changes_nothing",
+      cons (
+        proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
+        cons (proof "owner_mismatch" "owner_omitted_redirect_changes_nothing", nil),
+      ),
+      (
+        en := "The rules record the client of each code. They do not record the redirection URI. The host must store the redirection URI with the code, compare it with the value in the token request, and pass the result to the rules. For an OAuth 2.1 code, the rules allow a token request without `redirect_uri`. The model assumes that every authorization request contains `redirect_uri`.",
+        ja := "規則は、コードごとにクライアントを記録します。リダイレクト URI は記録しません。ホストは、リダイレクト URI をコードとともに保存する必要があります。ホストは、保存した値をトークンリクエストの値と比較し、結果を規則に渡します。OAuth 2.1 の区分のコードでは、規則は `redirect_uri` のないトークンリクエストを許可します。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。",
       ),
     )
   | redirect_uri_enforced ->
@@ -106,6 +593,189 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
         ja := "モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。",
       ),
     )
+  | client_authentication_is_required ->
+    partly (
+      proof "owner_mismatch" "confidential_client_needs_authentication",
+      cons (proof "replies" "unauthenticated_gets_invalid_client", nil),
+      (
+        en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.",
+        ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。",
+      ),
+    )
+  | included_authentication_is_checked ->
+    host_duty (
+      en := "The rules do not receive credentials. The host must verify the credentials in the request and pass the result to the rules. The rules refuse the request when the host reports a failure.",
+      ja := "規則は認証情報を受け取りません。ホストは、リクエストの認証情報を検証して結果を規則に渡す必要があります。ホストが認証の失敗を渡すと、規則はリクエストを拒否します。",
+    )
+  | code_belongs_to_client ->
+    partly (
+      proof "stranger_properties" "stranger_changes_nothing",
+      cons (
+        proof "stranger" "stranger_rule",
+        cons (proof "replies" "accepted_only_on_exchange", nil),
+      ),
+      (
+        en := "The theorems show that a request from another client produces no event and changes nothing. A request is accepted only if it exchanges a code, so these facts together show that such a request is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.",
+        ja := "定理は、別のクライアントのリクエストがイベントを生まず、何も変えないことを示します。受理されるのは、コードを交換するリクエストだけです。この2点を合わせると、別のクライアントのリクエストは受理されません。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。",
+      ),
+    )
+  | code_is_valid ->
+    partly (
+      proof "replies" "accepted_only_on_exchange",
+      cons (
+        proof "expired" "expired_never_redeems",
+        cons (
+          proof "expired" "expired_unused_changes_nothing",
+          cons (proof "examples" "unknown_code_is_invalid_grant", nil),
+        ),
+      ),
+      (
+        en := "The theorems show that the rules accept only the exchange of a code that is recorded as unused. An unknown code and a used code are therefore never accepted. An expired code cannot be exchanged. Only one example shows that the reply to an unknown code is `invalid_grant`. The host must find the record of the code that the client sent and supply the current time.",
+        ja := "定理は、未使用と記録されたコードの交換だけが受理されることを示します。そのため、未知のコードと使用済みのコードは受理されません。期限切れのコードは交換できません。未知のコードへの応答が `invalid_grant` になることは、1つの具体例で示します。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。",
+      ),
+    )
+  | grant_type_is_authorization_code ->
+    not_applicable (
+      en := "This is a requirement on the client. The host reads `grant_type` before it calls the rules.",
+      ja := "これはクライアントに対する要求です。ホストは、規則を呼び出す前に `grant_type` を読み取ります。",
+    )
+  | invalid_client_error ->
+    partly (
+      proof "replies" "unauthenticated_gets_invalid_client",
+      cons (proof "owner_mismatch" "confidential_client_needs_authentication", nil),
+      (
+        en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant` instead. The host must report an unknown client and an unsupported authentication method to the rules as a failed authentication.",
+        ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。機密クライアントが認証情報なしで未知のコードか別のクライアントのコードを提示すると、規則は代わりに `invalid_grant` を返します。ホストは、未知のクライアントと対応していない認証方式を、認証の失敗として規則に渡す必要があります。",
+      ),
+    )
+  | invalid_grant_error ->
+    partly (
+      proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
+      cons (
+        proof "examples" "unknown_code_is_invalid_grant",
+        cons (proof "examples" "owner_replay_is_invalid_grant", nil),
+      ),
+      (
+        en := "The theorem about the redirection URI covers every state, but only a request from the client that received the code, that passes client authentication, and whose `code_verifier` pairs with `code_challenge`. The replies to an unknown code and to a used code are shown for one example each. The rules also return `invalid_grant` for an expired code and for a code of another client if the other checks allow it, but no theorem states these replies. The model has no revocation of codes. The rules do not cover refresh tokens or resource owner credentials.",
+        ja := "リダイレクト URI の定理は、すべての状態を対象にします。ただし、リクエストは、コードの発行先でクライアント認証を通ったクライアントのものに限ります。`code_verifier` と `code_challenge` が対にならないリクエストも対象外です。未知のコードと使用済みのコードへの応答は、それぞれ1つの具体例で示します。規則は、ほかの確認に問題がなければ、期限切れのコードと別のクライアントのコードにも `invalid_grant` を返します。この2つの応答を示す定理はありません。モデルはコードの取り消しを扱いません。リフレッシュトークンとリソースオーナーの認証情報も対象外です。",
+      ),
+    )
+  | invalid_request_error ->
+    partly (
+      proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request",
+      cons (proof "owner_mismatch" "owner_unpaired_verifier_is_invalid_request", nil),
+      (
+        en := "The theorems cover two cases for a request from the client that received the code and that passes client authentication. One is a missing `redirect_uri` for an OAuth 2.0 code. The other is a `code_verifier` that does not pair with `code_challenge`, which includes the absence of both where PKCE is required. A request without `code_verifier` for a code with a `code_challenge` gets `invalid_grant`. The host must check the other cases when it parses the request.",
+        ja := "定理の対象は、コードの発行先でクライアント認証を通ったクライアントの、2つの場合です。1つは、OAuth 2.0 の区分のコードで `redirect_uri` がない場合です。もう1つは、`code_verifier` と `code_challenge` が対にならない場合です。PKCE が必須なのに両方ともない場合も含みます。`code_challenge` のあるコードに `code_verifier` がない場合、規則は `invalid_grant` を返します。ほかの場合は、ホストがリクエストの解析時に検査する必要があります。",
+      ),
+    )
+  | unsupported_grant_type_error ->
+    unaddressed (
+      en := "Of the grant types, the rules cover only the authorization code grant and have no reply for this error. A host that receives another grant type must return the error itself.",
+      ja := "グラントタイプのうち規則が対象にするのは認可コードだけで、このエラーの応答はありません。ほかのグラントタイプを受け取ったホストは、自分でエラーを返す必要があります。",
+    )
+  | error_status_is_400 ->
+    host_duty (
+      en := "The rules return the kind of error and do not build the HTTP response. The host must set the status code and the parameters.",
+      ja := "規則はエラーの種類を返し、HTTP レスポンスを作成しません。ホストは、ステータスコードとパラメーターを設定する必要があります。",
+    )
+  | basic_failure_returns_401 ->
+    host_duty (
+      en := "The rules return `invalid_client` and do not know how the client authenticated. The host must set the status code and the `WWW-Authenticate` header.",
+      ja := "規則は `invalid_client` を返しますが、クライアントの認証方式を受け取りません。ホストは、ステータスコードと `WWW-Authenticate` ヘッダーを設定する必要があります。",
+    )
+  | invalid_client_may_return_401 ->
+    not_applicable (
+      en := "This sentence permits a behavior and does not require it. The host chooses the status code.",
+      ja := "この文は動作を許可するもので、義務ではありません。ステータスコードはホストが選びます。",
+    )
+  | credentials_resist_guessing ->
+    host_duty (
+      en := "The rules use numbers only to distinguish codes and tokens. The host must generate values that attackers cannot guess.",
+      ja := "規則の番号は、コードとトークンを区別するためだけのものです。ホストは、攻撃者が推測できない値を生成する必要があります。",
+    )
+  | guessing_probability_is_limited ->
+    host_duty (
+      en := "The host must generate the values with a cryptographically secure random number generator and enough entropy. The sentence also contains a SHOULD. The table shows the stronger keyword.",
+      ja := "ホストは、暗号論的に安全な乱数生成器を使い、十分なエントロピーを持つ値を生成する必要があります。この文には SHOULD もあります。対応表には、より強い要求語を記載しています。",
+    )
+  | verifier_format ->
+    not_applicable (
+      en := "This sentence defines the value that the client creates. The rules do not receive the value and do not check its format.",
+      ja := "この文は、クライアントが作成する値を定義します。規則は値を受け取らず、形式を検査しません。",
+    )
+  | verifier_has_enough_entropy ->
+    not_applicable (
+      en := "This is a requirement on the client. The authorization server cannot measure the entropy of the value.",
+      ja := "これはクライアントに対する要求です。認可サーバーは、値のエントロピーを測定できません。",
+    )
+  | s256_transformation ->
+    host_duty (
+      en := "The client uses this transformation to create `code_challenge`. Section 4.6 requires the server to apply the same method to `code_verifier` and compare the values. The rules do not calculate hashes. When the method is `S256`, the host must apply this transformation, compare the result with the stored `code_challenge`, and pass the result of the comparison to the rules.",
+      ja := "クライアントは、この変換で `code_challenge` を作成します。4.6 節は、サーバーが同じ方式を `code_verifier` に適用して値を比較することを求めています。規則はハッシュを計算しません。方式が `S256` の場合、ホストはこの変換を適用する必要があります。ホストは、変換した値を保存した `code_challenge` と比較し、比較の結果を規則に渡します。",
+    )
+  | client_uses_s256 ->
+    host_duty (
+      en := "The first part is a requirement on the client. The reason in the second part applies to the server: the host must support `S256`. The rules do not receive `code_challenge_method`.",
+      ja := "前半はクライアントに対する要求です。後半の理由はサーバーにも当てはまり、ホストは `S256` に対応する必要があります。規則は `code_challenge_method` を受け取りません。",
+    )
+  | challenge_method_defaults_to_plain ->
+    host_duty (
+      en := "OPTIONAL applies to the client, which may omit the parameter. The host must then treat the method as `plain`, and return `invalid_request` if it does not support `plain`. Section 4.1.1 of the OAuth 2.1 draft requires the parameter and prohibits `plain`.",
+      ja := "OPTIONAL はクライアントについての語で、クライアントはこのパラメーターを省略できます。省略された場合、ホストは方式を `plain` として扱う必要があります。`plain` に対応していないホストは、`invalid_request` を返す必要があります。OAuth 2.1 の草案の 4.1.1 節は、このパラメーターを必須とし、`plain` を禁止しています。",
+    )
+  | challenge_is_required ->
+    not_applicable (
+      en := "This is a requirement on a client that uses PKCE. `missing_challenge_error` declares the error for a request that omits the parameter where PKCE is required.",
+      ja := "これは PKCE を使うクライアントに対する要求です。PKCE が必須の場合にこのパラメーターを省略したリクエストへのエラーは `missing_challenge_error` で宣言しています。",
+    )
+  | challenge_is_bound_to_code ->
+    host_duty (
+      en := "The rules record with each code only whether the authorization request contained `code_challenge`, not its value. No theorem states this record. The host must store the values of `code_challenge` and `code_challenge_method` with the code.",
+      ja := "規則がコードに記録するのは `code_challenge` の有無だけで、値は記録しません。この記録を一般に示す定理はありません。ホストは、`code_challenge` と `code_challenge_method` の値をコードとともに保存する必要があります。",
+    )
+  | challenge_is_not_exposed ->
+    host_duty (
+      en := "The rules do not hold the value of `code_challenge`. The host must not expose it, for example in an authorization code that others can decode.",
+      ja := "規則は `code_challenge` の値を保持しません。ホストは、ほかの主体が復号できる認可コードに含めるなどの方法で値を公開してはいけません。",
+    )
+  | missing_challenge_error ->
+    partly (
+      proof "pkce" "public_client_issue_requires_challenge",
+      cons (
+        proof "pkce" "oauth_2_1_issue_requires_challenge",
+        cons (
+          proof "pkce" "issue_without_nonce_requires_challenge",
+          cons (proof "pkce" "missing_challenge_issues_nothing", nil),
+        ),
+      ),
+      (
+        en := "The rules require PKCE for public clients, for OAuth 2.1, and for requests without a `nonce`. For these cases, the theorems show that the rules reply with `invalid_request` and issue no code if the request has no `code_challenge`. The host must send the authorization error response to the client.",
+        ja := "規則は、公開クライアント、OAuth 2.1、`nonce` のないリクエストで PKCE を必須にします。定理は、この3つの場合に `code_challenge` がないと、規則が `invalid_request` を返すことを示します。このとき、規則はコードを発行しません。認可エラーレスポンスをクライアントに送るのは、ホストの責任です。",
+      ),
+    )
+  | unsupported_method_error ->
+    host_duty (
+      en := "The rules do not receive `code_challenge_method`. The host must check the method before it issues a code, and return `invalid_request` for a method that it does not support.",
+      ja := "規則は `code_challenge_method` を受け取りません。ホストは、コードを発行する前に方式を検査する必要があります。対応していない方式には `invalid_request` を返します。",
+    )
+  | verifier_is_required ->
+    partly (
+      proof "owner_mismatch" "owner_missing_verifier_is_invalid_grant",
+      cons (
+        proof "owner_mismatch" "owner_missing_verifier_changes_nothing",
+        cons (proof "stranger_properties" "stranger_changes_nothing", nil),
+      ),
+      (
+        en := "The client must send `code_verifier`. For a code with a `code_challenge`, the theorems show that the rules return `invalid_grant` and change nothing if the request omits it. The theorem about the reply covers requests from the client that received the code, that pass client authentication and that do not omit a required `redirect_uri`. The host must tell the rules whether the request contains `code_verifier`.",
+        ja := "クライアントは `code_verifier` を送る必要があります。定理は、`code_challenge` のあるコードで `code_verifier` を省略すると、規則が `invalid_grant` を返して何も変えないことを示します。応答についての定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。必須の `redirect_uri` を省略したリクエストは対象外です。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡す必要があります。",
+      ),
+    )
+  | verifier_uses_bound_method ->
+    host_duty (
+      en := "The rules do not record `code_challenge_method`. The host must store the method with the code and use the stored method for the comparison.",
+      ja := "規則は `code_challenge_method` を記録しません。ホストは、方式をコードとともに保存し、保存した方式で値を比較する必要があります。",
+    )
   | verifier_mismatch_rejected ->
     partly (
       proof "owner_mismatch" "owner_wrong_verifier_is_invalid_grant",
@@ -115,19 +785,13 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
         ja := "この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。",
       ),
     )
-  | redirect_uri_compatibility ->
+  | matching_verifier_continues ->
     partly (
       proof "examples" "valid_exchange_is_accepted",
-      cons (
-        proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
-        cons (
-          proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
-          cons (proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request", nil),
-        ),
-      ),
+      cons (proof "examples" "public_client_with_pkce_is_accepted", nil),
       (
-        en := "The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.",
-        ja := "規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。",
+        en := "The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.",
+        ja := "定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。",
       ),
     )
   | invalid_replay_keeps_tokens ->
@@ -143,5 +807,20 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
       (
         en := "These theorems cover the facts that the model has, which are client authentication, the client, `redirect_uri` and `code_verifier`. The model does not have other parameters, such as `grant_type`. The host must reject a request with an invalid parameter of this kind without revoking tokens. These theorems do not cover that work of the host.",
         ja := "これらの定理の対象は、クライアント認証とクライアントと `redirect_uri` と `code_verifier` です。モデルは `grant_type` のような他のパラメーターを扱いません。ホストは、そのようなパラメーターが不正なリクエストをトークンの失効なしで拒否する必要があります。これらの定理はホストのこの処理を対象にしません。",
+      ),
+    )
+  | redirect_uri_compatibility ->
+    partly (
+      proof "examples" "valid_exchange_is_accepted",
+      cons (
+        proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
+        cons (
+          proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
+          cons (proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request", nil),
+        ),
+      ),
+      (
+        en := "The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.",
+        ja := "規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。",
       ),
     )

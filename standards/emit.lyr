@@ -8,18 +8,16 @@ let env.core.(
 let env.std.io.(println)
 let env.std.(list)
 let env.ids.(
-  code_reuse_denied, code_reuse_revokes, decision_id, document_id, effect_id,
-  invalid_replay_keeps_tokens, legitimate_client, mismatched_redirect_uri_is_invalid, oauth21_draft,
-  oauth_2_0, oauth_2_1, oauth_version, redirect_uri_compatibility, redirect_uri_enforced,
-  redirect_uri_omission, requirement_id, rfc6749, rfc7636, stance, third_party, user,
-  verifier_mismatch_rejected,
+  decision_id, document_id, effect_id, legitimate_client, mismatched_redirect_uri_is_invalid,
+  oauth21_draft, oauth_2_0, oauth_2_1, oauth_version, redirect_uri_omission, requirement_id,
+  rfc6749, rfc7636, stance, third_party, user,
 )
 let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
 let env.documents.(all_documents)
 let env.requirements.(all_requirements, treatment_of)
 let env.decisions.(all_decisions, decision_of)
 let env.effects.(all_effects, all_stances, all_versions, consequence_of)
-let env.render.(in_document)
+let env.render.(in_document, requirement_name)
 
 let cite : ref citation -> () / alloc, fail oom, log :=
   | c -> println "let env.${c.module_name}.(${c.theorem_name})"
@@ -82,13 +80,8 @@ let document_item : ref document_id -> () / alloc, fail oom, log :=
   | rfc7636 -> println "document_id rfc7636"
   | oauth21_draft -> println "document_id oauth21_draft"
 
-let requirement_item : ref requirement_id -> () / log :=
-  | code_reuse_denied -> println "requirement_id code_reuse_denied"
-  | code_reuse_revokes -> println "requirement_id code_reuse_revokes"
-  | redirect_uri_enforced -> println "requirement_id redirect_uri_enforced"
-  | verifier_mismatch_rejected -> println "requirement_id verifier_mismatch_rejected"
-  | redirect_uri_compatibility -> println "requirement_id redirect_uri_compatibility"
-  | invalid_replay_keeps_tokens -> println "requirement_id invalid_replay_keeps_tokens"
+let requirement_item : ref requirement_id -> () / alloc, fail oom, log :=
+  | x -> println "requirement_id ${requirement_name x}"
 
 let decision_item : ref decision_id -> () / log :=
   | mismatched_redirect_uri_is_invalid -> println "decision_id mismatched_redirect_uri_is_invalid"

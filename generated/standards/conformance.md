@@ -8,6 +8,8 @@ This document lists requirements of the standards and shows how the rules in `sp
 
 A requirement is partly met if the cited theorems show only a part of it.
 
+Each heading shows the section, the requirement keyword and the identifier of the requirement in `standards/`. "No keyword" means that the quoted text has no keyword of RFC 2119, such as MUST.
+
 ## RFC 6749
 
 - Title: The OAuth 2.0 Authorization Framework
@@ -15,7 +17,88 @@ A requirement is partly met if the cited theorems show only a part of it.
 - Maturity: published
 - URL: <https://www.rfc-editor.org/rfc/rfc6749>
 
-### Section 4.1.2, MUST
+### Section 2.2, MUST NOT: `client_id_alone_is_not_authentication`
+
+> The client identifier is not a secret; it is exposed to the resource owner and MUST NOT be used alone for client authentication.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The host authenticates clients. It must not report a successful authentication for a request that contains only a `client_id`.
+
+### Section 2.3, MUST NOT: `public_authentication_is_not_relied_on`
+
+> However, the authorization server MUST NOT rely on public client authentication for the purpose of identifying the client.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules treat a public client in the same way whether the host reports `authenticated` or `no_credentials`. The host must not use the authentication of a public client to identify it.
+
+### Section 2.3, MUST NOT: `client_uses_one_authentication_method`
+
+> The client MUST NOT use more than one authentication method in each request.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. `invalid_request_error` declares the error for such a request.
+
+### Section 2.3.1, MUST: `basic_authentication_is_supported`
+
+> The authorization server MUST support the HTTP Basic authentication scheme for authenticating clients that were issued a client password.
+
+- OAuth versions: OAuth 2.0 only
+- Treatment: host duty
+
+What the host must do: The rules do not handle HTTP. A host that issues client passwords must support HTTP Basic authentication for OAuth 2.0. In section 2.4.1 of the OAuth 2.1 draft, this support is optional, and support for credentials in the request body is mandatory.
+
+### Section 2.3.1, MUST: `password_requests_use_tls`
+
+> The authorization server MUST require the use of TLS as described in Section 1.6 when sending requests using password authentication.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not handle connections. The host must require TLS.
+
+### Section 2.3.1, MUST: `password_endpoints_resist_brute_force`
+
+> Since this client authentication method involves a password, the authorization server MUST protect any endpoint utilizing it against brute force attacks.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not count failed attempts. The host must protect the endpoint, for example by limiting the number of attempts.
+
+### Section 2.3.1, MAY: `credentials_in_body_may_be_supported`
+
+> Alternatively, the authorization server MAY support including the client credentials in the request-body using the following parameters:
+
+- OAuth versions: OAuth 2.0 only
+- Treatment: not applicable
+
+Reason: This sentence permits a behavior and does not require it. The host chooses the authentication methods for OAuth 2.0. In section 2.4.1 of the OAuth 2.1 draft, this support is mandatory.
+
+### Section 3.2.1, MUST: `clients_with_credentials_authenticate`
+
+> Confidential clients or other clients issued client credentials MUST authenticate with the authorization server as described in Section 2.3 when making requests to the token endpoint.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. `client_authentication_is_required` declares the corresponding requirement on the authorization server.
+
+### Section 3.2.1, MUST: `unauthenticated_client_sends_client_id`
+
+> In the "authorization_code" "grant_type" request to the token endpoint, an unauthenticated client MUST send its "client_id" to prevent itself from inadvertently accepting a code intended for a client with a different "client_id".
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. `code_belongs_to_client` declares the corresponding requirement on the authorization server.
+
+### Section 4.1.2, MUST: `code_reuse_denied`
 
 > If an authorization code is used more than once, the authorization server MUST deny the request
 
@@ -29,7 +112,7 @@ Theorems:
 
 What remains: The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).
 
-### Section 4.1.2, SHOULD
+### Section 4.1.2, SHOULD: `code_reuse_revokes`
 
 > If an authorization code is used more than once, the authorization server MUST deny the request and SHOULD revoke (when possible) all tokens previously issued based on that authorization code.
 
@@ -43,7 +126,45 @@ Theorems:
 
 What remains: The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.
 
-### Section 4.1.3, MUST
+### Section 4.1.2, MUST: `code_expires_shortly`
+
+> The authorization code MUST expire shortly after it is issued to mitigate the risk of leaks.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+
+What remains: The theorems show that an expired code cannot be exchanged. A code expires when the clock in the state reaches its expiry time, so the host must keep this clock up to date. The rules take the expiry time from the host and do not limit the lifetime. The host must choose a short lifetime.
+
+### Section 4.1.2, SHOULD: `code_lifetime_is_limited`
+
+> A maximum authorization code lifetime of 10 minutes is RECOMMENDED.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The host calculates the expiry time when it issues a code. The rules accept any expiry time. The host should set a lifetime of 10 minutes or less.
+
+### Section 4.1.2, No keyword: `code_is_bound`
+
+> The authorization code is bound to the client identifier and redirection URI.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+
+What remains: The rules record the client of each code. They do not record the redirection URI. The host must store the redirection URI with the code, compare it with the value in the token request, and pass the result to the rules. For an OAuth 2.1 code, the rules allow a token request without `redirect_uri`. The model assumes that every authorization request contains `redirect_uri`.
+
+### Section 4.1.3, MUST: `redirect_uri_enforced`
 
 > The authorization server MUST: ensure that the "redirect_uri" parameter is present if the "redirect_uri" parameter was included in the initial authorization request as described in Section 4.1.1, and if included ensure that their values are identical.
 
@@ -60,6 +181,166 @@ Theorems:
 
 What remains: The model assumes that every authorization request contains `redirect_uri`, so it does not cover an authorization request without it. The host determines whether the token request contains `redirect_uri` and compares the two values. These theorems do not cover that work of the host.
 
+### Section 4.1.3, MUST: `client_authentication_is_required`
+
+> The authorization server MUST: require client authentication for confidential clients or for any client that was issued client credentials (or with other authentication requirements)
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+
+What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.
+
+### Section 4.1.3, MUST: `included_authentication_is_checked`
+
+> The authorization server MUST: authenticate the client if client authentication is included
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not receive credentials. The host must verify the credentials in the request and pass the result to the rules. The rules refuse the request when the host reports a failure.
+
+### Section 4.1.3, MUST: `code_belongs_to_client`
+
+> The authorization server MUST: ensure that the authorization code was issued to the authenticated confidential client, or if the client is public, ensure that the code was issued to "client_id" in the request
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`stranger_rule`](../../proofs/stranger.lyr)
+- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+
+What remains: The theorems show that a request from another client produces no event and changes nothing. A request is accepted only if it exchanges a code, so these facts together show that such a request is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.
+
+### Section 4.1.3, MUST: `code_is_valid`
+
+> The authorization server MUST: verify that the authorization code is valid
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+- [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
+
+What remains: The theorems show that the rules accept only the exchange of a code that is recorded as unused. An unknown code and a used code are therefore never accepted. An expired code cannot be exchanged. Only one example shows that the reply to an unknown code is `invalid_grant`. The host must find the record of the code that the client sent and supply the current time.
+
+### Section 4.1.3, MUST: `grant_type_is_authorization_code`
+
+> Value MUST be set to "authorization_code".
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. The host reads `grant_type` before it calls the rules.
+
+### Section 5.2, No keyword: `invalid_client_error`
+
+> Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method).
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+
+What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant` instead. The host must report an unknown client and an unsupported authentication method to the rules as a failed authentication.
+
+### Section 5.2, No keyword: `invalid_grant_error`
+
+> The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
+- [`owner_replay_is_invalid_grant`](../../proofs/examples.lyr)
+
+What remains: The theorem about the redirection URI covers every state, but only a request from the client that received the code, that passes client authentication, and whose `code_verifier` pairs with `code_challenge`. The replies to an unknown code and to a used code are shown for one example each. The rules also return `invalid_grant` for an expired code and for a code of another client if the other checks allow it, but no theorem states these replies. The model has no revocation of codes. The rules do not cover refresh tokens or resource owner credentials.
+
+### Section 5.2, No keyword: `invalid_request_error`
+
+> The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, or is otherwise malformed.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`owner_unpaired_verifier_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+
+What remains: The theorems cover two cases for a request from the client that received the code and that passes client authentication. One is a missing `redirect_uri` for an OAuth 2.0 code. The other is a `code_verifier` that does not pair with `code_challenge`, which includes the absence of both where PKCE is required. A request without `code_verifier` for a code with a `code_challenge` gets `invalid_grant`. The host must check the other cases when it parses the request.
+
+### Section 5.2, No keyword: `unsupported_grant_type_error`
+
+> The authorization grant type is not supported by the authorization server.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not addressed
+
+Reason: Of the grant types, the rules cover only the authorization code grant and have no reply for this error. A host that receives another grant type must return the error itself.
+
+### Section 5.2, No keyword: `error_status_is_400`
+
+> The authorization server responds with an HTTP 400 (Bad Request) status code (unless specified otherwise) and includes the following parameters with the response:
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules return the kind of error and do not build the HTTP response. The host must set the status code and the parameters.
+
+### Section 5.2, MUST: `basic_failure_returns_401`
+
+> If the client attempted to authenticate via the "Authorization" request header field, the authorization server MUST respond with an HTTP 401 (Unauthorized) status code and include the "WWW-Authenticate" response header field matching the authentication scheme used by the client.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules return `invalid_client` and do not know how the client authenticated. The host must set the status code and the `WWW-Authenticate` header.
+
+### Section 5.2, MAY: `invalid_client_may_return_401`
+
+> The authorization server MAY return an HTTP 401 (Unauthorized) status code to indicate which HTTP authentication schemes are supported.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This sentence permits a behavior and does not require it. The host chooses the status code.
+
+### Section 10.10, MUST: `credentials_resist_guessing`
+
+> The authorization server MUST prevent attackers from guessing access tokens, authorization codes, refresh tokens, resource owner passwords, and client credentials.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules use numbers only to distinguish codes and tokens. The host must generate values that attackers cannot guess.
+
+### Section 10.10, MUST: `guessing_probability_is_limited`
+
+> The probability of an attacker guessing generated tokens (and other credentials not intended for handling by end-users) MUST be less than or equal to 2^(-128) and SHOULD be less than or equal to 2^(-160).
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The host must generate the values with a cryptographically secure random number generator and enough entropy. The sentence also contains a SHOULD. The table shows the stronger keyword.
+
 ## RFC 7636
 
 - Title: Proof Key for Code Exchange by OAuth Public Clients
@@ -67,7 +348,128 @@ What remains: The model assumes that every authorization request contains `redir
 - Maturity: published
 - URL: <https://www.rfc-editor.org/rfc/rfc7636>
 
-### Section 4.6, MUST
+### Section 4.1, No keyword: `verifier_format`
+
+> code_verifier = high-entropy cryptographic random STRING using the unreserved characters [A-Z] / [a-z] / [0-9] / "-" / "." / "_" / "~" from Section 2.3 of [RFC3986], with a minimum length of 43 characters and a maximum length of 128 characters.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This sentence defines the value that the client creates. The rules do not receive the value and do not check its format.
+
+### Section 4.1, SHOULD: `verifier_has_enough_entropy`
+
+> NOTE: The code verifier SHOULD have enough entropy to make it impractical to guess the value.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. The authorization server cannot measure the entropy of the value.
+
+### Section 4.2, No keyword: `s256_transformation`
+
+> code_challenge = BASE64URL-ENCODE(SHA256(ASCII(code_verifier)))
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The client uses this transformation to create `code_challenge`. Section 4.6 requires the server to apply the same method to `code_verifier` and compare the values. The rules do not calculate hashes. When the method is `S256`, the host must apply this transformation, compare the result with the stored `code_challenge`, and pass the result of the comparison to the rules.
+
+### Section 4.2, MUST: `client_uses_s256`
+
+> If the client is capable of using "S256", it MUST use "S256", as "S256" is Mandatory To Implement (MTI) on the server.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The first part is a requirement on the client. The reason in the second part applies to the server: the host must support `S256`. The rules do not receive `code_challenge_method`.
+
+### Section 4.3, MAY: `challenge_method_defaults_to_plain`
+
+> OPTIONAL, defaults to "plain" if not present in the request.
+
+- OAuth versions: OAuth 2.0 only
+- Treatment: host duty
+
+What the host must do: OPTIONAL applies to the client, which may omit the parameter. The host must then treat the method as `plain`, and return `invalid_request` if it does not support `plain`. Section 4.1.1 of the OAuth 2.1 draft requires the parameter and prohibits `plain`.
+
+### Section 4.3, MUST: `challenge_is_required`
+
+> REQUIRED. Code challenge.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on a client that uses PKCE. `missing_challenge_error` declares the error for a request that omits the parameter where PKCE is required.
+
+### Section 4.4, MUST: `challenge_is_bound_to_code`
+
+> When the server issues the authorization code in the authorization response, it MUST associate the "code_challenge" and "code_challenge_method" values with the authorization code so it can be verified later.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules record with each code only whether the authorization request contained `code_challenge`, not its value. No theorem states this record. The host must store the values of `code_challenge` and `code_challenge_method` with the code.
+
+### Section 4.4, MUST NOT: `challenge_is_not_exposed`
+
+> The server MUST NOT include the "code_challenge" value in client requests in a form that other entities can extract.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not hold the value of `code_challenge`. The host must not expose it, for example in an authorization code that others can decode.
+
+### Section 4.4.1, MUST: `missing_challenge_error`
+
+> If the server requires Proof Key for Code Exchange (PKCE) by OAuth public clients and the client does not send the "code_challenge" in the request, the authorization endpoint MUST return the authorization error response with the "error" value set to "invalid_request".
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
+- [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
+- [`issue_without_nonce_requires_challenge`](../../proofs/pkce.lyr)
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+
+What remains: The rules require PKCE for public clients, for OAuth 2.1, and for requests without a `nonce`. For these cases, the theorems show that the rules reply with `invalid_request` and issue no code if the request has no `code_challenge`. The host must send the authorization error response to the client.
+
+### Section 4.4.1, MUST: `unsupported_method_error`
+
+> If the server supporting PKCE does not support the requested transformation, the authorization endpoint MUST return the authorization error response with "error" value set to "invalid_request".
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not receive `code_challenge_method`. The host must check the method before it issues a code, and return `invalid_request` for a method that it does not support.
+
+### Section 4.5, MUST: `verifier_is_required`
+
+> REQUIRED. Code verifier
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+What remains: The client must send `code_verifier`. For a code with a `code_challenge`, the theorems show that the rules return `invalid_grant` and change nothing if the request omits it. The theorem about the reply covers requests from the client that received the code, that pass client authentication and that do not omit a required `redirect_uri`. The host must tell the rules whether the request contains `code_verifier`.
+
+### Section 4.5, MUST: `verifier_uses_bound_method`
+
+> The "code_challenge_method" is bound to the Authorization Code when the Authorization Code is issued. That is the method that the token endpoint MUST use to verify the "code_verifier".
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not record `code_challenge_method`. The host must store the method with the code and use the stored method for the comparison.
+
+### Section 4.6, MUST: `verifier_mismatch_rejected`
 
 > If the values are not equal, an error response indicating "invalid_grant" as described in Section 5.2 of [RFC6749] MUST be returned.
 
@@ -80,16 +482,9 @@ Theorems:
 
 What remains: The theorem covers only a request from the original client that passes client authentication. If a request for an OAuth 2.0 code lacks `redirect_uri`, the rules return `invalid_request` instead. The cited theorem does not state the reply to another client. The host transforms `code_verifier` and compares the result with `code_challenge`. The theorem does not cover that work of the host.
 
-## OAuth 2.1 draft
+### Section 4.6, MUST: `matching_verifier_continues`
 
-- Title: The OAuth 2.1 Authorization Framework
-- Version: draft-ietf-oauth-v2-1-18, 2026-12-11
-- Maturity: Internet-Draft. This document is a draft, not a published standard.
-- URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
-
-### Section 10.2, MUST
-
-> To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].
+> If the values are equal, the token endpoint MUST continue processing as normal (as defined by OAuth 2.0 [RFC6749]).
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
@@ -97,13 +492,18 @@ What remains: The theorem covers only a request from the original client that pa
 Theorems:
 
 - [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
-- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 
-What remains: The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.
+What remains: The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.
 
-### Section 7.5.3, SHOULD NOT
+## OAuth 2.1 draft
+
+- Title: The OAuth 2.1 Authorization Framework
+- Version: draft-ietf-oauth-v2-1-18, 2026-12-11
+- Maturity: Internet-Draft. This document is a draft, not a published standard.
+- URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
+
+### Section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
 
 > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
 
@@ -119,6 +519,22 @@ Theorems:
 
 What remains: These theorems cover the facts that the model has, which are client authentication, the client, `redirect_uri` and `code_verifier`. The model does not have other parameters, such as `grant_type`. The host must reject a request with an invalid parameter of this kind without revoking tokens. These theorems do not cover that work of the host.
 
+### Section 10.2, MUST: `redirect_uri_compatibility`
+
+> To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Theorems:
+
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+
+What remains: The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.
+
 ## Design decisions
 
 ### A mismatched `redirect_uri` is also an invalid parameter
@@ -127,8 +543,8 @@ Reason: The rules do not revoke tokens when a replay has a mismatched `redirect_
 
 Related requirements:
 
-- OAuth 2.1 draft, section 7.5.3, SHOULD NOT
-- RFC 6749, section 4.1.2, SHOULD
+- OAuth 2.1 draft, section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
+- RFC 6749, section 4.1.2, SHOULD: `code_reuse_revokes`
 
 Theorems:
 
