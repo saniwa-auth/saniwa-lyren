@@ -6,7 +6,7 @@ This document explains what `standards/` declares, what its check confirms and h
 
 `standards/` declares in Lyren how this repository treats the requirements of the standards. A program generates a conformance table from these declarations. The table is available in [English](../generated/standards/conformance.md) and in [Japanese](../generated/standards/conformance.ja.md).
 
-`standards/` declares only six requirements so far. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
+So far, `standards/` declares requirements of RFC 6749 and RFC 7636 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
 
 ## Declarations
 
@@ -36,9 +36,14 @@ The declared documents are RFC 6749, RFC 7636 and the OAuth 2.1 draft.
 A requirement is one statement quoted from a document. `standards/requirements.lyr` records the following items for each requirement:
 
 - the document and the section
-- the strength: `must`, `must_not`, `should` or `should_not`
+- the strength: `must`, `must_not`, `should`, `should_not`, `may` or `unstated`
+  - Declare REQUIRED as `must`, RECOMMENDED as `should` and OPTIONAL as `may`.
+  - Declare `unstated` if the quoted sentence has no requirement word of RFC 2119, such as MUST. Definitions of error codes are an example.
+  - If one sentence has more than one requirement word, declare the strength of the word that applies to the requirement that you declare. If you declare the sentence as one requirement, declare the strength of the strongest word.
 - the original text
 - the OAuth versions: `both_versions`, `only_2_0` or `only_2_1`
+  - Declare `only_2_0` if a requirement of an RFC conflicts with the OAuth 2.1 draft. Describe how the draft treats the point in the explanation of the treatment. For example, `challenge_method_defaults_to_plain` is `only_2_0` because the draft prohibits `plain`.
+  - Declare `both_versions` if the wording differs from the draft but the requirement does not conflict with the draft.
 
 The same file gives each requirement one treatment. There are five treatments:
 
@@ -48,7 +53,7 @@ The same file gives each requirement one treatment. There are five treatments:
 - `unaddressed`: the project does not address the requirement. The declaration gives the reason. The table shows "not addressed"
 - `not_applicable`: the requirement does not apply to this project. The declaration gives the reason. The table shows "not applicable"
 
-`met` and `partly` cite at least one theorem. All six declared requirements are `partly`.
+`met` and `partly` cite at least one theorem. No requirement is declared as `met` yet.
 
 ### Design decisions
 
@@ -97,10 +102,21 @@ A person has to review the following points:
 Run the commands from the repository root. Install Lyren first as shown in [Check the proofs](../README.md#check-the-proofs).
 
 1. In `standards/ids.lyr`, add an identifier to `requirement_id`.
-2. In `standards/requirements.lyr`, import the identifier in `let env.ids.(...)`, add it to `all_requirements` and add a branch to `requirement_of`. Add to `let env.types.(...)` each constructor that the file does not import yet, such as `must_not` or `met`.
-3. Compare the section, the strength and the text with the original document at the URL in `standards/documents.lyr`. The check does not compare them. If the document is not declared yet, also add it to `document_id` in `ids.lyr`. Then add it to `all_documents`, `document_number` and `document_of` in `documents.lyr`, and to `document_item` in `emit.lyr`.
+2. In `standards/requirements.lyr`, import the identifier in `let env.ids.(...)`, add it to the list for its document and add a branch to `requirement_of`. Add to `let env.types.(...)` each constructor that the file does not import yet, such as `met`.
+
+   `all_requirements` concatenates six lists, which are divided by document and section: `rfc6749_sections_2_and_3`, `rfc6749_section_4`, `rfc6749_sections_5_and_10`, `rfc7636_sections_4_1_to_4_4`, `rfc7636_sections_4_5_and_4_6` and `oauth21_requirements`. For RFC 6749 and RFC 7636, choose the list that matches the section. Keep each list to 12 items or fewer, because the Lyren build fails with `limit depth` if a list has 13 items. If a list would have more than 12 items, split it and concatenate the new lists in `all_requirements`.
+
+3. Compare the section, the strength and the text with the original document at the URL in `standards/documents.lyr`. The check does not compare them. If the document is not declared yet, also add it to `document_id` in `ids.lyr`. Then add it to `all_documents`, `document_number` and `document_of` in `documents.lyr`. In `emit.lyr`, import the identifier in `let env.ids.(...)` and add it to `document_item`. Also create a list for the document in `requirements.lyr` and concatenate it in `all_requirements`.
+
+   Quote the text as follows:
+
+   - Quote the whole sentence, including the conditions under which it applies.
+     - Exception: if one sentence states several requirements and you declare them as separate requirements, you may quote for each requirement only the part that applies to it.
+   - For an item of a bulleted list, quote the introductory sentence followed by the item. An example is "The authorization server MUST: verify that the authorization code is valid".
+   - Replace each line break and each run of consecutive spaces with one space.
+
 4. Read the statements of the theorems in `proofs/` and choose a treatment. Do not judge from the name of a theorem. If the theorems show only a part of the requirement, choose `partly`. Add a branch to `treatment_of` in `requirements.lyr`, with each explanation in English and Japanese. You can cite only names in `proofs/`.
-5. In `standards/emit.lyr`, import the identifier and add a branch to `requirement_item`.
+5. In `standards/render.lyr`, import the identifier in `let env.ids.(...)` and add a branch to `requirement_name`.
 6. Regenerate the English and Japanese tables. Write each output to a temporary file and then move the file to its destination. A direct redirection to the destination would empty the file before the program runs, so a failed run would leave an empty file.
 
    On Linux x86_64:
@@ -121,7 +137,7 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
      mv generated/standards/conformance.ja.md.tmp generated/standards/conformance.ja.md
    ```
 
-7. Confirm that every patch in `mutations/standards/` still applies. Some patches change the lines that you edited. For example, `drop-requirement.patch` and `repeat-requirement.patch` change the end of `all_requirements`. Recreate each patch that the following command reports:
+7. Confirm that every patch in `mutations/standards/` still applies. Some patches change the lines that you edited. For example, `drop-requirement.patch` and `repeat-requirement.patch` change the list in `oauth21_requirements`. Recreate each patch that the following command reports:
 
    ```sh
    for patch in mutations/standards/*.patch; do

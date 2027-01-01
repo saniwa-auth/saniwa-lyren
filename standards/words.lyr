@@ -2,8 +2,8 @@ let env.core.(effect.(fail, log), failure.(oom), mem.(alloc, ref), text.(str, st
 let env.std.io.(println)
 let env.ids.(legitimate_client, oauth_2_0, oauth_2_1, oauth_version, stance, third_party, user)
 let env.types.(
-  bilingual, both_versions, internet_draft, maturity, must, must_not, only_2_0, only_2_1,
-  published, should, should_not, strength, version_scope,
+  bilingual, both_versions, internet_draft, maturity, may, must, must_not, only_2_0, only_2_1,
+  published, should, should_not, strength, unstated, version_scope,
 )
 
 let {pub} language := (
@@ -34,6 +34,12 @@ let {pub} partly_meaning : ref language -> str :=
     "A requirement is partly met if the cited theorems show only a part of it."
   | japanese -> "引用した定理が要求の一部だけを示す場合、扱いは「一部を満たす」です。"
 
+let {pub} heading_meaning : ref language -> str :=
+  | english ->
+    "Each heading shows the section, the requirement keyword and the identifier of the requirement in `standards/`. \"No keyword\" means that the quoted text has no keyword of RFC 2119, such as MUST."
+  | japanese ->
+    "見出しは、節番号、要求語、`standards/` での要求の識別子を示します。「要求語なし」は、引用した文に MUST などの RFC 2119 の要求語がないことを示します。"
+
 let {pub} document_title : ref language -> str :=
   | english -> "Title"
   | japanese -> "題名"
@@ -52,19 +58,30 @@ let {pub} maturity_note : ref language -> ref maturity -> str :=
   | japanese published -> "公開済み"
   | japanese internet_draft -> "インターネットドラフト。この文書は草案であり正式な標準ではありません。"
 
-let {pub} section_heading : ref language -> str -> ref strength -> string / alloc, fail oom :=
-  | english section level -> "### Section ${section}, ${strength_name level}"
-  | japanese section level -> "### ${section} 節 ${strength_name level}"
+let {pub} section_heading : ref language -> str -> ref strength -> str -> string / alloc, fail oom :=
+  | english section level name -> "### Section ${section}, ${strength_name english level}: `${name}`"
+  | japanese section level name -> "### ${section} 節 ${strength_name japanese level}: `${name}`"
 
-let {pub} strength_name : ref strength -> str :=
-  | must -> "MUST"
-  | must_not -> "MUST NOT"
-  | should -> "SHOULD"
-  | should_not -> "SHOULD NOT"
+let {pub} strength_name : ref language -> ref strength -> str :=
+  | english must -> "MUST"
+  | english must_not -> "MUST NOT"
+  | english should -> "SHOULD"
+  | english should_not -> "SHOULD NOT"
+  | english may -> "MAY"
+  | english unstated -> "No keyword"
+  | japanese must -> "MUST"
+  | japanese must_not -> "MUST NOT"
+  | japanese should -> "SHOULD"
+  | japanese should_not -> "SHOULD NOT"
+  | japanese may -> "MAY"
+  | japanese unstated -> "要求語なし"
 
-let {pub} reference : ref language -> str -> str -> ref strength -> string / alloc, fail oom :=
-  | english label section level -> "- ${label}, section ${section}, ${strength_name level}"
-  | japanese label section level -> "- ${label}: ${section} 節 ${strength_name level}"
+let {pub} reference :
+  ref language -> str -> str -> ref strength -> str -> string / alloc, fail oom :=
+  | english label section level name ->
+    "- ${label}, section ${section}, ${strength_name english level}: `${name}`"
+  | japanese label section level name ->
+    "- ${label}: ${section} 節 ${strength_name japanese level}: `${name}`"
 
 let {pub} versions_name : ref language -> str :=
   | english -> "OAuth versions"

@@ -8,6 +8,8 @@
 
 引用した定理が要求の一部だけを示す場合、扱いは「一部を満たす」です。
 
+見出しは、節番号、要求語、`standards/` での要求の識別子を示します。「要求語なし」は、引用した文に MUST などの RFC 2119 の要求語がないことを示します。
+
 ## RFC 6749
 
 - 題名: The OAuth 2.0 Authorization Framework
@@ -15,7 +17,88 @@
 - 成熟度: 公開済み
 - URL: <https://www.rfc-editor.org/rfc/rfc6749>
 
-### 4.1.2 節 MUST
+### 2.2 節 MUST NOT: `client_id_alone_is_not_authentication`
+
+> The client identifier is not a secret; it is exposed to the resource owner and MUST NOT be used alone for client authentication.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: クライアントの認証はホストが行います。ホストは、`client_id` だけのリクエストを認証の成功として規則に渡してはいけません。
+
+### 2.3 節 MUST NOT: `public_authentication_is_not_relied_on`
+
+> However, the authorization server MUST NOT rely on public client authentication for the purpose of identifying the client.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 公開クライアントについて、規則は `authenticated` と `no_credentials` を同じ扱いにします。ホストは、公開クライアントの認証の結果を、クライアントを特定する根拠にしてはいけません。
+
+### 2.3 節 MUST NOT: `client_uses_one_authentication_method`
+
+> The client MUST NOT use more than one authentication method in each request.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。このようなリクエストへのエラーは `invalid_request_error` で宣言しています。
+
+### 2.3.1 節 MUST: `basic_authentication_is_supported`
+
+> The authorization server MUST support the HTTP Basic authentication scheme for authenticating clients that were issued a client password.
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: ホストの責任
+
+ホストがすること: 規則は HTTP を扱いません。クライアントのパスワードを発行するホストは、OAuth 2.0 では HTTP Basic 認証に対応する必要があります。OAuth 2.1 の草案の 2.4.1 節では、HTTP Basic 認証への対応は任意で、リクエスト本文の認証情報への対応が必須です。
+
+### 2.3.1 節 MUST: `password_requests_use_tls`
+
+> The authorization server MUST require the use of TLS as described in Section 1.6 when sending requests using password authentication.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は通信を扱いません。ホストは TLS を必須にする必要があります。
+
+### 2.3.1 節 MUST: `password_endpoints_resist_brute_force`
+
+> Since this client authentication method involves a password, the authorization server MUST protect any endpoint utilizing it against brute force attacks.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は失敗の回数を数えません。ホストは、試行回数の制限などでエンドポイントを保護する必要があります。
+
+### 2.3.1 節 MAY: `credentials_in_body_may_be_supported`
+
+> Alternatively, the authorization server MAY support including the client credentials in the request-body using the following parameters:
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: 対象外
+
+理由: この文は動作を許可するもので、義務ではありません。OAuth 2.0 の認証方式はホストが選びます。OAuth 2.1 の草案の 2.4.1 節では、この対応は必須です。
+
+### 3.2.1 節 MUST: `clients_with_credentials_authenticate`
+
+> Confidential clients or other clients issued client credentials MUST authenticate with the authorization server as described in Section 2.3 when making requests to the token endpoint.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。対応する認可サーバーへの要求は `client_authentication_is_required` で宣言しています。
+
+### 3.2.1 節 MUST: `unauthenticated_client_sends_client_id`
+
+> In the "authorization_code" "grant_type" request to the token endpoint, an unauthenticated client MUST send its "client_id" to prevent itself from inadvertently accepting a code intended for a client with a different "client_id".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。対応する認可サーバーへの要求は `code_belongs_to_client` で宣言しています。
+
+### 4.1.2 節 MUST: `code_reuse_denied`
 
 > If an authorization code is used more than once, the authorization server MUST deny the request
 
@@ -29,7 +112,7 @@
 
 残る部分: `spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。
 
-### 4.1.2 節 SHOULD
+### 4.1.2 節 SHOULD: `code_reuse_revokes`
 
 > If an authorization code is used more than once, the authorization server MUST deny the request and SHOULD revoke (when possible) all tokens previously issued based on that authorization code.
 
@@ -43,7 +126,45 @@
 
 残る部分: 規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。
 
-### 4.1.3 節 MUST
+### 4.1.2 節 MUST: `code_expires_shortly`
+
+> The authorization code MUST expire shortly after it is issued to mitigate the risk of leaks.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+
+残る部分: 定理は、期限切れのコードを交換できないことを示します。状態の時刻が有効期限に達すると、コードは期限切れになります。ホストは、状態の時刻を現在の時刻に合わせる必要があります。規則は有効期限をホストから受け取り、有効期間の長さを制限しません。ホストは短い有効期間を設定する必要があります。
+
+### 4.1.2 節 SHOULD: `code_lifetime_is_limited`
+
+> A maximum authorization code lifetime of 10 minutes is RECOMMENDED.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: ホストは、コードの発行時に有効期限の時刻を計算します。規則はどの時刻も受け付けます。ホストは有効期間を10分以内に設定してください。
+
+### 4.1.2 節 要求語なし: `code_is_bound`
+
+> The authorization code is bound to the client identifier and redirection URI.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 規則は、コードごとにクライアントを記録します。リダイレクト URI は記録しません。ホストは、リダイレクト URI をコードとともに保存する必要があります。ホストは、保存した値をトークンリクエストの値と比較し、結果を規則に渡します。OAuth 2.1 の区分のコードでは、規則は `redirect_uri` のないトークンリクエストを許可します。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。
+
+### 4.1.3 節 MUST: `redirect_uri_enforced`
 
 > The authorization server MUST: ensure that the "redirect_uri" parameter is present if the "redirect_uri" parameter was included in the initial authorization request as described in Section 4.1.1, and if included ensure that their values are identical.
 
@@ -60,6 +181,166 @@
 
 残る部分: モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。
 
+### 4.1.3 節 MUST: `client_authentication_is_required`
+
+> The authorization server MUST: require client authentication for confidential clients or for any client that was issued client credentials (or with other authentication requirements)
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+
+残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
+
+### 4.1.3 節 MUST: `included_authentication_is_checked`
+
+> The authorization server MUST: authenticate the client if client authentication is included
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は認証情報を受け取りません。ホストは、リクエストの認証情報を検証して結果を規則に渡す必要があります。ホストが認証の失敗を渡すと、規則はリクエストを拒否します。
+
+### 4.1.3 節 MUST: `code_belongs_to_client`
+
+> The authorization server MUST: ensure that the authorization code was issued to the authenticated confidential client, or if the client is public, ensure that the code was issued to "client_id" in the request
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`stranger_rule`](../../proofs/stranger.lyr)
+- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+
+残る部分: 定理は、別のクライアントのリクエストがイベントを生まず、何も変えないことを示します。受理されるのは、コードを交換するリクエストだけです。この2点を合わせると、別のクライアントのリクエストは受理されません。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。
+
+### 4.1.3 節 MUST: `code_is_valid`
+
+> The authorization server MUST: verify that the authorization code is valid
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+- [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
+
+残る部分: 定理は、未使用と記録されたコードの交換だけが受理されることを示します。そのため、未知のコードと使用済みのコードは受理されません。期限切れのコードは交換できません。未知のコードへの応答が `invalid_grant` になることは、1つの具体例で示します。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。
+
+### 4.1.3 節 MUST: `grant_type_is_authorization_code`
+
+> Value MUST be set to "authorization_code".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。ホストは、規則を呼び出す前に `grant_type` を読み取ります。
+
+### 5.2 節 要求語なし: `invalid_client_error`
+
+> Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method).
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。機密クライアントが認証情報なしで未知のコードか別のクライアントのコードを提示すると、規則は代わりに `invalid_grant` を返します。ホストは、未知のクライアントと対応していない認証方式を、認証の失敗として規則に渡す必要があります。
+
+### 5.2 節 要求語なし: `invalid_grant_error`
+
+> The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
+- [`owner_replay_is_invalid_grant`](../../proofs/examples.lyr)
+
+残る部分: リダイレクト URI の定理は、すべての状態を対象にします。ただし、リクエストは、コードの発行先でクライアント認証を通ったクライアントのものに限ります。`code_verifier` と `code_challenge` が対にならないリクエストも対象外です。未知のコードと使用済みのコードへの応答は、それぞれ1つの具体例で示します。規則は、ほかの確認に問題がなければ、期限切れのコードと別のクライアントのコードにも `invalid_grant` を返します。この2つの応答を示す定理はありません。モデルはコードの取り消しを扱いません。リフレッシュトークンとリソースオーナーの認証情報も対象外です。
+
+### 5.2 節 要求語なし: `invalid_request_error`
+
+> The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, or is otherwise malformed.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`owner_unpaired_verifier_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 定理の対象は、コードの発行先でクライアント認証を通ったクライアントの、2つの場合です。1つは、OAuth 2.0 の区分のコードで `redirect_uri` がない場合です。もう1つは、`code_verifier` と `code_challenge` が対にならない場合です。PKCE が必須なのに両方ともない場合も含みます。`code_challenge` のあるコードに `code_verifier` がない場合、規則は `invalid_grant` を返します。ほかの場合は、ホストがリクエストの解析時に検査する必要があります。
+
+### 5.2 節 要求語なし: `unsupported_grant_type_error`
+
+> The authorization grant type is not supported by the authorization server.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 未対応
+
+理由: グラントタイプのうち規則が対象にするのは認可コードだけで、このエラーの応答はありません。ほかのグラントタイプを受け取ったホストは、自分でエラーを返す必要があります。
+
+### 5.2 節 要求語なし: `error_status_is_400`
+
+> The authorization server responds with an HTTP 400 (Bad Request) status code (unless specified otherwise) and includes the following parameters with the response:
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はエラーの種類を返し、HTTP レスポンスを作成しません。ホストは、ステータスコードとパラメーターを設定する必要があります。
+
+### 5.2 節 MUST: `basic_failure_returns_401`
+
+> If the client attempted to authenticate via the "Authorization" request header field, the authorization server MUST respond with an HTTP 401 (Unauthorized) status code and include the "WWW-Authenticate" response header field matching the authentication scheme used by the client.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `invalid_client` を返しますが、クライアントの認証方式を受け取りません。ホストは、ステータスコードと `WWW-Authenticate` ヘッダーを設定する必要があります。
+
+### 5.2 節 MAY: `invalid_client_may_return_401`
+
+> The authorization server MAY return an HTTP 401 (Unauthorized) status code to indicate which HTTP authentication schemes are supported.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: この文は動作を許可するもので、義務ではありません。ステータスコードはホストが選びます。
+
+### 10.10 節 MUST: `credentials_resist_guessing`
+
+> The authorization server MUST prevent attackers from guessing access tokens, authorization codes, refresh tokens, resource owner passwords, and client credentials.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則の番号は、コードとトークンを区別するためだけのものです。ホストは、攻撃者が推測できない値を生成する必要があります。
+
+### 10.10 節 MUST: `guessing_probability_is_limited`
+
+> The probability of an attacker guessing generated tokens (and other credentials not intended for handling by end-users) MUST be less than or equal to 2^(-128) and SHOULD be less than or equal to 2^(-160).
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: ホストは、暗号論的に安全な乱数生成器を使い、十分なエントロピーを持つ値を生成する必要があります。この文には SHOULD もあります。対応表には、より強い要求語を記載しています。
+
 ## RFC 7636
 
 - 題名: Proof Key for Code Exchange by OAuth Public Clients
@@ -67,7 +348,128 @@
 - 成熟度: 公開済み
 - URL: <https://www.rfc-editor.org/rfc/rfc7636>
 
-### 4.6 節 MUST
+### 4.1 節 要求語なし: `verifier_format`
+
+> code_verifier = high-entropy cryptographic random STRING using the unreserved characters [A-Z] / [a-z] / [0-9] / "-" / "." / "_" / "~" from Section 2.3 of [RFC3986], with a minimum length of 43 characters and a maximum length of 128 characters.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: この文は、クライアントが作成する値を定義します。規則は値を受け取らず、形式を検査しません。
+
+### 4.1 節 SHOULD: `verifier_has_enough_entropy`
+
+> NOTE: The code verifier SHOULD have enough entropy to make it impractical to guess the value.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。認可サーバーは、値のエントロピーを測定できません。
+
+### 4.2 節 要求語なし: `s256_transformation`
+
+> code_challenge = BASE64URL-ENCODE(SHA256(ASCII(code_verifier)))
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: クライアントは、この変換で `code_challenge` を作成します。4.6 節は、サーバーが同じ方式を `code_verifier` に適用して値を比較することを求めています。規則はハッシュを計算しません。方式が `S256` の場合、ホストはこの変換を適用する必要があります。ホストは、変換した値を保存した `code_challenge` と比較し、比較の結果を規則に渡します。
+
+### 4.2 節 MUST: `client_uses_s256`
+
+> If the client is capable of using "S256", it MUST use "S256", as "S256" is Mandatory To Implement (MTI) on the server.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 前半はクライアントに対する要求です。後半の理由はサーバーにも当てはまり、ホストは `S256` に対応する必要があります。規則は `code_challenge_method` を受け取りません。
+
+### 4.3 節 MAY: `challenge_method_defaults_to_plain`
+
+> OPTIONAL, defaults to "plain" if not present in the request.
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: ホストの責任
+
+ホストがすること: OPTIONAL はクライアントについての語で、クライアントはこのパラメーターを省略できます。省略された場合、ホストは方式を `plain` として扱う必要があります。`plain` に対応していないホストは、`invalid_request` を返す必要があります。OAuth 2.1 の草案の 4.1.1 節は、このパラメーターを必須とし、`plain` を禁止しています。
+
+### 4.3 節 MUST: `challenge_is_required`
+
+> REQUIRED. Code challenge.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これは PKCE を使うクライアントに対する要求です。PKCE が必須の場合にこのパラメーターを省略したリクエストへのエラーは `missing_challenge_error` で宣言しています。
+
+### 4.4 節 MUST: `challenge_is_bound_to_code`
+
+> When the server issues the authorization code in the authorization response, it MUST associate the "code_challenge" and "code_challenge_method" values with the authorization code so it can be verified later.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則がコードに記録するのは `code_challenge` の有無だけで、値は記録しません。この記録を一般に示す定理はありません。ホストは、`code_challenge` と `code_challenge_method` の値をコードとともに保存する必要があります。
+
+### 4.4 節 MUST NOT: `challenge_is_not_exposed`
+
+> The server MUST NOT include the "code_challenge" value in client requests in a form that other entities can extract.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `code_challenge` の値を保持しません。ホストは、ほかの主体が復号できる認可コードに含めるなどの方法で値を公開してはいけません。
+
+### 4.4.1 節 MUST: `missing_challenge_error`
+
+> If the server requires Proof Key for Code Exchange (PKCE) by OAuth public clients and the client does not send the "code_challenge" in the request, the authorization endpoint MUST return the authorization error response with the "error" value set to "invalid_request".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
+- [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
+- [`issue_without_nonce_requires_challenge`](../../proofs/pkce.lyr)
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+
+残る部分: 規則は、公開クライアント、OAuth 2.1、`nonce` のないリクエストで PKCE を必須にします。定理は、この3つの場合に `code_challenge` がないと、規則が `invalid_request` を返すことを示します。このとき、規則はコードを発行しません。認可エラーレスポンスをクライアントに送るのは、ホストの責任です。
+
+### 4.4.1 節 MUST: `unsupported_method_error`
+
+> If the server supporting PKCE does not support the requested transformation, the authorization endpoint MUST return the authorization error response with "error" value set to "invalid_request".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `code_challenge_method` を受け取りません。ホストは、コードを発行する前に方式を検査する必要があります。対応していない方式には `invalid_request` を返します。
+
+### 4.5 節 MUST: `verifier_is_required`
+
+> REQUIRED. Code verifier
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+残る部分: クライアントは `code_verifier` を送る必要があります。定理は、`code_challenge` のあるコードで `code_verifier` を省略すると、規則が `invalid_grant` を返して何も変えないことを示します。応答についての定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。必須の `redirect_uri` を省略したリクエストは対象外です。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡す必要があります。
+
+### 4.5 節 MUST: `verifier_uses_bound_method`
+
+> The "code_challenge_method" is bound to the Authorization Code when the Authorization Code is issued. That is the method that the token endpoint MUST use to verify the "code_verifier".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `code_challenge_method` を記録しません。ホストは、方式をコードとともに保存し、保存した方式で値を比較する必要があります。
+
+### 4.6 節 MUST: `verifier_mismatch_rejected`
 
 > If the values are not equal, an error response indicating "invalid_grant" as described in Section 5.2 of [RFC6749] MUST be returned.
 
@@ -80,16 +482,9 @@
 
 残る部分: この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。
 
-## OAuth 2.1 の草案
+### 4.6 節 MUST: `matching_verifier_continues`
 
-- 題名: The OAuth 2.1 Authorization Framework
-- 版: draft-ietf-oauth-v2-1-18, 2026-12-11
-- 成熟度: インターネットドラフト。この文書は草案であり正式な標準ではありません。
-- URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
-
-### 10.2 節 MUST
-
-> To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].
+> If the values are equal, the token endpoint MUST continue processing as normal (as defined by OAuth 2.0 [RFC6749]).
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
@@ -97,13 +492,18 @@
 引用した定理:
 
 - [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
-- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 
-残る部分: 規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。
+残る部分: 定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。
 
-### 7.5.3 節 SHOULD NOT
+## OAuth 2.1 の草案
+
+- 題名: The OAuth 2.1 Authorization Framework
+- 版: draft-ietf-oauth-v2-1-18, 2026-12-11
+- 成熟度: インターネットドラフト。この文書は草案であり正式な標準ではありません。
+- URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
+
+### 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
 
 > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
 
@@ -119,6 +519,22 @@
 
 残る部分: これらの定理の対象は、クライアント認証とクライアントと `redirect_uri` と `code_verifier` です。モデルは `grant_type` のような他のパラメーターを扱いません。ホストは、そのようなパラメーターが不正なリクエストをトークンの失効なしで拒否する必要があります。これらの定理はホストのこの処理を対象にしません。
 
+### 10.2 節 MUST: `redirect_uri_compatibility`
+
+> To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+引用した定理:
+
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。
+
 ## 設計判断
 
 ### 一致しない `redirect_uri` も不正なパラメーターとみなす
@@ -127,8 +543,8 @@
 
 関係する要求:
 
-- OAuth 2.1 の草案: 7.5.3 節 SHOULD NOT
-- RFC 6749: 4.1.2 節 SHOULD
+- OAuth 2.1 の草案: 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
+- RFC 6749: 4.1.2 節 SHOULD: `code_reuse_revokes`
 
 引用した定理:
 

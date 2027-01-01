@@ -1,9 +1,9 @@
 diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 --- a/standards/requirements.lyr
 +++ b/standards/requirements.lyr
-@@ -106,15 +106,6 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
-         ja := "モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。",
-       ),
+@@ -753,15 +753,6 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
+       en := "The rules do not record `code_challenge_method`. The host must store the method with the code and use the stored method for the comparison.",
+       ja := "規則は `code_challenge_method` を記録しません。ホストは、方式をコードとともに保存し、保存した方式で値を比較する必要があります。",
      )
 -  | verifier_mismatch_rejected ->
 -    partly (
@@ -14,6 +14,6 @@ diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 -        ja := "この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。",
 -      ),
 -    )
-   | redirect_uri_compatibility ->
+   | matching_verifier_continues ->
      partly (
        proof "examples" "valid_exchange_is_accepted",

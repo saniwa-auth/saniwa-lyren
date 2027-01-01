@@ -1,12 +1,12 @@
 diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 --- a/standards/requirements.lyr
 +++ b/standards/requirements.lyr
-@@ -19,7 +19,7 @@ let {pub} all_requirements : () -> list.list requirement_id / alloc, fail oom :=
-           redirect_uri_enforced,
-           cons (
-             verifier_mismatch_rejected,
--            cons (redirect_uri_compatibility, cons (invalid_replay_keeps_tokens, nil)),
-+            cons (redirect_uri_compatibility, cons (code_reuse_denied, nil)),
-           ),
-         ),
-       ),
+@@ -143,7 +143,7 @@ let rfc7636_requirements : () -> list.list requirement_id / alloc, fail oom :=
+ 
+ let oauth21_requirements : () -> list.list requirement_id / alloc, fail oom :=
+   | () ->
+-    cons (invalid_replay_keeps_tokens, cons (redirect_uri_compatibility, nil))
++    cons (code_reuse_denied, cons (redirect_uri_compatibility, nil))
+ 
+ let {pub} all_requirements : () -> list.list requirement_id / alloc, fail oom :=
+   | () ->
