@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript"],
+  "jsPlugins": ["./lint/saniwa-plugin.js"],
+  "categories": { "correctness": "error" },
+  "options": { "denyWarnings": true },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": ["error", { "ts-ignore": true, "ts-expect-error": true, "ts-nocheck": true }],
+    "saniwa/no-type-predicate": "error",
+    "saniwa/no-state-literal": "error"
+  },
+  "overrides": [
+    {
+      "files": ["**/generated/typescript/exchange.ts"],
+      "rules": { "saniwa/no-type-predicate": "off", "saniwa/no-state-literal": "off" }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript"],
+  "jsPlugins": ["./lint/saniwa-plugin.js"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true, "denyWarnings": true },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/ban-ts-comment": ["error", { "ts-ignore": true, "ts-expect-error": true, "ts-nocheck": true }],
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/method-signature-style": ["error", "property"],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [{ "name": "pg", "message": "Only the driver talks to the database." }],
+        "patterns": [
+          {
+            "group": ["**/receipt.ts"],
+            "importNames": ["issueReceipt", "settleReceipt"],
+            "message": "Only the driver issues and settles claim receipts."
+          }
+        ]
+      }
+    ],
+    "saniwa/no-type-predicate": "error",
+    "saniwa/no-state-literal": "error",
+    "saniwa/no-primitive-in-domain": "off"
+  },
+  "overrides": [
+    { "files": ["**/domain/**"], "rules": { "saniwa/no-state-literal": "off", "saniwa/no-primitive-in-domain": "error" } },
+    {
+      "files": ["src/driver/database.ts", "src/check/local-conditions.ts", "tests/receipt.test.ts"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    { "files": ["tests/database*.test.ts", "tests/support/database.ts"], "rules": { "no-restricted-imports": "off" } },
+    { "files": ["tests/**"], "rules": { "typescript/no-floating-promises": "off" } }
+  ]
+}
