@@ -1,11 +1,11 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -493,7 +493,7 @@
-                         .SameClient => match presentation.redirect {
-                             .SameRedirectUri => match presentation.verifier {
-                                 .VerifierMatches => Redemption.ReportReplay,
--                                .VerifierDiffers => Redemption.RejectGrant,
-+                                .VerifierDiffers => Redemption.ReportReplay,
-                             },
-                             .DifferentRedirectUri => Redemption.RejectGrant,
-                         },
+@@ -533,7 +533,7 @@
+                             match redirect_check2 {
+                                 .RedirectAllowed => match presentation.verifier {
+                                     .VerifierMatches => Redemption.ReportReplay,
+-                                    .VerifierDiffers => Redemption.RejectGrant,
++                                    .VerifierDiffers => Redemption.ReportReplay,
+                                 },
+                                 .RedirectMismatch => Redemption.RejectGrant,
+                                 .RedirectMissing => Redemption.RejectRequest,

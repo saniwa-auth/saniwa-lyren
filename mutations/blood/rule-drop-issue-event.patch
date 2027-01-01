@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -509,7 +509,7 @@
+@@ -551,7 +551,7 @@
  
  pub fn issue_at(issuance: Issuance, code_state: CodeState) -> Outcome {
      match code_state {

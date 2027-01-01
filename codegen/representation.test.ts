@@ -56,6 +56,7 @@ test("lowers the exchange export with its representation", () => {
   assert.deepEqual(
     declarations.flatMap(({ kind, name }) => (kind === "function" ? [name] : [])),
     [
+      "check_redirect",
       "decide",
       "revoke",
       "apply",

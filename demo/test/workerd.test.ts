@@ -8,11 +8,14 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
+import { notice } from "../worker/src/html.ts";
+import { Browser, fillCookies } from "./browser.ts";
 import * as client from "./client.ts";
 
 const port = Number(process.env["DEMO_PORT"] ?? 18917);
 const origin = `http://127.0.0.1:${port}`;
-const issuer = "https://op.example";
+const issuer = origin;
+client.useIssuer(issuer);
 const root = fileURLToPath(new URL("..", import.meta.url));
 const state = mkdtempSync(join(tmpdir(), "idp-workerd-"));
 
@@ -20,15 +23,26 @@ let server: ChildProcess;
 let output = "";
 let secret = "";
 
-const send: client.Send = (path, init) => fetch(`${origin}${path}`, { redirect: "manual", ...init });
+const sendFrom = (address: string, path: string, init?: RequestInit): Promise<Response> => {
+  const headers = new Headers(init?.headers);
+  headers.set("cf-connecting-ip", address);
+  return fetch(`${origin}${path}`, { redirect: "manual", ...init, headers });
+};
+
+// wrangler dev keeps an address that a test sends, so each request comes from its own.
+let addresses = 0;
+const send: client.Send = (path, init) => {
+  addresses += 1;
+  return sendFrom(`10.0.${addresses >> 8}.${addresses & 255}`, path, init);
+};
 
 // The secret leaves the provider by no response, so the test reads the local storage.
-const storedSecret = (): string => {
-  const files = readdirSync(state, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".sqlite"));
-  for (const name of files) {
-    const db = new DatabaseSync(join(state, name), { readOnly: true });
+const storedSetup = (name: string): string => {
+  const files = readdirSync(state, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".sqlite"));
+  for (const file of files) {
+    const db = new DatabaseSync(join(state, file), { readOnly: true });
     try {
-      const row = db.prepare("SELECT value FROM rows WHERE tbl = 'setup' AND key = 'client_secret'").get();
+      const row = db.prepare("SELECT value FROM rows WHERE tbl = 'setup' AND key = ?").get(name);
       if (row !== undefined) return String(row["value"]);
     } catch {
       continue;
@@ -36,7 +50,7 @@ const storedSecret = (): string => {
       db.close();
     }
   }
-  throw new Error("the client secret is not in the local storage");
+  throw new Error(`${name} is not in the local storage`);
 };
 
 before(async () => {
@@ -55,6 +69,8 @@ before(async () => {
       String(port + 1),
       "--persist-to",
       state,
+      // Without this, the route of the configuration replaces the local origin in requests.
+      "--infer-origin-from-routes=false",
       "--var",
       `ISSUER:${issuer}`,
     ],
@@ -73,7 +89,7 @@ before(async () => {
     await sleep(200);
   }
   assert.equal((await send("/jwks")).status, 200);
-  secret = storedSecret();
+  secret = storedSetup("client_secret");
 });
 
 after(async () => {
@@ -107,20 +123,92 @@ describe("workerd", () => {
     assert.equal((await client.userinfo(send, token["access_token"] ?? "")).status, 401);
   });
 
-  test("the configured issuer is answered, not the origin of the request", async () => {
+  test("the issuer of the command line is used, not that of the configuration file", async () => {
     const metadata = await (await send("/.well-known/openid-configuration")).text();
     assert.equal((JSON.parse(metadata) as { issuer: string }).issuer, issuer);
-    assert.ok(!metadata.includes("127.0.0.1"), metadata);
+    assert.ok(!metadata.includes("kosui.me"), metadata);
+  });
+
+  const newBrowser = (): Browser =>
+    new Browser((request) => {
+      addresses += 1;
+      const headers = new Headers(request.headers);
+      headers.set("cf-connecting-ip", `10.1.${addresses >> 8}.${addresses & 255}`);
+      return fetch(new Request(request, { headers }));
+    }, origin);
+
+  test("abandoned and unrelated cookies do not stop the newest attempt", async () => {
+    const browser = newBrowser();
+    fillCookies(browser);
+    const home = await browser.open("/");
+    assert.equal(home.status, 200);
+    const signIn = await browser.press(home, "Start the demo");
+    assert.equal(signIn.status, 200, signIn.body);
+    const result = await browser.press(await browser.press(signIn, "Hanako"), "Allow");
+    const tokens = await browser.press(result, "Exchange the code");
+    assert.match(tokens.body, /The provider exchanged the code/, tokens.body);
+  });
+
+  test("the demo from the start page, through its forms", async () => {
+    const browser = newBrowser();
+    const signedIn = async (decision: string) => {
+      const signIn = await browser.press(await browser.open("/"), "Start the demo");
+      return browser.press(await browser.press(signIn, "Hanako"), decision);
+    };
+
+    const result = await signedIn("Allow");
+    assert.equal(result.url.pathname, "/client/callback", result.body);
+    const tokens = await browser.press(result, "Exchange the code");
+    assert.match(tokens.body, /Verified with a key of the provider/, tokens.body);
+    assert.match(tokens.body, /sub: <code>hanako<\/code>/);
+    const again = await browser.press(tokens, "Send the used code again");
+    assert.match(again.body, /refused the used code: <code>invalid_grant<\/code>/);
+    assert.match(again.body, /refused the access token: <code>invalid_token<\/code> \(status 401\)/);
+
+    const wrong = await browser.press(await signedIn("Allow"), "Exchange with a wrong code_verifier");
+    assert.match(wrong.body, /refused the exchange: <code>invalid_grant<\/code>/);
+    assert.match((await browser.press(wrong, "Exchange the code")).body, /The provider exchanged the code/);
+
+    assert.match((await signedIn("Deny")).body, /<code>access_denied<\/code>/);
+
+    const unregistered = await browser.follow(await browser.open("/"), "Send a request with an unregistered redirect URI");
+    assert.equal(unregistered.status, 400);
+    assert.match(unregistered.body, /The redirect URI is not registered/);
+    await browser.open("/nothing");
+
+    const key = JSON.parse(storedSetup("signing_key")) as Record<string, string>;
+    const hidden = [secret, ...["d", "p", "q", "dp", "dq", "qi"].map((member) => key[member] ?? "")];
+    assert.ok(hidden.every((value) => value.length > 20));
+    for (const page of browser.seen) {
+      const everything = `${page.body}\n${[...page.headers].join("\n")}`;
+      for (const value of hidden) assert.ok(!everything.includes(value), page.url.pathname);
+      if (!(page.headers.get("content-type") ?? "").startsWith("text/html")) continue;
+      assert.ok(page.body.includes(`<body><p class="notice">${notice}</p>`), page.body);
+    }
+    assert.ok(browser.seen.length > 20);
+  });
+
+  test("the style sheet is a static file that no limit counts", async () => {
+    const passed = Date.now() % 60_000;
+    if (passed > 40_000) await sleep(60_000 - passed);
+    const address = "192.0.2.77";
+    for (let i = 0; i < 61; i++) await sendFrom(address, "/jwks");
+    assert.equal((await sendFrom(address, "/")).status, 429);
+    const style = await sendFrom(address, "/style.css");
+    assert.equal(style.status, 200);
+    assert.match(style.headers.get("content-type") ?? "", /^text\/css/);
+    assert.equal(style.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.equal(style.headers.get("x-content-type-options"), "nosniff");
   });
 
   test("two tabs of one browser, each with the longest nonce", async () => {
     const nonce = "\u0001".repeat(512);
     const first = await client.start(send, { nonce });
-    const second = await client.start(send, { nonce }, first.cookie);
-    assert.equal(second.cookie, first.cookie);
+    const second = await client.start(send, { nonce });
+    const cookies = `${first.cookie}; ${second.cookie}`;
     for (const tab of [first, second]) {
-      assert.equal((await client.login(send, tab)).status, 200);
-      const target = client.location(await client.consent(send, tab));
+      assert.equal((await client.login(send, tab, "hanako", cookies)).status, 200);
+      const target = client.location(await client.consent(send, tab, "allow", cookies));
       const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
       assert.equal((await client.exchange(send, secret, form)).status, 200);
     }
@@ -165,6 +253,23 @@ describe("workerd", () => {
     assert.equal((await client.post(send, "/token", "a".repeat(16385))).status, 413);
     assert.equal((await send(`/authorize?${"a".repeat(8192)}`)).status, 414);
     assert.equal((await send("/authorize?state=%ff")).status, 400);
+    const start = (from: string): Promise<Response> =>
+      send("/client/start", { method: "POST", headers: { origin: from } });
+    assert.equal((await start(origin)).status, 303);
+    assert.equal((await start("https://other.example")).status, 403);
+  });
+
+  test("the 61st request of a minute from one address is refused", async () => {
+    // The local limiter counts in minutes of the clock, so the requests must fall in one.
+    const passed = Date.now() % 60_000;
+    if (passed > 40_000) await sleep(60_000 - passed);
+    const statuses: number[] = [];
+    for (let i = 0; i < 60; i++) statuses.push((await sendFrom("2001:db8:1:2::1", "/jwks")).status);
+    assert.deepEqual(new Set(statuses), new Set([200]));
+    const refused = await sendFrom("2001:db8:1:2:ffff::2", "/jwks");
+    assert.equal(refused.status, 429);
+    assert.equal(refused.headers.get("retry-after"), "60");
+    assert.equal((await sendFrom("2001:db8:1:3::1", "/jwks")).status, 200);
   });
 
   test("long values and the time of a token request", async () => {

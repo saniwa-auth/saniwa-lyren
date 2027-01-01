@@ -1,8 +1,9 @@
 let env.core.num.(nat)
 let env.core.universe.(type)
-let env.redemption.(client_authentication, redirect_match, verifier_match)
+let env.redemption.(client_authentication, oauth_version, redirect_match, verifier_match)
 
-let {pub} grant : type 0 := (client : nat, expires_at : nat)
+// The version is the one registered when the code was issued, so a later change of the registration does not affect the code.
+let {pub} grant : type 0 := (client : nat, expires_at : nat, version : oauth_version)
 
 let {pub} spent : type 0 := (granted : grant, token : nat)
 
@@ -36,7 +37,12 @@ let {pub} initial : state := (
   tokens := | (t : nat) -> no_token
 )
 
-let {pub} issuance : type 0 := (code : nat, client : nat, expires_at : nat)
+let {pub} issuance : type 0 := (
+  code : nat,
+  client : nat,
+  expires_at : nat,
+  version : oauth_version
+)
 
 let {pub} presentation : type 0 := (
   code : nat,
@@ -74,6 +80,7 @@ let {pub} reply : type 0 := (
   | invalid_client
   | invalid_grant
   | host_reused_number
+  | invalid_request
 )
 
 let {pub} verdict : type 0 := (reply : reply, outcome : outcome)

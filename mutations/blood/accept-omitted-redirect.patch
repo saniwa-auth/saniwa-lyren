@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -291,7 +291,7 @@
+         .SameRedirectUri => RedirectCheck.RedirectAllowed,
+         .DifferentRedirectUri => RedirectCheck.RedirectMismatch,
+         .NoRedirectUri => match oauth_version {
+-            .Oauth20 => RedirectCheck.RedirectMissing,
++            .Oauth20 => RedirectCheck.RedirectAllowed,
+             .Oauth21 => RedirectCheck.RedirectAllowed,
+         },
+     }

@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -283,7 +283,7 @@
+@@ -312,7 +312,7 @@
                      .VerifierMatches => match code_status {
                          .CodeUnused => match timeliness {
                              .InTime => Redemption.Redeem,

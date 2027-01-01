@@ -13,13 +13,22 @@ fn sample_token() -> TokenId fails { EmptyIdentifier } {
 }
 
 fn sample_issuance() -> Issuance fails { EmptyIdentifier } {
-    Issuance { code: sample_code()?, client: sample_client()?, expires_at: Time.new(1) }
+    Issuance {
+        code: sample_code()?,
+        client: sample_client()?,
+        expires_at: Time.new(1),
+        version: OauthVersion.Oauth21,
+    }
 }
 
 fn sample_exchange() -> Event fails { EmptyIdentifier } {
     Event.CodeExchanged(ExchangeRecord {
         code: sample_code()?,
-        granted: Grant { client: sample_client()?, expires_at: Time.new(1) },
+        granted: Grant {
+            client: sample_client()?,
+            expires_at: Time.new(1),
+            version: OauthVersion.Oauth21,
+        },
         token: sample_token()?,
     })
 }

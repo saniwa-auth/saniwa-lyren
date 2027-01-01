@@ -18,13 +18,22 @@ fn token() -> TokenId {
 fn exchanged() -> Event {
     Event::CodeExchanged(ExchangeRecord {
         code: code(),
-        granted: Grant { client: client(), expires_at: Time::new(1) },
+        granted: Grant {
+            client: client(),
+            expires_at: Time::new(1),
+            version: OauthVersion::Oauth21,
+        },
         token: token(),
     })
 }
 
 fn issuance() -> Issuance {
-    Issuance { code: code(), client: client(), expires_at: Time::new(1) }
+    Issuance {
+        code: code(),
+        client: client(),
+        expires_at: Time::new(1),
+        version: OauthVersion::Oauth21,
+    }
 }
 
 #[test]

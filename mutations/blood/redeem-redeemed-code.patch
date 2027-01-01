@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -285,7 +285,7 @@
+@@ -314,7 +314,7 @@
                              .InTime => Redemption.Redeem,
                              .Expired => Redemption.RejectGrant,
                          },

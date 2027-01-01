@@ -106,9 +106,23 @@ pub enum CodeStatus {
 }
 
 @derive(Copy, Eq, Show)
+pub enum OauthVersion {
+    Oauth20,
+    Oauth21,
+}
+
+@derive(Copy, Eq, Show)
 pub enum RedirectMatch {
     SameRedirectUri,
     DifferentRedirectUri,
+    NoRedirectUri,
+}
+
+@derive(Copy, Eq, Show)
+pub enum RedirectCheck {
+    RedirectAllowed,
+    RedirectMismatch,
+    RedirectMissing,
 }
 
 @derive(Copy, Eq, Show)
@@ -129,12 +143,14 @@ pub enum Redemption {
     ReportReplay,
     RejectClient,
     RejectGrant,
+    RejectRequest,
 }
 
 @derive(Eq, Show)
 pub struct Grant {
     pub client: ClientId,
     pub expires_at: Time,
+    pub version: OauthVersion,
 }
 
 @derive(Eq, Show)
@@ -181,6 +197,7 @@ pub struct Issuance {
     pub code: AuthorizationCode,
     pub client: ClientId,
     pub expires_at: Time,
+    pub version: OauthVersion,
 }
 
 @derive(Eq, Show)
@@ -233,6 +250,7 @@ pub enum Reply {
     InvalidClient,
     InvalidGrant,
     HostReusedNumber,
+    InvalidRequest,
 }
 
 @derive(Eq, Show)
@@ -268,18 +286,29 @@ pub fn put<
     updated
 }
 
+pub fn check_redirect(oauth_version: OauthVersion, redirect_match: RedirectMatch) -> RedirectCheck {
+    match redirect_match {
+        .SameRedirectUri => RedirectCheck.RedirectAllowed,
+        .DifferentRedirectUri => RedirectCheck.RedirectMismatch,
+        .NoRedirectUri => match oauth_version {
+            .Oauth20 => RedirectCheck.RedirectMissing,
+            .Oauth21 => RedirectCheck.RedirectAllowed,
+        },
+    }
+}
+
 pub fn decide(
     client_authentication: ClientAuthentication,
     client_match: ClientMatch,
     code_status: CodeStatus,
-    redirect_match: RedirectMatch,
+    redirect_check: RedirectCheck,
     verifier_match: VerifierMatch,
     timeliness: Timeliness,
 ) -> Redemption {
     match client_authentication {
         .Authenticated => match client_match {
-            .SameClient => match redirect_match {
-                .SameRedirectUri => match verifier_match {
+            .SameClient => match redirect_check {
+                .RedirectAllowed => match verifier_match {
                     .VerifierMatches => match code_status {
                         .CodeUnused => match timeliness {
                             .InTime => Redemption.Redeem,
@@ -289,7 +318,8 @@ pub fn decide(
                     },
                     .VerifierDiffers => Redemption.RejectGrant,
                 },
-                .DifferentRedirectUri => Redemption.RejectGrant,
+                .RedirectMismatch => Redemption.RejectGrant,
+                .RedirectMissing => Redemption.RejectRequest,
             },
             .DifferentClient => Redemption.RejectGrant,
         },
@@ -319,9 +349,11 @@ pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
             codes: put(
                 state.codes,
                 issuance.code,
-                CodeState.Unused(
-                    Grant { client: issuance.client.clone(), expires_at: issuance.expires_at },
-                ),
+                CodeState.Unused(Grant {
+                    client: issuance.client.clone(),
+                    expires_at: issuance.expires_at,
+                    version: issuance.version,
+                }),
             ),
             tokens: state.tokens.clone(),
         },
@@ -412,6 +444,7 @@ pub fn answer(
         .ReportReplay => replay_of(presentation, code_state),
         .RejectClient => Outcome.NoEvent,
         .RejectGrant => Outcome.NoEvent,
+        .RejectRequest => Outcome.NoEvent,
     }
 }
 
@@ -432,6 +465,7 @@ pub fn reply_for(redemption: Redemption, outcome: Outcome) -> Reply {
         .ReportReplay => Reply.InvalidGrant,
         .RejectClient => Reply.InvalidClient,
         .RejectGrant => Reply.InvalidGrant,
+        .RejectRequest => Reply.InvalidRequest,
     }
 }
 
@@ -465,18 +499,22 @@ pub fn present_at(state: State, presentation: Presentation, code_state: CodeStat
                 .Authenticated => {
                     let client_match = match_client(presentation.client, grant.client)
                     match client_match {
-                        .SameClient => match presentation.redirect {
-                            .SameRedirectUri => match presentation.verifier {
-                                .VerifierMatches => {
-                                    let timeliness = timeliness_at(state.clock, grant.expires_at)
-                                    match timeliness {
-                                        .InTime => Redemption.Redeem,
-                                        .Expired => Redemption.RejectGrant,
-                                    }
+                        .SameClient => {
+                            let redirect_check = check_redirect(grant.version, presentation.redirect)
+                            match redirect_check {
+                                .RedirectAllowed => match presentation.verifier {
+                                    .VerifierMatches => {
+                                        let timeliness = timeliness_at(state.clock, grant.expires_at)
+                                        match timeliness {
+                                            .InTime => Redemption.Redeem,
+                                            .Expired => Redemption.RejectGrant,
+                                        }
+                                    },
+                                    .VerifierDiffers => Redemption.RejectGrant,
                                 },
-                                .VerifierDiffers => Redemption.RejectGrant,
-                            },
-                            .DifferentRedirectUri => Redemption.RejectGrant,
+                                .RedirectMismatch => Redemption.RejectGrant,
+                                .RedirectMissing => Redemption.RejectRequest,
+                            }
                         },
                         .DifferentClient => Redemption.RejectGrant,
                     }
@@ -490,12 +528,16 @@ pub fn present_at(state: State, presentation: Presentation, code_state: CodeStat
                 .Authenticated => {
                     let client_match2 = match_client(presentation.client, spent.granted.client)
                     match client_match2 {
-                        .SameClient => match presentation.redirect {
-                            .SameRedirectUri => match presentation.verifier {
-                                .VerifierMatches => Redemption.ReportReplay,
-                                .VerifierDiffers => Redemption.RejectGrant,
-                            },
-                            .DifferentRedirectUri => Redemption.RejectGrant,
+                        .SameClient => {
+                            let redirect_check2 = check_redirect(spent.granted.version, presentation.redirect)
+                            match redirect_check2 {
+                                .RedirectAllowed => match presentation.verifier {
+                                    .VerifierMatches => Redemption.ReportReplay,
+                                    .VerifierDiffers => Redemption.RejectGrant,
+                                },
+                                .RedirectMismatch => Redemption.RejectGrant,
+                                .RedirectMissing => Redemption.RejectRequest,
+                            }
                         },
                         .DifferentClient => Redemption.RejectGrant,
                     }

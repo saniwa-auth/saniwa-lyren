@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -264,7 +264,8 @@
+@@ -282,7 +282,8 @@
      Value: std.Clone + std.Storable,
  >(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
      let updated = table.clone()

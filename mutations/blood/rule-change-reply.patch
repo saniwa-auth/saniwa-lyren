@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -429,7 +429,7 @@
+@@ -462,7 +462,7 @@
  pub fn reply_for(redemption: Redemption, outcome: Outcome) -> Reply {
      match redemption {
          .Redeem => numbered_reply(outcome),
@@ -8,4 +8,4 @@
 +        .ReportReplay => Reply.InvalidClient,
          .RejectClient => Reply.InvalidClient,
          .RejectGrant => Reply.InvalidGrant,
-     }
+         .RejectRequest => Reply.InvalidRequest,

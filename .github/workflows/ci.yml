@@ -45,6 +45,8 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated code
         run: sh scripts/check-codegen.sh
+      - name: Check generated rules
+        run: sh scripts/check-codegen-rules.sh
   demo:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -75,6 +77,11 @@ jobs:
       - name: Test on workerd
         working-directory: demo
         run: pnpm test:workerd
+      - name: Check the deployment settings
+        working-directory: demo
+        run: pnpm check:deploy
+        env:
+          WRANGLER_SEND_METRICS: "false"
   codegen-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -102,6 +109,19 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated Rust
         run: sh scripts/check-rust.sh "$RUNNER_TEMP/observed"
+  plugins:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
+      - name: Check
+        run: sh scripts/check-plugins.sh
   codegen-blood:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

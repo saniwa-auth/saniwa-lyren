@@ -166,7 +166,7 @@ let among : u32 -> str -> str -> bool :=
 
 // A name that comes twice is taken for absent, since either value could be meant.
 let {pub} cookie : str -> str -> option string / alloc, fail oom :=
-  | name header -> cookies 64 name header none
+  | name header -> cookies (str.len header + 1) name header none
 
 let cookies : u32 -> str -> str -> option string -> option string / alloc, fail oom :=
   | 0 _ _ _ -> none

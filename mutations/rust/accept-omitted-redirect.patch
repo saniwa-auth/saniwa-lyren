@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -304,7 +304,7 @@
+         RedirectMatch::SameRedirectUri => RedirectCheck::RedirectAllowed,
+         RedirectMatch::DifferentRedirectUri => RedirectCheck::RedirectMismatch,
+         RedirectMatch::NoRedirectUri => match oauth_version {
+-            OauthVersion::Oauth20 => RedirectCheck::RedirectMissing,
++            OauthVersion::Oauth20 => RedirectCheck::RedirectAllowed,
+             OauthVersion::Oauth21 => RedirectCheck::RedirectAllowed,
+         },
+     }

@@ -1,12 +1,16 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -252,7 +252,9 @@
+@@ -270,7 +270,13 @@
      table: Map<AuthorizationCode, CodeState>,
      key: AuthorizationCode,
  ) -> CodeState {
 -    table.get_cloned(key) ?? CodeState.Absent
 +    table.get_cloned(key) ?? CodeState.Unused(
-+        Grant { client: ClientId { text: key.text.clone() }, expires_at: Time.new(0) },
++        Grant {
++            client: ClientId { text: key.text.clone() },
++            expires_at: Time.new(0),
++            version: OauthVersion.Oauth20,
++        },
 +    )
  }
  
