@@ -1,0 +1,13 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -258,7 +258,9 @@
+     table: &BTreeMap<AuthorizationCode, CodeState>,
+     key: &AuthorizationCode,
+ ) -> CodeState {
+-    table.get(key).cloned().unwrap_or(CodeState::Absent)
++    table.get(key).cloned().unwrap_or_else(|| {
++        CodeState::Unused(Grant { client: ClientId(key.0.clone()), expires_at: Time(0) })
++    })
+ }
+ 
+ #[must_use]

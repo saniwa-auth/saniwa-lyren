@@ -2,6 +2,13 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+target=typescript
+case ${1:-} in
+  typescript | rust)
+    target=$1
+    shift
+    ;;
+esac
 if [ "$#" -gt 0 ]; then
   work=$1
 else
@@ -13,4 +20,4 @@ node "$root/codegen/main.ts" modules "$root/spec" "$work"
 for module in representation_fields representation_base; do
   (cd "$work" && lyr check --dependent --export "$module.exp" "$module.lyr") >&2
 done
-node "$root/codegen/main.ts" typescript "$root/spec" "$work"
+node "$root/codegen/main.ts" "$target" "$root/spec" "$work"
