@@ -1,6 +1,6 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -53,7 +53,7 @@
+@@ -79,7 +79,7 @@
                ) t
              ) (
                // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.

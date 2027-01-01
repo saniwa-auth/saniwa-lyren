@@ -17,7 +17,9 @@ let {pub} apply : state -> event -> state :=
     elim (| (y : event) -> state) (
       | (i : issuance) -> (
         clock := w.clock,
-        codes := put w.codes i.code (unused (client := i.client, expires_at := i.expires_at)),
+        codes := put w.codes i.code (
+          unused (client := i.client, expires_at := i.expires_at, version := i.version)
+        ),
         tokens := w.tokens
       )
     ) (

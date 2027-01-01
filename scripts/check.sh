@@ -66,7 +66,7 @@ for patch in "$root"/mutations/runtime/*.patch; do
   fi
   observe "$dir"
 
-  value='(redeem|report_replay|reject_client|reject_grant)'
+  value='(redeem|report_replay|reject_client|reject_grant|reject_request)'
   status=0
   (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
   cat "$log"
@@ -88,6 +88,7 @@ for patch in "$root"/mutations/spec/*.patch; do
     accept-replay) module=replies file=replies lemma=accepted_only_redeems ;;
     replay-before-value-checks) module=owner_mismatch file=owner_mismatch lemma=wrong_verifier_rejects ;;
     revoke-on-other-replay) module=stranger_properties file=stranger lemma=rejecting_never_reports ;;
+    accept-omitted-redirect) module=owner_mismatch file=owner_mismatch lemma=omitted_is_missing ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

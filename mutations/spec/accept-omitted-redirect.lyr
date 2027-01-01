@@ -1,0 +1,17 @@
+let env.core.proof.(refl)
+let env.redemption.(authenticated, no_redirect_uri, oauth_2_0, verifier_matches)
+let env.model.(accepted, command, exchange_code, issue_code)
+let env.rules.(rule)
+let env.history.(run, start)
+
+let issue : command :=
+  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_0)
+
+let without_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := no_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} omitted_redirect_is_accepted :
+  (rule (run start issue).current without_redirect).reply = accepted := opaque refl

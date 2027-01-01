@@ -1,16 +1,17 @@
 let env.core.proof.(refl)
 let env.redemption.(
-  authenticated, different_redirect_uri, same_redirect_uri, unauthenticated, verifier_differs,
-  verifier_matches,
+  authenticated, different_redirect_uri, no_redirect_uri, oauth_2_0, oauth_2_1, same_redirect_uri,
+  unauthenticated, verifier_differs, verifier_matches,
 )
 let env.model.(
-  accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial, invalid_client, invalid_grant,
-  issue_code, no_event, happened, replay_detected, revoked, token_of,
+  accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial,
+  invalid_client, invalid_grant, invalid_request, issue_code, no_event, happened, replay_detected, revoked, token_of,
 )
 let env.rules.(rule)
 let env.history.(replayed, run, start, world)
 
-let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
+let issue : command :=
+  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_1)
 
 let by_owner : command :=
   exchange_code (
@@ -47,7 +48,8 @@ let by_unauthenticated : command :=
     redirect := same_redirect_uri, verifier := verifier_matches
   )
 
-let second_issue : command := issue_code (code := 2, client := 1, expires_at := 2)
+let second_issue : command :=
+  issue_code (code := 2, client := 1, expires_at := 2, version := oauth_2_1)
 
 let second_by_owner : command :=
   exchange_code (
@@ -67,7 +69,11 @@ let {pub} valid_exchange_is_accepted :
   rule (run start issue).current by_owner = (
     reply := accepted,
     outcome := happened (
-      code_exchanged (code := 0, granted := (client := 1, expires_at := 2), token := 1)
+      code_exchanged (
+        code := 0,
+        granted := (client := 1, expires_at := 2, version := oauth_2_1),
+        token := 1
+      )
     )
   ) := opaque refl
 
@@ -110,4 +116,27 @@ let {pub} wrong_verifier_replay_is_invalid_grant :
 
 let {pub} wrong_redirect_replay_is_invalid_grant :
   rule redeemed.current with_wrong_redirect =
+    (reply := invalid_grant, outcome := no_event) := opaque refl
+
+let issue_2_0 : command :=
+  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_0)
+
+let without_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := no_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} oauth_2_1_accepts_omitted_redirect :
+  (rule (run start issue).current without_redirect).reply = accepted := opaque refl
+
+let {pub} oauth_2_0_requires_redirect :
+  rule (run start issue_2_0).current without_redirect =
+    (reply := invalid_request, outcome := no_event) := opaque refl
+
+let {pub} oauth_2_0_accepts_matching_redirect :
+  (rule (run start issue_2_0).current by_owner).reply = accepted := opaque refl
+
+let {pub} oauth_2_1_checks_a_sent_redirect :
+  rule (run start issue).current with_wrong_redirect =
     (reply := invalid_grant, outcome := no_event) := opaque refl
