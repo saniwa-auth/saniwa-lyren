@@ -21,14 +21,14 @@ let env.signout.(
 let env.throttle
 let env.throttle.(tally)
 let env.locale.(language)
-let env.grant.(access, active, claims, code, code_use, revoked, unused, used)
+let env.grant.(access, claims)
 let env.ids.(
   attempts_made, attempts_of, round_count, round_of, browser_key_of, browser_text, challenge_text, client_id,
   client_id_of, client_state,
-  client_state_of, client_text, code_challenge_of, instant, nonce, nonce_of, nonce_text,
-  redirect_text, redirect_uri, redirect_uri_of, scope_of, scope_text, secret_digest,
+  client_state_of, client_text, code_challenge_of, copy_instant, instant, nonce, nonce_of, nonce_text,
+  redirect_text, redirect_uri, redirect_uri_of, scope_of, secret_digest,
   secret_digest_of, secret_text, seconds, session_key, session_key_of, session_text,
-  state_text, subject, subject_of, subject_text, token_key_of, token_text,
+  state_text, subject, subject_of, subject_text,
 )
 let env.login
 let env.login.(
@@ -89,7 +89,7 @@ let session_field : ref (option session_key) -> (string, json) / alloc, fail oom
   | none         -> ("session", null)
   | (some value) -> wire.field "session" (session_text value)
 
-let session_in : ref json -> option session_key / alloc, fail oom :=
+let {pub} session_in : ref json -> option session_key / alloc, fail oom :=
   | row -> match wire.string_of "session" row with
     | some value -> some (session_key_of value)
     | none       -> none
@@ -172,101 +172,6 @@ let progress_of : ref json -> option progress / alloc, fail oom :=
           | _                   -> none
       )
       | _                  -> none
-
-let {pub} code_row : ref code -> json / alloc, fail oom :=
-  | held -> (
-    let rest := cons (session_field (ref held.session), use_fields (ref held.use));
-    members (
-      cons (
-        wire.field "client" (client_text (ref held.client)),
-        cons (
-          wire.field "redirect_uri" (redirect_text (ref held.redirect_uri)),
-          cons (
-            wire.field "challenge" (challenge_text (ref held.challenge)),
-            cons (
-              wire.field "subject" (subject_text (ref held.subject)),
-              cons (
-                nonce_field (ref held.nonce),
-                cons (
-                  wire.field "scope" (scope_text (ref held.scope)),
-                  cons (
-                    wire.number_field "auth_time" (seconds (ref held.auth_time)),
-                    cons (
-                      wire.number_field "expires_at" (seconds (ref held.expires_at)),
-                      rest
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
-  )
-
-let use_fields : ref code_use -> list (string, json) / alloc, fail oom :=
-  | unused -> nil
-  | (used (key, end)) ->
-    cons (
-      wire.field "token_key" (token_text key),
-      cons (wire.number_field "token_expires_at" (seconds end), nil)
-    )
-
-let {pub} code_from_row : ref json -> option code / alloc, fail oom :=
-  | row -> match (wire.string_of "client" row, wire.string_of "redirect_uri" row) with
-    | (some client, some redirect) -> (
-      match (wire.string_of "challenge" row, wire.string_of "subject" row) with
-        | (some challenge, some who) -> (
-          match (wire.string_of "scope" row, use_of row) with
-            | (some scope, some use) -> (
-              match (instant_in "auth_time" row, instant_in "expires_at" row) with
-                | (some auth_time, some expires_at) ->
-                  some (
-                    grant.restore_code (client_id_of client) (
-                      redirect_uri_of redirect
-                    ) (
-                      code_challenge_of challenge
-                    ) (subject_of who) (nonce_in row) (
-                      scope_of scope
-                    ) auth_time expires_at use (session_in row)
-                  )
-                | _                                 -> none
-            )
-            | _                      -> none
-        )
-        | _                          -> none
-    )
-    | _                            -> none
-
-let use_of : ref json -> option code_use / alloc, fail oom :=
-  | row -> match wire.string_of "token_key" row with
-    | none     -> some (grant.restore_unused ())
-    | some key -> match instant_in "token_expires_at" row with
-      | some end -> some (grant.restore_used (token_key_of key) end)
-      | none     -> none
-
-let {pub} access_row : ref access -> json / alloc, fail oom :=
-  | revoked -> members (cons (wire.field "status" "revoked", nil))
-  | (active (client, who, scope, end, from)) ->
-    members (
-      cons (
-        wire.field "status" "active",
-        cons (
-          wire.field "client" (client_text client),
-          cons (
-            wire.field "subject" (subject_text who),
-            cons (
-              wire.field "scope" (scope_text scope),
-              cons (
-                wire.number_field "expires_at" (seconds end),
-                cons (session_field from, nil)
-              )
-            )
-          )
-        )
-      )
-    )
 
 let {pub} access_from_row : ref json -> option access / alloc, fail oom :=
   | row -> match wire.string_of "status" row with
@@ -391,6 +296,27 @@ let {pub} tally_from_row : ref json -> option tally / alloc, fail oom :=
     )
     | _                       -> none
 
+let {pub} claims_from_row :
+  ref instant -> ref instant -> ref json -> option claims / alloc, fail oom :=
+  | end now row -> match (wire.string_of "client" row, wire.string_of "subject" row) with
+    | (some client, some who) -> (
+      match instant_in "auth_time" row with
+        | none           -> none
+        | some auth_time ->
+          some (
+            claims (
+              subject    := subject_of who,
+              audience   := client_id_of client,
+              nonce      := nonce_in row,
+              expires_at := copy_instant end,
+              issued_at  := copy_instant now,
+              auth_time  := auth_time,
+              session    := session_in row,
+            )
+          )
+    )
+    | _                       -> none
+
 let {pub} claims_json : str -> ref claims -> json / alloc, fail oom :=
   | issuer held -> (
     let rest := optional_nonce (ref held.nonce) (ref held.session);
@@ -492,7 +418,7 @@ let departure_of : ref json -> departure / alloc, fail oom :=
     | some uri -> signout.restore_returns_to (redirect_uri_of uri) (state_in row)
     | none     -> signout.restore_stays ()
 
-let instant_in : str -> ref json -> option instant :=
+let {pub} instant_in : str -> ref json -> option instant :=
   | name row -> match wire.number_of name row with
     | some value -> clock.instant_at value
     | none       -> none

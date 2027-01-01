@@ -5,6 +5,7 @@ import {
   authorizationCode,
   checkClient,
   checkRedirect,
+  checkVerifier,
   clientId,
   decide,
   initial,
@@ -157,4 +158,54 @@ test("a table that is not a map is not named in the error", () => {
     assert.doesNotMatch(String(error.stack), /secret/);
     return true;
   });
+});
+
+test("an exchange is answered as the composed checks decide, for every combination", () => {
+  const owner = accept(clientId("client"));
+  const token = accept(tokenId("token"));
+  const clients = { same_client: owner, different_client: accept(clientId("other")) };
+  const ends = { in_time: accept(time(1)), expired: accept(time(0)) };
+  const replies = {
+    redeem: ["accepted", "code_exchanged"],
+    report_replay: ["invalid_grant", "replay_detected"],
+    reject_client: ["invalid_client", "no_event"],
+    reject_grant: ["invalid_grant", "no_event"],
+    reject_request: ["invalid_request", "no_event"],
+  } as const;
+  const seen = new Set<string>();
+  let count = 0;
+  for (const version of ["oauth_2_0", "oauth_2_1"] as const)
+  for (const kind of ["confidential", "public"] as const)
+  for (const challenge of ["with_challenge", "without_challenge"] as const)
+  for (const timeliness of ["in_time", "expired"] as const) {
+    const granted = { client: owner, expiresAt: ends[timeliness], version, challenge, kind };
+    const issued = apply(initial, { kind: "code_issued", value: { code, ...granted, nonce: "with_nonce" } });
+    const redeemed = apply(issued, { kind: "code_exchanged", value: { code, granted, token } });
+    for (const [status, state] of [["code_unused", issued], ["code_redeemed", redeemed]] as const)
+    for (const match of ["same_client", "different_client"] as const)
+    for (const authentication of ["authenticated", "no_credentials", "unauthenticated"] as const)
+    for (const redirect of ["same_redirect_uri", "different_redirect_uri", "no_redirect_uri"] as const)
+    for (const verifier of ["verifier_matches", "verifier_differs", "no_verifier"] as const) {
+      const redemption = decide(
+        checkClient(match, kind, authentication),
+        match,
+        status,
+        checkRedirect(version, redirect),
+        checkVerifier(version, kind, challenge, verifier),
+        timeliness,
+      );
+      const value = { code, client: clients[match], token: accept(tokenId("fresh")), authentication, redirect, verifier };
+      const { reply, outcome } = rule(state, { kind: "exchange_code", value });
+      const event = outcome.kind === "happened" ? outcome.value.kind : outcome.kind;
+      assert.deepEqual(
+        [reply, event],
+        replies[redemption],
+        [version, kind, challenge, timeliness, status, match, authentication, redirect, verifier].join(" "),
+      );
+      seen.add(redemption);
+      count++;
+    }
+  }
+  assert.equal(count, 2 ** 6 * 3 ** 3);
+  assert.deepEqual([...seen].sort(), Object.keys(replies).sort());
 });

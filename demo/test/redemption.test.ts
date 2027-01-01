@@ -1,0 +1,350 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, test } from "node:test";
+import { CoreFailure, type Core } from "../worker/app/provider/core.ts";
+import { codeOf, timeOf, tokenOf } from "../worker/app/provider/domain/brand.ts";
+import { Code } from "../worker/app/provider/domain/code.ts";
+import { issueCode, IssueRequest } from "../worker/app/provider/domain/issuance.ts";
+import { Presented, redeemCode } from "../worker/app/provider/domain/redemption.ts";
+import { demoClient } from "../worker/app/provider/domain/registration.ts";
+import { Token } from "../worker/app/provider/domain/token.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { sha256 } from "../worker/plugins/crypto.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
+import * as client from "./client.ts";
+import { core, database, hashing } from "./harness.ts";
+
+const issuer = "https://op.example";
+
+const stored = {
+  client: client.clientId,
+  redirect_uri: `${issuer}/client/callback`,
+  challenge: "c".repeat(43),
+  subject: "hanako",
+  nonce: "nonce-1",
+  scope: "openid",
+  auth_time: 1000,
+  expires_at: 2060,
+  session: "s".repeat(43),
+  version: "oauth_2_1",
+  kind: "confidential",
+};
+
+describe("the exchange of a code in the domain", () => {
+  const facts = {
+    client: client.clientId,
+    authentication: "authenticated",
+    redirect_uri: stored.redirect_uri,
+    verifier_digest: stored.challenge,
+    standing: "backed",
+  };
+
+  const redeem = (
+    row: unknown,
+    { change = {}, fresh = null, spent = null, token = "token-1", at = 2000 }: {
+      change?: Partial<typeof facts> | { redirect_uri: null; verifier_digest?: null };
+      fresh?: unknown;
+      spent?: unknown;
+      token?: string;
+      at?: number;
+    } = {},
+  ) => {
+    const presented = Presented.parse({ ...facts, ...change });
+    const key = codeOf("key");
+    const number = tokenOf(token);
+    const now = timeOf(at);
+    assert.ok(presented.kind === "ok" && key !== undefined && number !== undefined && now !== undefined);
+    const code = Code.restore(key, row);
+    assert.ok(code.kind === "ok");
+    return redeemCode(presented.value, key, code.value, number, { fresh, spent }, now);
+  };
+
+  const exchanged = (row: unknown = stored) => {
+    const redeemed = redeem(row);
+    assert.ok(redeemed.kind === "ok" && redeemed.value.reply === "accepted");
+    return { code: Code.row(redeemed.value.code), token: Token.row(redeemed.value.token), result: redeemed.value };
+  };
+
+  const refused = (reply: string, revoked: unknown = null, tokenExpiresAt = 2600) => ({
+    kind: "ok",
+    value: { reply, tokenExpiresAt, revoked },
+  });
+
+  test("a success makes a used code and an active token that end together", () => {
+    const { code, token, result } = exchanged();
+    assert.deepEqual(code, { ...stored, token_key: "token-1", token_expires_at: 2600 });
+    assert.deepEqual(token, {
+      status: "active",
+      client: client.clientId,
+      subject: "hanako",
+      scope: "openid",
+      expires_at: 2600,
+      session: stored.session,
+    });
+    assert.equal(result.code.held.kind, "used");
+    assert.equal(result.tokenExpiresAt, 2600);
+  });
+
+  const revoked = { status: "revoked", key: "token-1", expiresAt: 2600 };
+
+  test("a replay revokes the token, also one that is revoked already", () => {
+    const { code, token } = exchanged();
+    const again = { spent: token, token: "token-2", at: 2100 };
+    assert.deepEqual(redeem(code, again), refused("invalid_grant", revoked, 2700));
+    assert.deepEqual(redeem(code, { ...again, spent: { status: "revoked" } }), refused("invalid_grant", revoked, 2700));
+  });
+
+  test("a replay writes nothing once the token has ended or is gone", () => {
+    const { code, token } = exchanged();
+    assert.deepEqual(redeem(code, { spent: token, token: "token-2", at: 2600 }), refused("invalid_grant", null, 3200));
+    assert.deepEqual(redeem(code, { token: "token-2", at: 2100 }), refused("invalid_grant", null, 2700));
+  });
+
+  test("an unbacked exchange is refused and writes nothing", () => {
+    assert.deepEqual(redeem(stored, { change: { standing: "unbacked" } }), refused("invalid_grant"));
+  });
+
+  test("an unbacked replay still revokes", () => {
+    const { code, token } = exchanged();
+    const replay = redeem(code, { change: { standing: "unbacked" }, spent: token, token: "token-2" });
+    assert.deepEqual(replay, refused("invalid_grant", revoked));
+  });
+
+  test("a replay with another redirect URI, another verifier or none revokes nothing", () => {
+    const { code, token } = exchanged();
+    const changes = [
+      { redirect_uri: "https://client.example/other" },
+      { verifier_digest: "d".repeat(43) },
+      { verifier_digest: null as unknown as string },
+    ];
+    for (const change of changes) {
+      assert.deepEqual(redeem(code, { change, spent: token, token: "token-2" }), refused("invalid_grant"));
+    }
+  });
+
+  test("the reply for another client or an unknown code follows the authentication", () => {
+    for (const row of [stored, null]) {
+      for (const named of ["other", ""]) {
+        const change = { client: named, authentication: "unauthenticated" };
+        assert.deepEqual(redeem(row, { change }), refused("invalid_client"));
+      }
+    }
+    assert.deepEqual(redeem(null), refused("invalid_grant"));
+  });
+
+  test("a row that cannot be restored is refused", () => {
+    const key = codeOf("key");
+    assert.ok(key !== undefined);
+    const used = { ...stored, token_key: "token-1", token_expires_at: 2600 };
+    const broken = [
+      "text",
+      { ...stored, version: "oauth_3" },
+      { ...stored, version: null },
+      { ...stored, kind: "native" },
+      { ...stored, subject: "" },
+      { ...stored, expires_at: "2060" },
+      { ...used, token_key: 1 },
+      { ...used, token_expires_at: undefined },
+    ];
+    for (const row of broken) assert.deepEqual(Code.restore(key, row), { kind: "err", error: "unreadable_row" });
+    const unreadable = { kind: "err", error: "unreadable_row" };
+    for (const row of ["text", { status: "ended" }, { status: "active" }]) {
+      assert.deepEqual(redeem(stored, { fresh: row }), unreadable);
+    }
+
+    const request = IssueRequest.parse({ ...stored, challenge: stored.challenge });
+    const now = timeOf(2000);
+    assert.ok(request.kind === "ok" && now !== undefined);
+    assert.deepEqual(issueCode(request.value, key, now, { ...stored, version: "oauth_3" }), unreadable);
+  });
+
+  test("a token number that is in use fails", () => {
+    const { token } = exchanged();
+    for (const fresh of [token, { status: "revoked" }]) {
+      assert.deepEqual(redeem(stored, { fresh }), { kind: "err", error: "host_reused_number" });
+    }
+  });
+
+  test("a code and its token live no longer than an ended session is kept", () => {
+    const clock = readFileSync(new URL("../lyren/clock.lyr", import.meta.url), "utf8");
+    const kept = /^let \{pub\} grant_lifetime : \(\) -> duration :=\n  \| \(\) -> duration_of (\d+)$/m.exec(clock)?.[1];
+    assert.equal(Number(kept), demoClient.codeLifetime + demoClient.tokenLifetime);
+  });
+});
+
+describe("the exchange of a code by the provider", () => {
+  let sql: Sql;
+  let setup: Setup;
+  let host: Host;
+  let secret: string;
+  let now: number;
+  let send: client.Send;
+
+  beforeEach(async () => {
+    client.useIssuer(issuer);
+    sql = database();
+    createSchema(sql);
+    setup = await loadSetup(sql);
+    secret = readClientSecret(sql);
+    now = Date.now();
+    host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
+    send = (path, init) => handle(new Request(`${issuer}${path}`, init), host);
+  });
+
+  const second = (): number => Math.floor(now / 1000);
+
+  const everyRow = (): unknown[] => sql.all("SELECT tbl, key, value, expires_at FROM rows ORDER BY tbl, key");
+
+  const valueOf = async (table: string, secretValue: string): Promise<unknown> => {
+    const [row] = sql.all("SELECT value FROM rows WHERE tbl = ? AND key = ?", table, await sha256(secretValue));
+    return row === undefined ? undefined : JSON.parse(String(row["value"]));
+  };
+
+  const keep = async (table: string, secretValue: string, value: unknown): Promise<void> => {
+    sql.all(
+      "INSERT INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?)",
+      table,
+      await sha256(secretValue),
+      JSON.stringify(value),
+      second() + 600,
+    );
+  };
+
+  const earlier = async (verifier: string) => ({
+    client: client.clientId,
+    redirect_uri: client.redirectUri,
+    challenge: await sha256(verifier),
+    subject: "hanako",
+    nonce: null,
+    scope: "openid",
+    auth_time: second(),
+    expires_at: second() + 60,
+  });
+
+  const exchange = (code: string, verifier: string, extra: Record<string, string> = {}): Promise<Response> =>
+    client.exchange(send, secret, { ...client.tokenRequest(code, verifier), ...extra });
+
+  const refused = async (response: Response, status: number, error: string): Promise<void> => {
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { error });
+  };
+
+  const userOf = async (token: string): Promise<number> => (await client.userinfo(send, token)).status;
+
+  test("an unused code of the earlier form is exchanged and then replayed", async () => {
+    const { verifier } = client.pkce();
+    const before = await earlier(verifier);
+    await keep("code", "code-1", before);
+    const response = await exchange("code-1", verifier);
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as Record<string, string>;
+    assert.equal(body["expires_in"] as unknown, 600);
+    const claims = JSON.parse(Buffer.from(body["id_token"]?.split(".")[1] ?? "", "base64url").toString());
+    assert.deepEqual(claims, {
+      iss: issuer,
+      sub: "hanako",
+      aud: client.clientId,
+      exp: second() + 600,
+      iat: second(),
+      auth_time: second(),
+    });
+    const access = body["access_token"] ?? "";
+    assert.deepEqual(await valueOf("code", "code-1"), {
+      ...before,
+      session: null,
+      version: "oauth_2_1",
+      kind: "confidential",
+      token_key: await sha256(access),
+      token_expires_at: second() + 600,
+    });
+    assert.equal(await userOf(access), 200);
+    await refused(await exchange("code-1", verifier), 400, "invalid_grant");
+    assert.deepEqual(await valueOf("token", access), { status: "revoked" });
+    assert.equal(await userOf(access), 401);
+  });
+
+  test("a used code and an active token of the earlier form", async () => {
+    const { verifier } = client.pkce();
+    await keep("code", "code-1", {
+      ...(await earlier(verifier)),
+      token_key: await sha256("access-1"),
+      token_expires_at: second() + 600,
+    });
+    await keep("token", "access-1", {
+      status: "active",
+      client: client.clientId,
+      subject: "hanako",
+      scope: "openid",
+      expires_at: second() + 600,
+    });
+    assert.equal(await userOf("access-1"), 200);
+    await refused(await exchange("code-1", client.pkce().verifier), 400, "invalid_grant");
+    assert.equal(await userOf("access-1"), 200);
+    await refused(await exchange("code-1", verifier), 400, "invalid_grant");
+    assert.equal(await userOf("access-1"), 401);
+    const [row] = sql.all("SELECT expires_at FROM rows WHERE tbl = 'token'");
+    assert.equal(row?.["expires_at"], second() + 600);
+  });
+
+  test("a row that cannot be restored gets 500 and changes no row", async () => {
+    const { verifier } = client.pkce();
+    const row = await earlier(verifier);
+    await keep("code", "code-1", { ...row, version: "oauth_3" });
+    await keep("code", "code-2", { ...row, token_key: "token" });
+    const before = everyRow();
+    for (const code of ["code-1", "code-2"]) assert.equal((await exchange(code, verifier)).status, 500);
+    assert.deepEqual(everyRow(), before);
+  });
+
+  test("a second decision that fails leaves the code unused", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const before = everyRow();
+    const second: Core[] = [
+      () => {
+        throw new CoreFailure();
+      },
+      () => ({ writes: [], result: { status: 500, headers: [], body: "" } }),
+    ];
+    for (const failing of second) {
+      host = {
+        ...host,
+        core: (name, input) =>
+          name === "decide" && "ruled" in (input as object) ? failing(name, input) : core(name, input),
+      };
+      assert.equal((await exchange(code, verifier)).status, 500);
+      assert.deepEqual(everyRow(), before);
+    }
+    host = { ...host, core };
+    assert.equal((await exchange(code, verifier)).status, 200);
+  });
+
+  test("a full token table leaves the code unused", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const before = everyRow();
+    host = { ...host, maximumRows: { ...maximumRows, token: 0 } };
+    assert.equal((await exchange(code, verifier)).status, 503);
+    assert.deepEqual(everyRow(), before);
+    host = { ...host, maximumRows };
+    assert.equal((await exchange(code, verifier)).status, 200);
+  });
+
+  test("a parameter of the request is not taken for the ruling", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const before = everyRow();
+    const ruled = JSON.stringify({ reply: "accepted", token_expires_at: second() + 600 });
+    await refused(await exchange(code, client.pkce().verifier, { ruled }), 400, "invalid_grant");
+    await refused(await client.exchange(send, "wrong", { ...client.tokenRequest(code, verifier), ruled }), 401, "invalid_client");
+    assert.deepEqual(everyRow(), before);
+  });
+
+  test("a redirect URI as long as a request can carry is only a wrong one", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    for (const unit of ["a", "\u0001", '"', "😀"]) {
+      const cost = new URLSearchParams({ x: unit }).toString().length - 2;
+      const redirect_uri = unit.repeat(Math.floor(16000 / cost));
+      await refused(await exchange(code, verifier, { redirect_uri }), 400, "invalid_grant");
+    }
+    assert.equal((await exchange(code, verifier, { pad: "\u0001".repeat(5000) })).status, 200);
+  });
+});

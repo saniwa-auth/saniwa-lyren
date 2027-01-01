@@ -8,7 +8,7 @@ trap 'rm -rf "$work"' EXIT
 
 sh "$root/demo/check-domain-types.sh"
 sh "$root/demo/check-layout.sh"
-cp "$root/runtime/redemption.lyr" "$root"/demo/lyren/*.lyr "$work/"
+cp "$root"/demo/lyren/*.lyr "$work/"
 # Exit status 2 of lyr check means that something was not checked, which fails the build too.
 steps='lyr check --dialect full main.lyr && lyr build --dialect full --wasm-core --abi main.lyr --out idp.wasm'
 
