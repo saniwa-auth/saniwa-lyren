@@ -14,8 +14,6 @@ Checks confirm that the generated TypeScript agrees with `spec/`. See [Code gene
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
-`scripts/check.sh` compares `decide` in `runtime/redemption.lyr` with the rules in `spec/`. The demo does not use this file, so this check does not cover the judgement of the demo. See [Verification](verification.md) for the agreement check.
-
 No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
 
 - building the inputs of `rule`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts` and `app/provider/domain/token.ts`

@@ -32,7 +32,6 @@ The project also does not verify the string comparisons of the host.
 
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
-- The hand-written runtime code contains only the decision. The runtime agreement check therefore does not cover states, events or replies. The check compares only `decide` and does not cover `check_client`, `check_redirect`, `check_verifier` or `check_issue`.
 - The checks compare the generated `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The only evidence for the generated code that matches identifiers, compares times and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
@@ -42,7 +41,6 @@ See [Rust code generation](code-generation-rust.md#limitations) for the limitati
 
 ## Assumptions of the checks
 
-- `scripts/check.sh` trusts `runtime/main.lyr`. This program prints the table and lists its input values by hand.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` trust the programs in `codegen/` that read the export, write the output and compare the results. The scripts also trust Node.js.
 
 ## Constraints of the checker and the generator

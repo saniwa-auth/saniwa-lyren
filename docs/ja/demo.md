@@ -14,8 +14,6 @@
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
-`scripts/check.sh` は `runtime/redemption.lyr` の `decide` を `spec/` の規則と比較します。デモはこのファイルを使わないため、この検査はデモの判定を対象にしません。一致の検査は [検証](verification.md) で説明します。
-
 Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエスト・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
 
 - `rule` に渡す入力の組み立て: `app/provider/domain/issuance.ts`・`app/provider/domain/redemption.ts`・`app/provider/domain/code.ts`・`app/provider/domain/token.ts`
