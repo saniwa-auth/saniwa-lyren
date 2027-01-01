@@ -14,10 +14,10 @@ let env.ids.(
 let env.login.(authorization)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status,
-  code_unused, decide, different_client, different_redirect_uri, expired, in_time,
-  redeem, redemption, redirect_match, reject_client, reject_grant, report_replay,
-  same_client, same_redirect_uri, timeliness, unauthenticated, verifier_differs,
-  verifier_match, verifier_matches,
+  code_unused, decide, different_client, expired, in_time, redeem, redemption,
+  redirect_allowed, redirect_check, redirect_mismatch, reject_client, reject_grant,
+  reject_request, report_replay, same_client, timeliness, unauthenticated,
+  verifier_differs, verifier_match, verifier_matches,
 )
 
 let {pub} code_use := (
@@ -63,6 +63,7 @@ let {pub} exchange_result := (
   | replayed (option (token_key, access, instant))
   | client_refused
   | grant_refused
+  | request_refused
 )
 
 let {pub} issue :
@@ -96,15 +97,16 @@ let {pub} exchange :
     let result := decide (authentication_copy (ref input.authentication)) (
       match_client (ref held.client) (ref input.client)
     ) (status_of (ref held.use)) (
-      match_redirect (ref held.redirect_uri) (ref input.redirect_uri)
+      check_redirect (ref held.redirect_uri) (ref input.redirect_uri)
     ) (
       match_verifier (ref held.challenge) (ref input.verifier_digest)
     ) (timeliness_of (ref held.expires_at) now);
     match result with
-      | redeem        -> redeemed held key now
-      | report_replay -> replay held.use now
-      | reject_client -> client_refused
-      | reject_grant  -> grant_refused
+      | redeem         -> redeemed held key now
+      | report_replay  -> replay held.use now
+      | reject_client  -> client_refused
+      | reject_grant   -> grant_refused
+      | reject_request -> request_refused
   )
 
 let authentication_copy : ref client_authentication -> client_authentication :=
@@ -121,11 +123,11 @@ let status_of : ref code_use -> code_status :=
   | (used (_, _)) -> code_redeemed
 
 // The token request may leave redirect_uri out (OAuth 2.1).
-let match_redirect : ref redirect_uri -> ref (option redirect_uri) -> redirect_match :=
-  | _ none -> same_redirect_uri
+let check_redirect : ref redirect_uri -> ref (option redirect_uri) -> redirect_check :=
+  | _ none -> redirect_allowed
   | registered (some presented) -> match compare_redirect registered presented with
-    | alike   -> same_redirect_uri
-    | unalike -> different_redirect_uri
+    | alike   -> redirect_allowed
+    | unalike -> redirect_mismatch
 
 let match_verifier : ref code_challenge -> ref verifier_digest -> verifier_match :=
   | challenge digest -> match compare_pkce challenge digest with

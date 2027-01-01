@@ -1,60 +1,27 @@
-import type * as Exchange from "../generated/typescript/exchange.ts";
-
-export type Generated = typeof Exchange;
+import { constantNamed, natural, record, table, tagged, type Datum } from "./data.ts";
+import type { Declaration, Program } from "./ir.ts";
 
 export type TableName = "codes" | "tokens";
 
 export type Case =
-  | {
-      readonly kind: "call";
-      readonly name: string;
-      readonly arguments: readonly unknown[];
-      readonly run: () => unknown;
-    }
+  | { readonly kind: "call"; readonly name: string; readonly arguments: readonly Datum[] }
   | {
       readonly kind: "update";
       readonly table: TableName;
-      readonly base: () => ReadonlyMap<string, unknown>;
+      readonly base: Datum;
       readonly key: number;
-      readonly value: unknown;
+      readonly value: Datum;
       readonly at: number;
-      readonly run: () => unknown;
     };
 
-const DIGITS = [5, 9, 1, 7, 3, 8, 0, 6, 2, 4];
-
-export const PROBES = [1, 2, 3, 4];
+export const PROBES: readonly number[] = [1, 2, 3, 4];
 
 const OPERANDS = [0, 1, 2, 3, 4];
 
-export const identifier = (number: number): string => {
-  const digit = DIGITS[number];
-  if (digit === undefined) throw new Error(`no identifier for ${number}`);
-  return `id-${digit}`;
-};
-
-export const numberOf = (text: string): number => {
-  const number = DIGITS.findIndex((digit) => `id-${digit}` === text);
-  if (number < 0) throw new Error(`"${text}" is not an identifier made by the cases`);
-  return number;
-};
-
-const accept = <Value>(parsed: Exchange.Parsed<Value>): Value => {
-  if (parsed.kind !== "ok") throw new Error("a case value was rejected");
-  return parsed.value;
-};
-
-const call = <Arguments extends readonly unknown[]>(
-  name: string,
-  run: (...values: Arguments) => unknown,
-  ...values: Arguments
-): Case => ({ kind: "call", name, arguments: values, run: () => run(...values) });
-
-const constant = (name: string, value: unknown): Case => ({
+const call = (name: string, ...values: readonly Datum[]): Case => ({
   kind: "call",
   name,
-  arguments: [],
-  run: () => value,
+  arguments: values,
 });
 
 const product = <Left, Right>(
@@ -63,201 +30,253 @@ const product = <Left, Right>(
 ): readonly (readonly [Left, Right])[] =>
   left.flatMap((first) => right.map((second) => [first, second] as const));
 
-export const cases = (generated: Generated): readonly Case[] => {
-  const code = (number: number) => accept(generated.authorizationCode(identifier(number)));
-  const client = (number: number) => accept(generated.clientId(identifier(number)));
-  const token = (number: number) => accept(generated.tokenId(identifier(number)));
-  const time = (number: number) => accept(generated.time(number));
-
-  const authentications: readonly Exchange.ClientAuthentication[] = [
-    "authenticated",
-    "unauthenticated",
-  ];
-  const matches: readonly Exchange.ClientMatch[] = ["same_client", "different_client"];
-  const statuses: readonly Exchange.CodeStatus[] = ["code_unused", "code_redeemed"];
-  const redirects: readonly Exchange.RedirectMatch[] = [
-    "same_redirect_uri",
-    "different_redirect_uri",
-  ];
-  const verifiers: readonly Exchange.VerifierMatch[] = ["verifier_matches", "verifier_differs"];
-  const timelinesses: readonly Exchange.Timeliness[] = ["in_time", "expired"];
-  const redemptions: readonly Exchange.Redemption[] = [
-    "redeem",
-    "report_replay",
-    "reject_client",
-    "reject_grant",
-  ];
-
-  const grant: Exchange.Grant = { client: client(1), expiresAt: time(2) };
-  const absent: Exchange.CodeState = { kind: "absent" };
-  const unused: Exchange.CodeState = { kind: "unused", value: grant };
-  const used: Exchange.CodeState = { kind: "used", value: { granted: grant, token: token(1) } };
-  const codeStates = [absent, unused, used];
-
-  const noToken: Exchange.TokenSlot = { kind: "no_token" };
-  const issued = (status: Exchange.TokenStatus): Exchange.TokenSlot => ({
-    kind: "token_of",
-    value: { code: code(2), client: client(1), status },
-  });
-  const slots = [noToken, issued("active"), issued("revoked")];
-
-  const stateAt = (clock: number): Exchange.State => ({
-    clock: time(clock),
-    codes: new Map<Exchange.AuthorizationCode, Exchange.CodeState>([
-      [code(1), unused],
-      [code(2), used],
-    ]),
-    tokens: new Map<Exchange.TokenId, Exchange.TokenSlot>([
-      [token(1), issued("active")],
-      [token(3), issued("revoked")],
-    ]),
-  });
-  const states = [1, 2, 3].map(stateAt);
-
-  const presentations: readonly Exchange.Presentation[] = [1, 2, 3].flatMap((presented) =>
-    [1, 2].flatMap((presenter) =>
-      [1, 2].flatMap((chosen) =>
-        product(product(authentications, redirects), verifiers).map(
-          ([[authentication, redirect], verifier]) => ({
-            code: code(presented),
-            client: client(presenter),
-            token: token(chosen),
-            authentication,
-            redirect,
-            verifier,
-          }),
-        ),
-      ),
-    ),
+const combinations = <Value>(
+  sets: readonly (readonly Value[])[],
+): readonly (readonly Value[])[] =>
+  sets.reduce<readonly (readonly Value[])[]>(
+    (rows, set) => rows.flatMap((row) => set.map((value) => [...row, value])),
+    [[]],
   );
-  const presentation: Exchange.Presentation = {
-    code: code(2),
-    client: client(1),
-    token: token(2),
-    authentication: "authenticated",
-    redirect: "same_redirect_uri",
-    verifier: "verifier_matches",
+
+const naturals = (...values: readonly number[]): readonly Datum[] => values.map(natural);
+
+const vocabulary = (program: Program) => {
+  const find = <K extends "type" | "record" | "function">(kind: K, name: string) => {
+    const found = program.declarations.find(
+      (declaration): declaration is Extract<Declaration, { readonly kind: K }> =>
+        declaration.kind === kind && declaration.name === name,
+    );
+    if (found === undefined) throw new Error(`no ${kind} "${name}" in the specification`);
+    return found;
   };
-  const takenNumber: Exchange.Presentation = { ...presentation, token: token(1) };
 
-  const issuances: readonly Exchange.Issuance[] = [1, 2, 3].map((number) => ({
-    code: code(number),
-    client: client(2),
-    expiresAt: time(3),
-  }));
+  const every = (type: string): readonly Datum[] =>
+    find("type", type).constructors.map(({ name, argument }) => {
+      if (argument !== null) throw new Error(`the cases need sample values of "${type}"`);
+      return tagged(name);
+    });
 
-  const commands: readonly Exchange.Command[] = [
-    ...presentations.map((value): Exchange.Command => ({ kind: "exchange_code", value })),
-    ...issuances.map((value): Exchange.Command => ({ kind: "issue_code", value })),
-    { kind: "pass_time" },
-  ];
+  const records = (
+    name: string,
+    samples: Readonly<Record<string, readonly Datum[]>>,
+  ): readonly Datum[] => {
+    const { fields } = find("record", name);
+    const stale = Object.keys(samples).find((key) => !fields.some((field) => field.name === key));
+    if (stale !== undefined) throw new Error(`record "${name}" has no field "${stale}"`);
+    const valuesOf = (field: (typeof fields)[number]): readonly Datum[] => {
+      const given = samples[field.name];
+      if (given !== undefined) return given;
+      if (field.type.kind === "sum") return every(field.type.name);
+      throw new Error(`the cases give no value for "${field.name}" of record "${name}"`);
+    };
+    const sets = fields.map((field) =>
+      valuesOf(field).map((value) => [field.name, value] as const),
+    );
+    return combinations(sets).map((row) => record(Object.fromEntries(row)));
+  };
 
-  const events: readonly Exchange.Event[] = [
-    ...issuances.map((value): Exchange.Event => ({ kind: "code_issued", value })),
-    { kind: "code_exchanged", value: { code: code(1), granted: grant, token: token(2) } },
-    { kind: "code_exchanged", value: { code: code(3), granted: grant, token: token(1) } },
-    { kind: "replay_detected", value: { code: code(2), token: token(1) } },
-    { kind: "replay_detected", value: { code: code(2), token: token(2) } },
-    { kind: "replay_detected", value: { code: code(2), token: token(3) } },
-    { kind: "time_passed" },
-  ];
+  const one = (name: string, samples: Readonly<Record<string, readonly Datum[]>>): Datum => {
+    const [first] = records(name, samples);
+    if (first === undefined) throw new Error(`record "${name}" has no sample value`);
+    return first;
+  };
 
-  const outcomes: readonly Exchange.Outcome[] = [
-    { kind: "no_event" },
-    { kind: "happened", value: { kind: "time_passed" } },
-  ];
+  const complete = (type: string, values: readonly Datum[]): readonly Datum[] => {
+    const missing = find("type", type).constructors.find(
+      ({ name }) => !values.some((value) => value.kind === "constructor" && value.name === name),
+    );
+    if (missing !== undefined) {
+      throw new Error(`the cases have no "${missing.name}" value of "${type}"`);
+    }
+    return values;
+  };
 
-  const state = stateAt(1);
-
-  const updates = (
-    table: TableName,
-    base: () => ReadonlyMap<string, unknown>,
-    values: readonly unknown[],
-    run: (key: number, value: number, at: number) => unknown,
-  ): readonly Case[] =>
-    product(product([0, 1, 2, 3], [0, 1, 2, 3]), [...values.keys()]).map(
-      ([[key, at], value]): Case => ({
-        kind: "update",
-        table,
-        base,
-        key,
-        value: values[value],
-        at,
-        run: () => run(key, value, at),
+  const inputs = (name: string): readonly (readonly Datum[])[] =>
+    combinations(
+      find("function", name).parameters.map((type) => {
+        if (type.kind !== "sum") throw new Error(`"${name}" takes more than enumerations`);
+        return every(type.name);
       }),
     );
 
-  const codeAfter = (key: number, value: number, at: number): unknown => {
-    const table = generated.put(state.codes, code(key), codeStates[value] ?? absent);
-    return generated.stateCodesAt(table, code(at));
-  };
-  const tokenAfter = (key: number, value: number, at: number): unknown => {
-    const table = generated.put(state.tokens, token(key), slots[value] ?? noToken);
-    return generated.stateTokensAt(table, token(at));
-  };
+  return { every, records, one, complete, inputs };
+};
+
+export const casesFor = (program: Program): readonly Case[] => {
+  const { every, records, one, complete, inputs } = vocabulary(program);
+  const authentications = every("client_authentication");
+  const redemptions = every("redemption");
+
+  const oauth20 = tagged("oauth_2_0");
+  const oauth21 = tagged("oauth_2_1");
+  complete("oauth_version", [oauth20, oauth21]);
+  const sentRedirects = [tagged("same_redirect_uri"), tagged("different_redirect_uri")];
+  const noRedirect = [tagged("no_redirect_uri")];
+  complete("redirect_match", [...sentRedirects, ...noRedirect]);
+
+  const grantOf = (version: Datum): Datum =>
+    one("grant", { client: naturals(1), expires_at: naturals(2), version: [version] });
+  const unusedOf = (version: Datum): Datum => tagged("unused", grantOf(version));
+  const usedOf = (version: Datum): Datum =>
+    tagged("used", one("spent", { granted: [grantOf(version)], token: naturals(1) }));
+  const grant = grantOf(oauth20);
+  const codeStates = complete("code_state", [tagged("absent"), unusedOf(oauth20), usedOf(oauth21)]);
+
+  const issued = (status: Datum): Datum =>
+    tagged(
+      "token_of",
+      one("issued_token", { code: naturals(2), client: naturals(1), status: [status] }),
+    );
+  const noToken = tagged("no_token");
+  const slots = complete("token_slot", [noToken, ...every("token_status").map(issued)]);
+
+  const codesOf = (unused: Datum, used: Datum): Datum =>
+    table([
+      [1, unusedOf(unused)],
+      [2, usedOf(used)],
+    ]);
+  const tokens = table([
+    [1, issued(tagged("active"))],
+    [3, issued(tagged("revoked"))],
+  ]);
+  const stateAt = (clock: number, unused: Datum, used: Datum): Datum =>
+    one("state", { clock: naturals(clock), codes: [codesOf(unused, used)], tokens: [tokens] });
+  const state = stateAt(1, oauth20, oauth21);
+  const states = [state, stateAt(2, oauth21, oauth20), stateAt(3, oauth20, oauth21)];
+  const swapped = stateAt(1, oauth21, oauth20);
+
+  const presentationsOf = (
+    codes: readonly number[],
+    clients: readonly number[],
+    chosen: readonly number[],
+    redirect: readonly Datum[],
+  ): readonly Datum[] =>
+    records("presentation", {
+      code: naturals(...codes),
+      client: naturals(...clients),
+      token: naturals(...chosen),
+      redirect,
+    });
+  const exchanges = [
+    ...product(states, presentationsOf([1, 2, 3], [1, 2], [1, 2], sentRedirects)),
+    ...product([...states, swapped], presentationsOf([1, 2], [1, 2], [2], noRedirect)),
+    ...product(
+      [swapped],
+      [
+        ...presentationsOf([1, 2], [1], [2], sentRedirects),
+        ...presentationsOf([1], [1], [1], noRedirect),
+      ],
+    ),
+  ];
+  const valid = (token: number): Datum =>
+    one("presentation", {
+      code: naturals(2),
+      client: naturals(1),
+      token: naturals(token),
+      authentication: [tagged("authenticated")],
+      redirect: [tagged("same_redirect_uri")],
+      verifier: [tagged("verifier_matches")],
+    });
+  const presentation = valid(2);
+  const takenNumber = valid(1);
+
+  const issuanceOf = (code: number, version: Datum): Datum =>
+    one("issuance", {
+      code: naturals(code),
+      client: naturals(2),
+      expires_at: naturals(3),
+      version: [version],
+    });
+  const issuances = [
+    issuanceOf(1, oauth20),
+    issuanceOf(2, oauth21),
+    issuanceOf(3, oauth20),
+    issuanceOf(3, oauth21),
+  ];
+
+  const requests = [
+    ...product(states, [
+      ...issuances.map((value) => tagged("issue_code", value)),
+      tagged("pass_time"),
+    ]),
+    ...exchanges.map(([current, value]) => [current, tagged("exchange_code", value)] as const),
+  ];
+  complete("command", requests.map(([, command]) => command));
+
+  const exchanged = (code: number, granted: Datum, token: number): Datum =>
+    tagged(
+      "code_exchanged",
+      one("exchange_record", { code: naturals(code), granted: [granted], token: naturals(token) }),
+    );
+  const replayed = (token: number): Datum =>
+    tagged(
+      "replay_detected",
+      one("replay_record", { code: naturals(2), token: naturals(token) }),
+    );
+  const events = complete("event", [
+    ...issuances.map((value) => tagged("code_issued", value)),
+    exchanged(1, grant, 2),
+    exchanged(3, grantOf(oauth21), 1),
+    replayed(1),
+    replayed(2),
+    replayed(3),
+    tagged("time_passed"),
+  ]);
+
+  const outcomes = complete("outcome", [
+    tagged("no_event"),
+    tagged("happened", tagged("time_passed")),
+  ]);
+
+  const initial = constantNamed("initial");
+
+  const updates = (name: TableName, base: Datum, values: readonly Datum[]): readonly Case[] =>
+    product(product([0, 1, 2, 3], [0, 1, 2, 3]), values).map(([[key, at], value]) => ({
+      kind: "update",
+      table: name,
+      base,
+      key,
+      value,
+      at,
+    }));
 
   return [
-    constant("initial", generated.initial),
+    call("initial"),
 
-    ...product(states, commands).map(([current, command]) =>
-      call("rule", generated.rule, current, command),
-    ),
-    ...product(states, events).map(([current, event]) =>
-      call("apply", generated.apply, current, event),
-    ),
-    ...events.map((event) => call("apply", generated.apply, generated.initial, event)),
+    ...requests.map(([current, command]) => call("rule", current, command)),
+    ...product(states, events).map(([current, event]) => call("apply", current, event)),
+    ...events.map((event) => call("apply", initial, event)),
 
-    ...authentications.flatMap((authentication) =>
-      product(product(matches, statuses), product(redirects, verifiers)).flatMap(
-        ([[match, status], [redirect, verifier]]) =>
-          timelinesses.map((timeliness) =>
-            call(
-              "decide",
-              generated.decide,
-              authentication,
-              match,
-              status,
-              redirect,
-              verifier,
-              timeliness,
-            ),
-          ),
-      ),
-    ),
+    ...inputs("decide").map((values) => call("decide", ...values)),
+    ...inputs("check_redirect").map((values) => call("check_redirect", ...values)),
 
-    ...[presentation, takenNumber].map((value) =>
-      call("exchange_with", generated.exchangeWith, state, value, grant),
-    ),
-    ...codeStates.map((value) => call("replay_of", generated.replayOf, presentation, value)),
+    ...[presentation, takenNumber].map((value) => call("exchange_with", state, value, grant)),
+    ...codeStates.map((value) => call("replay_of", presentation, value)),
     ...product(redemptions, codeStates).map(([redemption, value]) =>
-      call("answer", generated.answer, redemption, state, presentation, grant, value),
+      call("answer", redemption, state, presentation, grant, value),
     ),
-    ...outcomes.map((outcome) => call("numbered_reply", generated.numberedReply, outcome)),
-    ...outcomes.map((outcome) => call("numbered", generated.numbered, outcome)),
+    ...outcomes.map((outcome) => call("numbered_reply", outcome)),
+    ...outcomes.map((outcome) => call("numbered", outcome)),
     ...product(redemptions, outcomes).map(([redemption, outcome]) =>
-      call("reply_for", generated.replyFor, redemption, outcome),
+      call("reply_for", redemption, outcome),
     ),
     ...product(redemptions, codeStates).map(([redemption, value]) =>
-      call("ruled", generated.ruled, redemption, state, presentation, grant, value),
+      call("ruled", redemption, state, presentation, grant, value),
     ),
-    ...authentications.map((value) =>
-      call("unknown_code_reply", generated.unknownCodeReply, value),
-    ),
-    ...codeStates.map((value) =>
-      call("present_at", generated.presentAt, state, presentation, value),
-    ),
+    ...authentications.map((value) => call("unknown_code_reply", value)),
+    ...codeStates.map((value) => call("present_at", state, presentation, value)),
     ...product(issuances, codeStates).map(([issuance, value]) =>
-      call("issue_at", generated.issueAt, issuance, value),
+      call("issue_at", issuance, value),
     ),
-    ...slots.map((slot) => call("revoke", generated.revoke, slot)),
+    ...slots.map((slot) => call("revoke", slot)),
 
     ...product(OPERANDS, OPERANDS).map(([left, right]) =>
-      call("match_client", generated.matchClient, client(left), client(right)),
+      call("match_client", natural(left), natural(right)),
     ),
     ...product(OPERANDS, OPERANDS).map(([now, limit]) =>
-      call("timeliness_at", generated.timelinessAt, time(now), time(limit)),
+      call("timeliness_at", natural(now), natural(limit)),
     ),
-    ...updates("codes", () => state.codes, codeStates, codeAfter),
-    ...updates("tokens", () => state.tokens, slots, tokenAfter),
+    ...updates("codes", codesOf(oauth20, oauth21), codeStates),
+    ...updates("tokens", tokens, slots),
   ];
 };

@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url";
 import { parseExport } from "./export.ts";
 import type { Declaration, SumType, Type } from "./ir.ts";
 import { lowerStandalone } from "./lower.ts";
-import { isEnumeration, valueName } from "./typescript.ts";
+import { valueName } from "./typescript.ts";
+import { isEnumeration } from "./walk.ts";
 
 const USAGE = "usage: node codegen/table.ts MODULE [--spec NAME=EXPORT]... [FUNCTION=OBSERVED]...";
 const NAME = /^[a-z][a-z0-9_]*$/;

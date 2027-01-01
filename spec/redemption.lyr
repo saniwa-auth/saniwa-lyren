@@ -16,9 +16,21 @@ let {pub} code_status : type 0 := (
   | code_redeemed
 )
 
+let {pub} oauth_version : type 0 := (
+  | oauth_2_0
+  | oauth_2_1
+)
+
 let {pub} redirect_match : type 0 := (
   | same_redirect_uri
   | different_redirect_uri
+  | no_redirect_uri
+)
+
+let {pub} redirect_check : type 0 := (
+  | redirect_allowed
+  | redirect_mismatch
+  | redirect_missing
 )
 
 let {pub} verifier_match : type 0 := (
@@ -36,15 +48,29 @@ let {pub} redemption : type 0 := (
   | report_replay
   | reject_client
   | reject_grant
+  | reject_request
 )
 
+// The model assumes OpenID Connect, where every authorization request contains redirect_uri.
+let {pub} check_redirect : oauth_version -> redirect_match -> redirect_check :=
+  | o u ->
+    elim (| (u0 : redirect_match) -> redirect_check) redirect_allowed redirect_mismatch (
+      elim (| (o0 : oauth_version) -> redirect_check) (
+        // RFC 6749 section 4.1.3: redirect_uri is required if the authorization request contained it.
+        redirect_missing
+      ) (
+        // draft-ietf-oauth-v2-1-18 section 10.2, an Internet-Draft: an OAuth 2.1 client does not send redirect_uri.
+        redirect_allowed
+      ) o
+    ) u
+
 let {pub} decide :
-  client_authentication -> client_match -> code_status -> redirect_match ->
+  client_authentication -> client_match -> code_status -> redirect_check ->
     verifier_match -> timeliness -> redemption :=
   | a m s u v t ->
     elim (| (a0 : client_authentication) -> redemption) (
       elim (| (m0 : client_match) -> redemption) (
-        elim (| (u0 : redirect_match) -> redemption) (
+        elim (| (u0 : redirect_check) -> redemption) (
           elim (| (v0 : verifier_match) -> redemption) (
             elim (| (s0 : code_status) -> redemption) (
               elim (| (t0 : timeliness) -> redemption) redeem (
@@ -63,6 +89,9 @@ let {pub} decide :
         ) (
           // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
           reject_grant
+        ) (
+          // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
+          reject_request
         ) u
       ) (
         // RFC 6749 section 4.1.3: only the client that received the code can redeem it. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.

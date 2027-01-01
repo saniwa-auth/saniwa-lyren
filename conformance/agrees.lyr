@@ -2,16 +2,16 @@ let env.core.proof.(refl)
 let env.core.universe.(type)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  decide, different_client, different_redirect_uri, expired, in_time, redemption,
-  redirect_match, same_client, same_redirect_uri, timeliness, unauthenticated, verifier_differs,
-  verifier_match, verifier_matches,
+  decide, different_client, expired, in_time, redemption, redirect_allowed, redirect_check,
+  redirect_mismatch, redirect_missing, same_client, timeliness, unauthenticated,
+  verifier_differs, verifier_match, verifier_matches,
 )
 let env.observed.(observed)
 let env.agrees_cases.(by_authentication, by_client, by_status, by_rest)
 
 let row : client_authentication -> client_match -> code_status -> type 0 :=
   | a m s ->
-    forall (u : redirect_match) (v : verifier_match) (t : timeliness) ->
+    forall (u : redirect_check) (v : verifier_match) (t : timeliness) ->
       decide a m s u v t = observed a m s u v t
 
 let agree_row : forall (a : client_authentication) (m : client_match) (s : code_status) ->
@@ -23,21 +23,21 @@ let agree_row : forall (a : client_authentication) (m : client_match) (s : code_
           by_status (| (s0 : code_status) -> row authenticated same_client s0) (
             by_rest (decide authenticated same_client code_unused)
               (observed authenticated same_client code_unused)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) (
             by_rest (decide authenticated same_client code_redeemed)
               (observed authenticated same_client code_redeemed)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) s
         ) (
           by_status (| (s0 : code_status) -> row authenticated different_client s0) (
             by_rest (decide authenticated different_client code_unused)
               (observed authenticated different_client code_unused)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) (
             by_rest (decide authenticated different_client code_redeemed)
               (observed authenticated different_client code_redeemed)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) s
         ) m
       ) (
@@ -45,27 +45,27 @@ let agree_row : forall (a : client_authentication) (m : client_match) (s : code_
           by_status (| (s0 : code_status) -> row unauthenticated same_client s0) (
             by_rest (decide unauthenticated same_client code_unused)
               (observed unauthenticated same_client code_unused)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) (
             by_rest (decide unauthenticated same_client code_redeemed)
               (observed unauthenticated same_client code_redeemed)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) s
         ) (
           by_status (| (s0 : code_status) -> row unauthenticated different_client s0) (
             by_rest (decide unauthenticated different_client code_unused)
               (observed unauthenticated different_client code_unused)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) (
             by_rest (decide unauthenticated different_client code_redeemed)
               (observed unauthenticated different_client code_redeemed)
-              refl refl refl refl refl refl refl refl
+              refl refl refl refl refl refl refl refl refl refl refl refl
           ) s
         ) m
       ) a
 
 let {pub} agrees :
-  forall (a : client_authentication) (m : client_match) (s : code_status) (u : redirect_match)
+  forall (a : client_authentication) (m : client_match) (s : code_status) (u : redirect_check)
     (v : verifier_match) (t : timeliness) -> decide a m s u v t = observed a m s u v t :=
   opaque
     | a m s u v t -> agree_row a m s u v t

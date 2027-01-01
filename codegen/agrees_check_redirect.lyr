@@ -1,0 +1,32 @@
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.redemption.(
+  check_redirect, different_redirect_uri, no_redirect_uri, oauth_2_0, oauth_2_1, oauth_version,
+  redirect_match, same_redirect_uri,
+)
+let env.observed.(observed_check_redirect)
+
+let row : oauth_version -> type 0 :=
+  | o -> forall (u : redirect_match) -> check_redirect o u = observed_check_redirect o u
+
+let by_redirect :
+  forall (o : oauth_version) ->
+    check_redirect o same_redirect_uri = observed_check_redirect o same_redirect_uri ->
+    check_redirect o different_redirect_uri = observed_check_redirect o different_redirect_uri ->
+    check_redirect o no_redirect_uri = observed_check_redirect o no_redirect_uri ->
+    row o :=
+  opaque
+    | o one two three u ->
+      elim (| (y : redirect_match) -> check_redirect o y = observed_check_redirect o y)
+        one two three u
+
+let {pub} agrees_check_redirect :
+  forall (o : oauth_version) (u : redirect_match) ->
+    check_redirect o u = observed_check_redirect o u :=
+  opaque
+    | o u ->
+      elim (| (y : oauth_version) -> row y) (
+        by_redirect oauth_2_0 refl refl refl
+      ) (
+        by_redirect oauth_2_1 refl refl refl
+      ) o u

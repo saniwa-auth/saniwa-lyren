@@ -1,9 +1,9 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -45,7 +45,9 @@
-       | same_client -> match u with
-         | different_redirect_uri -> reject_grant
-         | same_redirect_uri -> match v with
+@@ -48,7 +48,9 @@
+         | redirect_missing -> reject_request
+         | redirect_mismatch -> reject_grant
+         | redirect_allowed -> match v with
 -          | verifier_differs -> reject_grant
 +          | verifier_differs -> (match s with
 +            | code_unused -> reject_grant
