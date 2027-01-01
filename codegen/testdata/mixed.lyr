@@ -6,6 +6,15 @@ let {pub} side : type 0 := (
   | right
 )
 
+let {pub} box : type 0 := (
+  | boxed side
+)
+
+let {pub} default_box : box := boxed left
+
+let {pub} unbox : box -> side :=
+  | b -> elim (| (y : box) -> side) (| (s : side) -> s) b
+
 let {pub} choice : type 0 := (
   | nothing
   | some_side side

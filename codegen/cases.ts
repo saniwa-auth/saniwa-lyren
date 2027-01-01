@@ -69,8 +69,6 @@ export const cases = (generated: Generated): readonly Case[] => {
   const token = (number: number) => accept(generated.tokenId(identifier(number)));
   const time = (number: number) => accept(generated.time(number));
 
-  const choices: readonly Exchange.ReplayByOtherClient[] = ["reject_only", "revoke_tokens"];
-  const settings = choices.map((value): Exchange.Settings => ({ kind: "settings_of", value }));
   const authentications: readonly Exchange.ClientAuthentication[] = [
     "authenticated",
     "unauthenticated",
@@ -199,26 +197,23 @@ export const cases = (generated: Generated): readonly Case[] => {
   };
 
   return [
-    constant("default_settings", generated.defaultSettings),
     constant("initial", generated.initial),
-    ...settings.map((value) => call("on_other_client_replay", generated.onOtherClientReplay, value)),
 
-    ...product(settings, states).flatMap(([setting, current]) =>
-      commands.map((command) => call("rule", generated.rule, setting, current, command)),
+    ...product(states, commands).map(([current, command]) =>
+      call("rule", generated.rule, current, command),
     ),
     ...product(states, events).map(([current, event]) =>
       call("apply", generated.apply, current, event),
     ),
     ...events.map((event) => call("apply", generated.apply, generated.initial, event)),
 
-    ...product(settings, authentications).flatMap(([setting, authentication]) =>
+    ...authentications.flatMap((authentication) =>
       product(product(matches, statuses), product(redirects, verifiers)).flatMap(
         ([[match, status], [redirect, verifier]]) =>
           timelinesses.map((timeliness) =>
             call(
               "decide",
               generated.decide,
-              setting,
               authentication,
               match,
               status,
@@ -248,8 +243,8 @@ export const cases = (generated: Generated): readonly Case[] => {
     ...authentications.map((value) =>
       call("unknown_code_reply", generated.unknownCodeReply, value),
     ),
-    ...product(settings, codeStates).map(([setting, value]) =>
-      call("present_at", generated.presentAt, setting, state, presentation, value),
+    ...codeStates.map((value) =>
+      call("present_at", generated.presentAt, state, presentation, value),
     ),
     ...product(issuances, codeStates).map(([issuance, value]) =>
       call("issue_at", generated.issueAt, issuance, value),

@@ -1,7 +1,7 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -200,7 +200,7 @@
-                     case "verifier_matches":
+@@ -180,7 +180,7 @@
+                     case "code_unused":
                        switch (timeliness) {
                          case "in_time":
 -                          return "redeem";

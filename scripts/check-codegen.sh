@@ -21,11 +21,8 @@ observe() {
   mkdir "$2/proof"
   cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$2/proof/"
   node "$root/codegen/table.ts" "$1" \
-    --spec "settings=$work/spec/settings.exp" \
     --spec "redemption=$work/spec/redemption.exp" \
     decide=observed \
-    default_settings=observed_default \
-    on_other_client_replay=observed_choice \
     >"$2/proof/observed.lyr"
 }
 
@@ -80,13 +77,9 @@ done
 echo "== agreement"
 mkdir "$work/spec" "$work/table"
 cp "$root"/spec/*.lyr "$work/spec/"
-for module in settings redemption; do
-  (cd "$work/spec" && lyr check --dependent --export "$module.exp" "$module.lyr")
-done
+(cd "$work/spec" && lyr check --dependent --export redemption.exp redemption.lyr)
 observe "$root/generated/typescript/exchange.ts" "$work/table"
-for module in agrees agrees_default agrees_choice; do
-  (cd "$work/table/proof" && lyr check --dependent "$module.lyr")
-done
+(cd "$work/table/proof" && lyr check --dependent agrees.lyr)
 
 for patch in "$root"/mutations/typescript/*.patch; do
   name=$(basename "$patch" .patch)
@@ -105,27 +98,14 @@ for patch in "$root"/mutations/typescript/*.patch; do
   fi
   observe "$dir/generated/typescript/exchange.ts" "$dir"
 
-  case $name in
-    revoke-by-default)
-      module=agrees_default code=E38
-      value='settings_of (reject_only|revoke_tokens)'
-      ;;
-    swap-setting-choice)
-      module=agrees_choice code=E37
-      value='(reject_only|revoke_tokens)'
-      ;;
-    *)
-      module=agrees code=E37
-      value='(redeem|report_replay|reject_client|reject_grant)'
-      ;;
-  esac
+  value='(redeem|report_replay|reject_client|reject_grant)'
   status=0
-  (cd "$dir/proof" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
+  (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
-  grep -Eq "^$module\.lyr:.*error\[$code\] .* mismatch\. Expected \($value = $value\)" "$log" ||
+  grep -Eq "^agrees\.lyr:.*error\[E37\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
-  only_error "$code" "$log" || fail "$name: the agreement check reported another error"
+  only_error E37 "$log" || fail "$name: the agreement check reported another error"
   echo "rejected: $name"
 done
 

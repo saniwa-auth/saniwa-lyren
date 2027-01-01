@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -555,7 +555,7 @@
+@@ -523,7 +523,7 @@
  ): Outcome => {
    switch (codeState.kind) {
      case "absent":

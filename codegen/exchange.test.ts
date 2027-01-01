@@ -68,9 +68,5 @@ test("an update writes a copy and keeps the original", () => {
 });
 
 test("a value of no declared type throws instead of deciding", () => {
-  const settings = { kind: "settings_of", value: "reject_only" };
-  assert.throws(
-    () => Reflect.apply(rule, undefined, [settings, initial, { kind: "refresh" }]),
-    TypeError,
-  );
+  assert.throws(() => Reflect.apply(rule, undefined, [initial, { kind: "refresh" }]), TypeError);
 });

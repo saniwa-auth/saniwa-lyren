@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -261,7 +261,7 @@
+@@ -225,7 +225,7 @@
        const issuedToken = tokenSlot.value;
        return {
          kind: "token_of",

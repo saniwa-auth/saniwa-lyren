@@ -107,8 +107,6 @@ export const representation: Representation = {
   ],
   initial: "initial",
   generated: [
-    plain("on_other_client_replay"),
-    plain("default_settings"),
     plain("decide"),
     plain("initial"),
     plain("rule"),

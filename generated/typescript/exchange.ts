@@ -38,10 +38,6 @@ const isTime = (value: number): value is Time =>
 export const time = (value: number): Parsed<Time> =>
   isTime(value) ? { kind: "ok", value } : { kind: "rejected" };
 
-export type ReplayByOtherClient = "reject_only" | "revoke_tokens";
-
-export type Settings = { readonly kind: "settings_of"; readonly value: ReplayByOtherClient };
-
 export type ClientAuthentication = "authenticated" | "unauthenticated";
 
 export type ClientMatch = "same_client" | "different_client";
@@ -164,23 +160,7 @@ export const put = <Key, Value>(
   value: NoInfer<Value>,
 ): ReadonlyMap<Key, Value> => new Map(table).set(key, value);
 
-export const defaultSettings: Settings = { kind: "settings_of", value: "reject_only" };
-
-export const onOtherClientReplay = (
-  settings: Settings,
-): ReplayByOtherClient => {
-  switch (settings.kind) {
-    case "settings_of": {
-      const replayByOtherClient = settings.value;
-      return replayByOtherClient;
-    }
-    default:
-      return unexpected(settings.kind);
-  }
-};
-
 export const decide = (
-  settings: Settings,
   clientAuthentication: ClientAuthentication,
   clientMatch: ClientMatch,
   codeStatus: CodeStatus,
@@ -192,12 +172,12 @@ export const decide = (
     case "authenticated":
       switch (clientMatch) {
         case "same_client":
-          switch (codeStatus) {
-            case "code_unused":
-              switch (redirectMatch) {
-                case "same_redirect_uri":
-                  switch (verifierMatch) {
-                    case "verifier_matches":
+          switch (redirectMatch) {
+            case "same_redirect_uri":
+              switch (verifierMatch) {
+                case "verifier_matches":
+                  switch (codeStatus) {
+                    case "code_unused":
                       switch (timeliness) {
                         case "in_time":
                           return "redeem";
@@ -206,39 +186,23 @@ export const decide = (
                         default:
                           return unexpected(timeliness);
                       }
-                    case "verifier_differs":
-                      return "reject_grant";
+                    case "code_redeemed":
+                      return "report_replay";
                     default:
-                      return unexpected(verifierMatch);
+                      return unexpected(codeStatus);
                   }
-                case "different_redirect_uri":
+                case "verifier_differs":
                   return "reject_grant";
                 default:
-                  return unexpected(redirectMatch);
+                  return unexpected(verifierMatch);
               }
-            case "code_redeemed":
-              return "report_replay";
+            case "different_redirect_uri":
+              return "reject_grant";
             default:
-              return unexpected(codeStatus);
+              return unexpected(redirectMatch);
           }
         case "different_client":
-          switch (codeStatus) {
-            case "code_unused":
-              return "reject_grant";
-            case "code_redeemed": {
-              const replayByOtherClient = onOtherClientReplay(settings);
-              switch (replayByOtherClient) {
-                case "reject_only":
-                  return "reject_grant";
-                case "revoke_tokens":
-                  return "report_replay";
-                default:
-                  return unexpected(replayByOtherClient);
-              }
-            }
-            default:
-              return unexpected(codeStatus);
-          }
+          return "reject_grant";
         default:
           return unexpected(clientMatch);
       }
@@ -458,7 +422,6 @@ export const unknownCodeReply = (
 };
 
 export const presentAt = (
-  settings: Settings,
   state: State,
   presentation: Presentation,
   codeState: CodeState,
@@ -520,18 +483,23 @@ export const presentAt = (
             const clientMatch2 = matchClient(presentation.client, spent.granted.client);
             switch (clientMatch2) {
               case "same_client":
-                return "report_replay";
-              case "different_client": {
-                const replayByOtherClient = onOtherClientReplay(settings);
-                switch (replayByOtherClient) {
-                  case "reject_only":
+                switch (presentation.redirect) {
+                  case "same_redirect_uri":
+                    switch (presentation.verifier) {
+                      case "verifier_matches":
+                        return "report_replay";
+                      case "verifier_differs":
+                        return "reject_grant";
+                      default:
+                        return unexpected(presentation.verifier);
+                    }
+                  case "different_redirect_uri":
                     return "reject_grant";
-                  case "revoke_tokens":
-                    return "report_replay";
                   default:
-                    return unexpected(replayByOtherClient);
+                    return unexpected(presentation.redirect);
                 }
-              }
+              case "different_client":
+                return "reject_grant";
               default:
                 return unexpected(clientMatch2);
             }
@@ -566,7 +534,6 @@ export const issueAt = (
 };
 
 export const rule = (
-  settings: Settings,
   state: State,
   command: Command,
 ): Verdict => {
@@ -577,7 +544,7 @@ export const rule = (
     }
     case "exchange_code": {
       const presentation = command.value;
-      return presentAt(settings, state, presentation, stateCodesAt(state.codes, presentation.code));
+      return presentAt(state, presentation, stateCodesAt(state.codes, presentation.code));
     }
     case "pass_time":
       return { reply: "accepted", outcome: { kind: "happened", value: { kind: "time_passed" } } };

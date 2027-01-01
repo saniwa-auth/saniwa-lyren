@@ -2,6 +2,8 @@
 
 export type Side = "left" | "right";
 
+export type Box = { readonly kind: "boxed"; readonly value: Side };
+
 export type Choice =
   | { readonly kind: "nothing" }
   | { readonly kind: "some_side"; readonly value: Side };
@@ -12,6 +14,21 @@ export type Nested =
 
 const unexpected = (value: never): never => {
   throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
+};
+
+export const defaultBox: Box = { kind: "boxed", value: "left" };
+
+export const unbox = (
+  box: Box,
+): Side => {
+  switch (box.kind) {
+    case "boxed": {
+      const side = box.value;
+      return side;
+    }
+    default:
+      return unexpected(box.kind);
+  }
 };
 
 export const fallback: Nested = { kind: "wrapped", value: { kind: "some_side", value: "right" } };

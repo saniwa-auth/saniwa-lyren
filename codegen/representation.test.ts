@@ -4,12 +4,13 @@ import { parseExport } from "./export.ts";
 import { lower } from "./lower.ts";
 import {
   representation,
+  standalone,
   type Field,
   type FunctionRepresentation,
   type Operation,
   type Representation,
 } from "./representation.ts";
-import { exchange, replaceLine, standard } from "./testdata/exports.ts";
+import { exchange, mixed, replaceLine, standard } from "./testdata/exports.ts";
 
 const nodes = parseExport(exchange);
 const base = parseExport(standard);
@@ -55,7 +56,6 @@ test("lowers the exchange export with its representation", () => {
   assert.deepEqual(
     declarations.flatMap(({ kind, name }) => (kind === "function" ? [name] : [])),
     [
-      "on_other_client_replay",
       "decide",
       "revoke",
       "apply",
@@ -204,11 +204,11 @@ test("rejects tables without an initial constant", () => {
 });
 
 test("rejects a constant declared as a helper", () => {
-  const generated = representation.generated.filter(({ name }) => name !== "default_settings");
-  const helpers = [...representation.helpers, { name: "default_settings", naturals: [] }];
-  rejects(
-    { ...representation, generated, helpers },
-    /"default_settings" is declared as helper but is a constant/,
+  const changed = standalone(["flip", "pick", "wrap", "open_flipped", "default_box", "unbox"]);
+  const helpers = [{ name: "fallback", naturals: [] }];
+  assert.throws(
+    () => lower(parseExport(mixed), [], { ...changed, helpers }),
+    /"fallback" is declared as helper but is a constant/,
   );
 });
 

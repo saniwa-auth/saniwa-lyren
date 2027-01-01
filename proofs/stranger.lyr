@@ -3,18 +3,14 @@ let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
 let env.std.proof.set.(decision, nat_decided)
-let env.settings.(
-  on_other_client_replay, reject_only, replay_by_other_client, revoke_tokens, settings,
-  settings_of,
-)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_unused, decide,
   different_client, redeem, redemption, redirect_match, report_replay, same_client, timeliness,
   unauthenticated, verifier_match,
 )
 let env.model.(
-  absent, code_state, exchange_code, grant, happened, no_event, outcome, presentation,
-  replay_detected, spent, unused, used, verdict,
+  absent, code_state, exchange_code, grant, no_event, outcome, presentation, spent, unused, used,
+  verdict,
 )
 let env.rules.(exchange_with, judge, match_client, replay_of, rule, timeliness_at)
 let env.history.(world)
@@ -38,64 +34,36 @@ let redeem_rank : redemption -> nat :=
 let replay_rank : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 0 1 0 0 d
 let {pub} other_unused_never_redeems :
-  forall (g : settings) (a : client_authentication) (u : redirect_match) (v : verifier_match)
-    (t : timeliness) -> decide g a different_client code_unused u v t = redeem -> 1 <= 0 :=
+  forall (a : client_authentication) (u : redirect_match) (v : verifier_match) (t : timeliness) ->
+    decide a different_client code_unused u v t = redeem -> 1 <= 0 :=
   opaque
-    | g a u v t ->
+    | a u v t ->
       elim (
         | (a0 : client_authentication) ->
-          decide g a0 different_client code_unused u v t = redeem -> 1 <= 0
+          decide a0 different_client code_unused u v t = redeem -> 1 <= 0
       ) (
-        | (p : decide g authenticated different_client code_unused u v t = redeem) ->
+        | (p : decide authenticated different_client code_unused u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
       ) (
-        | (p : decide g unauthenticated different_client code_unused u v t = redeem) ->
+        | (p : decide unauthenticated different_client code_unused u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
       ) a
 
 let {pub} rejecting_never_reports :
-  forall (g : settings) (a : client_authentication) (u : redirect_match) (v : verifier_match)
-    (t : timeliness) -> on_other_client_replay g = reject_only ->
-    decide g a different_client code_redeemed u v t = report_replay -> 1 <= 0 :=
+  forall (a : client_authentication) (u : redirect_match) (v : verifier_match) (t : timeliness) ->
+    decide a different_client code_redeemed u v t = report_replay -> 1 <= 0 :=
   opaque
-    | g a u v t ->
+    | a u v t ->
       elim (
-        | (g0 : settings) -> on_other_client_replay g0 = reject_only ->
-          decide g0 a different_client code_redeemed u v t = report_replay -> 1 <= 0
+        | (a0 : client_authentication) ->
+          decide a0 different_client code_redeemed u v t = report_replay -> 1 <= 0
       ) (
-        | (c : replay_by_other_client) ->
-          elim (
-            | (c0 : replay_by_other_client) ->
-              on_other_client_replay (settings_of c0) = reject_only ->
-                decide (settings_of c0) a different_client code_redeemed u v t = report_replay ->
-                  1 <= 0
-          ) (
-            | (kept : on_other_client_replay (settings_of reject_only) = reject_only) ->
-              elim (
-                | (a0 : client_authentication) ->
-                  decide (settings_of reject_only) a0 different_client code_redeemed u v t
-                    = report_replay -> 1 <= 0
-              ) (
-                | (p : decide (settings_of reject_only) authenticated different_client
-                    code_redeemed u v t = report_replay) ->
-                  one_not_zero (symm (cong replay_rank p))
-              ) (
-                | (p : decide (settings_of reject_only) unauthenticated different_client
-                    code_redeemed u v t = report_replay) ->
-                  one_not_zero (symm (cong replay_rank p))
-              ) a
-          ) (
-            | (kept : on_other_client_replay (settings_of revoke_tokens) = reject_only)
-              (p : decide (settings_of revoke_tokens) a different_client code_redeemed u v t
-                = report_replay) ->
-              one_not_zero (
-                cong (
-                  | (y : replay_by_other_client) ->
-                    elim (| (z : replay_by_other_client) -> nat) 0 1 y
-                ) kept
-              )
-          ) c
-      ) g
+        | (p : decide authenticated different_client code_redeemed u v t = report_replay) ->
+          one_not_zero (symm (cong replay_rank p))
+      ) (
+        | (p : decide unauthenticated different_client code_redeemed u v t = report_replay) ->
+          one_not_zero (symm (cong replay_rank p))
+      ) a
 
 let {pub} code_grant : type 0 := (
   | nobody
@@ -112,31 +80,28 @@ let client_in : code_grant -> nat :=
   | h -> elim (| (y : code_grant) -> nat) 0 (| (g : grant) -> g.client) h
 
 let {pub} stranger_rule :
-  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+  forall (w : world) (p : presentation) (g : grant) ->
     grant_of (w.current.codes p.code) = held_by g -> (p.client = g.client -> 1 <= 0) ->
     forall (goal : outcome -> type 0) -> goal no_event ->
-    (forall (s : spent) -> used s = w.current.codes p.code ->
-      (on_other_client_replay cfg = reject_only -> 1 <= 0) ->
-      goal (happened (replay_detected (code := p.code, token := s.token)))) ->
-    goal (rule cfg w.current (exchange_code p)).outcome :=
+    goal (rule w.current (exchange_code p)).outcome :=
   opaque
-    | cfg w p g issued other goal nothing reported ->
-      present_cases cfg w.current p (| (v : verdict) -> goal v.outcome) (
+    | w p g issued other goal nothing ->
+      present_cases w.current p (| (v : verdict) -> goal v.outcome) (
         | (q : absent = w.current.codes p.code) -> nothing
       ) (
         | (held : grant) (q : unused held = w.current.codes p.code) ->
-          answer_cases (judge cfg w.current.clock p held code_unused) w.current p held (unused held)
+          answer_cases (judge w.current.clock p held code_unused) w.current p held (unused held)
             goal
             (
-              | (d : judge cfg w.current.clock p held code_unused = redeem) ->
+              | (d : judge w.current.clock p held code_unused = redeem) ->
                 absurd (goal (exchange_with w.current p held)) (
-                  other_unused_never_redeems cfg p.authentication p.redirect p.verifier
+                  other_unused_never_redeems p.authentication p.redirect p.verifier
                     (timeliness_at w.current.clock held.expires_at) (
                     trans (
                       symm (
                         cong (
                           | (m : client_match) ->
-                            decide cfg p.authentication m code_unused p.redirect p.verifier (
+                            decide p.authentication m code_unused p.redirect p.verifier (
                               timeliness_at w.current.clock held.expires_at
                             )
                         ) (
@@ -154,16 +119,16 @@ let {pub} stranger_rule :
                   )
                 )
             )
-            (| (d : judge cfg w.current.clock p held code_unused = report_replay) -> nothing)
+            (| (d : judge w.current.clock p held code_unused = report_replay) -> nothing)
             nothing
       ) (
         | (s : spent) (q : used s = w.current.codes p.code) ->
-          answer_cases (judge cfg w.current.clock p s.granted code_redeemed) w.current p s.granted
+          answer_cases (judge w.current.clock p s.granted code_redeemed) w.current p s.granted
             (used s) goal
             (
-              | (d : judge cfg w.current.clock p s.granted code_redeemed = redeem) ->
+              | (d : judge w.current.clock p s.granted code_redeemed = redeem) ->
                 absurd (goal (exchange_with w.current p s.granted)) (
-                  used_never_redeems cfg p.authentication (
+                  used_never_redeems p.authentication (
                     match_client p.client s.granted.client
                   ) p.redirect p.verifier (
                     timeliness_at w.current.clock s.granted.expires_at
@@ -171,31 +136,28 @@ let {pub} stranger_rule :
                 )
             )
             (
-              | (d : judge cfg w.current.clock p s.granted code_redeemed = report_replay) ->
-                reported s q (
-                  | (kept : on_other_client_replay cfg = reject_only) ->
-                    rejecting_never_reports cfg p.authentication p.redirect p.verifier
-                      (timeliness_at w.current.clock s.granted.expires_at) kept (
-                      trans (
-                        symm (
-                          cong (
-                            | (m : client_match) ->
-                              decide cfg p.authentication m code_redeemed p.redirect p.verifier (
-                                timeliness_at w.current.clock s.granted.expires_at
-                              )
-                          ) (
-                            match_other p.client s.granted.client (
-                              | (same : p.client = s.granted.client) ->
-                                other (
-                                  trans same (
-                                    cong client_in (trans (cong grant_of q) issued)
-                                  )
-                                )
+              | (d : judge w.current.clock p s.granted code_redeemed = report_replay) ->
+                absurd (goal (replay_of p (used s))) (
+                  rejecting_never_reports p.authentication p.redirect p.verifier
+                    (timeliness_at w.current.clock s.granted.expires_at) (
+                    trans (
+                      symm (
+                        cong (
+                          | (m : client_match) ->
+                            decide p.authentication m code_redeemed p.redirect p.verifier (
+                              timeliness_at w.current.clock s.granted.expires_at
                             )
+                        ) (
+                          match_other p.client s.granted.client (
+                            | (same : p.client = s.granted.client) ->
+                              other (
+                                trans same (cong client_in (trans (cong grant_of q) issued))
+                              )
                           )
                         )
-                      ) d
-                    )
+                      )
+                    ) d
+                  )
                 )
             )
             nothing

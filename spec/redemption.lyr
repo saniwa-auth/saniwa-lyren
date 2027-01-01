@@ -1,6 +1,5 @@
 let env.core.proof.(elim)
 let env.core.universe.(type)
-let env.settings.(on_other_client_replay, replay_by_other_client, settings)
 
 let {pub} client_authentication : type 0 := (
   | authenticated
@@ -40,37 +39,34 @@ let {pub} redemption : type 0 := (
 )
 
 let {pub} decide :
-  settings -> client_authentication -> client_match -> code_status -> redirect_match ->
+  client_authentication -> client_match -> code_status -> redirect_match ->
     verifier_match -> timeliness -> redemption :=
-  | g a m s u v t ->
+  | a m s u v t ->
     elim (| (a0 : client_authentication) -> redemption) (
       elim (| (m0 : client_match) -> redemption) (
-        elim (| (s0 : code_status) -> redemption) (
-          elim (| (u0 : redirect_match) -> redemption) (
-            elim (| (v0 : verifier_match) -> redemption) (
+        elim (| (u0 : redirect_match) -> redemption) (
+          elim (| (v0 : verifier_match) -> redemption) (
+            elim (| (s0 : code_status) -> redemption) (
               elim (| (t0 : timeliness) -> redemption) redeem (
                 // RFC 6749 section 4.1.2: an authorization code expires.
                 reject_grant
               ) t
             ) (
-              // RFC 7636 section 4.6: code_verifier must match the code challenge.
-              reject_grant
-            ) v
+              // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
+              report_replay
+            ) s
           ) (
-            // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
+            // RFC 7636 section 4.6: code_verifier must match the code challenge.
+            // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.
             reject_grant
-          ) u
+          ) v
         ) (
-          // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
-          report_replay
-        ) s
+          // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
+          reject_grant
+        ) u
       ) (
-        // RFC 6749 section 4.1.3: only the client that received the code can redeem it, under every setting.
-        elim (| (s1 : code_status) -> redemption) reject_grant (
-          elim (| (p : replay_by_other_client) -> redemption) reject_grant report_replay (
-            on_other_client_replay g
-          )
-        ) s
+        // RFC 6749 section 4.1.3: only the client that received the code can redeem it. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.
+        reject_grant
       ) m
     ) (
       // RFC 6749 section 5.2: failed client authentication is reported as invalid_client.
