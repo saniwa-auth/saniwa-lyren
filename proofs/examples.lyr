@@ -1,6 +1,9 @@
 let env.core.proof.(refl)
 let env.settings.(default_settings, revoke_tokens, settings, settings_of)
-let env.redemption.(authenticated, same_redirect_uri, unauthenticated, verifier_matches)
+let env.redemption.(
+  authenticated, different_redirect_uri, same_redirect_uri, unauthenticated, verifier_differs,
+  verifier_matches,
+)
 let env.model.(
   accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial, invalid_client, invalid_grant,
   issue_code, no_event, happened, replay_detected, revoked, token_of,
@@ -87,3 +90,31 @@ let {pub} used_token_number_is_refused :
   rule default_settings (
     run default_settings (redeemed default_settings) second_issue
   ).current second_by_owner = (reply := host_reused_number, outcome := no_event) := opaque refl
+
+let with_wrong_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_differs
+  )
+
+let with_wrong_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := different_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} wrong_verifier_replay_keeps_token :
+  (run default_settings (redeemed default_settings) with_wrong_verifier).current.tokens 1 =
+    token_of (code := 0, client := 1, status := active) := opaque refl
+
+let {pub} wrong_redirect_replay_keeps_token :
+  (run default_settings (redeemed default_settings) with_wrong_redirect).current.tokens 1 =
+    token_of (code := 0, client := 1, status := active) := opaque refl
+
+let {pub} wrong_verifier_replay_is_invalid_grant :
+  rule default_settings (redeemed default_settings).current with_wrong_verifier =
+    (reply := invalid_grant, outcome := no_event) := opaque refl
+
+let {pub} wrong_redirect_replay_is_invalid_grant :
+  rule default_settings (redeemed default_settings).current with_wrong_redirect =
+    (reply := invalid_grant, outcome := no_event) := opaque refl

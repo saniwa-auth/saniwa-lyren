@@ -19,6 +19,7 @@ The model starts from an empty state and runs one command at a time. A command i
 - `stranger_never_exchanges` and `stranger_gets_no_token`: A request from a client other than the original one exchanges nothing and issues no token.
 - `stranger_unused_changes_nothing`: A request from another client with an unused code changes nothing.
 - `owner_replay_is_detected`: The rules record a replay when the authenticated original client presents a used code with the matching `redirect_uri` and `code_verifier`.
+- `owner_wrong_redirect_changes_nothing` and `owner_wrong_verifier_changes_nothing`: A request from the original client with a mismatched `redirect_uri` or `code_verifier` changes nothing, even for a used code.
 - `accepted_only_on_exchange`: The rules accept an exchange request only if they exchange an unused code.
 - `unauthenticated_gets_invalid_client`: An unauthenticated exchange request gets `invalid_client` and changes nothing.
 
@@ -27,7 +28,7 @@ The original client is the client that received the code.
 ### One setting
 
 - `stranger_changes_nothing`: Under `reject_only`, a request from another client changes nothing.
-- `reports_replay`: Under `revoke_tokens`, the rules record a replay for every authenticated request with a used code.
+- `reports_replay`: Under `revoke_tokens`, the rules record a replay for every authenticated request from another client with a used code.
 - `stranger_replay_revokes`: Under `revoke_tokens`, an authenticated request from another client with a used code revokes the tokens issued from the code.
 
 ## Setting

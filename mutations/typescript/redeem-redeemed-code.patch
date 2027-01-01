@@ -1,11 +1,11 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
-@@ -75,7 +75,7 @@
-                   return unexpected(redirectMatch);
-               }
-             case "code_redeemed":
--              return "report_replay";
-+              return "redeem";
-             default:
-               return unexpected(codeStatus);
-           }
+@@ -65,7 +65,7 @@
+                           return unexpected(timeliness);
+                       }
+                     case "code_redeemed":
+-                      return "report_replay";
++                      return "redeem";
+                     default:
+                       return unexpected(codeStatus);
+                   }

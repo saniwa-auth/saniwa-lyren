@@ -102,6 +102,7 @@ for patch in "$root"/mutations/spec/*.patch; do
     redeem-used-code) module=any_setting file=reachable lemma=used_never_redeems ;;
     keep-token-on-replay) module=any_setting file=reachable lemma=keeps_replay ;;
     accept-replay) module=replies file=replies lemma=accepted_only_redeems ;;
+    replay-before-value-checks) module=owner_mismatch file=owner_mismatch lemma=wrong_verifier_rejects ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

@@ -6,8 +6,9 @@ let env.std.proof.set.(decision, nat_decided)
 let env.settings.(settings)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  decide, different_client, redeem, redemption, reject_client, reject_grant, report_replay,
-  same_client, same_redirect_uri, unauthenticated, verifier_matches,
+  decide, different_client, redeem, redemption, redirect_match, reject_client, reject_grant,
+  report_replay, same_client, same_redirect_uri, unauthenticated, verifier_match,
+  verifier_matches,
 )
 let env.model.(
   absent, accepted, code_exchanged, code_state, exchange_code, grant, happened, invalid_client,
@@ -20,7 +21,7 @@ let env.rules.(
 )
 let env.reachable.(absurd, exchange_cases, one_not_zero, present_cases, used_never_redeems)
 
-let match_same : forall (x y : nat) -> x = y -> match_client x y = same_client :=
+let {pub} match_same : forall (x y : nat) -> x = y -> match_client x y = same_client :=
   opaque
     | x y equal ->
       elim (
@@ -52,12 +53,30 @@ let {pub} owner_replay_is_detected :
                   p.verifier (timeliness_at w.clock s.granted.expires_at)
             ) passed
           ) (
-            cong (
-              | (m : client_match) ->
-                decide cfg authenticated m code_redeemed p.redirect p.verifier (
-                  timeliness_at w.clock s.granted.expires_at
-                )
-            ) (match_same p.client s.granted.client own)
+            trans (
+              cong (
+                | (m : client_match) ->
+                  decide cfg authenticated m code_redeemed p.redirect p.verifier (
+                    timeliness_at w.clock s.granted.expires_at
+                  )
+              ) (match_same p.client s.granted.client own)
+            ) (
+              trans (
+                cong (
+                  | (u : redirect_match) ->
+                    decide cfg authenticated same_client code_redeemed u p.verifier (
+                      timeliness_at w.clock s.granted.expires_at
+                    )
+                ) same_redirect
+              ) (
+                cong (
+                  | (v : verifier_match) ->
+                    decide cfg authenticated same_client code_redeemed same_redirect_uri v (
+                      timeliness_at w.clock s.granted.expires_at
+                    )
+                ) matches
+              )
+            )
           )
         )
       )
