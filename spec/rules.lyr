@@ -4,12 +4,13 @@ let env.core.universe.(type)
 let env.std.proof.set.(decision, nat_decided)
 let env.settings.(settings)
 let env.redemption.(
-  client_match, code_redeemed, code_status, code_unused, decide, different_client, expired,
-  in_time, redemption, same_client, timeliness,
+  client_authentication, client_match, code_redeemed, code_status, code_unused, decide,
+  different_client, expired, in_time, redemption, same_client, timeliness,
 )
 let env.model.(
-  code_exchanged, code_issued, code_state, command, grant, happened, issuance, issued_token,
-  no_event, outcome, presentation, replay_detected, spent, state, time_passed, token_slot,
+  accepted, code_exchanged, code_issued, code_state, command, event, grant, happened,
+  host_reused_number, invalid_client, invalid_grant, issuance, issued_token, no_event, outcome,
+  presentation, replay_detected, reply, spent, state, time_passed, token_slot, verdict,
 )
 
 let {pub} match_client : nat -> nat -> client_match :=
@@ -53,12 +54,31 @@ let {pub} answer : redemption -> state -> presentation -> grant -> code_state ->
   | d w p held x ->
     elim (| (y : redemption) -> outcome) (exchange_with w p held) (replay_of p x) no_event no_event d
 
-let {pub} present_at : settings -> state -> presentation -> code_state -> outcome :=
+let {pub} numbered_reply : outcome -> reply :=
+  | o -> elim (| (y : outcome) -> reply) host_reused_number (| (e : event) -> accepted) o
+
+let {pub} numbered : outcome -> verdict :=
+  | o -> (reply := numbered_reply o, outcome := o)
+
+let {pub} reply_for : redemption -> outcome -> reply :=
+  | d o ->
+    elim (| (y : redemption) -> reply) (numbered_reply o) invalid_grant invalid_client invalid_grant d
+
+let {pub} ruled : redemption -> state -> presentation -> grant -> code_state -> verdict :=
+  | d w p held x -> (reply := reply_for d (answer d w p held x), outcome := answer d w p held x)
+
+let {pub} unknown_code_reply : client_authentication -> reply :=
+  | a -> elim (| (y : client_authentication) -> reply) invalid_grant invalid_client a
+
+let {pub} present_at : settings -> state -> presentation -> code_state -> verdict :=
   | g w p x ->
-    elim (| (y : code_state) -> outcome) no_event (
-      | (held : grant) -> answer (judge g w.clock p held code_unused) w p held x
+    elim (| (y : code_state) -> verdict) (
+      reply := unknown_code_reply p.authentication,
+      outcome := no_event
     ) (
-      | (s : spent) -> answer (judge g w.clock p s.granted code_redeemed) w p s.granted x
+      | (held : grant) -> ruled (judge g w.clock p held code_unused) w p held x
+    ) (
+      | (s : spent) -> ruled (judge g w.clock p s.granted code_redeemed) w p s.granted x
     ) x
 
 let {pub} issue_at : issuance -> code_state -> outcome :=
@@ -67,8 +87,8 @@ let {pub} issue_at : issuance -> code_state -> outcome :=
       | (held : grant) -> no_event
     ) (| (s : spent) -> no_event) x
 
-let {pub} rule : settings -> state -> command -> outcome :=
+let {pub} rule : settings -> state -> command -> verdict :=
   | g w c ->
-    elim (| (y : command) -> outcome) (| (i : issuance) -> issue_at i (w.codes i.code)) (
+    elim (| (y : command) -> verdict) (| (i : issuance) -> numbered (issue_at i (w.codes i.code))) (
       | (p : presentation) -> present_at g w p (w.codes p.code)
-    ) (happened time_passed) c
+    ) (reply := accepted, outcome := happened time_passed) c

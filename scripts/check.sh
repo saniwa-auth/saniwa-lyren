@@ -99,8 +99,9 @@ for patch in "$root"/mutations/spec/*.patch; do
   log="$dir/proof.log"
   echo "== spec mutation $name"
   case $name in
-    redeem-used-code) lemma=used_never_redeems ;;
-    keep-token-on-replay) lemma=keeps_replay ;;
+    redeem-used-code) module=any_setting file=reachable lemma=used_never_redeems ;;
+    keep-token-on-replay) module=any_setting file=reachable lemma=keeps_replay ;;
+    accept-replay) module=replies file=replies lemma=accepted_only_redeems ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"
@@ -114,14 +115,14 @@ for patch in "$root"/mutations/spec/*.patch; do
   cp "$root/mutations/spec/$name.lyr" "$dir/check/counterexample.lyr"
 
   status=0
-  (cd "$dir/check" && lyr check --dependent any_setting.lyr) >"$log" 2>&1 || status=$?
+  (cd "$dir/check" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the proof check exited with $status"
   only_error E37 "$log" || fail "$name: the proof check failed for another reason"
-  line=$(sed -n 's/^reachable\.lyr:\([0-9]*\):.*error\[E37\].*/\1/p' "$log" | head -n 1)
-  [ -n "$line" ] || fail "$name: the error is outside reachable.lyr"
+  line=$(sed -n "s/^$file\.lyr:\([0-9]*\):.*error\[E37\].*/\1/p" "$log" | head -n 1)
+  [ -n "$line" ] || fail "$name: the error is outside $file.lyr"
   failed=$(awk -v n="$line" '/^let / { decl = $2 == "{pub}" ? $3 : $2 } NR == n { print decl }' \
-    "$dir/check/reachable.lyr")
+    "$dir/check/$file.lyr")
   [ "$failed" = "$lemma" ] || fail "$name: $failed failed instead of $lemma"
   echo "rejected: $name ($failed)"
   (cd "$dir/check" && lyr check --dependent counterexample.lyr) ||

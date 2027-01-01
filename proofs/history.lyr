@@ -48,7 +48,7 @@ let {pub} advance : world -> outcome -> world :=
   | w o -> elim (| (y : outcome) -> world) w (| (e : event) -> evolve w e) o
 
 let {pub} run : settings -> world -> command -> world :=
-  | g w c -> advance w (rule g w.current c)
+  | g w c -> advance w (rule g w.current c).outcome
 
 let {pub} reach : settings -> (nat -> command) -> nat -> world :=
   | g commands n ->

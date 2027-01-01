@@ -134,7 +134,7 @@ let {pub} run_keeps_record :
     same_record (w.current.tokens t) r -> same_record ((run cfg w c).current.tokens t) r :=
   opaque
     | cfg w c t r held ->
-      keeps_record_outcome w (rule cfg w.current c) (sound cfg w.current c) t (
+      keeps_record_outcome w (rule cfg w.current c).outcome (sound cfg w.current c) t (
         code := r.code, client := r.client, status := status_in (w.current.tokens t)
       ) held
 
