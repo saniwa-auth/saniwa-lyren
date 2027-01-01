@@ -19,7 +19,7 @@ Lyren には、証明用の方言 `dependent` と実行用の方言 `full` が�
 
 ## 規則との照合
 
-検査は、手書きの `decide` と `spec/` の `decide` の結果を全96通りの入力で比較します。この検査を「規則との照合」と呼びます。照合の対象は `decide` だけです。手書きの実行用コードには `check_redirect` がありません。手順は次のとおりです。
+検査は、手書きの `decide` と `spec/` の `decide` の結果を全144通りの入力で比較します。この検査を「規則との照合」と呼びます。照合の対象は `decide` だけです。手書きの実行用コードには `check_client`・`check_redirect`・`check_verifier`・`check_issue` がありません。手順は次のとおりです。
 
 1. [`runtime/main.lyr`](../../runtime/main.lyr) が、すべての入力について実行用の判定を評価します。
 2. 同じプログラムが、結果を `dependent` 方言の表として出力します。

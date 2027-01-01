@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` follows either OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
 
 Available now:
 
