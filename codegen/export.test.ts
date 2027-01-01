@@ -14,7 +14,7 @@ const methods = "elim_sum 19 1 9 21 1 24";
 
 test("parses the redemption export", () => {
   const nodes = parseExport(redemption);
-  assert.equal(nodes.length, 93);
+  assert.equal(nodes.length, 125);
   assert.equal(nodes[0]?.line, 2);
 });
 
@@ -23,11 +23,11 @@ test("rejects an unknown header", () => {
 });
 
 test("rejects an export without an end line", () => {
-  rejects(redemption.replace("end 93 8\n", ""), /truncated export, missing end line/);
+  rejects(redemption.replace("end 125 11\n", ""), /truncated export, missing end line/);
 });
 
 test("rejects an export cut in the middle of a line", () => {
-  rejects(redemption.slice(0, redemption.indexOf("def 56") + 6), /wrong number of arguments/);
+  rejects(redemption.slice(0, redemption.indexOf("def 88") + 6), /wrong number of arguments/);
 });
 
 test("rejects an end line without a newline", () => {

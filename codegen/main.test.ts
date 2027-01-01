@@ -60,7 +60,7 @@ test("writes a proof for every generated function and constant", () => {
   const proofs = [...readback.matchAll(/^let \{pub\} same_([a-z_]+)/gm)].map(([, name]) => name);
   const generated = [...readback.matchAll(/^let \{pub\} gen_([a-z_]+)/gm)].map(([, name]) => name);
   assert.deepEqual(proofs, generated);
-  assert.equal(proofs.length, 15);
+  assert.equal(proofs.length, 16);
 });
 
 test("generates the committed TypeScript from the mixed export", () => {

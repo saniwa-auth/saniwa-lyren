@@ -1,7 +1,7 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -208,7 +208,14 @@
-               return unexpected(redirectMatch, "RedirectMatch");
+@@ -239,7 +239,14 @@
+               return unexpected(redirectCheck, "RedirectCheck");
            }
          case "different_client":
 -          return "reject_grant";

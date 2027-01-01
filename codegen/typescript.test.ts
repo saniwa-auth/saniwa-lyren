@@ -242,7 +242,7 @@ test("generated decide throws on an unknown value instead of deciding", () => {
     "authenticated",
     "other_client",
     "code_unused",
-    "same_redirect_uri",
+    "redirect_allowed",
     "verifier_matches",
     "in_time",
   ];

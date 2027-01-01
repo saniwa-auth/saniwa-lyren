@@ -56,7 +56,12 @@ const plain = (name: string): FunctionRepresentation => ({ name, naturals: [] })
 
 export const representation: Representation = {
   records: [
-    record("grant", field("client", client), field("expires_at", time)),
+    record(
+      "grant",
+      field("client", client),
+      field("expires_at", time),
+      field("version", named("oauth_version")),
+    ),
     record("spent", field("granted", named("grant")), field("token", token)),
     record(
       "issued_token",
@@ -70,7 +75,13 @@ export const representation: Representation = {
       field("codes", table("authorization_code", "code_state")),
       field("tokens", table("token_id", "token_slot")),
     ),
-    record("issuance", field("code", code), field("client", client), field("expires_at", time)),
+    record(
+      "issuance",
+      field("code", code),
+      field("client", client),
+      field("expires_at", time),
+      field("version", named("oauth_version")),
+    ),
     record(
       "presentation",
       field("code", code),
@@ -107,6 +118,7 @@ export const representation: Representation = {
   ],
   initial: "initial",
   generated: [
+    plain("check_redirect"),
     plain("decide"),
     plain("initial"),
     plain("rule"),
