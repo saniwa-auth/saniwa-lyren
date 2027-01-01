@@ -1,0 +1,275 @@
+// The reader of env.std.encoding.json does not compile to Wasm.
+let env.core.(
+  array.(slice),
+  bool.(bool, false, true),
+  effect.(fail, state),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(i64, u8, u32),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(bytes, str, string),
+)
+let env.std.(
+  encoding.json,
+  encoding.json.(flag, items, json, members, null, text, whole),
+  list,
+  list.(cons, list, nil),
+  text.builder,
+  text.builder.(builder),
+)
+
+let {pub} read : str -> option json / alloc, fail oom :=
+  | source -> (
+    let data := str.bytes source;
+    let (made, end) := value 8 (skip (str.len source) 0 data) source;
+    let rest := skip (str.len source) end data;
+    match rest < str.len source with
+      | true  -> none
+      | false -> made
+  )
+
+let byte_at : u32 -> bytes -> u8 :=
+  | at data when at < slice.len data -> data[at]
+  | _ _ -> 0
+
+let skip : u32 -> u32 -> bytes -> u32 :=
+  | 0 at _ -> at
+  | left at data -> match byte_at at data with
+    | 32 -> skip (left - 1) (at + 1) data
+    | 9  -> skip (left - 1) (at + 1) data
+    | 10 -> skip (left - 1) (at + 1) data
+    | 13 -> skip (left - 1) (at + 1) data
+    | _  -> at
+
+let value : u32 -> u32 -> str -> (option json, u32) / alloc, fail oom :=
+  | 0 at _ -> (none, at)
+  | depth at source -> (
+    let data := str.bytes source;
+    match byte_at at data with
+      | 34  -> (
+        let (made, end) := quoted (at + 1) source;
+        match made with
+          | some found -> (some (text found), end)
+          | none       -> (none, end)
+      )
+      | 91  -> (
+        let from := skip (str.len source) (at + 1) data;
+        match byte_at from data with
+          | 93 -> (some (items nil), from + 1)
+          | _  -> array_items (str.len source) (depth - 1) from source nil
+      )
+      | 123 -> (
+        let from := skip (str.len source) (at + 1) data;
+        match byte_at from data with
+          | 125 -> (some (members nil), from + 1)
+          | _   -> object_members (str.len source) (depth - 1) from source nil
+      )
+      | 110 -> word "null" null at source
+      | 116 -> word "true"  (flag true)  at source
+      | 102 -> word "false" (flag false) at source
+      | 45  -> (
+        let (size, end) := digits 16 (at + 1) data 0;
+        match (at + 1 < end, end - at < 17) with
+          | (true, true) -> (some (whole (0 - size)), end)
+          | _            -> (none, end)
+      )
+      | _   -> (
+        let (size, end) := digits 16 at data 0;
+        match (at < end, end - at < 16) with
+          | (true, true) -> (some (whole size), end)
+          | _            -> (none, end)
+      )
+  )
+
+let word : str -> json -> u32 -> str -> (option json, u32) :=
+  | expected made at source -> match str.slice at (at + str.len expected) source with
+    | ok part when part = expected -> (some made, at + str.len expected)
+    | _                            -> (none, at)
+
+let digits : u32 -> u32 -> bytes -> i64 -> (i64, u32) :=
+  | 0 at _ sum -> (sum, at)
+  | left at data sum -> match byte_at at data with
+    | c when c - 48 < 10 -> digits (left - 1) (at + 1) data (sum * 10 + i64 (c - 48))
+    | _                  -> (sum, at)
+
+let array_items :
+  u32 -> u32 -> u32 -> str -> list json -> (option json, u32) / alloc, fail oom :=
+  | 0 _ at _ _ -> (none, at)
+  | left depth at source made -> (
+    let data := str.bytes source;
+    let (found, end) := value depth at source;
+    let next := skip (str.len source) end data;
+    match found with
+      | none   -> (none, next)
+      | some x -> match byte_at next data with
+        | 44 -> (
+          let from := skip (str.len source) (next + 1) data;
+          array_items (left - 1) depth from source (cons (x, made))
+        )
+        | 93 -> (some (items (list.reverse (cons (x, made)))), next + 1)
+        | _  -> (none, next)
+  )
+
+let object_members :
+  u32 -> u32 -> u32 -> str -> list (string, json) ->
+    (option json, u32) / alloc, fail oom :=
+  | 0 _ at _ _ -> (none, at)
+  | left depth at source made -> (
+    let data := str.bytes source;
+    match byte_at at data with
+      | 34 -> (
+        let (name, end) := quoted (at + 1) source;
+        match name with
+          | none     -> (none, end)
+          | some key -> (
+            let colon := skip (str.len source) end data;
+            match byte_at colon data with
+              | 58 -> (
+                let from := skip (str.len source) (colon + 1) data;
+                let (found, stop) := value depth from source;
+                let next := skip (str.len source) stop data;
+                match found with
+                  | none   -> (none, next)
+                  | some x -> match byte_at next data with
+                    | 44  -> (
+                      let on := skip (str.len source) (next + 1) data;
+                      object_members (left - 1) depth on source (cons ((key, x), made))
+                    )
+                    | 125 -> (
+                      some (members (list.reverse (cons ((key, x), made)))),
+                      next + 1
+                    )
+                    | _   -> (none, next)
+              )
+              | _  -> (none, colon)
+          )
+      )
+      | _  -> (none, at)
+  )
+
+let plain_end : u32 -> bytes -> u32 :=
+  | at data when at < slice.len data -> (
+    match data[at] with
+      | 34            -> at
+      | 92            -> at
+      | c when c < 32 -> at
+      | _             -> plain_end (at + 1) data
+  )
+  | at _ -> at
+
+let between : u32 -> u32 -> str -> str :=
+  | from to source -> match str.slice from to source with
+    | ok part -> part
+    | err _   -> ""
+
+let quoted : u32 -> str -> (option string, u32) / alloc, fail oom :=
+  | at source -> (
+    let data := str.bytes source;
+    let stop := plain_end at data;
+    match byte_at stop data with
+      | 34 -> (some "${between at stop source}", stop + 1)
+      | 92 -> (
+        let room := arena 4294967295;
+        let page := mut (builder.empty_in room);
+        let (good, end) := unescape (str.len source) at source page;
+        match good with
+          | true  -> (some (builder.text page), end)
+          | false -> (none, end)
+      )
+      | _  -> (none, stop)
+  )
+
+let unescape :
+  u32 -> u32 -> str -> mut {r} builder -> (bool, u32) / alloc, fail oom, state r :=
+  | 0 at _ _ -> (false, at)
+  | left at source page -> (
+    let data := str.bytes source;
+    let stop := plain_end at data;
+    builder.add (between at stop source) page;
+    match byte_at stop data with
+      | 34 -> (true, stop + 1)
+      | 92 -> (
+        let (code, end) := escaped stop data;
+        match code < 1114112 with
+          | true  -> (
+            builder.add_char code page;
+            unescape (left - 1) end source page
+          )
+          | false -> (false, stop)
+      )
+      | _  -> (false, stop)
+  )
+
+let refused : u32 := 4294967295
+
+let escaped : u32 -> bytes -> (u32, u32) :=
+  | at data -> match byte_at (at + 1) data with
+    | 34  -> (34, at + 2)
+    | 47  -> (47, at + 2)
+    | 92  -> (92, at + 2)
+    | 98  -> (8,  at + 2)
+    | 102 -> (12, at + 2)
+    | 110 -> (10, at + 2)
+    | 114 -> (13, at + 2)
+    | 116 -> (9,  at + 2)
+    | 117 -> paired (four (at + 2) data) at data
+    | _   -> (refused, at)
+
+let paired : u32 -> u32 -> bytes -> (u32, u32) :=
+  | high at data when high - 55296 < 1024 -> (
+    match (byte_at (at + 6) data, byte_at (at + 7) data) with
+      | (92, 117) -> (
+        let low := four (at + 8) data;
+        match low - 56320 < 1024 with
+          | true  -> (65536 + (high - 55296) * 1024 + (low - 56320), at + 12)
+          | false -> (refused, at)
+      )
+      | _         -> (refused, at)
+  )
+  | unit at _ when unit - 56320 < 1024    -> (refused, at)
+  | unit at _ -> (unit, at + 6)
+
+let four : u32 -> bytes -> u32 :=
+  | at data -> (
+    let a := hexadecimal (byte_at at data);
+    let b := hexadecimal (byte_at (at + 1) data);
+    let c := hexadecimal (byte_at (at + 2) data);
+    let d := hexadecimal (byte_at (at + 3) data);
+    match (a < 16, b < 16, c < 16, d < 16) with
+      | (true, true, true, true) -> a * 4096 + b * 256 + c * 16 + d
+      | _                        -> refused
+  )
+
+let hexadecimal : u8 -> u32 :=
+  | c when c - 48 < 10 -> u32 c - 48
+  | c when c - 65 < 6  -> u32 c - 55
+  | c when c - 97 < 6  -> u32 c - 87
+  | _                  -> 16
+
+let {pub} string_of : str -> ref json -> option string :=
+  | name x -> match json.member name x with
+    | some found -> (
+      match found with
+        | text value -> some "${value}"
+        | _          -> none
+    )
+    | none -> none
+
+let {pub} number_of : str -> ref json -> option i64 :=
+  | name x -> match json.member name x with
+    | some found -> (
+      match found with
+        | whole value -> some value
+        | _           -> none
+    )
+    | none -> none
+
+let {pub} field : str -> str -> (string, json) / alloc, fail oom :=
+  | name value -> ("${name}", text "${value}")
+
+let {pub} number_field : str -> i64 -> (string, json) / alloc, fail oom :=
+  | name value -> ("${name}", whole value)
+
+let {pub} written : json -> string / alloc, fail oom :=
+  | x -> json.encode (ref x)

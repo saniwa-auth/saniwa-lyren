@@ -1,0 +1,868 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
+import { CoreFailure, loadCore } from "../worker/src/core.ts";
+import { loadSetup, type Setup } from "../worker/src/crypto.ts";
+import { handle, type Host } from "../worker/src/provider.ts";
+import {
+  createSchema,
+  deleteExpired,
+  maximumRows,
+  nextExpiry,
+  applyWrites,
+  sweepTime,
+  type Sql,
+} from "../worker/src/store.ts";
+import * as client from "./client.ts";
+
+const issuer = "https://op.example";
+const generated = new URL("../worker/generated/", import.meta.url);
+const core = loadCore(
+  new WebAssembly.Module(readFileSync(new URL("idp.wasm", generated))),
+  JSON.parse(readFileSync(new URL("idp.abi.json", generated), "utf8")),
+);
+
+const database = (): Sql => {
+  const db = new DatabaseSync(":memory:");
+  return {
+    all: (query, ...bindings) => db.prepare(query).all(...bindings),
+    transaction: (run) => {
+      db.exec("BEGIN");
+      try {
+        const result = run();
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+};
+
+let sql: Sql;
+let setup: Setup;
+let host: Host;
+let secret: string;
+let now: number;
+let send: client.Send;
+
+beforeEach(async () => {
+  sql = database();
+  createSchema(sql);
+  setup = await loadSetup(sql);
+  secret = String(sql.all("SELECT value FROM rows WHERE tbl = 'setup' AND key = 'client_secret'")[0]?.["value"]);
+  now = Date.now();
+  host = { core, sql, setup, issuer, now: () => now, maximumRows };
+  send = (path, init) => handle(new Request(`${issuer}${path}`, init), host);
+});
+
+const rows = (table: string): number =>
+  Number(sql.all("SELECT COUNT(*) AS total FROM rows WHERE tbl = ?", table)[0]?.["total"]);
+
+const json = async (response: Response): Promise<Record<string, unknown>> =>
+  (await response.json()) as Record<string, unknown>;
+
+const refused = async (response: Response, status: number, error: string): Promise<void> => {
+  assert.equal(response.status, status);
+  assert.deepEqual(await json(response), { error });
+};
+
+const assertCommonHeaders = (response: Response): void => {
+  assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+};
+
+const assertRefusedPage = async (response: Response): Promise<void> => {
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("location"), null);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html/);
+  assert.match(await response.text(), /Request refused/);
+};
+
+const assertErrorRedirect = (response: Response, error: string, state: string | null = "state-1"): void => {
+  assert.equal(response.status, 303);
+  const target = client.location(response);
+  assert.equal(`${target.origin}${target.pathname}`, client.redirectUri);
+  assert.equal(target.searchParams.get("error"), error);
+  assert.equal(target.searchParams.get("state"), state);
+  assert.equal(target.searchParams.get("iss"), issuer);
+  assert.equal(target.searchParams.get("code"), null);
+};
+
+describe("metadata", () => {
+  test("discovery and the key set", async () => {
+    const discovery = await send("/.well-known/openid-configuration");
+    assert.equal(discovery.status, 200);
+    assert.equal(discovery.headers.get("cache-control"), null);
+    assertCommonHeaders(discovery);
+    const metadata = await json(discovery);
+    assert.equal(metadata["issuer"], issuer);
+    assert.equal(metadata["token_endpoint"], `${issuer}/token`);
+    assert.equal(metadata["request_uri_parameter_supported"], false);
+
+    const keys = await send("/jwks");
+    assert.equal(keys.headers.get("cache-control"), null);
+    const set = (await keys.json()) as JSONWebKeySet;
+    assert.deepEqual(Object.keys(set.keys[0] ?? {}).sort(), ["alg", "e", "kid", "kty", "n", "use"]);
+  });
+
+  test("unknown paths and methods", async () => {
+    assert.equal((await send("/nothing")).status, 404);
+    const wrong = await send("/token");
+    assert.equal(wrong.status, 405);
+    assert.equal(wrong.headers.get("allow"), "POST");
+    for (const path of ["/authorize", "/userinfo"]) {
+      for (const method of ["PUT", "DELETE"]) {
+        const other = await send(path, { method });
+        assert.equal(other.status, 405);
+        assert.equal(other.headers.get("allow"), "GET, POST");
+      }
+    }
+  });
+
+  test("only the configured issuer is answered, whatever origin a request has", async () => {
+    const elsewhere = "https://elsewhere.example";
+    const answered: string[] = [];
+    const other: client.Send = async (path, init) => {
+      const response = await handle(new Request(`${elsewhere}${path}`, init), host);
+      answered.push(JSON.stringify([...response.headers]), await response.clone().text());
+      return response;
+    };
+    const metadata = await json(await other("/.well-known/openid-configuration"));
+    assert.equal(metadata["issuer"], issuer);
+    for (const name of ["authorization_endpoint", "token_endpoint", "userinfo_endpoint", "jwks_uri"]) {
+      assert.ok(String(metadata[name]).startsWith(`${issuer}/`), name);
+    }
+    await other("/jwks");
+    const started = await client.start(other);
+    await client.login(other, started);
+    const target = client.location(await client.consent(other, started));
+    assert.equal(target.searchParams.get("iss"), issuer);
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = await json(await client.exchange(other, secret, form));
+    const claims = Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString();
+    assert.equal(JSON.parse(claims).iss, issuer);
+    await other(client.authorizePath({ ...client.authorizationRequest("x"), scope: "none" }), { redirect: "manual" });
+    for (const text of [...answered, claims]) assert.ok(!text.includes("elsewhere"), text);
+  });
+});
+
+describe("the authorization code flow", () => {
+  test("authorize, sign in, consent, exchange and user info", async () => {
+    const started = await client.start(send);
+    assert.equal(started.page.status, 200);
+    assertCommonHeaders(started.page);
+    assert.equal(started.page.headers.get("cache-control"), "no-store");
+    assert.equal(
+      started.page.headers.get("content-security-policy"),
+      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    assert.match(
+      started.page.headers.get("set-cookie") ?? "",
+      /^__Host-lyren_browser=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
+    );
+
+    const asked = await client.login(send, started, "taro");
+    assert.equal(asked.status, 200);
+    assert.match(asked.headers.get("content-security-policy") ?? "", /form-action 'self' https:\/\/client\.example;/);
+    assert.match(await asked.text(), /Signed in as Taro/);
+
+    const allowed = await client.consent(send, started);
+    assert.equal(allowed.status, 303);
+    const target = client.location(allowed);
+    assert.equal(target.searchParams.get("state"), "state-1");
+    assert.equal(target.searchParams.get("iss"), issuer);
+
+    const code = target.searchParams.get("code") ?? "";
+    const issued = await client.exchange(send, secret, client.tokenRequest(code, started.verifier));
+    assert.equal(issued.status, 200);
+    assert.equal(issued.headers.get("cache-control"), "no-store");
+    const token = await json(issued);
+    assert.equal(token["token_type"], "Bearer");
+    assert.equal(token["expires_in"], 600);
+    assert.equal(token["scope"], "openid");
+
+    const keys = createLocalJWKSet((await (await send("/jwks")).json()) as JSONWebKeySet);
+    const { payload, protectedHeader } = await jwtVerify(String(token["id_token"]), keys, {
+      issuer,
+      audience: client.clientId,
+      algorithms: ["RS256"],
+      currentDate: new Date(now),
+    });
+    assert.equal(protectedHeader.kid, setup.kid);
+    assert.equal(payload.sub, "taro");
+    assert.equal(payload["nonce"], "nonce-1");
+    assert.equal(payload.iat, Math.floor(now / 1000));
+    assert.equal(payload.exp, Math.floor(now / 1000) + 600);
+    assert.equal(payload["auth_time"], Math.floor(now / 1000));
+
+    const user = await client.userinfo(send, String(token["access_token"]));
+    assert.equal(user.status, 200);
+    assert.deepEqual(await json(user), { sub: "taro" });
+  });
+
+  test("no code, token or secret is stored as it is", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    const stored = JSON.stringify(sql.all("SELECT key, value FROM rows WHERE tbl <> 'setup'"));
+    for (const value of [code, verifier, secret, String(token["access_token"])]) assert.ok(!stored.includes(value));
+  });
+
+  test("redirect_uri may be left out of the token request, and is compared when sent", async () => {
+    const first = await client.obtainCode(send);
+    const { redirect_uri: _, ...without } = client.tokenRequest(first.code, first.verifier);
+    assert.equal((await client.exchange(send, secret, without)).status, 200);
+
+    const second = await client.obtainCode(send);
+    const other = { ...client.tokenRequest(second.code, second.verifier), redirect_uri: "https://client.example/other" };
+    await refused(await client.exchange(send, secret, other), 400, "invalid_grant");
+    assert.equal(
+      (await client.exchange(send, secret, client.tokenRequest(second.code, second.verifier))).status,
+      200,
+    );
+  });
+
+  test("denied consent", async () => {
+    const started = await client.start(send);
+    await client.login(send, started);
+    assertErrorRedirect(await client.consent(send, started, "deny"), "access_denied");
+    assert.equal(rows("code"), 0);
+    await assertRefusedPage(await client.consent(send, started, "allow"));
+  });
+});
+
+describe("authorization requests that are refused", () => {
+  const request = (change: Record<string, string | undefined>): [string, string][] =>
+    Object.entries({ ...client.authorizationRequest(client.pkce().challenge), ...change }).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    );
+  const ask = (parameters: client.Form): Promise<Response> =>
+    send(client.authorizePath(parameters), { redirect: "manual" });
+
+  test("an unregistered redirect URI or client is not redirected to", async () => {
+    await assertRefusedPage(await ask(request({ redirect_uri: "https://evil.example/callback" })));
+    await assertRefusedPage(await ask(request({ redirect_uri: `${client.redirectUri}/` })));
+    await assertRefusedPage(await ask(request({ redirect_uri: undefined })));
+    await assertRefusedPage(await ask(request({ client_id: "other" })));
+    await assertRefusedPage(await ask([...request({}), ["redirect_uri", client.redirectUri]]));
+    await assertRefusedPage(await ask([...request({}), ["client_id", client.clientId]]));
+    assert.equal(rows("login"), 0);
+  });
+
+  test("errors go to the redirect URI with state and iss", async () => {
+    const cases: [Record<string, string | undefined>, string][] = [
+      [{ code_challenge: undefined, code_challenge_method: undefined }, "invalid_request"],
+      [{ code_challenge: undefined }, "invalid_request"],
+      [{ code_challenge_method: undefined }, "invalid_request"],
+      [{ code_challenge_method: "plain" }, "invalid_request"],
+      [{ code_challenge: "short" }, "invalid_request"],
+      [{ response_type: undefined }, "invalid_request"],
+      [{ response_type: "token" }, "unsupported_response_type"],
+      [{ scope: undefined }, "invalid_scope"],
+      [{ scope: "profile openidx" }, "invalid_scope"],
+      [{ prompt: "none" }, "login_required"],
+      [{ prompt: "none login" }, "invalid_request"],
+      [{ request: "x.y.z" }, "request_not_supported"],
+      [{ request_uri: "https://client.example/r" }, "request_uri_not_supported"],
+      [{ response_mode: "fragment" }, "invalid_request"],
+      [{ response_mode: "form_post" }, "invalid_request"],
+      [{ response_mode: "Query" }, "invalid_request"],
+    ];
+    for (const [change, error] of cases) assertErrorRedirect(await ask(request(change)), error);
+    assert.equal(rows("login"), 0);
+  });
+
+  test("response_mode query is accepted", async () => {
+    const started = await client.start(send, { response_mode: "query" });
+    assert.equal(started.page.status, 200);
+  });
+
+  test("a POST is read from its form body alone", async () => {
+    const { verifier, challenge } = client.pkce();
+    const parameters = client.authorizationRequest(challenge);
+    const page = await client.post(send, "/authorize?state=from-the-query", parameters);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const started = {
+      request: /name="request" value="([\w-]+)"/.exec(html)?.[1] ?? "",
+      cookie: (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
+      verifier,
+      page,
+      html,
+    };
+    await client.login(send, started);
+    const target = client.location(await client.consent(send, started));
+    assert.equal(target.searchParams.get("state"), "state-1");
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", verifier);
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+
+    await assertRefusedPage(await client.post(send, client.authorizePath(parameters), ""));
+    await assertRefusedPage(await client.post(send, "/authorize", parameters, { "content-type": "text/plain" }));
+    await assertRefusedPage(await client.post(send, "/authorize", "state=%ff"));
+    assertErrorRedirect(
+      await client.post(send, "/authorize", [...Object.entries(parameters), ["scope", "openid"]]),
+      "invalid_request",
+    );
+  });
+
+  test("a repeated parameter", async () => {
+    assertErrorRedirect(await ask([...request({}), ["scope", "openid"]]), "invalid_request");
+    assertErrorRedirect(await ask([...request({}), ["unknown", "1"], ["unknown", "2"]]), "invalid_request");
+    assertErrorRedirect(await ask([...request({}), ["state", "state-2"]]), "invalid_request", null);
+  });
+});
+
+describe("the browser that started a request", () => {
+  test("another browser cannot sign in or consent", async () => {
+    const mine = await client.start(send);
+    const other = await client.start(send);
+    await assertRefusedPage(await client.login(send, mine, "hanako", other.cookie));
+    await assertRefusedPage(await client.login(send, mine, "hanako", ""));
+    await assertRefusedPage(await client.login(send, mine, "hanako", `${mine.cookie}; ${other.cookie}`));
+    assert.equal((await client.login(send, mine)).status, 200);
+    await assertRefusedPage(await client.consent(send, mine, "allow", other.cookie));
+    await assertRefusedPage(await client.consent(send, mine, "allow", ""));
+    assert.equal((await client.consent(send, mine)).status, 303);
+  });
+
+  const finish = async (tab: client.Started): Promise<void> => {
+    const target = client.location(await client.consent(send, tab));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+  };
+
+  test("two tabs of one browser go to the end in either order", async () => {
+    for (const reversed of [false, true]) {
+      const first = await client.start(send, { state: "first" });
+      const second = await client.start(send, { state: "second" }, first.cookie);
+      assert.equal(second.cookie, first.cookie);
+      assert.match(second.page.headers.get("set-cookie") ?? "", /; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+      const tabs = reversed ? [second, first] : [first, second];
+      for (const tab of tabs) assert.equal((await client.login(send, tab, "hanako", second.cookie)).status, 200);
+      for (const tab of tabs) await finish({ ...tab, cookie: second.cookie });
+    }
+  });
+
+  test("a cookie of another shape is replaced", async () => {
+    const value = "A".repeat(43);
+    const name = "__Host-lyren_browser";
+    assert.equal((await client.start(send, {}, `${name}=${value}`)).cookie, `${name}=${value}`);
+    const others = [
+      `${name}=`,
+      `${name}=${"A".repeat(42)}`,
+      `${name}=${"A".repeat(44)}`,
+      `${name}=${"A".repeat(42)}.`,
+      `${name}=${"A".repeat(42)}%`,
+      `${name}="${value}"`,
+      `${name}=${value}; ${name}=${value}`,
+      `lyren_browser=${value}`,
+    ];
+    for (const held of others) {
+      const started = await client.start(send, {}, held);
+      assert.match(started.cookie, /^__Host-lyren_browser=[\w-]{43}$/, held);
+      assert.notEqual(started.cookie, `${name}=${value}`, held);
+      assert.equal((await client.login(send, started)).status, 200, held);
+    }
+  });
+
+  test("each step happens once and in order", async () => {
+    const started = await client.start(send);
+    await assertRefusedPage(await client.consent(send, started));
+    assert.equal((await client.login(send, started)).status, 200);
+    await assertRefusedPage(await client.login(send, started, "taro"));
+    assert.equal((await client.consent(send, started)).status, 303);
+    await assertRefusedPage(await client.consent(send, started));
+    await assertRefusedPage(await client.login(send, started));
+    assert.equal(rows("code"), 1);
+  });
+
+  test("an unknown user, decision or request", async () => {
+    const started = await client.start(send);
+    await assertRefusedPage(await client.login(send, started, "mallory"));
+    await assertRefusedPage(await client.login(send, { ...started, request: "unknown" }));
+    await client.login(send, started);
+    await assertRefusedPage(await client.consent(send, started, "maybe"));
+  });
+
+  test("a request expires after ten minutes", async () => {
+    const early = await client.start(send);
+    const late = await client.start(send);
+    now += 599_000;
+    assert.equal((await client.login(send, early)).status, 200);
+    now += 1_000;
+    await assertRefusedPage(await client.consent(send, early));
+    await assertRefusedPage(await client.login(send, late));
+  });
+});
+
+describe("long values", () => {
+  const nonceOf = (token: Record<string, unknown>): unknown =>
+    JSON.parse(Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString()).nonce;
+
+  const pageOf = async (page: Response, verifier: string): Promise<client.Started> => {
+    const html = await page.text();
+    return {
+      request: /name="request" value="([\w-]+)"/.exec(html)?.[1] ?? "",
+      cookie: (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
+      verifier,
+      page,
+      html,
+    };
+  };
+
+  const throughToken = async (started: client.Started, state: string, nonce: string): Promise<void> => {
+    assert.equal(started.page.status, 200);
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    assert.equal(target.searchParams.get("state"), state);
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const issued = await client.exchange(send, secret, form);
+    assert.equal(issued.status, 200);
+    assert.equal(nonceOf(await json(issued)), nonce);
+  };
+
+  const longest = [
+    "\u0001".repeat(512),
+    '"'.repeat(512),
+    "😀".repeat(128),
+    `${"\u0001".repeat(254)}${'"'.repeat(254)}😀`,
+  ];
+
+  test("a nonce of 512 bytes reaches the ID Token", async () => {
+    for (const nonce of longest) {
+      assert.equal(Buffer.byteLength(nonce), 512);
+      await throughToken(await client.start(send, { nonce }), "state-1", nonce);
+    }
+  });
+
+  test("a longer nonce is refused to the redirect URI", async () => {
+    for (const nonce of ["a".repeat(513), "\u0001".repeat(513), `${"😀".repeat(128)}a`, "\u0001".repeat(5000)]) {
+      const parameters = { ...client.authorizationRequest(client.pkce().challenge), nonce };
+      assertErrorRedirect(await client.post(send, "/authorize", parameters), "invalid_request");
+    }
+    assert.equal(rows("login"), 0);
+  });
+
+  test("the longest state and the longest nonce together", async () => {
+    const nonce = "\u0001".repeat(512);
+    for (const unit of ["\u0001", '"', "\\", " ", "😀", "a"]) {
+      for (const method of ["GET", "POST"]) {
+        const { verifier, challenge } = client.pkce();
+        const base = { ...client.authorizationRequest(challenge), nonce, state: "" };
+        const limit = method === "GET" ? 8192 - `${issuer}/authorize?`.length : 16384;
+        const cost = new URLSearchParams({ x: unit }).toString().length - 2;
+        const state = unit.repeat(Math.floor((limit - new URLSearchParams(base).toString().length) / cost));
+        const parameters = { ...base, state };
+        const page =
+          method === "GET"
+            ? await send(client.authorizePath(parameters))
+            : await client.post(send, "/authorize", parameters);
+        await throughToken(await pageOf(page, verifier), state, nonce);
+
+        const over = { ...parameters, nonce: "a".repeat(513), state: state.slice(0, -2) };
+        assertErrorRedirect(await client.post(send, "/authorize", over), "invalid_request", over.state);
+      }
+    }
+  });
+});
+
+describe("the token endpoint", () => {
+  test("a used code is refused and its access token is revoked", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    const access = String(token["access_token"]);
+    assert.equal((await client.userinfo(send, access)).status, 200);
+    await refused(await client.exchange(send, secret, client.tokenRequest(code, verifier)), 400, "invalid_grant");
+    const revoked = await client.userinfo(send, access);
+    assert.equal(revoked.status, 401);
+    assert.equal(revoked.headers.get("www-authenticate"), 'Bearer error="invalid_token"');
+  });
+
+  test("a replay after the code has expired still revokes", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    now += 120_000;
+    deleteExpired(sql, Math.floor(now / 1000));
+    await refused(await client.exchange(send, secret, client.tokenRequest(code, verifier)), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
+  });
+
+  test("a replay with another verifier or redirect URI revokes nothing", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    const wrong = client.tokenRequest(code, client.pkce().verifier);
+    await refused(await client.exchange(send, secret, wrong), 400, "invalid_grant");
+    const elsewhere = { ...client.tokenRequest(code, verifier), redirect_uri: "https://client.example/other" };
+    await refused(await client.exchange(send, secret, elsewhere), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 200);
+  });
+
+  test("a wrong code_verifier leaves the code unused", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const wrong = client.tokenRequest(code, client.pkce().verifier);
+    await refused(await client.exchange(send, secret, wrong), 400, "invalid_grant");
+    assert.equal(rows("token"), 0);
+    assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
+  });
+
+  test("a code at the second of its end is expired", async () => {
+    const before = await client.obtainCode(send);
+    now += 59_000;
+    assert.equal(
+      (await client.exchange(send, secret, client.tokenRequest(before.code, before.verifier))).status,
+      200,
+    );
+    const at = await client.obtainCode(send);
+    now += 60_000;
+    await refused(await client.exchange(send, secret, client.tokenRequest(at.code, at.verifier)), 400, "invalid_grant");
+  });
+
+  test("an access token at the second of its end is expired", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    now += 599_000;
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 200);
+    now += 1_000;
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
+  });
+
+  test("client authentication", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const form = client.tokenRequest(code, verifier);
+    const wrong = await client.exchange(send, "wrong", form);
+    assert.equal(wrong.headers.get("www-authenticate"), 'Basic realm="token"');
+    await refused(wrong, 401, "invalid_client");
+    await refused(
+      await client.post(send, "/token", form, { authorization: client.basic(secret, "other") }),
+      401,
+      "invalid_client",
+    );
+    await refused(await client.post(send, "/token", form), 401, "invalid_client");
+    await refused(
+      await client.post(send, "/token", { ...form, client_id: client.clientId, client_secret: secret }),
+      401,
+      "invalid_client",
+    );
+    await refused(await client.post(send, "/token", form, { authorization: "Basic !" }), 401, "invalid_client");
+    await refused(await client.exchange(send, secret, { ...form, client_secret: secret }), 400, "invalid_request");
+    await refused(await client.exchange(send, secret, { ...form, client_id: "other" }), 400, "invalid_request");
+    const unknown = client.tokenRequest("unknown", verifier);
+    await refused(await client.exchange(send, secret, unknown), 400, "invalid_grant");
+    await refused(await client.exchange(send, "wrong", unknown), 401, "invalid_client");
+    assert.equal((await client.exchange(send, secret, { ...form, client_id: client.clientId })).status, 200);
+    await refused(await client.exchange(send, "wrong", form), 401, "invalid_client");
+  });
+
+  test("requests that are not well formed", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const form = client.tokenRequest(code, verifier);
+    const { code_verifier: _, ...noVerifier } = form;
+    const { code: __, ...noCode } = form;
+    const { grant_type: ___, ...noGrant } = form;
+    for (const bad of [noVerifier, noCode, noGrant, { ...form, code_verifier: "short" }]) {
+      await refused(await client.exchange(send, secret, bad), 400, "invalid_request");
+    }
+    await refused(
+      await client.exchange(send, secret, [...Object.entries(form), ["code", code]]),
+      400,
+      "invalid_request",
+    );
+    await refused(
+      await client.exchange(send, secret, { ...form, grant_type: "password" }),
+      400,
+      "unsupported_grant_type",
+    );
+    await refused(
+      await client.post(send, "/token", form, { authorization: client.basic(secret), "content-type": "text/plain" }),
+      400,
+      "invalid_request",
+    );
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+  });
+
+  test("of two exchanges at the same time only one succeeds", async () => {
+    for (let round = 0; round < 10; round++) {
+      const { code, verifier } = await client.obtainCode(send);
+      const form = client.tokenRequest(code, verifier);
+      const both = await Promise.all([client.exchange(send, secret, form), client.exchange(send, secret, form)]);
+      assert.deepEqual(both.map((response) => response.status).sort(), [200, 400]);
+    }
+  });
+
+  test("user info by POST takes the token from the Authorization header only", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    const access = String(token["access_token"]);
+    const posted = await send("/userinfo", { method: "POST", headers: { authorization: `Bearer ${access}` } });
+    assert.equal(posted.status, 200);
+    assert.deepEqual(await json(posted), { sub: "hanako" });
+    const inBody = await client.post(send, "/userinfo", { access_token: access });
+    assert.equal(inBody.status, 401);
+    assert.equal(inBody.headers.get("www-authenticate"), "Bearer");
+  });
+
+  test("rows that have ended are refused before any sweep removes them", async () => {
+    const waiting = await client.start(send);
+    const unused = await client.obtainCode(send);
+    const used = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(used.code, used.verifier)));
+    now += 600_000;
+    const kept = [rows("login"), rows("code"), rows("token")];
+    await assertRefusedPage(await client.login(send, waiting));
+    await refused(
+      await client.exchange(send, secret, client.tokenRequest(unused.code, unused.verifier)),
+      400,
+      "invalid_grant",
+    );
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
+    assert.deepEqual([rows("login"), rows("code"), rows("token")], kept);
+    assert.ok(kept.every((count) => count > 0));
+  });
+
+  test("user info takes the token from the Authorization header only", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, verifier)));
+    const queried = await send(`/userinfo?access_token=${String(token["access_token"])}`);
+    assert.equal(queried.status, 401);
+    assert.equal(queried.headers.get("www-authenticate"), "Bearer");
+    assert.equal((await client.userinfo(send, "unknown")).status, 401);
+    assert.equal((await client.userinfo(send, code)).status, 401);
+  });
+});
+
+describe("hostile input", () => {
+  test("no parameter of a request is shown in a page", async () => {
+    const marker = `"><marker>'&`;
+    const started = await client.start(send, { state: marker, nonce: marker, login_hint: marker, unknown: marker });
+    const consentPage = await (await client.login(send, started)).text();
+    const refusedPage = await (await client.login(send, { ...started, request: marker })).text();
+    const unregistered = await send(
+      client.authorizePath({ ...client.authorizationRequest("x"), redirect_uri: marker, client_id: marker }),
+    );
+    for (const page of [started.html, consentPage, refusedPage, await unregistered.text()]) {
+      assert.ok(!page.includes("marker"), page);
+    }
+  });
+
+  test("what reaches a page function is escaped", () => {
+    // The host makes this value at random, so only a direct call can put markup in it.
+    const hostile = `"><script>'&`;
+    const escaped = "&quot;&gt;&lt;script&gt;&#39;&amp;";
+    const asked = { content_type: null, authorization: null, cookie: null, body: "", query: "" };
+    const env = { issuer, client_secret_digest: "", kid: "", n: "", e: "" };
+    const call = (request: object, rowsGiven: unknown[], value: string): string => {
+      const made = core("decide", {
+        request,
+        now: 100,
+        fresh: [
+          { value, digest: "key" },
+          { value: "cookie", digest: "browser" },
+        ],
+        digests: ["key", "browser"],
+        rows: rowsGiven,
+        env,
+      }) as { result: { status: number; body: string } };
+      assert.equal(made.result.status, 200);
+      return made.result.body;
+    };
+    const query = new URLSearchParams(client.authorizationRequest(client.pkce().challenge)).toString();
+    const signIn = call({ ...asked, method: "GET", path: "/authorize", query }, [], hostile);
+    const consentPage = call(
+      {
+        ...asked,
+        method: "POST",
+        path: "/login",
+        content_type: "application/x-www-form-urlencoded",
+        cookie: "__Host-lyren_browser=cookie",
+        body: Buffer.from(new URLSearchParams({ request: hostile, user: "hanako" }).toString()).toString("base64url"),
+      },
+      [
+        {
+          browser: "browser",
+          client: client.clientId,
+          redirect_uri: client.redirectUri,
+          challenge: "x",
+          expires_at: 200,
+          progress: "awaiting_user",
+        },
+      ],
+      "unused",
+    );
+    for (const page of [signIn, consentPage]) {
+      assert.ok(!page.includes("<script>"), page);
+      assert.ok(page.includes(`value="${escaped}"`), page);
+    }
+  });
+
+  test("text that needs escapes in JSON comes back as it was", async () => {
+    const state = 'a"b\\c\n\u0001<é花😀> &=+%#';
+    const started = await client.start(send, { state, nonce: state });
+    await client.login(send, started);
+    const target = client.location(await client.consent(send, started));
+    assert.equal(target.searchParams.get("state"), state);
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = await json(await client.exchange(send, secret, form));
+    const payload = String(token["id_token"]).split(".")[1] ?? "";
+    assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).nonce, state);
+  });
+
+  test("broken percent escapes and bytes that are no UTF-8", async () => {
+    const path = client.authorizePath(client.authorizationRequest(client.pkce().challenge));
+    for (const tail of ["&x=%ff", "&x=%zz", "&x=%2", "&%c3=1"]) {
+      await assertRefusedPage(await send(`${path}${tail}`));
+    }
+    const headers = { "content-type": "application/x-www-form-urlencoded", authorization: client.basic(secret) };
+    for (const body of ["code=%ff", "code=%", new Uint8Array([99, 61, 255])]) {
+      await refused(await send("/token", { method: "POST", headers, body }), 400, "invalid_request");
+    }
+    const badPair = `Basic ${Buffer.from([255, 58, 255]).toString("base64")}`;
+    await refused(await client.post(send, "/token", "a=1", { authorization: badPair }), 401, "invalid_client");
+  });
+
+  test("inputs at the limits of length", async () => {
+    const long = await client.start(send, { state: "é".repeat(600) });
+    assert.equal(long.page.status, 200);
+    await client.login(send, long);
+    assert.equal(client.location(await client.consent(send, long)).searchParams.get("state"), "é".repeat(600));
+
+    for (const state of [" ".repeat(7000), "!".repeat(2500)]) {
+      const many = await client.start(send, { state });
+      await client.login(send, many);
+      assert.equal(client.location(await client.consent(send, many)).searchParams.get("state"), state);
+    }
+    const parameters = client.authorizationRequest(client.pkce().challenge);
+    const fixed = new URLSearchParams({ ...parameters, state: "" }).toString().length;
+    const largest = " ".repeat(16384 - fixed);
+    const posted = await client.post(send, "/authorize", { ...parameters, state: largest });
+    const postedHtml = await posted.text();
+    assert.equal(posted.status, 200);
+    const large = {
+      request: /name="request" value="([\w-]+)"/.exec(postedHtml)?.[1] ?? "",
+      cookie: (posted.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
+      verifier: "",
+      page: posted,
+      html: postedHtml,
+    };
+    assert.equal((await client.login(send, large)).status, 200);
+    assert.equal(client.location(await client.consent(send, large)).searchParams.get("state"), largest);
+
+    const plus = await client.post(send, "/token", "+".repeat(16384), { authorization: client.basic(secret) });
+    await refused(plus, 400, "invalid_request");
+
+    const room = 8192 - `${issuer}/authorize?`.length;
+    for (const query of ["a".repeat(room), "&".repeat(room), "a=1&".repeat(room >> 2), "%41".repeat(room / 3 | 0)]) {
+      await assertRefusedPage(await send(`/authorize?${query}`));
+    }
+    assert.equal((await send(`/authorize?${"a".repeat(room + 1)}`)).status, 414);
+
+    const headers = { authorization: client.basic(secret), cookie: "a=1;".repeat(2048) };
+    for (const body of ["a".repeat(16384), "&".repeat(16384), "+".repeat(16384), "%41".repeat(5461)]) {
+      await refused(await client.post(send, "/token", body, headers), 400, "invalid_request");
+    }
+    assert.equal((await client.post(send, "/token", "a".repeat(16385), headers)).status, 413);
+    assert.equal((await send("/userinfo", { headers: { cookie: "a".repeat(8193) } })).status, 431);
+    const bearer = `Bearer ${'"'.repeat(8000)}`;
+    assert.equal((await send("/userinfo", { headers: { authorization: bearer, cookie: "\\".repeat(8192) } })).status, 401);
+    const pair = `Basic ${Buffer.from("a".repeat(6000)).toString("base64")}`;
+    await refused(await client.post(send, "/token", "a=1", { authorization: pair }), 401, "invalid_client");
+  });
+});
+
+describe("the host", () => {
+  const authorize = async (): Promise<number> =>
+    (await send(client.authorizePath(client.authorizationRequest(client.pkce().challenge)))).status;
+
+  test("a full table answers 503 and writes nothing", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    host = { ...host, maximumRows: { ...maximumRows, token: 0 } };
+    const full = await client.exchange(send, secret, client.tokenRequest(code, verifier));
+    assert.equal(full.status, 503);
+    assertCommonHeaders(full);
+    assert.equal(rows("token"), 0);
+    host = { ...host, maximumRows };
+    assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
+  });
+
+  test("a flow that has started goes to the end while no more can start", async () => {
+    const started = await client.start(send);
+    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
+    assert.equal(await authorize(), 503);
+    assert.equal(rows("login"), 1);
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+    assert.equal(await authorize(), 503);
+  });
+
+  test("ended rows do not count toward a limit", async () => {
+    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
+    assert.equal(await authorize(), 200);
+    assert.equal(await authorize(), 503);
+    now += 599_000;
+    assert.equal(await authorize(), 503);
+    now += 1_000;
+    assert.equal(await authorize(), 200);
+    assert.equal(rows("login"), 1);
+    assert.equal(rows("setup"), 2);
+  });
+
+  test("a row that exists is updated however full its table is", async () => {
+    const started = await client.start(send);
+    host = { ...host, maximumRows: { login: 0, code: 1, token: 1 } };
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    host = { ...host, maximumRows: { login: 0, code: 0, token: 1 } };
+    const token = await json(await client.exchange(send, secret, form));
+    host = { ...host, maximumRows: { login: 0, code: 0, token: 0 } };
+    await refused(await client.exchange(send, secret, form), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
+  });
+
+  test("a write to a table without a limit fails", () => {
+    const at = Math.floor(now / 1000);
+    for (const table of ["setup", "other", "constructor"]) {
+      const write = { table, key: "client_secret", value: "x", expires_at: at + 60 };
+      assert.throws(() => sql.transaction(() => applyWrites(sql, [write], maximumRows, at)), /without a limit/);
+    }
+    assert.equal(rows("setup"), 2);
+    assert.equal(rows("other") + rows("constructor"), 0);
+  });
+
+  test("a sweep is never set sooner than a minute ahead", () => {
+    const at = 1_000_000_000;
+    assert.equal(sweepTime(at / 1000 - 5, at), at + 60_000);
+    assert.equal(sweepTime(at / 1000 + 1, at), at + 60_000);
+    assert.equal(sweepTime(at / 1000 + 600, at), at + 600_000);
+  });
+
+  test("expired rows are deleted and the setup stays", async () => {
+    await client.obtainCode(send);
+    assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 60);
+    deleteExpired(sql, Math.floor(now / 1000) + 600);
+    assert.equal(rows("login") + rows("code") + rows("token"), 0);
+    assert.equal(rows("setup"), 2);
+    assert.equal(nextExpiry(sql), undefined);
+  });
+
+  test("the Wasm module keeps working after many calls and after a failure", () => {
+    const asked = {
+      method: "GET",
+      path: "/userinfo",
+      query: "",
+      body: "",
+      content_type: null,
+      authorization: "Bearer a",
+      cookie: null,
+    };
+    for (let i = 0; i < 2000; i++) core("plan", { ...asked, query: "a".repeat(1000) });
+    assert.throws(() => core("plan", { ...asked, authorization: `Bearer ${"a".repeat(400_000)}` }), CoreFailure);
+    assert.throws(() => core("plan", "a".repeat(600_000)), CoreFailure);
+    assert.deepEqual(core("plan", asked), { digests: ["a"], lookups: [{ table: "token", digest: 0 }] });
+  });
+});

@@ -1,6 +1,5 @@
 import type {
   Constant,
-  Declaration,
   Expression,
   FunctionDefinition,
   Primitive,
@@ -11,6 +10,15 @@ import type {
   Type,
 } from "./ir.ts";
 import type { Meaning } from "./representation.ts";
+import {
+  bodyOf,
+  children,
+  isEnumeration,
+  numberRepeated,
+  pascalName,
+  some,
+  usedMeanings,
+} from "./walk.ts";
 
 const UNEXPECTED = "unexpected";
 const REQUIRE_TIME = "requireTime";
@@ -92,12 +100,6 @@ const meaningOf = (meaning: Meaning) => {
   return found;
 };
 
-const pascalName = (name: string): string =>
-  name
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-
 export const valueName = (name: string): string => {
   const pascal = pascalName(name);
   return pascal.charAt(0).toLowerCase() + pascal.slice(1);
@@ -105,9 +107,6 @@ export const valueName = (name: string): string => {
 
 export const readName = (table: { readonly record: string; readonly field: string }): string =>
   `${valueName(table.record)}${pascalName(table.field)}At`;
-
-export const isEnumeration = (type: SumType): boolean =>
-  type.constructors.every((constructor) => constructor.argument === null);
 
 type Model = {
   readonly sums: ReadonlyMap<string, SumType>;
@@ -171,13 +170,8 @@ const variableOf = (type: Type): string => {
   }
 };
 
-const parameterNames = (types: readonly Type[]): readonly string[] => {
-  const names = types.map(variableOf);
-  return names.map((name, index) => {
-    if (names.filter((other) => other === name).length === 1) return name;
-    return `${name}${names.slice(0, index + 1).filter((other) => other === name).length}`;
-  });
-};
+const parameterNames = (types: readonly Type[]): readonly string[] =>
+  numberRepeated(types.map(variableOf));
 
 const checkNames = (scope: string, names: readonly (readonly [string, string])[]): void => {
   const seen = new Map<string, string>();
@@ -192,29 +186,6 @@ const checkNames = (scope: string, names: readonly (readonly [string, string])[]
     seen.set(converted, original);
   }
 };
-
-const children = (expression: Expression): readonly Expression[] => {
-  switch (expression.kind) {
-    case "application":
-    case "successor":
-      return [expression.argument];
-    case "match":
-      return [expression.target, ...expression.branches.map((branch) => branch.body)];
-    case "call":
-      return expression.arguments;
-    case "record":
-      return expression.fields;
-    case "field":
-      return [expression.target];
-    case "read":
-      return [expression.table, expression.key];
-    default:
-      return [];
-  }
-};
-
-const some = (expression: Expression, test: (node: Expression) => boolean): boolean =>
-  test(expression) || children(expression).some((child) => some(child, test));
 
 const referenceOf = (expression: Expression): string | undefined => {
   switch (expression.kind) {
@@ -589,11 +560,6 @@ const unexpectedSource = [
   "};",
 ].join("\n");
 
-const bodyOf = (declaration: Declaration): Expression | null => {
-  if (declaration.kind === "function") return declaration.body;
-  return declaration.kind === "constant" ? declaration.value : null;
-};
-
 const modelOf = (program: Program): Model => {
   const sums = program.declarations.filter((declaration) => declaration.kind === "type");
   const records = program.declarations.filter((declaration) => declaration.kind === "record");
@@ -608,26 +574,7 @@ const modelOf = (program: Program): Model => {
 };
 
 const meaningsOf = (program: Program): typeof MEANINGS => {
-  const used = new Set<Meaning>(program.tables.map((table) => table.key));
-  const visit = (type: Type): void => {
-    if (type.kind === "number") used.add(type.meaning);
-  };
-  for (const declaration of program.declarations) {
-    if (declaration.kind === "record") {
-      for (const field of declaration.fields) visit(field.type);
-    } else if (declaration.kind === "function") {
-      for (const type of [...declaration.parameters, declaration.result]) visit(type);
-    } else if (declaration.kind === "primitive") {
-      if (declaration.operation.kind === "identifier_match") {
-        used.add(declaration.operation.identifier);
-      }
-      if (declaration.operation.kind === "time_before") used.add("time");
-    }
-    const body = bodyOf(declaration);
-    if (body !== null && some(body, (node) => node.kind === "time" || node.kind === "successor")) {
-      used.add("time");
-    }
-  }
+  const used = usedMeanings(program);
   return MEANINGS.filter(({ meaning }) => used.has(meaning));
 };
 

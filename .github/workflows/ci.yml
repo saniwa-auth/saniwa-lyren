@@ -45,3 +45,60 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated code
         run: sh scripts/check-codegen.sh
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install dependencies
+        working-directory: demo
+        run: pnpm install --frozen-lockfile
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
+      - name: Build
+        working-directory: demo
+        run: pnpm build
+      - name: Typecheck
+        working-directory: demo
+        run: pnpm typecheck
+      - name: Test
+        working-directory: demo
+        run: pnpm test
+      - name: Test on workerd
+        working-directory: demo
+        run: pnpm test:workerd
+  codegen-rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Rust
+        working-directory: generated/rust
+        run: rustup toolchain install
+      - name: Clippy
+        working-directory: generated/rust
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        working-directory: generated/rust
+        run: cargo test --locked
+      - name: Observe generated Rust
+        run: sh scripts/observe-rust.sh "$RUNNER_TEMP/observed"
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
+      - name: Check generated Rust
+        run: sh scripts/check-rust.sh "$RUNNER_TEMP/observed"

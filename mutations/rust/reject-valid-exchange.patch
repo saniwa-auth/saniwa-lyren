@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -292,7 +292,7 @@
+                 RedirectMatch::SameRedirectUri => match verifier_match {
+                     VerifierMatch::VerifierMatches => match code_status {
+                         CodeStatus::CodeUnused => match timeliness {
+-                            Timeliness::InTime => Redemption::Redeem,
++                            Timeliness::InTime => Redemption::RejectGrant,
+                             Timeliness::Expired => Redemption::RejectGrant,
+                         },
+                         CodeStatus::CodeRedeemed => Redemption::ReportReplay,

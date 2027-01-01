@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -517,7 +517,7 @@
+                         ClientMatch::SameClient => match presentation.redirect {
+                             RedirectMatch::SameRedirectUri => match presentation.verifier {
+                                 VerifierMatch::VerifierMatches => Redemption::ReportReplay,
+-                                VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
++                                VerifierMatch::VerifierDiffers => Redemption::ReportReplay,
+                             },
+                             RedirectMatch::DifferentRedirectUri => Redemption::RejectGrant,
+                         },

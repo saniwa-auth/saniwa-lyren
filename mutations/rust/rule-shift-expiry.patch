@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -385,7 +385,7 @@
+ 
+ #[must_use]
+ pub fn timeliness_at(current_time: &Time, limit: &Time) -> Timeliness {
+-    if current_time < limit {
++    if current_time <= limit {
+         Timeliness::InTime
+     } else {
+         Timeliness::Expired

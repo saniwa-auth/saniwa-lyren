@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -293,7 +293,7 @@
+                     VerifierMatch::VerifierMatches => match code_status {
+                         CodeStatus::CodeUnused => match timeliness {
+                             Timeliness::InTime => Redemption::Redeem,
+-                            Timeliness::Expired => Redemption::RejectGrant,
++                            Timeliness::Expired => Redemption::Redeem,
+                         },
+                         CodeStatus::CodeRedeemed => Redemption::ReportReplay,
+                     },
