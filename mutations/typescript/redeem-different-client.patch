@@ -1,0 +1,11 @@
+--- a/generated/typescript/redemption.ts
++++ b/generated/typescript/redemption.ts
+@@ -35,7 +35,7 @@
+           return unexpected(codeStatus);
+       }
+     case "different_client":
+-      return "reject";
++      return "redeem";
+     default:
+       return unexpected(clientMatch);
+   }

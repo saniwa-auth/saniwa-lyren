@@ -1,0 +1,14 @@
+// expect: match on a computed value
+let env.core.proof.(elim)
+let env.core.universe.(type)
+
+let {pub} side : type 0 := (
+  | left
+  | right
+)
+
+let flip : side -> side :=
+  | x -> elim (| (x : side) -> side) right left x
+
+let {pub} twice : side -> side :=
+  | x -> (| (x : side) -> flip x) (flip x)

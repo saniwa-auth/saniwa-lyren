@@ -1,0 +1,52 @@
+lyren export 1
+lconst 0
+univ 1
+sum 0 2 code_status
+ctor 3 3 code_unused
+ctor 3 3 code_redeemed
+sumgroup 1 3 2 4 5
+lconst 0
+univ 7
+sum 0 8 client_match
+ctor 9 9 same_client
+ctor 9 9 different_client
+sumgroup 1 9 2 10 11
+lconst 0
+univ 13
+sum 0 14 timeliness
+ctor 15 15 in_time
+ctor 15 15 expired
+sumgroup 1 15 2 16 17
+lconst 0
+univ 19
+sum 0 20 redemption
+ctor 21 21 redeem
+ctor 21 21 report_replay
+ctor 21 21 reject
+sumgroup 1 21 3 22 23 24
+key 0
+key 0
+key 0
+pi 28 15 21
+pi 27 9 29
+pi 26 3 30
+key 0
+key 0
+key 0
+var 33
+key 2
+lam 36 9 21
+var 32
+key 2
+lam 39 3 21
+var 34
+key 2
+lam 42 15 21
+elim_sum 41 1 15 43 2 22 24
+elim_sum 38 1 3 40 2 44 23
+elim_sum 35 1 9 37 2 45 24
+lam 34 15 46
+lam 33 9 47
+lam 32 3 48
+def 31 49 decide
+end 50 5

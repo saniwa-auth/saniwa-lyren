@@ -1,0 +1,11 @@
+// expect: unsupported node "nat"
+let env.core.num.(nat)
+let env.core.universe.(type)
+
+let {pub} side : type 0 := (
+  | left
+  | right
+)
+
+let {pub} pick : nat -> side :=
+  | x -> left
