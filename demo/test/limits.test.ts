@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, test } from "node:test";
-import { loadSetup, type Setup } from "../worker/src/crypto.ts";
-import type { Derivation } from "../worker/src/password.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
+import { loadSetup, type Setup } from "../worker/plugins/keys.ts";
+import type { Derivation } from "../worker/plugins/password.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
 import { core, database, hashing } from "./harness.ts";
 

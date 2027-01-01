@@ -10,7 +10,7 @@ if grep -nwE 'string|str|i64|u32|u8|bool' "$dir/login.lyr" "$dir/grant.lyr" "$di
   exit 1
 fi
 
-domain=$(cd "$(dirname "$0")" && pwd)/worker/src/client/domain
+domain=$(cd "$(dirname "$0")" && pwd)/worker/app/client/domain
 for states in "${2:-$domain/attempt.ts}" "${3:-$domain/session.ts}"; do
   [ -f "$states" ] || { echo "FAIL: $states is missing" >&2; exit 1; }
   if grep -nwE 'string|number|boolean' "$states"; then

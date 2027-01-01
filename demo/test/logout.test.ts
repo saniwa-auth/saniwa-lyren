@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, describe, test } from "node:test";
-import { sessionCookiePrefix } from "../worker/src/cookies.ts";
-import { base64url, loadSetup, readClientSecret, sign, type Setup } from "../worker/src/crypto.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/src/store.ts";
+import { sessionCookiePrefix } from "../worker/app/cookies.ts";
+import { base64url, sign } from "../worker/plugins/crypto.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import { Browser } from "./browser.ts";
 import * as client from "./client.ts";
 import { core, database, hashing } from "./harness.ts";

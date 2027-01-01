@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
-import { messages } from "../worker/src/messages.ts";
+import { messages } from "../worker/app/messages.ts";
 import { Browser, fillCookies, forgetSession, signInWith } from "./browser.ts";
 import * as client from "./client.ts";
 

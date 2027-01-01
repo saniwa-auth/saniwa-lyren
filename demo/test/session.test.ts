@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash, createPrivateKey, generateKeyPairSync, sign as rsaSign, type KeyObject } from "node:crypto";
 import { beforeEach, describe, test } from "node:test";
-import { handleClient, type Context } from "../worker/src/client/app.ts";
-import { sessionCookiePrefix } from "../worker/src/cookies.ts";
-import { loadSetup, readClientSecret, type Setup } from "../worker/src/crypto.ts";
-import { enter } from "../worker/src/entry.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/src/store.ts";
+import { handleClient, type Context } from "../worker/app/client/app.ts";
+import { sessionCookiePrefix } from "../worker/app/cookies.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { enter } from "../worker/app/entry.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import { Browser, signInWith, type Page } from "./browser.ts";
 import * as client from "./client.ts";
 import { clientStore, core, database, hashing } from "./harness.ts";

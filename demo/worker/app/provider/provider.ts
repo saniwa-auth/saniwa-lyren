@@ -1,10 +1,12 @@
 import type { Core } from "./core.ts";
-import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender, type Setup } from "./crypto.ts";
-import { failure } from "./html.ts";
-import { headerLanguage } from "./language.ts";
-import type { Derivation } from "./password.ts";
-import { rateKey, siteKey } from "./rate.ts";
-import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "./store.ts";
+import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
+import type { Setup } from "../../plugins/keys.ts";
+import type { Derivation } from "../../plugins/password.ts";
+import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "../../plugins/store.ts";
+import { failure } from "../html.ts";
+import { limits, readBody } from "../http.ts";
+import { headerLanguage } from "../language.ts";
+import { rateKey, siteKey } from "../rate.ts";
 
 export type Host = {
   readonly core: Core;
@@ -62,25 +64,6 @@ const readRows = (sql: Sql, lookups: readonly Lookup[], digests: readonly string
     rows.push(readRow(sql, lookup.table, typeof key === "string" ? key : ""));
     return rows;
   }, []);
-
-export const limits = { url: 8192, body: 16384, header: 8192 } as const;
-
-export const readBody = async (request: Request): Promise<Uint8Array | undefined> => {
-  const bytes = new Uint8Array(limits.body);
-  let length = 0;
-  if (request.body === null) return bytes.subarray(0, 0);
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return bytes.subarray(0, length);
-    if (length + value.length > limits.body) {
-      await reader.cancel();
-      return undefined;
-    }
-    bytes.set(value, length);
-    length += value.length;
-  }
-};
 
 const respond = (made: Made): Response =>
   new Response(made.body === "" ? null : made.body, {

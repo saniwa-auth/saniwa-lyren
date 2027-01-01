@@ -1,5 +1,6 @@
-import { hiddenSender, loadSourceKey, sha256 } from "../crypto.ts";
-import { applyWrites, deleteRow, maximumRows, readRow, type Limits, type Sql } from "../store.ts";
+import { hiddenSender, sha256 } from "../../plugins/crypto.ts";
+import { loadSourceKey } from "../../plugins/keys.ts";
+import { applyWrites, deleteRow, maximumRows, readRow, type Limits, type Sql } from "../../plugins/store.ts";
 import type { ClientSessionId, Instant } from "./domain/brand.ts";
 import { ClientSession, type SignedIn } from "./domain/session.ts";
 
