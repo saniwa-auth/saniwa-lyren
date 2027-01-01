@@ -1,0 +1,41 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.maps.(put)
+let env.model.(
+  active, code_state, event, exchange_record, issuance, issued_token, no_token, replay_record,
+  revoked, state, token_of, token_slot, unused, used,
+)
+
+let {pub} revoke : token_slot -> token_slot :=
+  | v ->
+    elim (| (y : token_slot) -> token_slot) no_token (
+      | (r : issued_token) -> token_of (code := r.code, client := r.client, status := revoked)
+    ) v
+
+let {pub} apply : state -> event -> state :=
+  | w e ->
+    elim (| (y : event) -> state) (
+      | (i : issuance) -> (
+        clock := w.clock,
+        codes := put w.codes i.code (unused (client := i.client, expires_at := i.expires_at)),
+        tokens := w.tokens
+      )
+    ) (
+      | (r : exchange_record) -> (
+        clock := w.clock,
+        codes := put w.codes r.code (used (granted := r.granted, token := r.token)),
+        tokens := put w.tokens r.token (
+          token_of (code := r.code, client := r.granted.client, status := active)
+        )
+      )
+    ) (
+      | (r : replay_record) -> (
+        clock := w.clock,
+        codes := w.codes,
+        tokens := put w.tokens r.token (revoke (w.tokens r.token))
+      )
+    ) (
+      clock := w.clock + 1,
+      codes := w.codes,
+      tokens := w.tokens
+    ) e

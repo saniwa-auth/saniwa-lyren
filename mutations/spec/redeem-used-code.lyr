@@ -1,0 +1,24 @@
+let env.core.proof.(refl)
+let env.settings.(default_settings)
+let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
+let env.model.(command, exchange_code, issue_code)
+let env.history.(run, start, world)
+
+let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
+
+let first : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let again : command :=
+  exchange_code (
+    code := 0, client := 1, token := 0, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let redeemed : world := run default_settings (run default_settings start issue) first
+
+let {pub} code_is_exchanged_twice :
+  (run default_settings redeemed again).past.exchanges 0 = 2 := opaque refl

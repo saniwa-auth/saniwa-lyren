@@ -1,0 +1,66 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.settings.(on_other_client_replay, reject_only, settings)
+let env.model.(
+  exchange_code, grant, happened, no_token, outcome, presentation, replay_detected, spent,
+  token_slot, unused, used,
+)
+let env.apply.(revoke)
+let env.history.(advance, run, world)
+let env.reachable.(absurd, at_put, one_not_zero, weight)
+let env.stranger.(grant_of, held_by, stranger_rule)
+
+let {pub} stranger_never_exchanges :
+  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+    grant_of (w.current.codes p.code) = held_by g -> (p.client = g.client -> 1 <= 0) ->
+    (run cfg w (exchange_code p)).past.exchanges = w.past.exchanges :=
+  opaque
+    | cfg w p g issued other ->
+      stranger_rule cfg w p g issued other (
+        | (o : outcome) -> (advance w o).past.exchanges = w.past.exchanges
+      ) refl (
+        | (s : spent) (q : used s = w.current.codes p.code)
+          (revoking : on_other_client_replay cfg = reject_only -> 1 <= 0)
+          -> refl
+      )
+
+let {pub} stranger_gets_no_token :
+  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+    grant_of (w.current.codes p.code) = held_by g -> (p.client = g.client -> 1 <= 0) ->
+    forall (t : nat) -> w.current.tokens t = no_token ->
+    (run cfg w (exchange_code p)).current.tokens t = no_token :=
+  opaque
+    | cfg w p g issued other t free ->
+      stranger_rule cfg w p g issued other (
+        | (o : outcome) -> (advance w o).current.tokens t = no_token
+      ) free (
+        | (s : spent) (q : used s = w.current.codes p.code)
+          (revoking : on_other_client_replay cfg = reject_only -> 1 <= 0)
+          ->
+          at_put w.current.tokens s.token (revoke (w.current.tokens s.token)) t (
+            | (v : token_slot) -> v = no_token
+          ) (
+            | (same : s.token = t) ->
+              trans (cong (| (j : nat) -> revoke (w.current.tokens j)) same) (cong revoke free)
+          ) (| (different : s.token = t -> 1 <= 0) -> free)
+      )
+
+let {pub} stranger_unused_changes_nothing :
+  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+    w.current.codes p.code = unused g -> (p.client = g.client -> 1 <= 0) ->
+    run cfg w (exchange_code p) = w :=
+  opaque
+    | cfg w p g open other ->
+      stranger_rule cfg w p g (cong grant_of open) other (
+        | (o : outcome) -> advance w o = w
+      ) refl (
+        | (s : spent) (q : used s = w.current.codes p.code)
+          (revoking : on_other_client_replay cfg = reject_only -> 1 <= 0)
+          ->
+          absurd (
+            advance w (happened (replay_detected (code := p.code, token := s.token))) = w
+          ) (
+            one_not_zero (cong weight (trans q open))
+          )
+      )

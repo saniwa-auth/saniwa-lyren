@@ -1,0 +1,74 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.set.(decision, nat_decided)
+let env.settings.(settings)
+let env.redemption.(
+  client_match, code_redeemed, code_status, code_unused, decide, different_client, expired,
+  in_time, redemption, same_client, timeliness,
+)
+let env.model.(
+  code_exchanged, code_issued, code_state, command, grant, happened, issuance, issued_token,
+  no_event, outcome, presentation, replay_detected, spent, state, time_passed, token_slot,
+)
+
+let {pub} match_client : nat -> nat -> client_match :=
+  | x y ->
+    elim (| (d : decision (x = y)) -> client_match) (| (same : x = y) -> same_client) (
+      | (other : x = y -> 1 <= 0) -> different_client
+    ) (nat_decided x y)
+
+let {pub} timeliness_at : nat -> nat -> timeliness :=
+  | now ->
+    elim (| (m : nat) -> nat -> timeliness) (
+      | (y : nat) ->
+        elim (| (z : nat) -> timeliness) expired (| (z : nat) (r : timeliness) -> in_time) y
+    ) (
+      | (m : nat) (r : nat -> timeliness) ->
+        (| (y : nat) ->
+          elim (| (z : nat) -> timeliness) expired (| (z : nat) (s : timeliness) -> r z) y)
+    ) now
+
+let {pub} judge :
+  settings -> nat -> presentation -> grant -> code_status -> redemption :=
+  | g now p held s ->
+    decide g p.authentication (match_client p.client held.client) s p.redirect p.verifier (
+      timeliness_at now held.expires_at
+    )
+
+// The host chooses the token number, so the model has to refuse a number already in use.
+let {pub} exchange_with : state -> presentation -> grant -> outcome :=
+  | w p held ->
+    elim (| (v : token_slot) -> outcome) (
+      happened (code_exchanged (code := p.code, granted := held, token := p.token))
+    ) (| (r : issued_token) -> no_event) (w.tokens p.token)
+
+let {pub} replay_of : presentation -> code_state -> outcome :=
+  | p x ->
+    elim (| (y : code_state) -> outcome) no_event (| (held : grant) -> no_event) (
+      | (s : spent) -> happened (replay_detected (code := p.code, token := s.token))
+    ) x
+
+let {pub} answer : redemption -> state -> presentation -> grant -> code_state -> outcome :=
+  | d w p held x ->
+    elim (| (y : redemption) -> outcome) (exchange_with w p held) (replay_of p x) no_event no_event d
+
+let {pub} present_at : settings -> state -> presentation -> code_state -> outcome :=
+  | g w p x ->
+    elim (| (y : code_state) -> outcome) no_event (
+      | (held : grant) -> answer (judge g w.clock p held code_unused) w p held x
+    ) (
+      | (s : spent) -> answer (judge g w.clock p s.granted code_redeemed) w p s.granted x
+    ) x
+
+let {pub} issue_at : issuance -> code_state -> outcome :=
+  | i x ->
+    elim (| (y : code_state) -> outcome) (happened (code_issued i)) (
+      | (held : grant) -> no_event
+    ) (| (s : spent) -> no_event) x
+
+let {pub} rule : settings -> state -> command -> outcome :=
+  | g w c ->
+    elim (| (y : command) -> outcome) (| (i : issuance) -> issue_at i (w.codes i.code)) (
+      | (p : presentation) -> present_at g w p (w.codes p.code)
+    ) (happened time_passed) c

@@ -1,0 +1,642 @@
+// One module, because smaller modules exceeded the checker capacity through their imports alone.
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
+let env.settings.(reject_only, replay_by_other_client, revoke_tokens, settings, settings_of)
+let env.redemption.(
+  authenticated, client_authentication, client_match, code_redeemed, code_unused, decide,
+  different_client, redeem, redemption, redirect_match, reject_client, reject_grant,
+  report_replay, same_client, timeliness, unauthenticated, verifier_match,
+)
+let env.maps.(choose, put)
+let env.model.(
+  absent, active, code_exchanged, code_issued, code_state, command, event, exchange_code,
+  exchange_record, grant, happened, issuance, issue_code, issued_token, no_event, no_token,
+  outcome, pass_time, presentation, replay_detected, replay_record, revoked, spent, state,
+  time_passed, token_of, token_slot, token_status, unused, used,
+)
+let env.rules.(
+  answer, exchange_with, issue_at, judge, match_client, present_at, replay_of, rule,
+  timeliness_at,
+)
+let env.apply.(revoke)
+let env.history.(advance, evolve, not_replayed, reach, replay_mark, replayed, run, start, world)
+
+let {pub} absurd : forall (a : type 0) -> 1 <= 0 -> a :=
+  opaque
+  | a h -> elim (| (f : 1 <= 0) -> a) h
+
+// A bare numeral in a type defaults to u32, so both ends are named as nat.
+let {pub} zero : nat := 0
+
+let {pub} one : nat := 1
+
+let {pub} one_not_zero : one = zero -> 1 <= 0 :=
+  opaque
+  | p -> elim (| (m : nat) (q : one = m) -> 1 <= m) refl p
+
+let {pub} at_put :
+  forall {a : type 0} (f : nat -> a) (k : nat) (v : a) (i : nat) (p : a -> type 0) ->
+    (k = i -> p v) -> ((k = i -> 1 <= 0) -> p (f i)) -> p (put f k v i) :=
+  opaque
+  | f k v i p here other ->
+    elim (| (d : decision (k = i)) -> p (choose d v (f i))) here other (nat_decided k i)
+
+let {pub} at_both :
+  forall {a b : type 0} (f : nat -> a) (g : nat -> b) (k : nat) (v : a) (u : b) (i : nat)
+    (p : a -> b -> type 0) ->
+    (k = i -> p v u) -> ((k = i -> 1 <= 0) -> p (f i) (g i)) ->
+      p (put f k v i) (put g k u i) :=
+  opaque
+  | f g k v u i p here other ->
+    elim (| (d : decision (k = i)) -> p (choose d v (f i)) (choose d u (g i))) here other (
+      nat_decided k i
+    )
+
+let {pub} put_here : forall {a : type 0} (f : nat -> a) (k : nat) (v : a) -> put f k v k = v :=
+  opaque
+  | f k v ->
+    at_put f k v k (| (y : a) -> y = v) (| (same : k = k) -> refl) (
+      | (other : k = k -> 1 <= 0) -> absurd (f k = v) (other refl)
+    )
+
+let {pub} usage : type 0 := (
+  | not_redeemed
+  | redeemed_for nat
+)
+
+let {pub} usage_of : code_state -> usage :=
+  | x ->
+    elim (| (y : code_state) -> usage) not_redeemed (| (g : grant) -> not_redeemed) (
+      | (s : spent) -> redeemed_for s.token
+    ) x
+
+let {pub} redeemed_count : usage -> nat :=
+  | u -> elim (| (y : usage) -> nat) 0 (| (t : nat) -> 1) u
+
+let {pub} weight : code_state -> nat :=
+  | x -> redeemed_count (usage_of x)
+
+let {pub} good : world -> type 0 :=
+  | w -> (
+    counted : forall (c : nat) -> w.past.exchanges c = weight (w.current.codes c),
+    linked : forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+      usage_of (w.current.codes r.code) = redeemed_for t,
+    seen : forall (c : nat) -> w.past.replays c = replayed -> weight (w.current.codes c) = 1,
+    stopped : forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+      w.past.replays r.code = replayed -> r.status = revoked
+  )
+
+let {pub} allowed : state -> event -> type 0 :=
+  | w e ->
+    elim (| (y : event) -> type 0) (| (i : issuance) -> w.codes i.code = absent) (
+      | (r : exchange_record) -> (
+        code_open : w.codes r.code = unused r.granted,
+        number_free : w.tokens r.token = no_token
+      )
+    ) (
+      | (r : replay_record) -> usage_of (w.codes r.code) = redeemed_for r.token
+    ) (zero = zero) e
+
+let {pub} all_of : (event -> type 0) -> outcome -> type 0 :=
+  | p o -> elim (| (y : outcome) -> type 0) (zero = zero) (| (e : event) -> p e) o
+
+let {pub} keeps_time : forall (w : world) -> good w -> good (evolve w time_passed) := opaque
+  | w h -> (
+    counted := h.counted,
+    linked := h.linked,
+    seen := h.seen,
+    stopped := h.stopped
+  )
+
+let {pub} keeps_issue :
+  forall (w : world) (i : issuance) -> w.current.codes i.code = absent -> good w ->
+    good (evolve w (code_issued i)) :=
+  opaque
+    | w i free h -> (
+      counted := | (c : nat) ->
+        at_put w.current.codes i.code (
+          unused (client := i.client, expires_at := i.expires_at)
+        ) c (| (y : code_state) -> w.past.exchanges c = weight y) (
+          | (same : i.code = c) ->
+            trans (h.counted c) (
+              cong weight (trans (symm (cong w.current.codes same)) free)
+            )
+        ) (| (other : i.code = c -> 1 <= 0) -> h.counted c),
+      linked := | (t : nat) (r : issued_token) (held : w.current.tokens t = token_of r) ->
+        at_put w.current.codes i.code (
+          unused (client := i.client, expires_at := i.expires_at)
+        ) r.code (| (y : code_state) -> usage_of y = redeemed_for t) (
+          | (same : i.code = r.code) ->
+            absurd (
+              usage_of (unused (client := i.client, expires_at := i.expires_at))
+                = redeemed_for t
+            ) (
+              one_not_zero (
+                trans (symm (cong redeemed_count (h.linked t r held))) (
+                  cong weight (trans (symm (cong w.current.codes same)) free)
+                )
+              )
+            )
+        ) (| (other : i.code = r.code -> 1 <= 0) -> h.linked t r held),
+      seen := | (c : nat) (marked : w.past.replays c = replayed) ->
+        at_put w.current.codes i.code (
+          unused (client := i.client, expires_at := i.expires_at)
+        ) c (| (y : code_state) -> weight y = 1) (
+          | (same : i.code = c) ->
+            absurd (
+              weight (unused (client := i.client, expires_at := i.expires_at)) = 1
+            ) (
+              one_not_zero (
+                trans (symm (h.seen c marked)) (
+                  cong weight (trans (symm (cong w.current.codes same)) free)
+                )
+              )
+            )
+        ) (| (other : i.code = c -> 1 <= 0) -> h.seen c marked),
+      stopped := h.stopped
+    )
+
+let slot_code : token_slot -> nat :=
+  | v ->
+    elim (| (y : token_slot) -> nat) 0 (| (r : issued_token) -> r.code) v
+
+let {pub} keeps_exchange :
+  forall (w : world) (e : exchange_record) -> w.current.codes e.code = unused e.granted ->
+    w.current.tokens e.token = no_token -> good w -> good (evolve w (code_exchanged e)) :=
+  opaque
+    | w e open free h -> (
+      counted := | (c : nat) ->
+        at_both w.past.exchanges w.current.codes e.code (w.past.exchanges e.code + 1) (
+          used (granted := e.granted, token := e.token)
+        ) c (| (n : nat) (y : code_state) -> n = weight y) (
+          | (same : e.code = c) ->
+            cong (| (n : nat) -> n + 1) (trans (h.counted e.code) (cong weight open))
+        ) (| (other : e.code = c -> 1 <= 0) -> h.counted c),
+      linked := | (t : nat) (r : issued_token) ->
+        at_put w.current.tokens e.token (
+          token_of (code := e.code, client := e.granted.client, status := active)
+        ) t (
+          | (v : token_slot) ->
+            v = token_of r ->
+              usage_of (
+                put w.current.codes e.code (used (granted := e.granted, token := e.token)) r.code
+              ) = redeemed_for t
+        ) (
+          | (same : e.token = t)
+            (new : token_of (code := e.code, client := e.granted.client, status := active)
+              = token_of r) ->
+            elim (
+              | (i : nat) (q : e.code = i) ->
+                usage_of (
+                  put w.current.codes e.code (used (granted := e.granted, token := e.token)) i
+                ) = redeemed_for t
+            ) (
+              trans (
+                cong usage_of (
+                  put_here w.current.codes e.code (used (granted := e.granted, token := e.token))
+                )
+              ) (cong (| (j : nat) -> redeemed_for j) same)
+            ) (cong slot_code new)
+        ) (
+          | (other : e.token = t -> 1 <= 0) (held : w.current.tokens t = token_of r) ->
+            at_put w.current.codes e.code (used (granted := e.granted, token := e.token)) r.code (
+              | (y : code_state) -> usage_of y = redeemed_for t
+            ) (
+              | (same : e.code = r.code) ->
+                absurd (
+                  usage_of (used (granted := e.granted, token := e.token)) = redeemed_for t
+                ) (
+                  one_not_zero (
+                    trans (symm (cong redeemed_count (h.linked t r held))) (
+                      cong weight (trans (symm (cong w.current.codes same)) open)
+                    )
+                  )
+                )
+            ) (| (new : e.code = r.code -> 1 <= 0) -> h.linked t r held)
+        ),
+      seen := | (c : nat) (marked : w.past.replays c = replayed) ->
+        at_put w.current.codes e.code (used (granted := e.granted, token := e.token)) c (
+          | (y : code_state) -> weight y = 1
+        ) (| (same : e.code = c) -> refl) (
+          | (other : e.code = c -> 1 <= 0) -> h.seen c marked
+        ),
+      stopped := | (t : nat) (r : issued_token) ->
+        at_put w.current.tokens e.token (
+          token_of (code := e.code, client := e.granted.client, status := active)
+        ) t (
+          | (v : token_slot) ->
+            v = token_of r -> w.past.replays r.code = replayed -> r.status = revoked
+        ) (
+          | (same : e.token = t)
+            (new : token_of (code := e.code, client := e.granted.client, status := active)
+              = token_of r)
+            (marked : w.past.replays r.code = replayed) ->
+            absurd (r.status = revoked) (
+              one_not_zero (
+                trans (symm (h.seen r.code marked)) (
+                  cong weight (trans (symm (cong w.current.codes (cong slot_code new))) open)
+                )
+              )
+            )
+        ) (
+          | (other : e.token = t -> 1 <= 0) -> h.stopped t r
+        )
+    )
+
+let filled : token_slot -> nat :=
+  | v -> elim (| (y : token_slot) -> nat) 0 (| (r : issued_token) -> 1) v
+
+let revoked_state : token_slot -> token_status :=
+  | v ->
+    elim (| (y : token_slot) -> token_status) active (| (r : issued_token) -> r.status) v
+
+let {pub} revoke_status :
+  forall (v : token_slot) (r : issued_token) -> revoke v = token_of r -> r.status = revoked :=
+  opaque
+    | v r ->
+      elim (| (y : token_slot) -> revoke y = token_of r -> r.status = revoked) (
+        | (p : revoke no_token = token_of r) ->
+          absurd (r.status = revoked) (one_not_zero (symm (cong filled p)))
+      ) (
+        | (old : issued_token) (p : revoke (token_of old) = token_of r) ->
+          symm (cong revoked_state p)
+      ) v
+
+let revoked_code : token_slot -> nat :=
+  | v -> elim (| (y : token_slot) -> nat) 0 (| (r : issued_token) -> r.code) v
+
+let {pub} revoke_code :
+  forall (v : token_slot) (r : issued_token) (goal : nat -> type 0) ->
+    (forall (old : issued_token) -> v = token_of old -> goal old.code) ->
+    revoke v = token_of r -> goal r.code :=
+  opaque
+    | v r goal ->
+      elim (
+        | (y : token_slot) ->
+          (forall (old : issued_token) -> y = token_of old -> goal old.code) ->
+            revoke y = token_of r -> goal r.code
+      ) (
+        | (known : forall (old : issued_token) -> no_token = token_of old -> goal old.code)
+          (p : revoke no_token = token_of r) ->
+          absurd (goal r.code) (one_not_zero (symm (cong filled p)))
+      ) (
+        | (old : issued_token)
+          (known : forall (o : issued_token) -> token_of old = token_of o -> goal o.code)
+          (p : revoke (token_of old) = token_of r) ->
+          elim (| (j : nat) (q : old.code = j) -> goal j) (known old refl) (cong revoked_code p)
+      ) v
+
+let number_in : usage -> nat :=
+  | u -> elim (| (y : usage) -> nat) 0 (| (t : nat) -> t) u
+
+let {pub} keeps_replay :
+  forall (w : world) (e : replay_record) ->
+    usage_of (w.current.codes e.code) = redeemed_for e.token -> good w ->
+    good (evolve w (replay_detected e)) :=
+  opaque
+    | w e spent h -> (
+      counted := h.counted,
+      linked := | (t : nat) (r : issued_token) ->
+        at_put w.current.tokens e.token (revoke (w.current.tokens e.token)) t (
+          | (v : token_slot) ->
+            v = token_of r -> usage_of (w.current.codes r.code) = redeemed_for t
+        ) (
+          | (same : e.token = t) ->
+            revoke_code (w.current.tokens e.token) r (
+              | (c : nat) -> usage_of (w.current.codes c) = redeemed_for t
+            ) (
+              | (old : issued_token) (held : w.current.tokens e.token = token_of old) ->
+                h.linked t old (trans (cong w.current.tokens (symm same)) held)
+            )
+        ) (
+          | (other : e.token = t -> 1 <= 0) -> h.linked t r
+        ),
+      seen := | (c : nat) ->
+        at_put w.past.replays e.code replayed c (
+          | (m : replay_mark) -> m = replayed -> weight (w.current.codes c) = 1
+        ) (
+          | (same : e.code = c) (now : replayed = replayed) ->
+            trans (cong (| (j : nat) -> weight (w.current.codes j)) (symm same)) (
+              cong redeemed_count spent
+            )
+        ) (
+          | (other : e.code = c -> 1 <= 0) -> h.seen c
+        ),
+      stopped := | (t : nat) (r : issued_token) ->
+        at_put w.current.tokens e.token (revoke (w.current.tokens e.token)) t (
+          | (v : token_slot) ->
+            v = token_of r ->
+              put w.past.replays e.code replayed r.code = replayed -> r.status = revoked
+        ) (
+          | (same : e.token = t)
+            (held : revoke (w.current.tokens e.token) = token_of r)
+            (marked : put w.past.replays e.code replayed r.code = replayed) ->
+            revoke_status (w.current.tokens e.token) r held
+        ) (
+          | (other : e.token = t -> 1 <= 0) (held : w.current.tokens t = token_of r) ->
+            at_put w.past.replays e.code replayed r.code (
+              | (m : replay_mark) -> m = replayed -> r.status = revoked
+            ) (
+              | (code : e.code = r.code) (now : replayed = replayed) ->
+                absurd (r.status = revoked) (
+                  other (
+                    cong number_in (
+                      trans (symm spent) (
+                        trans (cong (| (j : nat) -> usage_of (w.current.codes j)) code) (
+                          h.linked t r held
+                        )
+                      )
+                    )
+                  )
+                )
+            ) (
+              | (different : e.code = r.code -> 1 <= 0) -> h.stopped t r held
+            )
+        )
+    )
+
+// The goals are variables here, which keeps the checker from unfolding the invariant.
+let event_cases :
+  forall (w : state) (goal : event -> type 0) ->
+    (forall (i : issuance) -> allowed w (code_issued i) -> goal (code_issued i)) ->
+    (forall (r : exchange_record) -> allowed w (code_exchanged r) -> goal (code_exchanged r)) ->
+    (forall (r : replay_record) -> allowed w (replay_detected r) -> goal (replay_detected r)) ->
+    goal time_passed -> forall (e : event) -> allowed w e -> goal e :=
+  opaque
+    | w goal issued exchanged reported passed e ->
+      elim (| (y : event) -> allowed w y -> goal y) (
+        | (i : issuance) (ok : allowed w (code_issued i)) -> issued i ok
+      ) (
+        | (r : exchange_record) (ok : allowed w (code_exchanged r)) -> exchanged r ok
+      ) (
+        | (r : replay_record) (ok : allowed w (replay_detected r)) -> reported r ok
+      ) (
+        | (ok : allowed w time_passed) -> passed
+      ) e
+
+let {pub} outcome_cases :
+  forall (w : state) (goal : outcome -> type 0) -> goal no_event ->
+    (forall (e : event) -> allowed w e -> goal (happened e)) ->
+    forall (o : outcome) -> all_of (allowed w) o -> goal o :=
+  opaque
+    | w goal nothing something o ->
+      elim (| (y : outcome) -> all_of (allowed w) y -> goal y) (
+        | (ok : all_of (allowed w) no_event) -> nothing
+      ) (
+        | (e : event) (ok : all_of (allowed w) (happened e)) -> something e ok
+      ) o
+
+let {pub} event_split :
+  forall (w : state) (goal : event -> type 0) ->
+    (forall (i : issuance) -> allowed w (code_issued i) -> goal (code_issued i)) ->
+    (forall (r : exchange_record) -> allowed w (code_exchanged r) -> goal (code_exchanged r)) ->
+    (forall (r : replay_record) -> allowed w (replay_detected r) -> goal (replay_detected r)) ->
+    goal time_passed -> forall (e : event) -> allowed w e -> goal e :=
+  event_cases
+
+let keeps_event :
+  forall (w : world) -> good w -> forall (e : event) -> allowed w.current e -> good (evolve w e) :=
+  opaque
+    | w h ->
+      event_split w.current (| (y : event) -> good (evolve w y)) (
+        | (i : issuance) (ok : allowed w.current (code_issued i)) -> keeps_issue w i ok h
+      ) (
+        | (r : exchange_record) (ok : allowed w.current (code_exchanged r)) ->
+          keeps_exchange w r ok.code_open ok.number_free h
+      ) (
+        | (r : replay_record) (ok : allowed w.current (replay_detected r)) ->
+          keeps_replay w r ok h
+      ) (keeps_time w h)
+
+let {pub} keeps_outcome :
+  forall (w : world) (o : outcome) -> all_of (allowed w.current) o -> good w ->
+    good (advance w o) :=
+  opaque
+    | w o ok h ->
+      outcome_cases w.current (| (y : outcome) -> good (advance w y)) h (
+        | (e : event) (fine : allowed w.current e) -> keeps_event w h e fine
+      ) o ok
+
+// The goals are variables here, so that each case split stays within checker capacity.
+let {pub} answer_cases :
+  forall (d : redemption) (w : state) (p : presentation) (held : grant) (x : code_state)
+    (goal : outcome -> type 0) ->
+    (d = redeem -> goal (exchange_with w p held)) ->
+    (d = report_replay -> goal (replay_of p x)) ->
+    goal no_event -> goal (answer d w p held x) :=
+  opaque
+    | d w p held x goal issued again nothing ->
+      elim (
+        | (y : redemption) -> d = y -> goal (answer y w p held x)
+      ) (
+        | (q : d = redeem) -> issued q
+      ) (
+        | (q : d = report_replay) -> again q
+      ) (
+        | (q : d = reject_client) -> nothing
+      ) (
+        | (q : d = reject_grant) -> nothing
+      ) d refl
+
+let {pub} exchange_cases :
+  forall (w : state) (p : presentation) (held : grant) (goal : outcome -> type 0) ->
+    (w.tokens p.token = no_token ->
+      goal (happened (code_exchanged (code := p.code, granted := held, token := p.token)))) ->
+    goal no_event -> goal (exchange_with w p held) :=
+  opaque
+    | w p held goal issued nothing ->
+      elim (
+        | (v : token_slot) -> w.tokens p.token = v ->
+          goal (
+            elim (| (z : token_slot) -> outcome) (
+              happened (code_exchanged (code := p.code, granted := held, token := p.token))
+            ) (| (r : issued_token) -> no_event) v
+          )
+      ) (
+        | (q : w.tokens p.token = no_token) -> issued q
+      ) (
+        | (r : issued_token) (q : w.tokens p.token = token_of r) -> nothing
+      ) (w.tokens p.token) refl
+
+let {pub} present_cases :
+  forall (g : settings) (w : state) (p : presentation) (goal : outcome -> type 0) ->
+    (absent = w.codes p.code -> goal no_event) ->
+    (forall (held : grant) -> unused held = w.codes p.code ->
+      goal (answer (judge g w.clock p held code_unused) w p held (unused held))) ->
+    (forall (s : spent) -> used s = w.codes p.code ->
+      goal (answer (judge g w.clock p s.granted code_redeemed) w p s.granted (used s))) ->
+    goal (present_at g w p (w.codes p.code)) :=
+  opaque
+    | g w p goal none open closed ->
+      elim (
+        | (y : code_state) -> y = w.codes p.code -> goal (present_at g w p y)
+      ) (
+        | (e : absent = w.codes p.code) -> none e
+      ) (
+        | (held : grant) (e : unused held = w.codes p.code) -> open held e
+      ) (
+        | (s : spent) (e : used s = w.codes p.code) -> closed s e
+      ) (w.codes p.code) refl
+
+// Proofs open decide only through lemmas like this one, so that none of them restates a rule.
+
+let redeem_rank : redemption -> nat :=
+  | d -> elim (| (y : redemption) -> nat) 1 0 0 0 d
+
+let {pub} used_never_redeems :
+  forall (g : settings) (a : client_authentication) (m : client_match) (u : redirect_match)
+    (v : verifier_match) (t : timeliness) ->
+    decide g a m code_redeemed u v t = redeem -> 1 <= 0 :=
+  opaque
+    | g a m u v t ->
+      elim (
+        | (a0 : client_authentication) -> decide g a0 m code_redeemed u v t = redeem -> 1 <= 0
+      ) (
+        elim (
+          | (m0 : client_match) -> decide g authenticated m0 code_redeemed u v t = redeem -> 1 <= 0
+        ) (
+          | (p : decide g authenticated same_client code_redeemed u v t = redeem) ->
+            one_not_zero (symm (cong redeem_rank p))
+        ) (
+          elim (
+            | (g0 : settings) ->
+              decide g0 authenticated different_client code_redeemed u v t = redeem -> 1 <= 0
+          ) (
+            | (c : replay_by_other_client) ->
+              elim (
+                | (c0 : replay_by_other_client) ->
+                  decide (settings_of c0) authenticated different_client code_redeemed u v t
+                    = redeem -> 1 <= 0
+              ) (
+                | (p : decide (settings_of reject_only) authenticated different_client
+                    code_redeemed u v t = redeem) -> one_not_zero (symm (cong redeem_rank p))
+              ) (
+                | (p : decide (settings_of revoke_tokens) authenticated different_client
+                    code_redeemed u v t = redeem) -> one_not_zero (symm (cong redeem_rank p))
+              ) c
+          ) g
+        ) m
+      ) (
+        | (p : decide g unauthenticated m code_redeemed u v t = redeem) ->
+          one_not_zero (symm (cong redeem_rank p))
+      ) a
+
+let sound_issue :
+  forall (w : state) (i : issuance) (x : code_state) -> x = w.codes i.code ->
+    all_of (allowed w) (issue_at i x) :=
+  opaque
+    | w i x e ->
+      elim (
+        | (y : code_state) -> y = w.codes i.code -> all_of (allowed w) (issue_at i y)
+      ) (
+        | (q : absent = w.codes i.code) -> symm q
+      ) (
+        | (held : grant) (q : unused held = w.codes i.code) -> refl
+      ) (
+        | (s : spent) (q : used s = w.codes i.code) -> refl
+      ) x e
+
+let sound_present :
+  forall (g : settings) (w : state) (p : presentation) ->
+    all_of (allowed w) (rule g w (exchange_code p)) :=
+  opaque
+    | g w p ->
+      present_cases g w p (| (o : outcome) -> all_of (allowed w) o) (
+        | (q : absent = w.codes p.code) -> refl
+      ) (
+        | (held : grant) (q : unused held = w.codes p.code) ->
+          answer_cases (judge g w.clock p held code_unused) w p held (unused held)
+            (| (o : outcome) -> all_of (allowed w) o)
+            (
+              | (d : judge g w.clock p held code_unused = redeem) ->
+                exchange_cases w p held (| (o : outcome) -> all_of (allowed w) o) (
+                  | (free : w.tokens p.token = no_token) ->
+                    (code_open := symm q, number_free := free)
+                ) refl
+            )
+            (| (d : judge g w.clock p held code_unused = report_replay) -> refl)
+            refl
+      ) (
+        | (s : spent) (q : used s = w.codes p.code) ->
+          answer_cases (judge g w.clock p s.granted code_redeemed) w p s.granted (used s)
+            (| (o : outcome) -> all_of (allowed w) o)
+            (
+              | (d : judge g w.clock p s.granted code_redeemed = redeem) ->
+                absurd (all_of (allowed w) (exchange_with w p s.granted)) (
+                  used_never_redeems g p.authentication (match_client p.client s.granted.client)
+                    p.redirect p.verifier (timeliness_at w.clock s.granted.expires_at) d
+                )
+            )
+            (
+              | (d : judge g w.clock p s.granted code_redeemed = report_replay) ->
+                cong usage_of (symm q)
+            )
+            refl
+      )
+
+let {pub} sound :
+  forall (g : settings) (w : state) (c : command) -> all_of (allowed w) (rule g w c) :=
+  opaque
+    | g w c ->
+      elim (| (y : command) -> all_of (allowed w) (rule g w y)) (
+        | (i : issuance) -> sound_issue w i (w.codes i.code) refl
+      ) (
+        | (p : presentation) -> sound_present g w p
+      ) refl c
+
+let {pub} iterate_keeps :
+  forall (carrier : type 0) (first : carrier) (next : carrier -> command -> carrier)
+    (goal : carrier -> type 0) -> goal first ->
+    (forall (s : carrier) (c : command) -> goal s -> goal (next s c)) ->
+    forall (commands : nat -> command) (n : nat) ->
+      goal (elim (| (k : nat) -> carrier) first (
+        | (k : nat) (s : carrier) -> next s (commands k)
+      ) n) :=
+  opaque
+    | carrier first next goal base keeps commands n ->
+      elim (
+        | (k : nat) -> goal (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (commands j)
+          ) k)
+      ) base (
+        | (k : nat)
+          (r : goal (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (commands j)
+          ) k)) ->
+          keeps (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (commands j)
+          ) k) (commands k) r
+      ) n
+
+let initial_filled : token_slot -> nat :=
+  | v -> elim (| (y : token_slot) -> nat) 0 (| (r : issued_token) -> 1) v
+
+let mark_rank : replay_mark -> nat :=
+  | m -> elim (| (y : replay_mark) -> nat) 0 1 m
+
+let {pub} start_good : good start :=
+  opaque
+    (
+      counted := | (c : nat) -> refl,
+      linked := | (t : nat) (r : issued_token) (held : no_token = token_of r) ->
+        absurd (usage_of absent = redeemed_for t) (one_not_zero (symm (cong initial_filled held))),
+      seen := | (c : nat) (marked : not_replayed = replayed) ->
+        absurd (weight absent = 1) (one_not_zero (symm (cong mark_rank marked))),
+      stopped := | (t : nat) (r : issued_token) (held : no_token = token_of r)
+        (marked : not_replayed = replayed) ->
+        absurd (r.status = revoked) (one_not_zero (symm (cong initial_filled held)))
+    )
+
+let {pub} run_keeps :
+  forall (cfg : settings) (w : world) (c : command) -> good w -> good (run cfg w c) :=
+  opaque
+    | cfg w c h -> keeps_outcome w (rule cfg w.current c) (sound cfg w.current c) h
+
+let {pub} always_good :
+  forall (cfg : settings) (commands : nat -> command) (n : nat) -> good (reach cfg commands n) :=
+  opaque
+    | cfg commands n ->
+      iterate_keeps world start (run cfg) good start_good (run_keeps cfg) commands n
