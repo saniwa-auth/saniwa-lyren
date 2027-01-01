@@ -1,0 +1,126 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(
+  active, after, claim, claim_and_record, joined, later, mark, operation, phase, plugin, record,
+  rest, revoke_owner, revoked, row, run, seen, slot, start, step, stops, system, unused, used, zero,
+  zero_not_one,
+)
+let env.separate.(order)
+let env.invariant.(
+  after_sound, claim_mark, joined_only, record_mark, sound, start_sound,
+)
+
+let {pub} holds : forall {l : type 0} -> system l -> type 0 :=
+  | s -> sound s.stored
+
+let {pub} step_sound :
+  forall {l : type 0} (p : plugin l) -> joined_only p -> forall (s : system l) (k : nat) ->
+    holds s -> holds (step p s k) :=
+  opaque
+  | p d s k h ->
+    after_sound k (p.next (s.requests k)) s.stored (d.no_claim (s.requests k))
+      (d.no_record (s.requests k)) h
+
+// The predicate stays abstract here: unfolding it during the induction exceeds the checker's capacity.
+let {pub} run_keeps :
+  forall {l : type 0} (p : plugin l) (good : system l -> type 0) -> good (start p) ->
+    (forall (s : system l) (k : nat) -> good s -> good (step p s k)) ->
+      forall (schedule : nat -> nat) (n : nat) -> good (run p schedule n) :=
+  opaque
+  | p good first next schedule n ->
+    elim (| (m : nat) -> good (run p schedule m)) first (
+      | (m : nat) (r : good (run p schedule m)) -> next (run p schedule m) (schedule m) r
+    ) n
+
+let {pub} run_sound :
+  forall {l : type 0} (p : plugin l) -> joined_only p ->
+    forall (schedule : nat -> nat) (n : nat) -> holds (run p schedule n) :=
+  opaque
+  | p d schedule n -> run_keeps p holds (start_sound p) (step_sound p d) schedule n
+
+let seen_after_code :
+  forall (k : nat) (o : operation) (c : row) (t : nat -> slot) (m : mark) -> m = seen ->
+    (after k o (code := c, tokens := t, replay := m)).replay = seen :=
+  opaque
+  | k o c t m q ->
+    elim (
+      | (y : operation) -> (after k y (code := c, tokens := t, replay := m)).replay = seen
+    ) (
+      elim (
+        | (z : row) -> (after k claim (code := z, tokens := t, replay := m)).replay = seen
+      ) q (| (j : nat) -> q) c
+    ) q (
+      elim (
+        | (z : row) ->
+          (after k claim_and_record (code := z, tokens := t, replay := m)).replay = seen
+      ) q (| (j : nat) -> q) c
+    ) (
+      elim (
+        | (z : row) -> (after k revoke_owner (code := z, tokens := t, replay := m)).replay = seen
+      ) q (| (j : nat) -> refl) c
+    ) q o
+
+let {pub} step_seen :
+  forall {l : type 0} (p : plugin l) (s : system l) (k : nat) -> s.stored.replay = seen ->
+    (step p s k).stored.replay = seen :=
+  opaque
+  | p s k q ->
+    seen_after_code k (p.next (s.requests k)) s.stored.code s.stored.tokens s.stored.replay q
+
+let {pub} seen_stays :
+  forall {l : type 0} (p : plugin l) (schedule : nat -> nat) (n : nat) ->
+    (run p schedule n).stored.replay = seen ->
+      forall (delay : nat) -> (run p schedule (later n delay)).stored.replay = seen :=
+  opaque
+  | p schedule n q delay ->
+    elim (| (m : nat) -> (run p schedule (later n m)).stored.replay = seen) q (
+      | (m : nat) (r : (run p schedule (later n m)).stored.replay = seen) ->
+        step_seen p (run p schedule (later n m)) (schedule (later n m)) r
+    ) delay
+
+let {pub} joined_only_stops : forall {l : type 0} (p : plugin l) -> joined_only p -> stops p :=
+  opaque
+  | p d schedule n delay q ->
+    (run_sound p d schedule (later n delay)).stopped (seen_stays p schedule n q delay)
+
+let {pub} joined_asks_joined : joined_only joined :=
+  opaque (
+    no_claim := | (x : phase) ->
+      elim (| (y : phase) -> joined.next y = claim -> 1 <= 0) (
+        | (q : claim_and_record = claim) -> zero_not_one (symm (cong claim_mark (symm q)))
+      ) (
+        | (q : rest = claim) -> zero_not_one (cong claim_mark q)
+      ) (
+        | (q : revoke_owner = claim) -> zero_not_one (cong claim_mark q)
+      ) (
+        | (q : rest = claim) -> zero_not_one (cong claim_mark q)
+      ) (
+        | (q : rest = claim) -> zero_not_one (cong claim_mark q)
+      ) x,
+    no_record := | (x : phase) ->
+      elim (| (y : phase) -> joined.next y = record -> 1 <= 0) (
+        | (q : claim_and_record = record) -> zero_not_one (cong record_mark q)
+      ) (
+        | (q : rest = record) -> zero_not_one (cong record_mark q)
+      ) (
+        | (q : revoke_owner = record) -> zero_not_one (cong record_mark q)
+      ) (
+        | (q : rest = record) -> zero_not_one (cong record_mark q)
+      ) (
+        | (q : rest = record) -> zero_not_one (cong record_mark q)
+      ) x
+  )
+
+let {pub} joined_stops : stops joined :=
+  opaque joined_only_stops joined joined_asks_joined
+
+let {pub} joined_issues : (run joined order 1).stored.tokens zero = active :=
+  opaque refl
+
+let {pub} joined_revokes : (
+  replayed : (run joined order 3).stored.replay = seen,
+  stopped : (run joined order 3).stored.tokens zero = revoked
+) :=
+  opaque (replayed := refl, stopped := refl)

@@ -1,0 +1,32 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.model.(
+  active, none, one, run, seen, separate, stops, zero,
+)
+
+// Request 0, then request 1 twice, then request 0 again.
+let {pub} order : nat -> nat :=
+  | n ->
+    elim (| (m : nat) -> nat) zero (
+      | (a : nat) (r : nat) ->
+        elim (| (m : nat) -> nat) one (
+          | (b : nat) (s : nat) ->
+            elim (| (m : nat) -> nat) one (| (c : nat) (t : nat) -> zero) b
+        ) a
+    ) n
+
+let {pub} separate_finds_nothing : (
+  replayed : (run separate order 3).stored.replay = seen,
+  unrecorded : (run separate order 3).stored.tokens zero = none
+) :=
+  opaque (replayed := refl, unrecorded := refl)
+
+let {pub} separate_leaves_active : (
+  replayed : (run separate order 4).stored.replay = seen,
+  alive : (run separate order 4).stored.tokens zero = active
+) :=
+  opaque (replayed := refl, alive := refl)
+
+let {pub} separate_does_not_stop : stops separate -> 1 <= 0 :=
+  opaque
+  | h -> h order 4 zero refl zero refl

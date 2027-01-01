@@ -1,0 +1,166 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(symm)
+let env.std.proof.set.(decision, nat_decided)
+
+let {pub} row : type 0 := (
+  | unused
+  | used nat
+)
+
+let {pub} slot : type 0 := (
+  | none
+  | active
+  | revoked
+)
+
+let {pub} mark : type 0 := (
+  | unseen
+  | seen
+)
+
+let {pub} store : type 0 := (code : row, tokens : nat -> slot, replay : mark)
+
+let {pub} operation : type 0 := (
+  | claim
+  | record
+  | claim_and_record
+  | revoke_owner
+  | rest
+)
+
+let {pub} response : type 0 := (
+  | claimed
+  | missed
+  | quiet
+)
+
+let {pub} plugin : type 0 -> type 0 :=
+  | l -> (
+    begin : l,
+    next : l -> operation,
+    resume : l -> response -> l
+  )
+
+let {pub} system : type 0 -> type 0 :=
+  | l -> (stored : store, requests : nat -> l)
+
+let {pub} choose : forall {a : type 0} {k i : nat} -> decision (k = i) -> a -> a -> a :=
+  | d changed kept ->
+    elim (| (e : decision (k = i)) -> a) (| (same : k = i) -> changed) (
+      | (other : k = i -> 1 <= 0) -> kept
+    ) d
+
+let {pub} put : forall {a : type 0} -> (nat -> a) -> nat -> a -> nat -> a :=
+  | f k v -> (| (i : nat) -> choose (nat_decided k i) v (f i))
+
+let {pub} revoke : slot -> slot :=
+  | v -> elim (| (y : slot) -> slot) none revoked revoked v
+
+let claim_code : nat -> store -> store :=
+  | k s ->
+    elim (| (y : row) -> store) (code := used k, tokens := s.tokens, replay := s.replay) (
+      | (j : nat) -> s
+    ) s.code
+
+let record_own : nat -> store -> store :=
+  | k s -> (code := s.code, tokens := put s.tokens k active, replay := s.replay)
+
+let claim_and_record_own : nat -> store -> store :=
+  | k s ->
+    elim (| (y : row) -> store) (
+      code := used k,
+      tokens := put s.tokens k active,
+      replay := s.replay
+    ) (| (j : nat) -> s) s.code
+
+let revoke_owners : store -> store :=
+  | s ->
+    elim (| (y : row) -> store) s (
+      | (j : nat) -> (code := used j, tokens := put s.tokens j (revoke (s.tokens j)), replay := seen)
+    ) s.code
+
+// Assumption: each operation is atomic and reads the latest state.
+let {pub} after : nat -> operation -> store -> store :=
+  | k o s ->
+    elim (| (y : operation) -> store) (claim_code k s) (record_own k s) (claim_and_record_own k s) (
+      revoke_owners s
+    ) s o
+
+let {pub} claim_response : row -> response :=
+  | v -> elim (| (y : row) -> response) claimed (| (j : nat) -> missed) v
+
+let {pub} respond : operation -> row -> response :=
+  | o v ->
+    elim (| (y : operation) -> response) (claim_response v) quiet (claim_response v) quiet quiet o
+
+let {pub} start : forall {l : type 0} -> plugin l -> system l :=
+  | p -> (
+    stored := (code := unused, tokens := | (i : nat) -> none, replay := unseen),
+    requests := | (k : nat) -> p.begin
+  )
+
+let {pub} step : forall {l : type 0} -> plugin l -> system l -> nat -> system l :=
+  | p s k -> (
+    stored := after k (p.next (s.requests k)) s.stored,
+    requests := put s.requests k (
+      p.resume (s.requests k) (respond (p.next (s.requests k)) s.stored.code)
+    )
+  )
+
+let {pub} run : forall {l : type 0} -> plugin l -> (nat -> nat) -> nat -> system l :=
+  | p schedule n ->
+    elim (| (m : nat) -> system l) (start p) (
+      | (m : nat) (s : system l) -> step p s (schedule m)
+    ) n
+
+let {pub} phase : type 0 := (
+  | fresh
+  | winner
+  | loser
+  | granted
+  | refused
+)
+
+let first_response : phase -> response -> phase :=
+  | won r -> elim (| (y : response) -> phase) won loser fresh r
+
+let {pub} separate : plugin phase := (
+  begin := fresh,
+  next := | (x : phase) ->
+    elim (| (y : phase) -> operation) claim record revoke_owner rest rest x,
+  resume := | (x : phase) (r : response) ->
+    elim (| (y : phase) -> phase) (first_response winner r) granted refused granted refused x
+)
+
+let {pub} joined : plugin phase := (
+  begin := fresh,
+  next := | (x : phase) ->
+    elim (| (y : phase) -> operation) claim_and_record rest revoke_owner rest rest x,
+  resume := | (x : phase) (r : response) ->
+    elim (| (y : phase) -> phase) (first_response granted r) granted refused granted refused x
+)
+
+let {pub} absurd : forall (a : type 0) -> 1 <= 0 -> a :=
+  opaque
+  | a h -> elim (| (f : 1 <= 0) -> a) h
+
+let {pub} zero : nat := 0
+
+let {pub} one : nat := 1
+
+let {pub} zero_not_one : zero = one -> 1 <= 0 :=
+  opaque
+  | p -> elim (| (m : nat) (q : one = m) -> 1 <= m) refl (symm p)
+
+let {pub} later : nat -> nat -> nat :=
+  | n delay -> elim (| (m : nat) -> nat) n (| (m r : nat) -> r + 1) delay
+
+let {pub} none_active : store -> type 0 :=
+  | s -> forall (i : nat) -> s.tokens i = active -> 1 <= 0
+
+let {pub} stops : forall {l : type 0} -> plugin l -> type 0 :=
+  | p ->
+    forall (schedule : nat -> nat) (n delay : nat) -> (run p schedule n).stored.replay = seen ->
+      none_active (run p schedule (later n delay)).stored

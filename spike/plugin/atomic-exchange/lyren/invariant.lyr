@@ -1,0 +1,154 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm)
+let env.std.proof.set.(decision, nat_decided)
+let env.model.(
+  absurd, active, after, choose, claim, claim_and_record, mark, none, none_active, operation,
+  plugin, put, record, rest, revoke, revoke_owner, revoked, row, seen, slot, start, store, unseen,
+  unused, used, zero_not_one,
+)
+
+let row_used : row -> nat :=
+  | v -> elim (| (y : row) -> nat) 0 (| (j : nat) -> 1) v
+
+let row_owner : row -> nat :=
+  | v -> elim (| (y : row) -> nat) 0 (| (j : nat) -> j) v
+
+let active_mark : slot -> nat :=
+  | v -> elim (| (y : slot) -> nat) 0 1 0 v
+
+let {pub} claim_mark : operation -> nat :=
+  | o -> elim (| (y : operation) -> nat) 1 0 0 0 0 o
+
+let {pub} record_mark : operation -> nat :=
+  | o -> elim (| (y : operation) -> nat) 0 1 0 0 0 o
+
+let {pub} unused_not_used : forall (j : nat) -> unused = used j -> 1 <= 0 :=
+  opaque
+  | j q -> zero_not_one (cong row_used q)
+
+let {pub} revoke_not_active : forall (v : slot) -> revoke v = active -> 1 <= 0 :=
+  opaque
+  | v ->
+    elim (| (y : slot) -> revoke y = active -> 1 <= 0) (
+      | (q : none = active) -> zero_not_one (cong active_mark q)
+    ) (
+      | (q : revoked = active) -> zero_not_one (cong active_mark q)
+    ) (
+      | (q : revoked = active) -> zero_not_one (cong active_mark q)
+    ) v
+
+let {pub} at_put :
+  forall {a : type 0} (f : nat -> a) (k : nat) (v : a) (i : nat) (p : a -> type 0) ->
+    (k = i -> p v) -> ((k = i -> 1 <= 0) -> p (f i)) -> p (put f k v i) :=
+  opaque
+  | f k v i p here other ->
+    elim (| (d : decision (k = i)) -> p (choose d v (f i))) here other (nat_decided k i)
+
+let {pub} sound : store -> type 0 :=
+  | s -> (
+    owned : forall (i : nat) -> s.tokens i = active -> s.code = used i,
+    marked : s.replay = seen -> s.code = unused -> 1 <= 0,
+    stopped : s.replay = seen -> none_active s
+  )
+
+let {pub} joined_only : forall {l : type 0} -> plugin l -> type 0 :=
+  | p -> (
+    no_claim : forall (x : l) -> p.next x = claim -> 1 <= 0,
+    no_record : forall (x : l) -> p.next x = record -> 1 <= 0
+  )
+
+let claim_and_record_sound :
+  forall (k : nat) (c : row) (t : nat -> slot) (m : mark) ->
+    sound (code := c, tokens := t, replay := m) ->
+      sound (after k claim_and_record (code := c, tokens := t, replay := m)) :=
+  opaque
+  | k c t m ->
+    elim (
+      | (y : row) ->
+        sound (code := y, tokens := t, replay := m) ->
+          sound (after k claim_and_record (code := y, tokens := t, replay := m))
+    ) (
+      | (h : sound (code := unused, tokens := t, replay := m)) -> (
+        owned := | (i : nat) ->
+          at_put t k active i (| (v : slot) -> v = active -> used k = used i) (
+            | (same : k = i) (q : active = active) -> cong (| (j : nat) -> used j) same
+          ) (
+            | (other : k = i -> 1 <= 0) (q : t i = active) ->
+              absurd (used k = used i) (unused_not_used i (h.owned i q))
+          ),
+        marked := | (q : m = seen) (e : used k = unused) -> unused_not_used k (symm e),
+        stopped := | (q : m = seen) (i : nat) (a : put t k active i = active) ->
+          absurd (1 <= 0) (h.marked q refl)
+      )
+    ) (
+      | (j : nat) (h : sound (code := used j, tokens := t, replay := m)) -> h
+    ) c
+
+let revoke_owner_sound :
+  forall (k : nat) (c : row) (t : nat -> slot) (m : mark) ->
+    sound (code := c, tokens := t, replay := m) ->
+      sound (after k revoke_owner (code := c, tokens := t, replay := m)) :=
+  opaque
+  | k c t m ->
+    elim (
+      | (y : row) ->
+        sound (code := y, tokens := t, replay := m) ->
+          sound (after k revoke_owner (code := y, tokens := t, replay := m))
+    ) (
+      | (h : sound (code := unused, tokens := t, replay := m)) -> h
+    ) (
+      | (j : nat) (h : sound (code := used j, tokens := t, replay := m)) -> (
+        owned := | (i : nat) ->
+          at_put t j (revoke (t j)) i (| (v : slot) -> v = active -> used j = used i) (
+            | (same : j = i) (q : revoke (t j) = active) ->
+              absurd (used j = used i) (revoke_not_active (t j) q)
+          ) (
+            | (other : j = i -> 1 <= 0) (q : t i = active) -> h.owned i q
+          ),
+        marked := | (q : seen = seen) (e : used j = unused) -> unused_not_used j (symm e),
+        stopped := | (q : seen = seen) (i : nat) ->
+          at_put t j (revoke (t j)) i (| (v : slot) -> v = active -> 1 <= 0) (
+            | (same : j = i) (a : revoke (t j) = active) -> revoke_not_active (t j) a
+          ) (
+            | (other : j = i -> 1 <= 0) (a : t i = active) ->
+              other (cong row_owner (h.owned i a))
+          )
+      )
+    ) c
+
+let {pub} after_sound :
+  forall (k : nat) (o : operation) (s : store) ->
+    (o = claim -> 1 <= 0) -> (o = record -> 1 <= 0) -> sound s -> sound (after k o s) :=
+  opaque
+  | k o s ->
+    elim (
+      | (y : operation) ->
+        (y = claim -> 1 <= 0) -> (y = record -> 1 <= 0) -> sound s -> sound (after k y s)
+    ) (
+      | (a : claim = claim -> 1 <= 0) (b : claim = record -> 1 <= 0) (h : sound s) ->
+        absurd (sound (after k claim s)) (a refl)
+    ) (
+      | (a : record = claim -> 1 <= 0) (b : record = record -> 1 <= 0) (h : sound s) ->
+        absurd (sound (after k record s)) (b refl)
+    ) (
+      | (a : claim_and_record = claim -> 1 <= 0) (b : claim_and_record = record -> 1 <= 0)
+        (h : sound s) -> claim_and_record_sound k s.code s.tokens s.replay h
+    ) (
+      | (a : revoke_owner = claim -> 1 <= 0) (b : revoke_owner = record -> 1 <= 0) (h : sound s) ->
+        revoke_owner_sound k s.code s.tokens s.replay h
+    ) (
+      | (a : rest = claim -> 1 <= 0) (b : rest = record -> 1 <= 0) (h : sound s) -> h
+    ) o
+
+let {pub} start_sound : forall {l : type 0} (p : plugin l) -> sound (start p).stored :=
+  opaque
+  | p -> (
+    owned := | (i : nat) (q : none = active) ->
+      absurd (unused = used i) (zero_not_one (cong active_mark q)),
+    marked := | (q : unseen = seen) (e : unused = unused) ->
+      zero_not_one (cong (| (m : mark) -> elim (| (y : mark) -> nat) 0 1 m) q),
+    stopped := | (q : unseen = seen) (i : nat) (a : none = active) ->
+      zero_not_one (cong active_mark a)
+  )
