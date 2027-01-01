@@ -113,6 +113,19 @@ describe("workerd", () => {
     assert.ok(!metadata.includes("127.0.0.1"), metadata);
   });
 
+  test("two tabs of one browser, each with the longest nonce", async () => {
+    const nonce = "\u0001".repeat(512);
+    const first = await client.start(send, { nonce });
+    const second = await client.start(send, { nonce }, first.cookie);
+    assert.equal(second.cookie, first.cookie);
+    for (const tab of [first, second]) {
+      assert.equal((await client.login(send, tab)).status, 200);
+      const target = client.location(await client.consent(send, tab));
+      const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
+      assert.equal((await client.exchange(send, secret, form)).status, 200);
+    }
+  });
+
   test("authorize and user info by POST", async () => {
     const parameters = client.authorizationRequest(client.pkce().challenge);
     assert.equal((await client.post(send, "/authorize", parameters)).status, 200);

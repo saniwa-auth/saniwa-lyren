@@ -1,6 +1,6 @@
 import type { Core } from "./core.ts";
 import { base64url, randomValue, sha256, sign, type Setup } from "./crypto.ts";
-import { applyWrites, readRow, StoreFull, type Sql, type Write } from "./store.ts";
+import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "./store.ts";
 
 export type Host = {
   readonly core: Core;
@@ -8,7 +8,7 @@ export type Host = {
   readonly setup: Setup;
   readonly issuer: string;
   readonly now: () => number;
-  readonly maximumRows: number;
+  readonly maximumRows: Limits;
 };
 
 type Plan = {
@@ -92,9 +92,10 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   // Nothing may await in here: a code has to be read and marked as used in one step.
   const decision = host.sql.transaction(() => {
     const rows = plan.lookups.map(({ table, digest }) => readRow(host.sql, table, digests[digest] ?? ""));
+    const now = Math.floor(host.now() / 1000);
     const made = host.core("decide", {
       request: asked,
-      now: Math.floor(host.now() / 1000),
+      now,
       fresh,
       digests,
       rows,
@@ -106,7 +107,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
         e: host.setup.e,
       },
     }) as Decision;
-    applyWrites(host.sql, made.writes, host.maximumRows);
+    applyWrites(host.sql, made.writes, host.maximumRows, now);
     return made.result;
   });
 

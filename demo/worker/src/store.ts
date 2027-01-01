@@ -10,7 +10,12 @@ export type Write = {
   readonly expires_at: number;
 };
 
-export const maximumRows = 10_000;
+export type Limits = { readonly login: number; readonly code: number; readonly token: number };
+
+// Each table has its own limit, so that requests before a sign-in cannot stop an exchange.
+export const maximumRows: Limits = { login: 10_000, code: 10_000, token: 10_000 };
+
+const limited = (limits: Limits, table: string): table is keyof Limits => Object.hasOwn(limits, table);
 
 export class StoreFull extends Error {}
 
@@ -32,10 +37,17 @@ export const readRow = (sql: Sql, table: string, key: string): unknown => {
   return row === undefined ? null : JSON.parse(String(row["value"]));
 };
 
-// Must run in a transaction, so that going over the limit writes nothing.
-export const applyWrites = (sql: Sql, writes: readonly Write[], limit: number): void => {
+// Must run in a transaction, so that going over a limit writes nothing.
+export const applyWrites = (sql: Sql, writes: readonly Write[], limits: Limits, now: number): void => {
   if (writes.length === 0) return;
+  deleteExpired(sql, now);
   for (const write of writes) {
+    if (!limited(limits, write.table)) throw new Error("a write to a table without a limit");
+    const [kept] = sql.all("SELECT 1 FROM rows WHERE tbl = ? AND key = ?", write.table, write.key);
+    if (kept === undefined) {
+      const [counted] = sql.all("SELECT COUNT(*) AS total FROM rows WHERE tbl = ?", write.table);
+      if (Number(counted?.["total"]) >= limits[write.table]) throw new StoreFull();
+    }
     sql.all(
       "INSERT INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (tbl, key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",
       write.table,
@@ -44,8 +56,6 @@ export const applyWrites = (sql: Sql, writes: readonly Write[], limit: number): 
       write.expires_at,
     );
   }
-  const [counted] = sql.all("SELECT COUNT(*) AS total FROM rows");
-  if (Number(counted?.["total"]) > limit) throw new StoreFull();
 };
 
 export const deleteExpired = (sql: Sql, now: number): void => {

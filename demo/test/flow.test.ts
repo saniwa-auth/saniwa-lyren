@@ -11,6 +11,7 @@ import {
   deleteExpired,
   maximumRows,
   nextExpiry,
+  applyWrites,
   sweepTime,
   type Sql,
 } from "../worker/src/store.ts";
@@ -328,6 +329,46 @@ describe("the browser that started a request", () => {
     assert.equal((await client.consent(send, mine)).status, 303);
   });
 
+  const finish = async (tab: client.Started): Promise<void> => {
+    const target = client.location(await client.consent(send, tab));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+  };
+
+  test("two tabs of one browser go to the end in either order", async () => {
+    for (const reversed of [false, true]) {
+      const first = await client.start(send, { state: "first" });
+      const second = await client.start(send, { state: "second" }, first.cookie);
+      assert.equal(second.cookie, first.cookie);
+      assert.match(second.page.headers.get("set-cookie") ?? "", /; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+      const tabs = reversed ? [second, first] : [first, second];
+      for (const tab of tabs) assert.equal((await client.login(send, tab, "hanako", second.cookie)).status, 200);
+      for (const tab of tabs) await finish({ ...tab, cookie: second.cookie });
+    }
+  });
+
+  test("a cookie of another shape is replaced", async () => {
+    const value = "A".repeat(43);
+    const name = "__Host-lyren_browser";
+    assert.equal((await client.start(send, {}, `${name}=${value}`)).cookie, `${name}=${value}`);
+    const others = [
+      `${name}=`,
+      `${name}=${"A".repeat(42)}`,
+      `${name}=${"A".repeat(44)}`,
+      `${name}=${"A".repeat(42)}.`,
+      `${name}=${"A".repeat(42)}%`,
+      `${name}="${value}"`,
+      `${name}=${value}; ${name}=${value}`,
+      `lyren_browser=${value}`,
+    ];
+    for (const held of others) {
+      const started = await client.start(send, {}, held);
+      assert.match(started.cookie, /^__Host-lyren_browser=[\w-]{43}$/, held);
+      assert.notEqual(started.cookie, `${name}=${value}`, held);
+      assert.equal((await client.login(send, started)).status, 200, held);
+    }
+  });
+
   test("each step happens once and in order", async () => {
     const started = await client.start(send);
     await assertRefusedPage(await client.consent(send, started));
@@ -355,6 +396,77 @@ describe("the browser that started a request", () => {
     now += 1_000;
     await assertRefusedPage(await client.consent(send, early));
     await assertRefusedPage(await client.login(send, late));
+  });
+});
+
+describe("long values", () => {
+  const nonceOf = (token: Record<string, unknown>): unknown =>
+    JSON.parse(Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString()).nonce;
+
+  const pageOf = async (page: Response, verifier: string): Promise<client.Started> => {
+    const html = await page.text();
+    return {
+      request: /name="request" value="([\w-]+)"/.exec(html)?.[1] ?? "",
+      cookie: (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
+      verifier,
+      page,
+      html,
+    };
+  };
+
+  const throughToken = async (started: client.Started, state: string, nonce: string): Promise<void> => {
+    assert.equal(started.page.status, 200);
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    assert.equal(target.searchParams.get("state"), state);
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const issued = await client.exchange(send, secret, form);
+    assert.equal(issued.status, 200);
+    assert.equal(nonceOf(await json(issued)), nonce);
+  };
+
+  const longest = [
+    "\u0001".repeat(512),
+    '"'.repeat(512),
+    "😀".repeat(128),
+    `${"\u0001".repeat(254)}${'"'.repeat(254)}😀`,
+  ];
+
+  test("a nonce of 512 bytes reaches the ID Token", async () => {
+    for (const nonce of longest) {
+      assert.equal(Buffer.byteLength(nonce), 512);
+      await throughToken(await client.start(send, { nonce }), "state-1", nonce);
+    }
+  });
+
+  test("a longer nonce is refused to the redirect URI", async () => {
+    for (const nonce of ["a".repeat(513), "\u0001".repeat(513), `${"😀".repeat(128)}a`, "\u0001".repeat(5000)]) {
+      const parameters = { ...client.authorizationRequest(client.pkce().challenge), nonce };
+      assertErrorRedirect(await client.post(send, "/authorize", parameters), "invalid_request");
+    }
+    assert.equal(rows("login"), 0);
+  });
+
+  test("the longest state and the longest nonce together", async () => {
+    const nonce = "\u0001".repeat(512);
+    for (const unit of ["\u0001", '"', "\\", " ", "😀", "a"]) {
+      for (const method of ["GET", "POST"]) {
+        const { verifier, challenge } = client.pkce();
+        const base = { ...client.authorizationRequest(challenge), nonce, state: "" };
+        const limit = method === "GET" ? 8192 - `${issuer}/authorize?`.length : 16384;
+        const cost = new URLSearchParams({ x: unit }).toString().length - 2;
+        const state = unit.repeat(Math.floor((limit - new URLSearchParams(base).toString().length) / cost));
+        const parameters = { ...base, state };
+        const page =
+          method === "GET"
+            ? await send(client.authorizePath(parameters))
+            : await client.post(send, "/authorize", parameters);
+        await throughToken(await pageOf(page, verifier), state, nonce);
+
+        const over = { ...parameters, nonce: "a".repeat(513), state: state.slice(0, -2) };
+        assertErrorRedirect(await client.post(send, "/authorize", over), "invalid_request", over.state);
+      }
+    }
   });
 });
 
@@ -661,16 +773,65 @@ describe("hostile input", () => {
 });
 
 describe("the host", () => {
-  test("a full store answers 503 and writes nothing", async () => {
+  const authorize = async (): Promise<number> =>
+    (await send(client.authorizePath(client.authorizationRequest(client.pkce().challenge)))).status;
+
+  test("a full table answers 503 and writes nothing", async () => {
     const { code, verifier } = await client.obtainCode(send);
-    host = { ...host, maximumRows: Number(sql.all("SELECT COUNT(*) AS total FROM rows")[0]?.["total"]) };
+    host = { ...host, maximumRows: { ...maximumRows, token: 0 } };
     const full = await client.exchange(send, secret, client.tokenRequest(code, verifier));
     assert.equal(full.status, 503);
     assertCommonHeaders(full);
-    assert.equal((await send(client.authorizePath(client.authorizationRequest(client.pkce().challenge)))).status, 503);
     assert.equal(rows("token"), 0);
     host = { ...host, maximumRows };
     assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
+  });
+
+  test("a flow that has started goes to the end while no more can start", async () => {
+    const started = await client.start(send);
+    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
+    assert.equal(await authorize(), 503);
+    assert.equal(rows("login"), 1);
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    assert.equal((await client.exchange(send, secret, form)).status, 200);
+    assert.equal(await authorize(), 503);
+  });
+
+  test("ended rows do not count toward a limit", async () => {
+    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
+    assert.equal(await authorize(), 200);
+    assert.equal(await authorize(), 503);
+    now += 599_000;
+    assert.equal(await authorize(), 503);
+    now += 1_000;
+    assert.equal(await authorize(), 200);
+    assert.equal(rows("login"), 1);
+    assert.equal(rows("setup"), 2);
+  });
+
+  test("a row that exists is updated however full its table is", async () => {
+    const started = await client.start(send);
+    host = { ...host, maximumRows: { login: 0, code: 1, token: 1 } };
+    assert.equal((await client.login(send, started)).status, 200);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    host = { ...host, maximumRows: { login: 0, code: 0, token: 1 } };
+    const token = await json(await client.exchange(send, secret, form));
+    host = { ...host, maximumRows: { login: 0, code: 0, token: 0 } };
+    await refused(await client.exchange(send, secret, form), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
+  });
+
+  test("a write to a table without a limit fails", () => {
+    const at = Math.floor(now / 1000);
+    for (const table of ["setup", "other", "constructor"]) {
+      const write = { table, key: "client_secret", value: "x", expires_at: at + 60 };
+      assert.throws(() => sql.transaction(() => applyWrites(sql, [write], maximumRows, at)), /without a limit/);
+    }
+    assert.equal(rows("setup"), 2);
+    assert.equal(rows("other") + rows("constructor"), 0);
   });
 
   test("a sweep is never set sooner than a minute ahead", () => {

@@ -43,9 +43,16 @@ const hidden = (html: string): string => {
 
 export type Started = { request: string; cookie: string; verifier: string; page: Response; html: string };
 
-export const start = async (send: Send, extra: Record<string, string> = {}): Promise<Started> => {
+export const start = async (
+  send: Send,
+  extra: Record<string, string> = {},
+  browser?: string,
+): Promise<Started> => {
   const { verifier, challenge } = pkce();
-  const page = await send(authorizePath({ ...authorizationRequest(challenge), ...extra }), { redirect: "manual" });
+  const page = await send(authorizePath({ ...authorizationRequest(challenge), ...extra }), {
+    redirect: "manual",
+    headers: browser === undefined ? {} : { cookie: browser },
+  });
   const html = await page.text();
   const cookie = (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   return { request: hidden(html), cookie, verifier, page, html };

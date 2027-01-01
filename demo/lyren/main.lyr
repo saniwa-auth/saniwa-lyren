@@ -58,7 +58,7 @@ let token_request := (
 let intent := (
   | discover
   | publish_keys
-  | start_request (list (string, string))
+  | start_request (option string, list (string, string))
   | choose        (string, string, string)
   | answer        (string, string, bool)
   | exchange_code token_request
@@ -134,13 +134,25 @@ let get_or_post : ref request -> intent -> intent / alloc, fail oom :=
 
 let authorization_intent : ref request -> intent / alloc, fail oom :=
   | asked -> match string.view asked.method with
-    | "GET"  -> authorization_of (form.parse (string.view asked.query))
-    | "POST" -> authorization_of (submitted asked)
+    | "GET"  ->
+      authorization_of (browser_of (ref asked.cookie)) (
+        form.parse (string.view asked.query)
+      )
+    | "POST" -> authorization_of (browser_of (ref asked.cookie)) (submitted asked)
     | _      -> not_allowed "GET, POST"
 
-let authorization_of : option (list (string, string)) -> intent / alloc, fail oom :=
-  | (some pairs) -> start_request pairs
-  | none         -> refused_page "The authorization request is not well formed."
+let authorization_of :
+  option string -> option (list (string, string)) -> intent / alloc, fail oom :=
+  | held (some pairs) -> start_request (held, pairs)
+  | _ none            -> refused_page "The authorization request is not well formed."
+
+// A second tab keeps the value of the first one, so a cookie of the right shape stays.
+let browser_of : ref (option string) -> option string / alloc, fail oom :=
+  | cookie -> match cookie_of cookie with
+    | none -> none
+    | some value -> match form.spelled 43 43 false (string.view value) with
+      | true  -> some value
+      | false -> none
 
 let submitted : ref request -> option (list (string, string)) / alloc, fail oom :=
   | asked -> match form_type (ref asked.content_type) with
@@ -267,7 +279,12 @@ let wanted : list json -> list json -> json / alloc, fail oom :=
 let word : string -> json / alloc, fail oom :=
   | value -> text value
 
+let held_digest : option string -> list json / alloc, fail oom :=
+  | (some value) -> cons (word value, nil)
+  | none         -> nil
+
 let planned : intent -> json / alloc, fail oom :=
+  | start_request (held, _) -> wanted (held_digest held) nil
   | choose (id, browser, _) ->
     wanted (cons (word id, cons (word browser, nil))) (cons (lookup "login" 0, nil))
   | answer (id, browser, _) ->
@@ -345,8 +362,9 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | (settled response) _ _ _ -> unchanged response
   | discover issuer _ _      -> unchanged (reply.public_data (discovery issuer))
   | publish_keys _ _ input   -> keys input
-  | (start_request pairs) issuer now input -> authorize (ref pairs) issuer now input
-  | (choose (id, _, user)) _ now input     ->
+  | (start_request (held, pairs)) issuer now input ->
+    authorize (ref held) (ref pairs) issuer now input
+  | (choose (id, _, user)) _ now input ->
     sign_in (string.view id) (string.view user) now input
   | (answer (_, _, allowed)) issuer now input -> consented allowed issuer now input
   | (exchange_code asked) issuer now input    -> exchange asked issuer now input
@@ -468,8 +486,7 @@ let matches : str -> option string -> bool :=
   | _ none                -> false
   | expected (some value) -> decide_bool (string.view value = expected)
 
-let echoed :
-  ref (list (string, string)) -> option client_state / alloc, fail oom :=
+let echoed : ref (list (string, string)) -> option client_state / alloc, fail oom :=
   | pairs -> match form.count "state" pairs with
     | 1 -> state_of (form.value_of "state" pairs)
     | _ -> none
@@ -497,20 +514,21 @@ let state_query : ref (option client_state) -> string / alloc, fail oom :=
   )
 
 let authorize :
-  ref (list (string, string)) -> str -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | pairs issuer now input -> match is_only "client_id" registry.client_name pairs with
-    | false -> unchanged (error_page "The client is not registered.")
-    | true  -> match is_only "redirect_uri" registry.redirect_uri pairs with
-      | false ->
-        unchanged (error_page "The redirect URI is not registered for this client.")
-      | true  -> (
-        let state := echoed pairs;
-        match flaw pairs with
-          | some error ->
-            unchanged (returned "error" (string.view error) (ref state) issuer)
-          | none -> started pairs state now input
-      )
+  ref (option string) -> ref (list (string, string)) -> str -> ref instant ->
+    ref json -> json / alloc, fail oom :=
+  | held pairs issuer now input ->
+    match is_only "client_id" registry.client_name pairs with
+      | false -> unchanged (error_page "The client is not registered.")
+      | true  -> match is_only "redirect_uri" registry.redirect_uri pairs with
+        | false ->
+          unchanged (error_page "The redirect URI is not registered for this client.")
+        | true  -> (
+          let state := echoed pairs;
+          match flaw pairs with
+            | some error ->
+              unchanged (returned "error" (string.view error) (ref state) issuer)
+            | none -> started held pairs state now input
+        )
 
 let flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
   | pairs -> match form.duplicated pairs with
@@ -562,38 +580,54 @@ let challenge_flaw : ref (list (string, string)) -> option string / alloc, fail 
           string.view method,
           form.spelled 43 43 false (string.view challenge)
         ) with
-          | ("S256", true) -> none
+          | ("S256", true) -> nonce_flaw pairs
           | _              -> some "invalid_request"
       )
       | _                             -> some "invalid_request"
 
+// The ID Token carries the nonce and is built inside the 1 MiB heap of one Wasm call.
+let longest_nonce : u32 := 512
+
+let nonce_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
+  | pairs -> match form.value_of "nonce" pairs with
+    | none       -> none
+    | some value -> nonce_length (str.len (string.view value))
+
+let nonce_length : u32 -> option string / alloc, fail oom :=
+  | length when length ≤ longest_nonce -> none
+  | _                                  -> some "invalid_request"
+
+let cookie_for : ref (option string) -> ref json -> option (string, string) :=
+  | (some value) input -> (
+    match digest_at 0 input with
+      | some digest -> some ("${value}", digest)
+      | none        -> none
+  )
+  | none input -> match (fresh_part "value" 1 input, fresh_part "digest" 1 input) with
+    | (some value, some digest) -> some (value, digest)
+    | _                         -> none
+
 let started :
-  ref (list (string, string)) -> option client_state -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | pairs state now input ->
+  ref (option string) -> ref (list (string, string)) -> option client_state ->
+    ref instant -> ref json -> json / alloc, fail oom :=
+  | held pairs state now input ->
     match (form.value_of "code_challenge" pairs, fresh_part "value" 0 input) with
       | (some challenge, some id) -> (
-        match (fresh_part "digest" 0 input, fresh_part "value" 1 input) with
-          | (some key, some cookie) -> (
-            match fresh_part "digest" 1 input with
+        match (fresh_part "digest" 0 input, cookie_for held input) with
+          | (some key, some (cookie, browser)) -> (
+            let asked := login.requested (registry.client ()) (
+              redirect_uri_of "${registry.redirect_uri}"
+            ) state (
+              nonce_of_parameter (form.value_of "nonce" pairs)
+            ) (code_challenge_of challenge);
+            match login.begin (browser_key_of browser) asked now with
               | none -> broken ()
-              | some browser -> (
-                let asked := login.requested
-                  (registry.client ())
-                  (redirect_uri_of "${registry.redirect_uri}")
-                  state
-                  (nonce_of_parameter (form.value_of "nonce" pairs))
-                  (code_challenge_of challenge);
-                match login.begin (browser_key_of browser) asked now with
-                  | none -> broken ()
-                  | some opened -> sign_in_page
-                    (string.view id)
-                    (string.view cookie)
-                    (request_key_of key)
-                    (ref opened)
-              )
+              | some opened ->
+                sign_in_page (string.view id) (string.view cookie) (
+                  request_key_of key
+                ) (ref opened)
           )
-          | _                       -> broken ()
+          | _                                  -> broken ()
       )
       | _                         -> broken ()
 
@@ -818,7 +852,7 @@ let issuance :
         ) end;
         outcome (cons (used_row, cons (token_row, nil))) response
       )
-      | _                       -> broken ()
+      | _                        -> broken ()
 
 let held_subject : ref instant -> ref json -> option subject / alloc, fail oom :=
   | now input -> match member_at "rows" 0 input with
