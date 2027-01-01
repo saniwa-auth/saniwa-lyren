@@ -51,11 +51,18 @@ let {pub} differs_never_allowed :
         trans (symm (cong (| (y : verifier_match) -> check_verifier o k c y) differs)) allowed
       )
 
-let {pub} challenge_needs_verifier :
-  forall (o : oauth_version) (k : client_kind) ->
-    check_verifier o k with_challenge no_verifier = verifier_unpaired :=
+let {pub} missing_mismatches :
+  forall (o : oauth_version) (k : client_kind) (c : code_challenge)
+    (v : verifier_match) -> c = with_challenge -> v = no_verifier ->
+    check_verifier o k c v = verifier_mismatch :=
   opaque
-    | o k -> refl
+    | o k c v challenged missing ->
+      trans (cong (| (x : code_challenge) -> check_verifier o k x v) challenged) (
+        elim (
+          | (y : verifier_match) (q : no_verifier = y) ->
+            check_verifier o k with_challenge y = verifier_mismatch
+        ) refl (symm missing)
+      )
 
 let {pub} verifier_needs_challenge :
   forall (o : oauth_version) (k : client_kind) (v : verifier_match) ->
@@ -79,25 +86,42 @@ let {pub} verifier_needs_challenge :
 
 let {pub} oauth_2_1_requires_pkce :
   forall (k : client_kind) (c : code_challenge) ->
-    check_verifier oauth_2_1 k c no_verifier = verifier_unpaired :=
+    check_verifier oauth_2_1 k c no_verifier = verifier_allowed -> 1 <= 0 :=
   opaque
     | k c ->
       elim (
-        | (x : code_challenge) -> check_verifier oauth_2_1 k x no_verifier = verifier_unpaired
-      ) refl refl c
+        | (x : code_challenge) ->
+          check_verifier oauth_2_1 k x no_verifier = verifier_allowed -> 1 <= 0
+      ) (
+        | (q : check_verifier oauth_2_1 k with_challenge no_verifier = verifier_allowed) ->
+          one_not_zero (cong verifier_rank q)
+      ) (
+        | (q : check_verifier oauth_2_1 k without_challenge no_verifier = verifier_allowed) ->
+          one_not_zero (cong verifier_rank q)
+      ) c
 
 let {pub} public_client_requires_pkce :
   forall (o : oauth_version) (c : code_challenge) ->
-    check_verifier o public c no_verifier = verifier_unpaired :=
+    check_verifier o public c no_verifier = verifier_allowed -> 1 <= 0 :=
   opaque
     | o c ->
       elim (
-        | (x : code_challenge) -> check_verifier o public x no_verifier = verifier_unpaired
-      ) refl (
+        | (x : code_challenge) ->
+          check_verifier o public x no_verifier = verifier_allowed -> 1 <= 0
+      ) (
+        | (q : check_verifier o public with_challenge no_verifier = verifier_allowed) ->
+          one_not_zero (cong verifier_rank q)
+      ) (
         elim (
           | (y : oauth_version) ->
-            check_verifier y public without_challenge no_verifier = verifier_unpaired
-        ) refl refl o
+            check_verifier y public without_challenge no_verifier = verifier_allowed -> 1 <= 0
+        ) (
+          | (q : check_verifier oauth_2_0 public without_challenge no_verifier = verifier_allowed) ->
+            one_not_zero (cong verifier_rank q)
+        ) (
+          | (q : check_verifier oauth_2_1 public without_challenge no_verifier = verifier_allowed) ->
+            one_not_zero (cong verifier_rank q)
+        ) o
       ) c
 
 let {pub} oauth_2_1_issue_requires_challenge :

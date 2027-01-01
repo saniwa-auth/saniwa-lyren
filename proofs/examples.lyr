@@ -187,9 +187,9 @@ let {pub} unexpected_verifier_is_invalid_request :
   rule (run start issue_without_challenge).current by_owner =
     (reply := invalid_request, outcome := no_event) := opaque refl
 
-let {pub} missing_verifier_is_invalid_request :
+let {pub} missing_verifier_is_invalid_grant :
   rule (run start issue).current without_verifier =
-    (reply := invalid_request, outcome := no_event) := opaque refl
+    (reply := invalid_grant, outcome := no_event) := opaque refl
 
 let issue_to_public_client : command :=
   issue_code (
@@ -201,9 +201,9 @@ let {pub} public_client_with_pkce_is_accepted :
   (rule (run start issue_to_public_client).current without_credentials).reply = accepted :=
   opaque refl
 
-let {pub} public_client_without_verifier_is_invalid_request :
+let {pub} public_client_without_verifier_is_invalid_grant :
   rule (run start issue_to_public_client).current without_credentials_or_verifier =
-    (reply := invalid_request, outcome := no_event) := opaque refl
+    (reply := invalid_grant, outcome := no_event) := opaque refl
 
 let {pub} public_client_replay_revokes :
   (run (run (run start issue_to_public_client) without_credentials) without_credentials)

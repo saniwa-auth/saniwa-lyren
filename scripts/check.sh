@@ -90,6 +90,7 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=owner_mismatch file=owner_mismatch lemma=accepted_failed_check_rejects ;;
     revoke-on-other-replay) module=stranger_properties file=stranger lemma=rejecting_never_reports ;;
     accept-omitted-redirect) module=owner_mismatch file=owner_mismatch lemma=omitted_is_missing ;;
+    accept-missing-verifier) module=pkce file=pkce lemma=missing_mismatches ;;
     accept-verifier-without-challenge) module=pkce file=pkce lemma=verifier_needs_challenge ;;
     accept-confidential-client-without-credentials)
       module=owner_mismatch file=owner_mismatch lemma=confidential_without_credentials ;;

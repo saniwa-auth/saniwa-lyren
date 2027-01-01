@@ -21,7 +21,7 @@
 +              // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.
 +              reject_grant
 +            ) (
-+              // No standard names the error for a missing code_verifier. Using invalid_request is our interpretation of RFC 6749 section 5.2.
++              // draft-ietf-oauth-v2-1-18 section 3.2.4, an Internet-Draft: a code_verifier without a code_challenge is invalid_request.
 +              reject_request
 +            ) v
            ) (
@@ -35,7 +35,7 @@
 +              reject_request
 +            ) v
            ) (
--            // No standard names the error for a missing code_verifier. Using invalid_request is our interpretation of RFC 6749 section 5.2.
+-            // draft-ietf-oauth-v2-1-18 section 3.2.4, an Internet-Draft: a code_verifier without a code_challenge is invalid_request.
 +            // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
              reject_request
 -          ) v

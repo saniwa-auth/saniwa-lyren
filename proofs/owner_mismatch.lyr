@@ -5,7 +5,7 @@ let env.std.proof.path.(cong, symm, trans)
 let env.redemption.(
   check_client, check_redirect, client_accepted, client_authentication, client_check, client_kind,
   client_match, client_rejected, code_redeemed, code_status, code_unused, confidential, decide,
-  different_redirect_uri, no_credentials, no_redirect_uri, oauth_2_0, oauth_version, redeem,
+  different_redirect_uri, no_credentials, no_redirect_uri, no_verifier, oauth_2_0, oauth_version, redeem,
   redemption, redirect_allowed, redirect_check, redirect_match, redirect_mismatch,
   redirect_missing, reject_client, reject_grant, reject_request, report_replay, same_client,
   timeliness, verifier_allowed, verifier_check, verifier_differs, verifier_mismatch,
@@ -23,7 +23,7 @@ let env.history.(advance, run, world)
 let env.reachable.(absurd, client_for, one_not_zero, present_cases, verifier_for, zero)
 let env.stranger.(code_grant, grant_of, held_by, nobody)
 let env.replies.(match_same)
-let env.pkce.(differs_mismatches, differs_never_allowed)
+let env.pkce.(differs_mismatches, differs_never_allowed, missing_mismatches)
 
 let acting : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 1 1 0 0 0 d
@@ -337,6 +337,27 @@ let unpaired_verifier_rejects :
           decide client_accepted same_client s u0 verifier_unpaired t = reject_request
       ) refl refl refl u
 
+let mismatched_verifier_is_invalid_grant :
+  forall (w : state) (p : presentation) (g : grant) ->
+    grant_of (w.codes p.code) = held_by g -> p.client = g.client ->
+    client_for g p = client_accepted ->
+    verifier_for g p = verifier_mismatch ->
+    (check_redirect g.version p.redirect = redirect_missing -> 1 <= 0) ->
+    rule w (exchange_code p) = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | w p g issued own client mismatched present ->
+      owner_answered w p g reject_grant (reply := invalid_grant, outcome := no_event) issued own client (
+        | (held : grant) (x : code_state) -> refl
+      ) (
+        | (s : code_status) (t : timeliness) ->
+          trans (
+            cong (
+              | (v : verifier_check) ->
+                decide client_accepted same_client s (check_redirect g.version p.redirect) v t
+            ) mismatched
+          ) (wrong_verifier_rejects s (check_redirect g.version p.redirect) t present)
+      )
+
 let {pub} owner_wrong_verifier_is_invalid_grant :
   forall (w : state) (p : presentation) (g : grant) ->
     grant_of (w.codes p.code) = held_by g -> p.client = g.client ->
@@ -346,20 +367,22 @@ let {pub} owner_wrong_verifier_is_invalid_grant :
     rule w (exchange_code p) = (reply := invalid_grant, outcome := no_event) :=
   opaque
     | w p g issued own client challenged differs present ->
-      owner_answered w p g reject_grant (reply := invalid_grant, outcome := no_event) issued own client (
-        | (held : grant) (x : code_state) -> refl
-      ) (
-        | (s : code_status) (t : timeliness) ->
-          trans (
-            cong (
-              | (v : verifier_check) ->
-                decide client_accepted same_client s (check_redirect g.version p.redirect) v t
-            ) (
-              differs_mismatches g.version g.kind g.challenge p.verifier challenged
-                differs
-            )
-          ) (wrong_verifier_rejects s (check_redirect g.version p.redirect) t present)
-      )
+      mismatched_verifier_is_invalid_grant w p g issued own client (
+        differs_mismatches g.version g.kind g.challenge p.verifier challenged differs
+      ) present
+
+let {pub} owner_missing_verifier_is_invalid_grant :
+  forall (w : state) (p : presentation) (g : grant) ->
+    grant_of (w.codes p.code) = held_by g -> p.client = g.client ->
+    client_for g p = client_accepted ->
+    g.challenge = with_challenge -> p.verifier = no_verifier ->
+    (check_redirect g.version p.redirect = redirect_missing -> 1 <= 0) ->
+    rule w (exchange_code p) = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | w p g issued own client challenged missing present ->
+      mismatched_verifier_is_invalid_grant w p g issued own client (
+        missing_mismatches g.version g.kind g.challenge p.verifier challenged missing
+      ) present
 
 let {pub} owner_wrong_redirect_is_invalid_grant :
   forall (w : state) (p : presentation) (g : grant) ->
@@ -432,6 +455,27 @@ let {pub} owner_wrong_verifier_changes_nothing :
         | (redirect : check_redirect g.version p.redirect = redirect_allowed)
           (verifier : verifier_for g p = verifier_allowed) ->
           differs_never_allowed g.version g.kind g.challenge p.verifier differs verifier
+      )
+
+let {pub} owner_missing_verifier_changes_nothing :
+  forall (w : world) (p : presentation) (g : grant) ->
+    grant_of (w.current.codes p.code) = held_by g -> p.client = g.client ->
+    g.challenge = with_challenge -> p.verifier = no_verifier ->
+    run w (exchange_code p) = w :=
+  opaque
+    | w p g issued own challenged missing ->
+      failed_check_changes_nothing w p g issued own (
+        | (redirect : check_redirect g.version p.redirect = redirect_allowed)
+          (verifier : verifier_for g p = verifier_allowed) ->
+          one_not_zero (
+            cong verifier_rank (
+              trans (
+                symm (
+                  missing_mismatches g.version g.kind g.challenge p.verifier challenged missing
+                )
+              ) verifier
+            )
+          )
       )
 
 let {pub} owner_wrong_redirect_changes_nothing :
