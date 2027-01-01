@@ -1,0 +1,22 @@
+{
+  "name": "saniwa-lyren-demo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "sh build.sh",
+    "dev": "wrangler dev --local --config worker/wrangler.jsonc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/flow.test.ts",
+    "test:workerd": "node --test test/workerd.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "jose": "6.3.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

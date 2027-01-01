@@ -1,0 +1,175 @@
+// A one-constructor sum for each kind of value, so that one cannot be passed for another.
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(i64),
+  option.(none, option, some),
+  text.(str, string),
+)
+
+let {pub} client_id := (
+  | client_id_of string
+)
+
+let {pub} subject := (
+  | subject_of string
+)
+
+let {pub} browser_key := (
+  | browser_key_of string
+)
+
+let {pub} request_key := (
+  | request_key_of string
+)
+
+let {pub} code_key := (
+  | code_key_of string
+)
+
+let {pub} token_key := (
+  | token_key_of string
+)
+
+let {pub} redirect_uri := (
+  | redirect_uri_of string
+)
+
+let {pub} code_challenge := (
+  | code_challenge_of string
+)
+
+let {pub} verifier_digest := (
+  | verifier_digest_of string
+)
+
+let {pub} nonce := (
+  | nonce_of string
+)
+
+let {pub} scope := (
+  | scope_of string
+)
+
+let {pub} client_state := (
+  | client_state_of string
+)
+
+let {pub} instant := (
+  | instant_of i64
+)
+
+let {pub} duration := (
+  | duration_of i64
+)
+
+let {pub} comparison := (
+  | alike
+  | unalike
+)
+
+let {pub} standing := (
+  | unexpired
+  | lapsed
+)
+
+let {pub} client_text : ref client_id -> str :=
+  | (client_id_of value) -> string.view value
+
+let {pub} subject_text : ref subject -> str :=
+  | (subject_of value) -> string.view value
+
+let {pub} browser_text : ref browser_key -> str :=
+  | (browser_key_of value) -> string.view value
+
+let {pub} request_text : ref request_key -> str :=
+  | (request_key_of value) -> string.view value
+
+let {pub} code_text : ref code_key -> str :=
+  | (code_key_of value) -> string.view value
+
+let {pub} token_text : ref token_key -> str :=
+  | (token_key_of value) -> string.view value
+
+let {pub} redirect_text : ref redirect_uri -> str :=
+  | (redirect_uri_of value) -> string.view value
+
+let {pub} challenge_text : ref code_challenge -> str :=
+  | (code_challenge_of value) -> string.view value
+
+let {pub} digest_text : ref verifier_digest -> str :=
+  | (verifier_digest_of value) -> string.view value
+
+let {pub} nonce_text : ref nonce -> str :=
+  | (nonce_of value) -> string.view value
+
+let {pub} scope_text : ref scope -> str :=
+  | (scope_of value) -> string.view value
+
+let {pub} state_text : ref client_state -> str :=
+  | (client_state_of value) -> string.view value
+
+let {pub} seconds : ref instant -> i64 :=
+  | (instant_of value) -> value
+
+let {pub} length : ref duration -> i64 :=
+  | (duration_of value) -> value
+
+let {pub} openid : () -> scope / alloc, fail oom :=
+  | () -> scope_of "openid"
+
+let {pub} copy_client : ref client_id -> client_id / alloc, fail oom :=
+  | value -> client_id_of "${client_text value}"
+
+let {pub} copy_subject : ref subject -> subject / alloc, fail oom :=
+  | value -> subject_of "${subject_text value}"
+
+let {pub} copy_browser : ref browser_key -> browser_key / alloc, fail oom :=
+  | value -> browser_key_of "${browser_text value}"
+
+let {pub} copy_token_key : ref token_key -> token_key / alloc, fail oom :=
+  | value -> token_key_of "${token_text value}"
+
+let {pub} copy_redirect : ref redirect_uri -> redirect_uri / alloc, fail oom :=
+  | value -> redirect_uri_of "${redirect_text value}"
+
+let {pub} copy_challenge : ref code_challenge -> code_challenge / alloc, fail oom :=
+  | value -> code_challenge_of "${challenge_text value}"
+
+let {pub} copy_scope : ref scope -> scope / alloc, fail oom :=
+  | value -> scope_of "${scope_text value}"
+
+let {pub} copy_nonce : ref (option nonce) -> option nonce / alloc, fail oom :=
+  | none         -> none
+  | (some value) -> some (nonce_of "${nonce_text value}")
+
+let {pub} copy_state : ref (option client_state) -> option client_state / alloc, fail oom :=
+  | none         -> none
+  | (some value) -> some (client_state_of "${state_text value}")
+
+let {pub} copy_instant : ref instant -> instant :=
+  | value -> instant_of (seconds value)
+
+let {pub} compare_client : ref client_id -> ref client_id -> comparison :=
+  | one other -> compared (client_text one) (client_text other)
+
+let {pub} compare_browser : ref browser_key -> ref browser_key -> comparison :=
+  | one other -> compared (browser_text one) (browser_text other)
+
+let {pub} compare_redirect : ref redirect_uri -> ref redirect_uri -> comparison :=
+  | one other -> compared (redirect_text one) (redirect_text other)
+
+let {pub} compare_pkce : ref code_challenge -> ref verifier_digest -> comparison :=
+  | challenge digest -> compared (challenge_text challenge) (digest_text digest)
+
+let compared : str -> str -> comparison :=
+  | one other when one = other -> alike
+  | _ _ -> unalike
+
+let {pub} standing_at : ref instant -> ref instant -> standing :=
+  | at end -> ordered (seconds at) (seconds end)
+
+let ordered : i64 -> i64 -> standing :=
+  | at end when at < end -> unexpired
+  | _ _ -> lapsed
