@@ -6,7 +6,7 @@
 
 saniwa-lyren は、OAuth 2.0 / OpenID Connect の認可サーバーの規則を [Lyren](https://github.com/lyren-lang/lyren) で直接記述する実験的なプロジェクトです。規則の証明も Lyren で記述し、Lyren で書いた規則を正本とします。
 
-このプロジェクトは、これらの規則から各種のプログラミング言語の実装を生成することを目指しています。このプロジェクトは Rust、Blood、TypeScript の順に対応を予定しています。このプロジェクトは Go と Java への対応を後の課題にしています。現時点でリポジトリが生成するのは TypeScript だけです。
+このプロジェクトは、これらの規則から各種のプログラミング言語の実装を生成することを目指しています。このプロジェクトは Rust、Blood、TypeScript の順に対応を予定しています。このプロジェクトは Go と Java への対応を後の課題にしています。現時点でリポジトリは Rust と TypeScript を生成します。Blood の生成にはまだ対応していません。
 
 生成ファイル `generated/typescript/exchange.ts` は、規則の型と次の定義を含みます。
 
@@ -14,6 +14,8 @@ saniwa-lyren は、OAuth 2.0 / OpenID Connect の認可サーバーの規則を 
 - `rule`: 応答と最大1つのイベントを返す関数
 - `apply`: イベントを状態に適用する関数
 - `initial`: 初期状態
+
+生成ファイル `generated/rust/src/exchange.rs` はこれらの型と定義の Rust 版を含み、詳細は [Rust のコード生成](docs/ja/code-generation-rust.md)で説明しています。
 
 現在の規則の対象は、認可コードをトークンと交換する処理だけです。saniwa-lyren を認可サーバーとして利用することはできません。
 
@@ -54,7 +56,7 @@ Lyren には、証明用の方言 `dependent` と実行用の方言 `full` が�
 
 ### コード生成
 
-Lyren の型検査器は `spec/` のモジュールを検査し、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器の `codegen/main.ts` は、この項から規則を取り出して TypeScript を出力します。生成器が Lyren のソースコードから読み取るのは、公開する宣言の名前と import だけです。
+Lyren の型検査器は `spec/` のモジュールを検査し、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器の `codegen/main.ts` は、この項から規則を取り出して TypeScript と Rust を出力します。生成器が Lyren のソースコードから読み取るのは、公開する宣言の名前と import だけです。
 
 `scripts/check-codegen.sh` は、生成器を2段階で検査します。
 
@@ -107,10 +109,10 @@ Lyren の規則は、識別子と時刻を自然数で表現します。一方�
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
 - `runtime/`: 手書きの判定と、その表を出力するプログラム
-- `codegen/`: TypeScript の生成器、生成器の比較プログラム、テスト、未対応のサンプル
-- `generated/`: 生成した TypeScript
+- `codegen/`: TypeScript と Rust の生成器、生成器の比較プログラム、テスト、未対応のサンプル、誤用のサンプル
+- `generated/`: 生成した TypeScript と Rust
 - `conformance/`: 表と `spec/` の一致を示す証明
-- `mutations/`: 規則、実行用の判定、生成器が逆変換した規則、生成した TypeScript のいずれかに誤りを加えるパッチと、誤りを加えた規則に対する反例
+- `mutations/`: 規則、実行用の判定、生成器が逆変換した規則、生成した TypeScript、生成した Rust のいずれかに誤りを加えるパッチと、誤りを加えた規則に対する反例
 - `scripts/`: 検査スクリプトと生成スクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 
