@@ -1,0 +1,11 @@
+--- a/spec/rules.lyr
++++ b/spec/rules.lyr
+@@ -62,7 +62,7 @@
+ 
+ let {pub} reply_for : redemption -> outcome -> reply :=
+   | d o ->
+-    elim (| (y : redemption) -> reply) (numbered_reply o) invalid_grant invalid_client invalid_grant d
++    elim (| (y : redemption) -> reply) (numbered_reply o) accepted invalid_client invalid_grant d
+ 
+ let {pub} ruled : redemption -> state -> presentation -> grant -> code_state -> verdict :=
+   | d w p held x -> (reply := reply_for d (answer d w p held x), outcome := answer d w p held x)

@@ -1,7 +1,11 @@
 let env.core.proof.(refl)
 let env.settings.(default_settings, revoke_tokens, settings, settings_of)
-let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
-let env.model.(active, command, exchange_code, issue_code, revoked, token_of)
+let env.redemption.(authenticated, same_redirect_uri, unauthenticated, verifier_matches)
+let env.model.(
+  accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial, invalid_client, invalid_grant,
+  issue_code, no_event, happened, replay_detected, revoked, token_of,
+)
+let env.rules.(rule)
 let env.history.(replayed, run, start, world)
 
 let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
@@ -39,3 +43,47 @@ let {pub} stranger_replay_keeps_token_under_reject_only :
 let {pub} stranger_replay_revokes_under_revoke_tokens :
   (run (settings_of revoke_tokens) (redeemed (settings_of revoke_tokens)) by_stranger).current.tokens
     1 = token_of (code := 0, client := 1, status := revoked) := opaque refl
+
+let by_unauthenticated : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := unauthenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let second_issue : command := issue_code (code := 2, client := 1, expires_at := 2)
+
+let second_by_owner : command :=
+  exchange_code (
+    code := 2, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} unknown_code_is_invalid_grant :
+  rule default_settings initial by_owner = (reply := invalid_grant, outcome := no_event) :=
+  opaque refl
+
+let {pub} unknown_code_without_authentication_is_invalid_client :
+  rule default_settings initial by_unauthenticated =
+    (reply := invalid_client, outcome := no_event) := opaque refl
+
+let {pub} valid_exchange_is_accepted :
+  rule default_settings (run default_settings start issue).current by_owner = (
+    reply := accepted,
+    outcome := happened (
+      code_exchanged (code := 0, granted := (client := 1, expires_at := 2), token := 1)
+    )
+  ) := opaque refl
+
+let {pub} owner_replay_is_invalid_grant :
+  rule default_settings (redeemed default_settings).current by_owner =
+    (reply := invalid_grant, outcome := happened (replay_detected (code := 0, token := 1))) :=
+  opaque refl
+
+let {pub} used_code_number_is_refused :
+  rule default_settings (run default_settings start issue).current issue =
+    (reply := host_reused_number, outcome := no_event) := opaque refl
+
+let {pub} used_token_number_is_refused :
+  rule default_settings (
+    run default_settings (redeemed default_settings) second_issue
+  ).current second_by_owner = (reply := host_reused_number, outcome := no_event) := opaque refl

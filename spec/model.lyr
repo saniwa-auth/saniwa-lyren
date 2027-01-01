@@ -68,3 +68,12 @@ let {pub} outcome : type 0 := (
   | no_event
   | happened event
 )
+
+let {pub} reply : type 0 := (
+  | accepted
+  | invalid_client
+  | invalid_grant
+  | host_reused_number
+)
+
+let {pub} verdict : type 0 := (reply : reply, outcome : outcome)

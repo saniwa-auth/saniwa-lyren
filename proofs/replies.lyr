@@ -1,0 +1,212 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
+let env.settings.(settings)
+let env.redemption.(
+  authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
+  decide, different_client, redeem, redemption, reject_client, reject_grant, report_replay,
+  same_client, same_redirect_uri, unauthenticated, verifier_matches,
+)
+let env.model.(
+  absent, accepted, code_exchanged, code_state, exchange_code, grant, happened, invalid_client,
+  no_event, no_token, outcome, presentation, replay_detected, reply, spent, state, unused, used,
+  verdict,
+)
+let env.rules.(
+  answer, exchange_with, judge, match_client, numbered_reply, present_at, reply_for, rule, ruled,
+  timeliness_at, unknown_code_reply,
+)
+let env.reachable.(absurd, exchange_cases, one_not_zero, present_cases, used_never_redeems)
+
+let match_same : forall (x y : nat) -> x = y -> match_client x y = same_client :=
+  opaque
+    | x y equal ->
+      elim (
+        | (d : decision (x = y)) ->
+          elim (| (e : decision (x = y)) -> client_match) (| (same : x = y) -> same_client) (
+            | (differs : x = y -> 1 <= 0) -> different_client
+          ) d = same_client
+      ) (
+        | (same : x = y) -> refl
+      ) (
+        | (differs : x = y -> 1 <= 0) -> absurd (different_client = same_client) (differs equal)
+      ) (nat_decided x y)
+
+let {pub} owner_replay_is_detected :
+  forall (cfg : settings) (w : state) (p : presentation) (s : spent) ->
+    w.codes p.code = used s -> p.client = s.granted.client ->
+    p.authentication = authenticated -> p.redirect = same_redirect_uri ->
+    p.verifier = verifier_matches ->
+    (rule cfg w (exchange_code p)).outcome =
+      happened (replay_detected (code := p.code, token := s.token)) :=
+  opaque
+    | cfg w p s found own passed same_redirect matches ->
+      trans (cong (| (x : code_state) -> (present_at cfg w p x).outcome) found) (
+        cong (| (d : redemption) -> answer d w p s.granted (used s)) (
+          trans (
+            cong (
+              | (a : client_authentication) ->
+                decide cfg a (match_client p.client s.granted.client) code_redeemed p.redirect
+                  p.verifier (timeliness_at w.clock s.granted.expires_at)
+            ) passed
+          ) (
+            cong (
+              | (m : client_match) ->
+                decide cfg authenticated m code_redeemed p.redirect p.verifier (
+                  timeliness_at w.clock s.granted.expires_at
+                )
+            ) (match_same p.client s.granted.client own)
+          )
+        )
+      )
+
+let reply_rank : reply -> nat :=
+  | r -> elim (| (y : reply) -> nat) 1 0 0 0 r
+
+let accepted_only_redeems :
+  forall (d : redemption) (o : outcome) -> reply_for d o = accepted -> d = redeem :=
+  opaque
+    | d o ->
+      elim (| (y : redemption) -> reply_for y o = accepted -> y = redeem) (
+        | (q : reply_for redeem o = accepted) -> refl
+      ) (
+        | (q : reply_for report_replay o = accepted) ->
+          absurd (report_replay = redeem) (one_not_zero (symm (cong reply_rank q)))
+      ) (
+        | (q : reply_for reject_client o = accepted) ->
+          absurd (reject_client = redeem) (one_not_zero (symm (cong reply_rank q)))
+      ) (
+        | (q : reply_for reject_grant o = accepted) ->
+          absurd (reject_grant = redeem) (one_not_zero (symm (cong reply_rank q)))
+      ) d
+
+let {pub} exchanged : state -> presentation -> outcome -> type 0 :=
+  | w p o -> (
+    held : grant,
+    code_open : w.codes p.code = unused held,
+    exchange : o = happened (code_exchanged (code := p.code, granted := held, token := p.token))
+  )
+
+let accepted_number_exchanges :
+  forall (w : state) (p : presentation) (held : grant) ->
+    numbered_reply (exchange_with w p held) = accepted ->
+    exchange_with w p held =
+      happened (code_exchanged (code := p.code, granted := held, token := p.token)) :=
+  opaque
+    | w p held ->
+      exchange_cases w p held (
+        | (o : outcome) -> numbered_reply o = accepted ->
+          o = happened (code_exchanged (code := p.code, granted := held, token := p.token))
+      ) (
+        | (free : w.tokens p.token = no_token)
+          (q : numbered_reply (
+            happened (code_exchanged (code := p.code, granted := held, token := p.token))
+          ) = accepted) -> refl
+      ) (
+        | (q : numbered_reply no_event = accepted) ->
+          absurd (
+            no_event = happened (code_exchanged (code := p.code, granted := held, token := p.token))
+          ) (one_not_zero (symm (cong reply_rank q)))
+      )
+
+let accepted_answer_exchanges :
+  forall (d : redemption) (w : state) (p : presentation) (held : grant) (x : code_state) ->
+    w.codes p.code = unused held -> reply_for d (answer d w p held x) = accepted ->
+    exchanged w p (answer d w p held x) :=
+  opaque
+    | d w p held x found ok ->
+      elim (
+        | (y : redemption) (q : redeem = y) ->
+          reply_for y (answer y w p held x) = accepted -> exchanged w p (answer y w p held x)
+      ) (
+        | (taken : numbered_reply (exchange_with w p held) = accepted) -> (
+          held := held,
+          code_open := found,
+          exchange := accepted_number_exchanges w p held taken
+        )
+      ) (symm (accepted_only_redeems d (answer d w p held x) ok)) ok
+
+let unknown_never_accepts :
+  forall (a : client_authentication) -> unknown_code_reply a = accepted -> 1 <= 0 :=
+  opaque
+    | a ->
+      elim (| (y : client_authentication) -> unknown_code_reply y = accepted -> 1 <= 0) (
+        | (q : unknown_code_reply authenticated = accepted) ->
+          one_not_zero (symm (cong reply_rank q))
+      ) (
+        | (q : unknown_code_reply unauthenticated = accepted) ->
+          one_not_zero (symm (cong reply_rank q))
+      ) a
+
+let {pub} accepted_only_on_exchange :
+  forall (cfg : settings) (w : state) (p : presentation) ->
+    (rule cfg w (exchange_code p)).reply = accepted ->
+    exchanged w p (rule cfg w (exchange_code p)).outcome :=
+  opaque
+    | cfg w p ->
+      present_cases cfg w p (| (v : verdict) -> v.reply = accepted -> exchanged w p v.outcome) (
+        | (q : absent = w.codes p.code) (ok : unknown_code_reply p.authentication = accepted) ->
+          absurd (exchanged w p no_event) (unknown_never_accepts p.authentication ok)
+      ) (
+        | (held : grant) (q : unused held = w.codes p.code) ->
+          accepted_answer_exchanges (judge cfg w.clock p held code_unused) w p held (unused held) (
+            symm q
+          )
+      ) (
+        | (s : spent) (q : used s = w.codes p.code)
+          (ok : reply_for (judge cfg w.clock p s.granted code_redeemed) (
+            answer (judge cfg w.clock p s.granted code_redeemed) w p s.granted (used s)
+          ) = accepted) ->
+          absurd (
+            exchanged w p (
+              answer (judge cfg w.clock p s.granted code_redeemed) w p s.granted (used s)
+            )
+          ) (
+            used_never_redeems cfg p.authentication (match_client p.client s.granted.client)
+              p.redirect p.verifier (timeliness_at w.clock s.granted.expires_at) (
+              accepted_only_redeems (judge cfg w.clock p s.granted code_redeemed) (
+                answer (judge cfg w.clock p s.granted code_redeemed) w p s.granted (used s)
+              ) ok
+            )
+          )
+      )
+
+let unauthenticated_is_rejected :
+  forall (cfg : settings) (w : state) (p : presentation) (held : grant) (status : code_status)
+    (x : code_state) -> p.authentication = unauthenticated ->
+    ruled (judge cfg w.clock p held status) w p held x =
+      (reply := invalid_client, outcome := no_event) :=
+  opaque
+    | cfg w p held status x failed ->
+      cong (| (d : redemption) -> ruled d w p held x) (
+        cong (
+          | (a : client_authentication) ->
+            decide cfg a (match_client p.client held.client) status p.redirect p.verifier (
+              timeliness_at w.clock held.expires_at
+            )
+        ) failed
+      )
+
+let {pub} unauthenticated_gets_invalid_client :
+  forall (cfg : settings) (w : state) (p : presentation) ->
+    p.authentication = unauthenticated ->
+    rule cfg w (exchange_code p) = (reply := invalid_client, outcome := no_event) :=
+  opaque
+    | cfg w p failed ->
+      present_cases cfg w p (
+        | (v : verdict) -> v = (reply := invalid_client, outcome := no_event)
+      ) (
+        | (q : absent = w.codes p.code) ->
+          cong (
+            | (a : client_authentication) ->
+              (reply := unknown_code_reply a, outcome := no_event)
+          ) failed
+      ) (
+        | (held : grant) (q : unused held = w.codes p.code) ->
+          unauthenticated_is_rejected cfg w p held code_unused (unused held) failed
+      ) (
+        | (s : spent) (q : used s = w.codes p.code) ->
+          unauthenticated_is_rejected cfg w p s.granted code_redeemed (used s) failed
+      )

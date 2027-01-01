@@ -47,11 +47,11 @@ let {pub} reports_replay :
   forall (cfg : settings) (w : state) (p : presentation) (s : spent) ->
     on_other_client_replay cfg = revoke_tokens -> w.codes p.code = used s ->
     p.authentication = authenticated ->
-    rule cfg w (exchange_code p) =
+    (rule cfg w (exchange_code p)).outcome =
       happened (replay_detected (code := p.code, token := s.token)) :=
   opaque
     | cfg w p s revoking spent passed ->
-      trans (cong (| (x : code_state) -> present_at cfg w p x) spent) (
+      trans (cong (| (x : code_state) -> (present_at cfg w p x).outcome) spent) (
         cong (| (d : redemption) -> answer d w p s.granted (used s)) (
           trans (
             cong (
