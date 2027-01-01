@@ -22,7 +22,6 @@ observe() {
     >"$2/proof/observed.lyr"
 }
 
-# A capacity error, or a failure without a message, does not count as a detection.
 only_error() {
   grep -q "error\[$1\]" "$2" || return 1
   ! grep 'error\[' "$2" | grep -qv "error\[$1\]"
