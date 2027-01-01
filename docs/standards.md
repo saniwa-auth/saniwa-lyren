@@ -33,8 +33,9 @@ The declared documents are RFC 6749, RFC 7636 and the OAuth 2.1 draft.
 
 ### Requirements and treatments
 
-A requirement is one statement quoted from a document. `standards/requirements.lyr` records the following items for each requirement:
+A requirement is one statement quoted from a document. `standards/requirements.lyr` declares each requirement in one branch of `requirement_of`. The branch records the following items:
 
+- the name, which is the same text as the identifier
 - the document and the section
 - the strength: `must`, `must_not`, `should`, `should_not`, `may` or `unstated`
   - Declare REQUIRED as `must`, RECOMMENDED as `should` and OPTIONAL as `may`.
@@ -45,7 +46,7 @@ A requirement is one statement quoted from a document. `standards/requirements.l
   - Declare `only_2_0` if a requirement of an RFC conflicts with the OAuth 2.1 draft. Describe how the draft treats the point in the explanation of the treatment. For example, `challenge_method_defaults_to_plain` is `only_2_0` because the draft prohibits `plain`.
   - Declare `both_versions` if the wording differs from the draft but the requirement does not conflict with the draft.
 
-The same file gives each requirement one treatment. There are five treatments:
+The same branch gives each requirement one treatment. There are five treatments:
 
 - `met`: the cited theorems show the requirement. The table shows "met"
 - `partly`: the cited theorems show only a part of the requirement. The declaration also explains what remains. The table shows "partly met"
@@ -92,7 +93,7 @@ The script also applies each patch in `mutations/standards/` to its own copy of 
 
 A person has to review the following points:
 
-- No requirement is missing. The check finds only a requirement that `ids.lyr` defines and a list omits.
+- No requirement is missing. The check finds only a requirement that `ids.lyr` defines and no array contains.
 - Each quoted text matches the original text.
 - The cited theorems really satisfy the requirement.
 - Each explanation matches the cited theorems.
@@ -102,11 +103,14 @@ A person has to review the following points:
 Run the commands from the repository root. Install Lyren first as shown in [Check the proofs](../README.md#check-the-proofs).
 
 1. In `standards/ids.lyr`, add an identifier to `requirement_id`.
-2. In `standards/requirements.lyr`, import the identifier in `let env.ids.(...)`, add it to the list for its document and add a branch to `requirement_of`. Add to `let env.types.(...)` each constructor that the file does not import yet, such as `met`.
+2. Take the section, the strength and the text from the original document at the URL in `standards/documents.lyr`. The check does not compare them with the original document.
 
-   `all_requirements` concatenates six lists, which are divided by document and section: `rfc6749_sections_2_and_3`, `rfc6749_section_4`, `rfc6749_sections_5_and_10`, `rfc7636_sections_4_1_to_4_4`, `rfc7636_sections_4_5_and_4_6` and `oauth21_requirements`. For RFC 6749 and RFC 7636, choose the list that matches the section. Keep each list to 12 items or fewer, because the Lyren build fails with `limit depth` if a list has 13 items. If a list would have more than 12 items, split it and concatenate the new lists in `all_requirements`.
+   If the document is not declared yet, declare it first:
 
-3. Compare the section, the strength and the text with the original document at the URL in `standards/documents.lyr`. The check does not compare them. If the document is not declared yet, also add it to `document_id` in `ids.lyr`. Then add it to `all_documents`, `document_number` and `document_of` in `documents.lyr`. In `emit.lyr`, import the identifier in `let env.ids.(...)` and add it to `document_item`. Also create a list for the document in `requirements.lyr` and concatenate it in `all_requirements`.
+   - add it to `document_id` in `ids.lyr`
+   - add it to `all_documents`, `document_number` and `document_of` in `documents.lyr`
+   - in `emit.lyr`, import the identifier in `let env.ids.(...)` and add it to `document_item`
+   - in `requirements.lyr`, import the identifier in `let env.ids.(...)`
 
    Quote the text as follows:
 
@@ -115,8 +119,16 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - For an item of a bulleted list, quote the introductory sentence followed by the item. An example is "The authorization server MUST: verify that the authorization code is valid".
    - Replace each line break and each run of consecutive spaces with one space.
 
-4. Read the statements of the theorems in `proofs/` and choose a treatment. Do not judge from the name of a theorem. If the theorems show only a part of the requirement, choose `partly`. Add a branch to `treatment_of` in `requirements.lyr`, with each explanation in English and Japanese. You can cite only names in `proofs/`.
-5. In `standards/render.lyr`, import the identifier in `let env.ids.(...)` and add a branch to `requirement_name`.
+3. Read the statements of the theorems in `proofs/` and choose a treatment. Do not judge from the name of a theorem. If the theorems show only a part of the requirement, choose `partly`. Write each explanation in English and Japanese. You can cite only names in `proofs/`.
+4. In `standards/requirements.lyr`, add a branch to `requirement_of` with the fields `name`, `document`, `section`, `strength`, `text`, `versions` and `treatment`. Write the identifier as a qualified name, such as `ids.code_reuse_denied`. You do not need to import it. Set `name` to the same text as the identifier. Add to `let env.types.(...)` each constructor that the file does not import yet, such as `met`.
+5. In `standards/requirements.lyr`, add the identifier to one array, on its own line and as a qualified name. Then set the end of the range for that array in `each_requirement` to the number of items, as in `rfc7636_sections_4_1_to_4_3[0..6]`. If the end is larger than the number of items, `lyr check` stops with `This range ends past the last element`. If the end is smaller, the check fails at the `completeness` stage because a requirement is missing.
+
+   The arrays are divided by document and section. For example, `rfc7636_sections_4_1_to_4_3` holds the requirements of sections 4.1 to 4.3 of RFC 7636. `each_requirement` processes the arrays in order. Choose the array that matches the document and the section.
+
+   Keep each array to 10 items or fewer. If an array would have more than 10 items, split it and add the new array to `each_requirement`. The limit on the length of an array falls as the total number of requirements grows. In a measurement with 10 items or fewer in each array, `lyr build` passed with up to 94 requirements in total. The measurement used copies of the declaration of `code_reuse_denied`, so the length and the shape of the declarations can change the limit. When a program reaches the limit, `lyr check` passes, and `lyr build` prints `Not compiled: the generator's limit on text literals was reached` and `limit steps`.
+
+   If the document is new, create an array for the document and add the array to `each_requirement`. To add a requirement of a declared document, you do not edit `render.lyr` or `emit.lyr`.
+
 6. Regenerate the English and Japanese tables. Write each output to a temporary file and then move the file to its destination. A direct redirection to the destination would empty the file before the program runs, so a failed run would leave an empty file.
 
    On Linux x86_64:
@@ -137,7 +149,7 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
      mv generated/standards/conformance.ja.md.tmp generated/standards/conformance.ja.md
    ```
 
-7. Confirm that every patch in `mutations/standards/` still applies. Some patches change the lines that you edited. For example, `drop-requirement.patch` and `repeat-requirement.patch` change the list in `oauth21_requirements`. Recreate each patch that the following command reports:
+7. Confirm that every patch in `mutations/standards/` still applies. Some patches change the lines that you edited. For example, `drop-requirement.patch` and `repeat-requirement.patch` change the array `oauth21_sections_7_5_3_and_10_2`, and `drop-requirement.patch` also changes its range in `each_requirement`. `drop-treatment-arm.patch` removes a branch of `requirement_of`. Recreate each patch that the following command reports:
 
    ```sh
    for patch in mutations/standards/*.patch; do

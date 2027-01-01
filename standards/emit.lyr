@@ -14,10 +14,10 @@ let env.ids.(
 )
 let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
 let env.documents.(all_documents)
-let env.requirements.(all_requirements, treatment_of)
+let env.requirements.(each_requirement, requirement_of)
 let env.decisions.(all_decisions, decision_of)
 let env.effects.(all_effects, all_stances, all_versions, consequence_of)
-let env.render.(in_document, requirement_name)
+let env.render.(in_document)
 
 let cite : ref citation -> () / alloc, fail oom, log :=
   | c -> println "let env.${c.module_name}.(${c.theorem_name})"
@@ -37,8 +37,8 @@ let cite_treatment : ref treatment -> () / alloc, fail oom, log :=
 
 let cite_requirement : ref requirement_id -> () / alloc, fail oom, log :=
   | x -> (
-    let t := treatment_of x;
-    cite_treatment t
+    let r := requirement_of x;
+    cite_treatment r.treatment
   )
 
 let cite_decision : ref decision_id -> () / alloc, fail oom, log :=
@@ -67,8 +67,7 @@ let cite_effect : ref effect_id -> () / alloc, fail oom, log :=
 
 let {pub} citations : () -> () / alloc, fail oom, log :=
   | () -> (
-    let requirements := all_requirements ();
-    list.each cite_requirement requirements;
+    each_requirement cite_requirement;
     let decisions := all_decisions ();
     list.each cite_decision decisions;
     let effects := all_effects ();
@@ -81,7 +80,10 @@ let document_item : ref document_id -> () / alloc, fail oom, log :=
   | oauth21_draft -> println "document_id oauth21_draft"
 
 let requirement_item : ref requirement_id -> () / alloc, fail oom, log :=
-  | x -> println "requirement_id ${requirement_name x}"
+  | x -> (
+    let r := requirement_of x;
+    println "requirement_id ${r.name}"
+  )
 
 let decision_item : ref decision_id -> () / log :=
   | mismatched_redirect_uri_is_invalid -> println "decision_id mismatched_redirect_uri_is_invalid"
@@ -105,10 +107,7 @@ let item_if_in : ref document_id -> ref requirement_id -> () / alloc, fail oom, 
 
 // Requirements are listed as the table groups them, so one that no document shows counts as missing.
 let items_of : ref document_id -> () / alloc, fail oom, log :=
-  | d -> (
-    let requirements := all_requirements ();
-    list.each (item_if_in d) requirements
-  )
+  | d -> each_requirement (item_if_in d)
 
 let {pub} items : () -> () / alloc, fail oom, log :=
   | () -> (

@@ -7,28 +7,10 @@ let env.core.(
 )
 let env.std.io.(println)
 let env.std.(list, list.(cons, nil))
-let env.ids.(
-  basic_authentication_is_supported, basic_failure_returns_401, challenge_is_bound_to_code,
-  challenge_is_not_exposed, challenge_is_required, challenge_method_defaults_to_plain,
-  client_authentication_is_required, client_id_alone_is_not_authentication,
-  client_uses_one_authentication_method, client_uses_s256, clients_with_credentials_authenticate,
-  code_belongs_to_client, code_expires_shortly, code_is_bound, code_is_valid,
-  code_lifetime_is_limited, code_reuse_denied, code_reuse_revokes,
-  credentials_in_body_may_be_supported, credentials_resist_guessing, decision_id, document_id,
-  effect_id, error_status_is_400, grant_type_is_authorization_code, guessing_probability_is_limited,
-  included_authentication_is_checked, invalid_client_error, invalid_client_may_return_401,
-  invalid_grant_error, invalid_replay_keeps_tokens, invalid_request_error,
-  matching_verifier_continues, missing_challenge_error, oauth_version,
-  password_endpoints_resist_brute_force, password_requests_use_tls,
-  public_authentication_is_not_relied_on, redirect_uri_compatibility, redirect_uri_enforced,
-  requirement_id, s256_transformation, stance, unauthenticated_client_sends_client_id,
-  unsupported_grant_type_error, unsupported_method_error, verifier_format,
-  verifier_has_enough_entropy, verifier_mismatch_rejected, verifier_uses_bound_method,
-  verifier_is_required,
-)
+let env.ids.(decision_id, document_id, effect_id, oauth_version, requirement_id, stance)
 let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
 let env.documents.(all_documents, document_number, document_of)
-let env.requirements.(all_requirements, requirement_of, treatment_of)
+let env.requirements.(each_requirement, requirement_of)
 let env.decisions.(all_decisions, decision_of)
 let env.effects.(all_effects, all_stances, all_versions, consequence_of, effect_title)
 let env.words.(
@@ -85,64 +67,16 @@ let show_treatment : ref language -> ref treatment -> () / alloc, fail oom, log 
     paragraph (reason_name l) (pick l reason)
   )
 
-let {pub} requirement_name : ref requirement_id -> str :=
-  | client_id_alone_is_not_authentication -> "client_id_alone_is_not_authentication"
-  | public_authentication_is_not_relied_on -> "public_authentication_is_not_relied_on"
-  | client_uses_one_authentication_method -> "client_uses_one_authentication_method"
-  | basic_authentication_is_supported -> "basic_authentication_is_supported"
-  | password_requests_use_tls -> "password_requests_use_tls"
-  | password_endpoints_resist_brute_force -> "password_endpoints_resist_brute_force"
-  | credentials_in_body_may_be_supported -> "credentials_in_body_may_be_supported"
-  | clients_with_credentials_authenticate -> "clients_with_credentials_authenticate"
-  | unauthenticated_client_sends_client_id -> "unauthenticated_client_sends_client_id"
-  | code_reuse_denied -> "code_reuse_denied"
-  | code_reuse_revokes -> "code_reuse_revokes"
-  | code_expires_shortly -> "code_expires_shortly"
-  | code_lifetime_is_limited -> "code_lifetime_is_limited"
-  | code_is_bound -> "code_is_bound"
-  | redirect_uri_enforced -> "redirect_uri_enforced"
-  | client_authentication_is_required -> "client_authentication_is_required"
-  | included_authentication_is_checked -> "included_authentication_is_checked"
-  | code_belongs_to_client -> "code_belongs_to_client"
-  | code_is_valid -> "code_is_valid"
-  | grant_type_is_authorization_code -> "grant_type_is_authorization_code"
-  | invalid_client_error -> "invalid_client_error"
-  | invalid_grant_error -> "invalid_grant_error"
-  | invalid_request_error -> "invalid_request_error"
-  | unsupported_grant_type_error -> "unsupported_grant_type_error"
-  | error_status_is_400 -> "error_status_is_400"
-  | basic_failure_returns_401 -> "basic_failure_returns_401"
-  | invalid_client_may_return_401 -> "invalid_client_may_return_401"
-  | credentials_resist_guessing -> "credentials_resist_guessing"
-  | guessing_probability_is_limited -> "guessing_probability_is_limited"
-  | verifier_format -> "verifier_format"
-  | verifier_has_enough_entropy -> "verifier_has_enough_entropy"
-  | s256_transformation -> "s256_transformation"
-  | client_uses_s256 -> "client_uses_s256"
-  | challenge_method_defaults_to_plain -> "challenge_method_defaults_to_plain"
-  | challenge_is_required -> "challenge_is_required"
-  | challenge_is_bound_to_code -> "challenge_is_bound_to_code"
-  | challenge_is_not_exposed -> "challenge_is_not_exposed"
-  | missing_challenge_error -> "missing_challenge_error"
-  | unsupported_method_error -> "unsupported_method_error"
-  | verifier_is_required -> "verifier_is_required"
-  | verifier_uses_bound_method -> "verifier_uses_bound_method"
-  | verifier_mismatch_rejected -> "verifier_mismatch_rejected"
-  | matching_verifier_continues -> "matching_verifier_continues"
-  | invalid_replay_keeps_tokens -> "invalid_replay_keeps_tokens"
-  | redirect_uri_compatibility -> "redirect_uri_compatibility"
-
 let show_requirement : ref language -> ref requirement_id -> () / alloc, fail oom, log :=
   | l x -> (
     let r := requirement_of x;
     println "";
-    println (section_heading l r.section r.strength (requirement_name x));
+    println (section_heading l r.section r.strength r.name);
     println "";
     println "> ${r.text}";
     println "";
     println "- ${versions_name l}: ${scope_name l r.versions}";
-    let t := treatment_of x;
-    show_treatment l t
+    show_treatment l r.treatment
   )
 
 let {pub} in_document : ref document_id -> ref requirement_id -> bool / alloc, fail oom :=
@@ -166,15 +100,14 @@ let show_document : ref language -> ref document_id -> () / alloc, fail oom, log
     println "- ${edition l}: ${info.edition}";
     println "- ${maturity_name l}: ${maturity_note l info.maturity}";
     println "- URL: <${info.url}>";
-    let ids := all_requirements ();
-    list.each (show_if_in l d) ids
+    each_requirement (show_if_in l d)
   )
 
 let show_related : ref language -> ref requirement_id -> () / alloc, fail oom, log :=
   | l x -> (
     let r := requirement_of x;
     let info := document_of r.document;
-    println (reference l (pick l info.label) r.section r.strength (requirement_name x))
+    println (reference l (pick l info.label) r.section r.strength r.name)
   )
 
 let show_cited : ref language -> ref (list.list citation) -> () / alloc, fail oom, log :=

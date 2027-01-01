@@ -37,20 +37,22 @@ let {pub} version_scope := (
   | only_2_1
 )
 
-let {pub} requirement := (
-  document : document_id,
-  section : str,
-  strength : strength,
-  text : str,
-  versions : version_scope,
-)
-
 let {pub} treatment := (
   | met (citation, list.list citation)
   | partly (citation, list.list citation, bilingual)
   | host_duty bilingual
   | unaddressed bilingual
   | not_applicable bilingual
+)
+
+let {pub} requirement := (
+  name : str,
+  document : document_id,
+  section : str,
+  strength : strength,
+  text : str,
+  versions : version_scope,
+  treatment : treatment,
 )
 
 let {pub} decision := (
