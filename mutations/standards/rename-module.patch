@@ -1,0 +1,12 @@
+diff --git a/standards/effects.lyr b/standards/effects.lyr
+--- a/standards/effects.lyr
++++ b/standards/effects.lyr
+@@ -72,7 +72,7 @@ let {pub} consequence_of :
+     citations := cons (
+       proof "stranger_properties" "stranger_changes_nothing",
+       cons (
+-        proof "pkce" "oauth_2_1_requires_pkce",
++        proof "pkce2" "oauth_2_1_requires_pkce",
+         cons (
+           proof "owner_mismatch" "failed_check_changes_nothing",
+           cons (proof "owner_mismatch" "owner_wrong_verifier_changes_nothing", nil),

@@ -1,0 +1,12 @@
+diff --git a/standards/effects.lyr b/standards/effects.lyr
+--- a/standards/effects.lyr
++++ b/standards/effects.lyr
+@@ -7,7 +7,7 @@ let env.ids.(
+ let env.types.(bilingual, consequence, proof)
+ 
+ let {pub} all_effects : () -> list.list effect_id / alloc, fail oom :=
+-  | () -> cons (redirect_uri_omission, nil)
++  | () -> nil
+ 
+ let {pub} all_versions : () -> list.list oauth_version / alloc, fail oom :=
+   | () -> cons (oauth_2_0, cons (oauth_2_1, nil))

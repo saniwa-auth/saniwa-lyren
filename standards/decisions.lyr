@@ -1,0 +1,26 @@
+let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref))
+let env.std.(list, list.(cons, nil))
+let env.ids.(
+  code_reuse_revokes, decision_id, invalid_replay_keeps_tokens, mismatched_redirect_uri_is_invalid,
+)
+let env.types.(decision, proof)
+
+let {pub} all_decisions : () -> list.list decision_id / alloc, fail oom :=
+  | () -> cons (mismatched_redirect_uri_is_invalid, nil)
+
+let {pub} decision_of : ref decision_id -> decision / alloc, fail oom :=
+  | mismatched_redirect_uri_is_invalid -> (
+    title := (
+      en := "A mismatched `redirect_uri` is also an invalid parameter",
+      ja := "一致しない `redirect_uri` も不正なパラメーターとみなす",
+    ),
+    reason := (
+      en := "The rules do not revoke tokens when a replay has a mismatched `redirect_uri`. Section 7.5.3 of the OAuth 2.1 draft names only `code_verifier` and client authentication as examples of invalid parameters. The draft does not name `redirect_uri`. This decision is therefore an interpretation of this project.",
+      ja := "規則は、一致しない `redirect_uri` を含む再提示ではトークンを失効させません。OAuth 2.1 の草案の 7.5.3 節が不正なパラメーターの例に挙げるのは、`code_verifier` とクライアント認証だけです。草案は `redirect_uri` を名指ししていません。そのため、この判断はこのプロジェクトの解釈です。",
+    ),
+    requirements := cons (invalid_replay_keeps_tokens, cons (code_reuse_revokes, nil)),
+    citations := cons (
+      proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
+      cons (proof "examples" "wrong_redirect_replay_keeps_token", nil),
+    ),
+  )
