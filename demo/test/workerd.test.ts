@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 import { messages } from "../worker/src/messages.ts";
-import { Browser, fillCookies } from "./browser.ts";
+import { Browser, fillCookies, forgetSession, signInWith } from "./browser.ts";
 import * as client from "./client.ts";
 
 const port = Number(process.env["DEMO_PORT"] ?? 18917);
@@ -53,7 +53,8 @@ const storedSetup = (name: string): string => {
   throw new Error(`${name} is not in the local storage`);
 };
 
-before(async () => {
+const startServer = async (): Promise<void> => {
+  output = "";
   server = spawn(
     join(root, "node_modules/.bin/wrangler"),
     [
@@ -89,15 +90,22 @@ before(async () => {
     await sleep(200);
   }
   assert.equal((await send("/jwks")).status, 200);
+};
+
+const stopServer = async (): Promise<void> => {
+  if (server?.pid === undefined || server.exitCode !== null) return;
+  const closed = new Promise((resolve) => server.once("close", resolve));
+  process.kill(-server.pid, "SIGTERM");
+  await closed;
+};
+
+before(async () => {
+  await startServer();
   secret = storedSetup("client_secret");
 });
 
 after(async () => {
-  if (server?.pid !== undefined && server.exitCode === null) {
-    const closed = new Promise((resolve) => server.once("close", resolve));
-    process.kill(-server.pid, "SIGTERM");
-    await closed;
-  }
+  await stopServer();
   rmSync(state, { recursive: true, force: true });
 });
 
@@ -144,7 +152,7 @@ describe("workerd", () => {
     assert.equal(home.status, 200);
     const signIn = await browser.press(home, "Start the demo");
     assert.equal(signIn.status, 200, signIn.body);
-    const result = await browser.press(await browser.press(signIn, "Hanako"), "Allow");
+    const result = await browser.press(await signInWith(browser, signIn), "Allow");
     const tokens = await browser.press(result, "Exchange the code");
     assert.match(tokens.body, /The IdP accepted the code and issued tokens/, tokens.body);
   });
@@ -152,15 +160,16 @@ describe("workerd", () => {
   test("the demo from the start page, through its forms", async () => {
     const browser = newBrowser();
     const signedIn = async (decision: string) => {
+      forgetSession(browser);
       const signIn = await browser.press(await browser.open("/"), "Start the demo");
-      return browser.press(await browser.press(signIn, "Hanako"), decision);
+      return browser.press(await signInWith(browser, signIn), decision);
     };
 
     const result = await signedIn("Allow");
     assert.equal(result.url.pathname, "/client/callback", result.body);
     const tokens = await browser.press(result, "Exchange the code");
-    assert.match(tokens.body, /Verified with a key of the IdP/, tokens.body);
-    assert.match(tokens.body, /sub: <code>hanako<\/code>/);
+    assert.match(tokens.body, /<dt>Signature verification<\/dt><dd>Succeeded<\/dd>/, tokens.body);
+    assert.match(tokens.body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
     const again = await browser.press(tokens, "Send the used code again");
     assert.match(again.body, /The IdP refused the used code: <code>invalid_grant<\/code>/);
     assert.match(again.body, /The IdP refused the access token: <code>invalid_token<\/code> \(status 401\)/);
@@ -191,10 +200,10 @@ describe("workerd", () => {
   test("the demo in Japanese, with its images served as files", async () => {
     const browser = newBrowser();
     const signIn = await browser.press(await browser.open("/?lang=ja"), messages.ja.startDemo);
-    const result = await browser.press(await browser.press(signIn, "太郎 (Taro)"), "許可");
+    const result = await browser.press(await signInWith(browser, signIn, "taro", "ja"), "許可");
     const tokens = await browser.press(result, messages.ja.exchange);
     assert.match(tokens.body, /<html lang="ja">/, tokens.body);
-    assert.match(tokens.body, /IdP がアクセストークンを受け付けました。sub: <code>taro<\/code>/);
+    assert.match(tokens.body, /<dt>UserInfo の sub<\/dt><dd><code>taro<\/code>/);
     for (const name of ["/wordmark.svg", "/logo.svg"]) {
       const image = await send(name);
       assert.equal(image.status, 200, name);
@@ -229,7 +238,7 @@ describe("workerd", () => {
     const cookies = `${first.cookie}; ${second.cookie}`;
     for (const tab of [first, second]) {
       assert.equal((await client.login(send, tab, "hanako", cookies)).status, 200);
-      const target = client.location(await client.consent(send, tab, "allow", cookies));
+      const target = client.location(await client.consent(send, tab, "allow", `${cookies}; ${tab.session}`));
       const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
       assert.equal((await client.exchange(send, secret, form)).status, 200);
     }
@@ -255,6 +264,47 @@ describe("workerd", () => {
       const both = await Promise.all([client.exchange(send, secret, form), client.exchange(send, secret, form)]);
       assert.deepEqual(both.map((response) => response.status).sort(), [200, 400]);
     }
+  });
+
+  test("a session, prompt=none and a hint that workerd verifies", async () => {
+    const started = await client.start(send);
+    const signedIn = await client.login(send, started);
+    const session = client.sessionCookie(signedIn);
+    const cookies = `${started.cookie}; ${session}`;
+    const target = client.location(await client.consent(send, started, "allow", cookies));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = (await (await client.exchange(send, secret, form)).json()) as Record<string, string>;
+    const hint = token["id_token"] ?? "";
+
+    const silent = async (id_token_hint: string, cookie = session): Promise<string | null> => {
+      const parameters = { ...client.authorizationRequest(client.pkce().challenge), prompt: "none", id_token_hint };
+      const response = await send(client.authorizePath(parameters), { redirect: "manual", headers: { cookie } });
+      const redirected = client.location(response).searchParams;
+      return redirected.get("error") ?? (redirected.has("code") ? "code" : null);
+    };
+    assert.equal(await silent(hint), "code");
+    assert.equal(await silent(`${hint.slice(0, -40)}${"A".repeat(40)}`), "invalid_request");
+    assert.equal(await silent(hint, "__Host-lyren_session=forged"), "login_required");
+  });
+
+  test("a wrong password, and then the right one", async () => {
+    const started = await client.start(send);
+    const wrong = await client.login(send, started, "hanako", started.cookie, "lyren-taro");
+    assert.equal(wrong.status, 200);
+    assert.match(await wrong.text(), /The user name or the password is not correct\./);
+    assert.equal((await client.login(send, started)).status, 200);
+  });
+
+  test("a session is still there after the Durable Object has started again", async () => {
+    const started = await client.start(send);
+    const session = client.sessionCookie(await client.login(send, started));
+    await client.consent(send, started);
+    await stopServer();
+    await startServer();
+    const path = client.authorizePath(client.authorizationRequest(client.pkce().challenge));
+    const response = await send(path, { redirect: "manual", headers: { cookie: session } });
+    assert.ok(client.location(response).searchParams.has("code"));
+    assert.match(response.headers.get("set-cookie") ?? "", /^__Host-lyren_session=[\w-]{43}; .*Max-Age=86400$/);
   });
 
   test("refusals", async () => {

@@ -52,12 +52,14 @@ export type Started = {
   verifier: string;
   page: Response;
   html: string;
+  // Set by login, as a browser keeps the cookie.
+  session: string;
 };
 
 export const startedBy = async (page: Response, verifier: string): Promise<Started> => {
   const html = await page.text();
   const cookie = (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  return { request: hidden(html, "request"), binding: hidden(html, "binding"), cookie, verifier, page, html };
+  return { request: hidden(html, "request"), binding: hidden(html, "binding"), cookie, verifier, page, html, session: "" };
 };
 
 export const start = async (send: Send, extra: Record<string, string> = {}): Promise<Started> => {
@@ -66,14 +68,38 @@ export const start = async (send: Send, extra: Record<string, string> = {}): Pro
   return startedBy(page, verifier);
 };
 
-export const login = (send: Send, started: Started, user = "hanako", cookie = started.cookie): Promise<Response> =>
-  post(send, "/login", { request: started.request, binding: started.binding, user }, { cookie });
+export const passwords: Readonly<Record<string, string>> = { hanako: "lyren-hanako", taro: "lyren-taro" };
+
+const found = (response: Response): string | undefined =>
+  response.headers
+    .getSetCookie()
+    .find((cookie) => cookie.startsWith("__Host-lyren_session="))
+    ?.split(";")[0];
+
+export const login = async (
+  send: Send,
+  started: Started,
+  user = "hanako",
+  cookie = started.cookie,
+  password = passwords[user] ?? "",
+): Promise<Response> => {
+  const form = { request: started.request, binding: started.binding, username: user, password };
+  const response = await post(send, "/login", form, { cookie });
+  started.session = found(response) ?? started.session;
+  return response;
+};
+
+export const sessionCookie = (response: Response): string => {
+  const cookie = found(response);
+  if (cookie === undefined) throw new Error(`no session cookie, status ${response.status}`);
+  return cookie;
+};
 
 export const consent = (
   send: Send,
   started: Started,
   decision = "allow",
-  cookie = started.cookie,
+  cookie = [started.cookie, started.session].filter((part) => part !== "").join("; "),
 ): Promise<Response> =>
   post(send, "/consent", { request: started.request, binding: started.binding, decision }, { cookie });
 

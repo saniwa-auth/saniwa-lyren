@@ -21,7 +21,7 @@ declare module "*.abi.json" {
 type DurableObjectState = {
   readonly storage: {
     readonly sql: {
-      exec(query: string, ...bindings: (string | number)[]): { toArray(): Record<string, unknown>[] };
+      exec(query: string, ...bindings: (string | number | null)[]): { toArray(): Record<string, unknown>[] };
     };
     transactionSync<T>(run: () => T): T;
     getAlarm(): Promise<number | null>;
@@ -37,3 +37,8 @@ type DurableObjectNamespace = {
     clientSecret(): Promise<string>;
   };
 };
+
+// The Workers runtime adds this to Web Crypto.
+interface SubtleCrypto {
+  timingSafeEqual(one: ArrayBufferView, other: ArrayBufferView): boolean;
+}

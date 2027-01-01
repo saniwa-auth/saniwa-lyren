@@ -1,0 +1,68 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(encoding.base64, encoding.json.(json), text)
+let env.form
+let env.ids.(issuer_of, key_id_of, signing_algorithm_of, subject, subject_of)
+let env.session
+let env.session.(hint_claims, signature_broken, signature_check, signature_sound)
+let env.wire
+
+let {pub} reading := (
+  | unhinted
+  | hinted subject
+  | untrusted
+)
+
+let {pub} longest : u32 := 16384
+
+let {pub} read :
+  option string -> signature_check -> str -> str -> reading / alloc, fail oom :=
+  | none _ _ _ -> unhinted
+  | (some token) checked kid issuer -> (
+    let claimed := match checked with
+      | signature_sound  -> claims_of (string.view token)
+      | signature_broken -> none;
+    let own_key    := key_id_of "${kid}";
+    let own_issuer := issuer_of "${issuer}";
+    match session.hinted_subject checked (ref claimed) (ref own_key) (ref own_issuer) with
+      | some who -> hinted who
+      | none     -> untrusted
+  )
+
+let claims_of : str -> option hint_claims / alloc, fail oom :=
+  | token -> match text.cut "." token with
+    | none -> none
+    | some (head, rest) -> match text.cut "." rest with
+      | none -> none
+      | some (payload, _) -> match (decoded head, decoded payload) with
+        | (some header, some claimed) -> claims_from (ref header) (ref claimed)
+        | _                           -> none
+
+let decoded : str -> option json / alloc, fail oom :=
+  | part -> match form.from_base64 base64.url part with
+    | some written -> wire.read (string.view written)
+    | none         -> none
+
+let claims_from : ref json -> ref json -> option hint_claims / alloc, fail oom :=
+  | header claimed ->
+    match (wire.string_of "alg" header, wire.string_of "kid" header) with
+      | (some algorithm, some kid) -> (
+        match (wire.string_of "iss" claimed, wire.string_of "sub" claimed) with
+          | (some iss, some sub) ->
+            some (
+              session.hint_claims (
+                algorithm := signing_algorithm_of algorithm,
+                key       := key_id_of kid,
+                issuer    := issuer_of iss,
+                subject   := subject_of sub,
+              )
+            )
+          | _                    -> none
+      )
+      | _                          -> none

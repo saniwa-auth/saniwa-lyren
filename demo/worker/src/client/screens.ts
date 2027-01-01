@@ -52,7 +52,8 @@ export const home = (language: Language): Response => {
     language,
     words.homeTitle,
     html`<p>${words.homeIntroduction}</p><ol>${steps}</ol>
-${form("/client/start", [hidden("lang", language)], button(words.startDemo, true))}
+<div class="actions">${form("/client/start", [hidden("lang", language)], button(words.startDemo, true))}${form("/client/start", [hidden("lang", language), hidden("prompt", "login")], button(words.startAsAnother, false))}</div>
+<p>${words.signedInSkips}</p>
 <h2>${words.unregisteredTitle}</h2>
 <p>${words.unregisteredText}</p>
 ${link(`/authorize?${unregistered}`, words.unregisteredLink)}
@@ -134,14 +135,28 @@ const part = (token: string, index: number): string => {
 const utc = (seconds: number): string =>
   new Date(seconds * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
 
-const times = (claims: Tokens["claims"]): readonly Html[] =>
-  ["exp", "iat", "auth_time"].flatMap((name) => {
-    const value = claims[name];
-    // A Date holds no time further from 1970 than this many seconds.
-    return typeof value === "number" && Math.abs(value) <= 8.64e12
-      ? [html`<dt>${name}</dt><dd>${utc(value)}</dd>`]
-      : [];
-  });
+const fact = (label: string, value: Html | string): Html => html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
+
+const userInfoFact = (language: Language, answer: UserInfo): Html => {
+  const words = messages[language];
+  if ("subject" in answer) return fact(words.userInfoSubject, html`<code>${answer.subject}</code>`);
+  if ("refused" in answer) return fact(words.userInfo, refusal(language, answer.refused));
+  return fact(words.userInfo, words.userInfoMissing);
+};
+
+const timeClaims: readonly string[] = ["exp", "iat", "auth_time"];
+
+const time = (name: string, value: unknown): Html | string =>
+  // A Date holds no time further from 1970 than this many seconds.
+  timeClaims.includes(name) && typeof value === "number" && Math.abs(value) <= 8.64e12
+    ? html` <time datetime="${new Date(value * 1000).toISOString()}">${utc(value)}</time>`
+    : "";
+
+const claim = ([name, value]: readonly [string, unknown]): Html =>
+  html`<div class="claim"><dt>${name}</dt><dd>${typeof value === "string" ? value : JSON.stringify(value)}${time(name, value)}</dd></div>`;
+
+const fold = (summary: string, content: string): Html =>
+  html`<details class="ly-fold"><summary>${summary}</summary><pre>${content}</pre></details>`;
 
 export const exchanged = (
   id: AttemptId,
@@ -157,19 +172,16 @@ export const exchanged = (
     language,
     words.exchangeTitle,
     html`<p>${words.issued}</p>
-<dl><dt>${words.accessToken}</dt><dd>${abbreviated(tokens.accessToken)}</dd><dt>${words.expiresIn}</dt><dd>${tokens.expiresIn === undefined ? "" : words.seconds(tokens.expiresIn)}</dd><dt>${words.scope}</dt><dd>${tokens.scope ?? ""}</dd></dl>
-<h2>${words.idToken}</h2>
-<details class="ly-fold"><summary>${words.fullToken}</summary><pre>${tokens.idToken}</pre></details>
-<h2>${words.header}</h2>
-<pre>${part(tokens.idToken, 0)}</pre>
+<dl class="facts">${[
+      fact(words.signature, tokens.signatureVerified ? words.signatureVerified : words.signatureNotVerified),
+      userInfoFact(language, answer),
+      fact(words.accessToken, html`<code>${abbreviated(tokens.accessToken)}</code>`),
+      ...(tokens.expiresIn === undefined ? [] : [fact(words.expiresIn, words.seconds(tokens.expiresIn))]),
+      ...(tokens.scope === undefined ? [] : [fact(words.scope, html`<code>${tokens.scope}</code>`)]),
+    ]}</dl>
 <h2>${words.claims}</h2>
-<pre>${JSON.stringify(tokens.claims, null, 2)}</pre>
-<p>${words.times}</p>
-<dl>${times(tokens.claims)}</dl>
-<h2>${words.signature}</h2>
-<p>${tokens.signatureVerified ? words.signatureVerified : words.signatureNotVerified}</p>
-<h2>${words.userInfo}</h2>
-${userInfoResult(language, answer)}
+<dl class="facts">${Object.entries(tokens.claims).map(claim)}</dl>
+<div class="folds">${fold(words.header, part(tokens.idToken, 0))}${fold(words.fullToken, tokens.idToken)}</div>
 ${actions(language, id, Attempt.operations(attempt))}
 ${startAgain(language)}`,
     options,

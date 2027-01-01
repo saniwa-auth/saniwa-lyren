@@ -1,6 +1,8 @@
+import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { loadCore } from "../worker/src/core.ts";
+import { derive, type Derivation } from "../worker/src/password.ts";
 import type { Sql } from "../worker/src/store.ts";
 
 const generated = new URL("../worker/generated/", import.meta.url);
@@ -26,4 +28,17 @@ export const database = (): Sql => {
       }
     },
   };
+};
+
+const derived = new Map<string, Uint8Array>();
+
+// Most tests sign in, and each hash would take a fifth of a second.
+export const hashing = {
+  derive: async (input: Derivation): Promise<Uint8Array> => {
+    const key = JSON.stringify(input);
+    const known = derived.get(key) ?? derive(input);
+    derived.set(key, known);
+    return known;
+  },
+  equal: (one: Uint8Array, other: Uint8Array): boolean => timingSafeEqual(one, other),
 };

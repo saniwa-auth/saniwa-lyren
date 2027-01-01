@@ -4,14 +4,14 @@ let env.core.(
   effect.(fail, state),
   failure.(bounds, oom),
   mem.(alloc, mut, ref),
-  num.(i64, u8, u32),
+  num.(u8, u32),
   option.(none, option, some),
-  result.(err, ok),
   text.(bytes, str, string),
 )
 let env.std.(
-  encoding.base64, encoding.json,
-  encoding.json.(flag, items, json, members, null, text, whole),
+  encoding.base64,
+  encoding.json,
+  encoding.json.(flag, items, json, members, null, text),
   list,
   list.(cons, list, nil),
   text,
@@ -19,28 +19,56 @@ let env.std.(
 let env.clock
 let env.form
 let env.grant
+let env.hint
 let env.grant.(
-  access, client_refused, code, exchange_result, grant_refused, issued, presentation,
-  replayed, request_refused,
+  access,
+  client_refused,
+  code,
+  exchange_result,
+  grant_refused,
+  issued,
+  presentation,
+  replayed,
+  request_refused,
 )
-let env.login
 let env.locale
-let env.locale.(english, language)
-let env.login.(login, signed_in)
+let env.locale.(language)
+let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
 let env.ids.(
-  browser_key_of, client_id_of, client_state, client_state_of, code_challenge_of,
-  code_key, code_key_of, code_text, instant, length, nonce, nonce_of, redirect_uri,
-  redirect_uri_of, request_key, request_key_of, request_text, seconds, state_text,
-  subject, subject_text, token_key, token_key_of, token_text, verifier_digest,
+  username,
+  client_id_of,
+  code_key,
+  code_key_of,
+  code_text,
+  instant,
+  length,
+  redirect_uri,
+  redirect_uri_of,
+  subject,
+  subject_text,
+  token_key,
+  token_key_of,
+  token_text,
+  verifier_digest,
   verifier_digest_of,
 )
-let env.page
 let env.redemption.(client_accepted, client_check, client_rejected)
 let env.registry
 let env.reply
 let env.rows
+let env.session.(session)
 let env.wire
 let env.words
+let env.shared
+let env.shared.(
+  error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup,
+  wanted, word, member_at, digest_at, fresh_part, env_part, stored, outcome,
+  unchanged, broken, named,
+)
+let env.signin
+let env.signin.(sign_in_form, after_request, sign_in_plan, sign_in, answered)
+let env.authorize
+let env.authorize.(authorize)
 
 let request := (
   method        : string,
@@ -51,6 +79,7 @@ let request := (
   authorization : option string,
   cookie        : option string,
   language      : option string,
+  source        : string,
 )
 
 let token_request := (
@@ -64,13 +93,19 @@ let token_request := (
 let intent := (
   | discover
   | publish_keys
-  | start_request (list (string, string))
-  | choose        (string, string, string, string)
-  | answer        (string, string, string, bool)
+  | start_request (list (string, string), option string)
+  | choose        sign_in_form
+  | answer        (string, string, string, consent_decision, option string)
   | exchange_code token_request
   | read_user     string
   | settled       json
 )
+
+// The host gives the sender as a keyed digest, and never as an address.
+let source_in : ref json -> string / alloc, fail oom :=
+  | input -> match wire.string_of "source" input with
+    | some value -> value
+    | none       -> ""
 
 let request_of : ref json -> option request / alloc, fail oom :=
   | input -> match (wire.string_of "method" input, wire.string_of "path" input) with
@@ -87,20 +122,12 @@ let request_of : ref json -> option request / alloc, fail oom :=
               authorization := wire.string_of "authorization" input,
               cookie        := wire.string_of "cookie"        input,
               language      := wire.string_of "accept_language" input,
+              source        := source_in input,
             )
           )
         | _                       -> none
     )
     | _                        -> none
-
-let error_page : language -> str -> json / alloc, fail oom :=
-  | shown message -> (
-    let body := page.failure (ref shown) (words.refused_title (ref shown)) message;
-    reply.page 400 nil body
-  )
-
-let stale_page : language -> json / alloc, fail oom :=
-  | shown -> error_page shown (words.stale (ref shown))
 
 let accepted : ref request -> language :=
   | asked -> locale.preferred (ref asked.language)
@@ -128,12 +155,6 @@ let interpret : ref request -> intent / alloc, fail oom :=
     | "/userinfo"  -> get_or_post asked (user_intent asked)
     | _            -> settled (missing_page (accepted asked))
 
-let failure_page : i64 -> language -> str -> list json -> json / alloc, fail oom :=
-  | status shown title more -> (
-    let body := page.failure (ref shown) title (words.not_completed (ref shown));
-    reply.page status more body
-  )
-
 let missing_page : language -> json / alloc, fail oom :=
   | shown -> failure_page 404 shown (words.not_found_title (ref shown)) nil
 
@@ -157,14 +178,17 @@ let get_or_post : ref request -> intent -> intent / alloc, fail oom :=
 
 let authorization_intent : ref request -> intent / alloc, fail oom :=
   | asked -> match string.view asked.method with
-    | "GET"  -> authorization_of (accepted asked) (form.parse (string.view asked.query))
-    | "POST" -> authorization_of (accepted asked) (submitted asked)
+    | "GET"  -> authorization_of asked (form.parse (string.view asked.query))
+    | "POST" -> authorization_of asked (submitted asked)
     | _      -> not_allowed asked "GET, POST"
 
 let authorization_of :
-  language -> option (list (string, string)) -> intent / alloc, fail oom :=
-  | _ (some pairs) -> start_request pairs
-  | shown none     -> settled (error_page shown (words.malformed (ref shown)))
+  ref request -> option (list (string, string)) -> intent / alloc, fail oom :=
+  | asked (some pairs) -> start_request (pairs, session_in (ref asked.cookie))
+  | asked none         -> (
+    let shown := accepted asked;
+    settled (error_page shown (words.malformed (ref shown)))
+  )
 
 let submitted : ref request -> option (list (string, string)) / alloc, fail oom :=
   | asked -> match form_type (ref asked.content_type) with
@@ -184,8 +208,9 @@ let form_type : ref (option string) -> bool :=
   | none         -> false
   | (some value) -> form.is_form (string.view value)
 
-// Each request has a cookie of its own, so one sign-in never replaces that of another tab.
-let cookie_prefix : str := "__Host-lyren_login_"
+let session_in : ref (option string) -> option string / alloc, fail oom :=
+  | none          -> none
+  | (some header) -> form.cookie session_cookie (string.view header)
 
 // The form names the cookie, since plan cannot hash. decide checks the name again.
 let browser_of : str -> ref (option string) -> option string / alloc, fail oom :=
@@ -197,6 +222,12 @@ let browser_of : str -> ref (option string) -> option string / alloc, fail oom :
       form.cookie (string.view name) (string.view header)
     )
 
+// A field that is left out is a wrong one, so the screen comes back and not a refusal.
+let typed : str -> ref (list (string, string)) -> string / alloc, fail oom :=
+  | name pairs -> match form.value_of name pairs with
+    | some value -> value
+    | none       -> ""
+
 let sign_in_intent : ref request -> intent / alloc, fail oom :=
   | asked -> match form_of asked with
     | none -> stale_request asked
@@ -206,12 +237,20 @@ let sign_in_intent : ref request -> intent / alloc, fail oom :=
         form.value_of "binding" (ref pairs)
       ) with
         | (some id, some binding) -> (
-          match (
-            browser_of (string.view binding) (ref asked.cookie),
-            form.value_of "user" (ref pairs)
-          ) with
-            | (some browser, some user) -> choose (id, binding, browser, user)
-            | _                         -> stale_request asked
+          match browser_of (string.view binding) (ref asked.cookie) with
+            | some browser ->
+              choose (
+                sign_in_form (
+                  request  := id,
+                  binding  := binding,
+                  browser  := browser,
+                  username := typed "username" (ref pairs),
+                  password := typed "password" (ref pairs),
+                  session  := session_in (ref asked.cookie),
+                  source   := "${string.view asked.source}",
+                )
+              )
+            | none         -> stale_request asked
         )
         | _                       -> stale_request asked
 
@@ -230,8 +269,14 @@ let consent_intent : ref request -> intent / alloc, fail oom :=
           ) with
             | (some browser, some decision) -> (
               match string.view decision with
-                | "allow" -> answer (id, binding, browser, true)
-                | "deny"  -> answer (id, binding, browser, false)
+                | "allow" ->
+                  answer (
+                    id, binding, browser, consent_allowed, session_in (ref asked.cookie)
+                  )
+                | "deny"  ->
+                  answer (
+                    id, binding, browser, consent_denied, session_in (ref asked.cookie)
+                  )
                 | _       -> stale_request asked
             )
             | _                             -> stale_request asked
@@ -304,28 +349,37 @@ let user_intent : ref request -> intent / alloc, fail oom :=
         reply.plain 401 (cons (reply.header "WWW-Authenticate" "Bearer", nil)) ""
       )
 
-let lookup : str -> i64 -> json / alloc, fail oom :=
-  | table index ->
+// The host checks the signature of a hint before decide, since Wasm has no key.
+let verification :
+  option string -> list (string, json) / alloc, fail oom :=
+  | none         -> nil
+  | (some token) -> match form.spelled 1 hint.longest true (string.view token) with
+    | true  -> cons (("verify", text token), nil)
+    | false -> nil
+
+let authorization_plan :
+  list (string, json) -> option string -> json / alloc, fail oom :=
+  | more none        ->
+    members (cons (("digests", items nil), cons (("lookups", items nil), more)))
+  | more (some held) ->
     members (
-      cons (wire.field "table" table, cons (wire.number_field "digest" index, nil))
+      cons (
+        ("digests", items (cons (word held, nil))),
+        cons (("lookups", items (cons (lookup "session" 0, nil))), more)
+      )
     )
-
-let wanted : list json -> list json -> json / alloc, fail oom :=
-  | digests lookups ->
-    members (cons (("digests", items digests), cons (("lookups", items lookups), nil)))
-
-let word : string -> json / alloc, fail oom :=
-  | value -> text value
 
 let optional_word : option string -> list json / alloc, fail oom :=
   | (some value) -> cons (word value, nil)
   | none         -> nil
 
 let planned : intent -> json / alloc, fail oom :=
-  | choose (id, _, browser, _) ->
-    wanted (cons (word id, cons (word browser, nil))) (cons (lookup "login" 0, nil))
-  | answer (id, _, browser, _) ->
-    wanted (cons (word id, cons (word browser, nil))) (cons (lookup "login" 0, nil))
+  | (start_request (pairs, held)) ->
+    authorization_plan (
+      verification (form.value_of "id_token_hint" (ref pairs))
+    ) held
+  | (choose given) -> sign_in_plan (ref given)
+  | (answer (id, _, browser, _, held)) -> after_request id browser held
   | exchange_code (
     token_request (
       client       := _,
@@ -341,81 +395,23 @@ let planned : intent -> json / alloc, fail oom :=
   | read_user token -> wanted (cons (word token, nil)) (cons (lookup "token" 0, nil))
   | _               -> wanted nil nil
 
-let member_at : str -> u32 -> ref json -> option (ref json) :=
-  | name index input -> match json.member name input with
-    | some found -> json.item index found
-    | none       -> none
-
-let digest_at : u32 -> ref json -> option string :=
-  | index input -> match member_at "digests" index input with
-    | some found -> (
-      match found with
-        | text value -> some "${value}"
-        | _          -> none
-    )
-    | none -> none
-
-let fresh_part : str -> u32 -> ref json -> option string :=
-  | name index input -> match member_at "fresh" index input with
-    | some found -> wire.string_of name found
-    | none       -> none
-
-let env_part : str -> ref json -> option string :=
-  | name input -> match json.member "env" input with
-    | some found -> wire.string_of name found
-    | none       -> none
-
 let now_of : ref json -> option instant :=
   | input -> match wire.number_of "now" input with
     | some value -> clock.instant_at value
     | none       -> none
 
-let stored : str -> str -> json -> ref instant -> json / alloc, fail oom :=
-  | table key value expires_at ->
-    members (
-      cons (
-        wire.field "table" table,
-        cons (
-          wire.field "key" key,
-          cons (
-            ("value", value),
-            cons (wire.number_field "expires_at" (seconds expires_at), nil)
-          )
-        )
-      )
-    )
-
-let outcome : list json -> json -> json / alloc, fail oom :=
-  | writes result ->
-    members (cons (("writes", items writes), cons (("result", result), nil)))
-
-let unchanged : json -> json / alloc, fail oom :=
-  | result -> outcome nil result
-
-// Also the answer of the API paths, which have no reader of either language.
-let broken : () -> json / alloc, fail oom :=
-  | () -> unchanged (failure_page 500 english (words.server_title (ref english)) nil)
-
-let accept_of : ref json -> option string :=
-  | input -> match json.member "request" input with
-    | some found -> wire.string_of "accept_language" found
-    | none       -> none
-
-let fallback : ref json -> language / alloc :=
-  | input -> (
-    let header := accept_of input;
-    locale.preferred (ref header)
-  )
-
 let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom :=
   | (settled response) _ _ _ -> unchanged response
   | discover issuer _ _      -> unchanged (reply.public_data (discovery issuer))
   | publish_keys _ _ input   -> keys input
-  | (start_request pairs) issuer now input -> authorize (ref pairs) issuer now input
-  | (choose (id, binding, _, user)) _ now input ->
-    sign_in (string.view id) (string.view binding) (string.view user) now input
-  | (answer (_, binding, _, allowed)) issuer now input ->
-    consented (string.view binding) allowed issuer now input
+  | (start_request (pairs, cookie)) issuer now input ->
+    authorize (ref pairs) (ref cookie) issuer now input
+  | (choose submitted_form) issuer now input ->
+    sign_in (ref submitted_form) issuer now input
+  | (answer (id, binding, _, decision, cookie)) issuer now input ->
+    answered (string.view id) (string.view binding) (
+      ref cookie
+    ) decision issuer now input
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
   | (read_user _) _ now input              -> user_info now input
 
@@ -469,6 +465,15 @@ let supported : () -> list (string, json) / alloc, fail oom :=
     )
   )
 
+let prompts : () -> json / alloc, fail oom :=
+  | () ->
+    items (
+      cons (
+        text "none",
+        cons (text "login", cons (text "consent", cons (text "select_account", nil)))
+      )
+    )
+
 let locales : () -> json / alloc, fail oom :=
   | () -> items (cons (text "ja", cons (text "en", nil)))
 
@@ -497,7 +502,10 @@ let switches : () -> list (string, json) / alloc, fail oom :=
           ("request_uri_parameter_supported", flag false),
           cons (
             ("authorization_response_iss_parameter_supported", flag true),
-            cons (("ui_locales_supported", locales ()), nil)
+            cons (
+              ("ui_locales_supported", locales ()),
+              cons (("prompt_values_supported", prompts ()), nil)
+            )
           )
         )
       )
@@ -531,292 +539,6 @@ let keys : ref json -> json / alloc, fail oom :=
         )
     )
     | _                        -> broken ()
-
-let is_only : str -> str -> ref (list (string, string)) -> bool / alloc, fail oom :=
-  | name expected pairs -> match form.count name pairs with
-    | 1 -> matches expected (form.value_of name pairs)
-    | _ -> false
-
-let matches : str -> option string -> bool :=
-  | _ none                -> false
-  | expected (some value) -> decide_bool (string.view value = expected)
-
-let echoed : ref (list (string, string)) -> option client_state / alloc, fail oom :=
-  | pairs -> match form.count "state" pairs with
-    | 1 -> state_of (form.value_of "state" pairs)
-    | _ -> none
-
-let state_of : option string -> option client_state :=
-  | (some value) -> some (client_state_of value)
-  | none         -> none
-
-// The registered redirect URI has no query of its own, so the parameters start with ?.
-let returned :
-  str -> str -> ref (option client_state) -> str -> list json ->
-    json / alloc, fail oom :=
-  | name value state issuer more -> (
-    let told       := form.encoded value;
-    let from       := form.encoded issuer;
-    let kept       := state_query state;
-    let registered := registry.redirect_uri issuer;
-    let location   := "${registered}?${name}=${told}&iss=${from}${kept}";
-    reply.redirect (string.view location) more
-  )
-
-let state_query : ref (option client_state) -> string / alloc, fail oom :=
-  | none -> ""
-  | (some value) -> (
-    let told := form.encoded (state_text value);
-    "&state=${told}"
-  )
-
-let authorize :
-  ref (list (string, string)) -> str -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | pairs issuer now input -> (
-    let locales := form.value_of "ui_locales" pairs;
-    let header  := accept_of input;
-    let shown   := locale.chosen (ref locales) (ref header);
-    match is_only "client_id" registry.client_name pairs with
-      | false -> unchanged (error_page shown (words.unregistered_client (ref shown)))
-      | true  -> (
-        let registered := registry.redirect_uri issuer;
-        match is_only "redirect_uri" (string.view registered) pairs with
-          | false ->
-            unchanged (error_page shown (words.unregistered_redirect (ref shown)))
-          | true  -> (
-            let state := echoed pairs;
-            match flaw pairs with
-              | some error ->
-                unchanged (returned "error" (string.view error) (ref state) issuer nil)
-              | none -> started pairs state issuer shown now input
-          )
-      )
-  )
-
-let flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.duplicated pairs with
-    | true  -> some "invalid_request"
-    | false -> match form.value_of "request" pairs with
-      | some _ -> some "request_not_supported"
-      | none   -> match form.value_of "request_uri" pairs with
-        | some _ -> some "request_uri_not_supported"
-        | none   -> type_flaw pairs
-
-let type_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.value_of "response_type" pairs with
-    | none -> some "invalid_request"
-    | some kind -> match string.view kind with
-      | "code" -> mode_flaw pairs
-      | _      -> some "unsupported_response_type"
-
-let mode_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.value_of "response_mode" pairs with
-    | none -> scope_flaw pairs
-    | some mode -> match string.view mode with
-      | "query" -> scope_flaw pairs
-      | _       -> some "invalid_request"
-
-let scope_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.value_of "scope" pairs with
-    | none -> some "invalid_scope"
-    | some scope -> match form.has_word "openid" (string.view scope) with
-      | false -> some "invalid_scope"
-      | true  -> prompt_flaw pairs
-
-let prompt_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.value_of "prompt" pairs with
-    | none -> challenge_flaw pairs
-    | some prompt -> match form.has_word "none" (string.view prompt) with
-      | false -> challenge_flaw pairs
-      | true  -> match string.view prompt with
-        | "none" -> some "login_required"
-        | _      -> some "invalid_request"
-
-let challenge_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs ->
-    match (
-      form.value_of "code_challenge" pairs,
-      form.value_of "code_challenge_method" pairs
-    ) with
-      | (some challenge, some method) -> (
-        match (
-          string.view method,
-          form.spelled 43 43 false (string.view challenge)
-        ) with
-          | ("S256", true) -> nonce_flaw pairs
-          | _              -> some "invalid_request"
-      )
-      | _                             -> some "invalid_request"
-
-// The ID Token carries the nonce and is built inside the 1 MiB heap of one Wasm call.
-let longest_nonce : u32 := 512
-
-let nonce_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match form.value_of "nonce" pairs with
-    | none       -> none
-    | some value -> nonce_length (str.len (string.view value))
-
-let nonce_length : u32 -> option string / alloc, fail oom :=
-  | length when length ≤ longest_nonce -> none
-  | _                                  -> some "invalid_request"
-
-let head_of : str -> string / alloc :=
-  | digest -> match str.slice 0 16 digest with
-    | ok part -> "${part}"
-    | err _   -> ""
-
-let names_request : str -> str -> bool / alloc :=
-  | binding digest -> (
-    let head := head_of digest;
-    decide_bool (string.view head = binding)
-  )
-
-let started :
-  ref (list (string, string)) -> option client_state -> str -> language ->
-    ref instant -> ref json -> json / alloc, fail oom :=
-  | pairs state issuer shown now input ->
-    match (form.value_of "code_challenge" pairs, fresh_part "value" 0 input) with
-      | (some challenge, some id) -> (
-        match (fresh_part "digest" 0 input, fresh_part "value" 1 input) with
-          | (some key, some cookie) -> (
-            match fresh_part "digest" 1 input with
-              | none -> broken ()
-              | some browser -> (
-                let asked := login.requested (registry.client ()) (
-                  redirect_uri_of (registry.redirect_uri issuer)
-                ) state (
-                  nonce_of_parameter (form.value_of "nonce" pairs)
-                ) (code_challenge_of challenge);
-                match login.begin (browser_key_of browser) asked shown now with
-                  | none -> broken ()
-                  | some opened -> (
-                    let binding := head_of (string.view key);
-                    sign_in_page (string.view id) (
-                      string.view binding
-                    ) (string.view cookie) (request_key_of key) (ref opened)
-                  )
-              )
-          )
-          | _                       -> broken ()
-      )
-      | _                         -> broken ()
-
-let nonce_of_parameter : option string -> option nonce :=
-  | (some value) -> some (nonce_of value)
-  | none         -> none
-
-let login_cookie : str -> str -> str -> json / alloc, fail oom :=
-  | binding value lifetime -> (
-    let jar :=
-      "${cookie_prefix}${binding}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${lifetime}";
-    reply.header "Set-Cookie" (string.view jar)
-  )
-
-let sign_in_page :
-  str -> str -> str -> request_key -> ref login -> json / alloc, fail oom :=
-  | id binding cookie key opened -> (
-    let body     := page.sign_in (ref opened.language) id binding registry.client_name;
-    let header   := login_cookie binding cookie "600";
-    let response := reply.page 200 (cons (header, nil)) body;
-    let row      := stored "login" (
-      request_text (ref key)
-    ) (rows.login_row opened) (ref opened.expires_at);
-    outcome (cons (row, nil)) response
-  )
-
-let held_login : ref json -> option login / alloc, fail oom :=
-  | input -> match member_at "rows" 0 input with
-    | some row -> rows.login_from_row row
-    | none     -> none
-
-let user_name : ref language -> str -> str :=
-  | shown "hanako" -> words.hanako shown
-  | shown _        -> words.taro   shown
-
-let sign_in : str -> str -> str -> ref instant -> ref json -> json / alloc, fail oom :=
-  | id binding user now input -> match (held_login input, registry.user user) with
-    | (some held, some who) -> (
-      match (digest_at 0 input, digest_at 1 input) with
-        | (some key, some browser) -> (
-          match names_request binding (string.view key) with
-            | false -> unchanged (stale_page (locale.copy_language (ref held.language)))
-            | true  -> (
-              let cookie := browser_key_of browser;
-              match login.choose_user (ref held) (ref cookie) who now with
-                | none ->
-                  unchanged (stale_page (locale.copy_language (ref held.language)))
-                | some next -> (
-                  let name := user_name (ref next.language) user;
-                  let body := page.consent (
-                    ref next.language
-                  ) id binding registry.client_name name;
-                  let response := reply.page 200 nil body;
-                  let row      := stored "login" (string.view key) (
-                    rows.login_row (ref next)
-                  ) (ref next.expires_at);
-                  outcome (cons (row, nil)) response
-                )
-            )
-        )
-        | _                        -> broken ()
-    )
-    | _                     -> unchanged (stale_page (fallback input))
-
-// An answered request needs its cookie no more.
-let cleared : str -> list json / alloc, fail oom :=
-  | binding -> cons (login_cookie binding "" "0", nil)
-
-let consented :
-  str -> bool -> str -> ref instant -> ref json -> json / alloc, fail oom :=
-  | binding allowed issuer now input -> match held_login input with
-    | none -> unchanged (stale_page (fallback input))
-    | some held -> match (digest_at 0 input, digest_at 1 input) with
-      | (some key, some browser) -> (
-        match names_request binding (string.view key) with
-          | false -> unchanged (stale_page (locale.copy_language (ref held.language)))
-          | true  -> (
-            let cookie := browser_key_of browser;
-            match login.answer_consent (ref held) (ref cookie) now with
-              | none ->
-                unchanged (stale_page (locale.copy_language (ref held.language)))
-              | some (signed_in (next := next, who := who, auth_time := auth_time)) -> (
-                let row := stored "login" (string.view key) (
-                  rows.login_row (ref next)
-                ) (ref next.expires_at);
-                match allowed with
-                  | false -> (
-                    let response := returned "error" "access_denied" (
-                      ref next.asked.state
-                    ) issuer (cleared binding);
-                    outcome (cons (row, nil)) response
-                  )
-                  | true  ->
-                    granted binding row (ref next) who auth_time issuer now input
-              )
-          )
-      )
-      | _                        -> broken ()
-
-let granted :
-  str -> json -> ref login -> subject -> instant -> str -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | binding row next who auth_time issuer now input ->
-    match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
-      | (some value, some key) -> (
-        match grant.issue (ref next.asked) who auth_time now with
-          | none -> broken ()
-          | some issued_code -> (
-            let kept := stored "code" (string.view key) (
-              rows.code_row (ref issued_code)
-            ) (ref issued_code.expires_at);
-            let response := returned "code" (string.view value) (
-              ref next.asked.state
-            ) issuer (cleared binding);
-            outcome (cons (kept, cons (row, nil))) response
-          )
-      )
-      | _                      -> broken ()
 
 let authentication_of : str -> str -> str -> client_check :=
   | client presented registered ->

@@ -14,6 +14,8 @@ export type Messages = {
   readonly homeIntroduction: string;
   readonly homeSteps: readonly [string, string, string];
   readonly startDemo: string;
+  readonly startAsAnother: string;
+  readonly signedInSkips: string;
   readonly unregisteredTitle: string;
   readonly unregisteredText: string;
   readonly unregisteredLink: string;
@@ -38,15 +40,15 @@ export type Messages = {
   readonly expiresIn: string;
   readonly seconds: (seconds: number) => string;
   readonly scope: string;
-  readonly idToken: string;
   readonly fullToken: string;
   readonly header: string;
   readonly claims: string;
-  readonly times: string;
   readonly signature: string;
   readonly signatureVerified: string;
   readonly signatureNotVerified: string;
   readonly userInfo: string;
+  readonly userInfoSubject: string;
+  readonly userInfoMissing: string;
   readonly userInfoAccepted: (subject: Html) => Html;
   readonly userInfoRefused: (refusal: Html) => Html;
   readonly userInfoUnavailable: string;
@@ -85,11 +87,13 @@ export const messages: Readonly<Record<Language, Messages>> = {
     homeIntroduction:
       "Lyren で実装した OpenID Provider (IdP) と、そのログインを利用するクライアントのデモです。PKCE を使う認可コードフローで動作します。",
     homeSteps: [
-      "架空の利用者を選択してログインする",
+      "デモ用のユーザー名とパスワードでログインする",
       "クライアントへの情報の提供を許可する",
       "認可コードを交換し、ID Token を確認する",
     ],
     startDemo: "デモを開始",
+    startAsAnother: "別の利用者でログイン",
+    signedInSkips: "ログイン中は、ログインと同意の画面を省略します。",
     unregisteredTitle: "登録外の redirect_uri",
     unregisteredText:
       "登録されていない redirect_uri を指定した認可リクエストを送信します。IdP はエラーを表示し、指定された URL へは転送しません。",
@@ -117,15 +121,15 @@ export const messages: Readonly<Record<Language, Messages>> = {
     expiresIn: "有効期間",
     seconds: (seconds) => `${seconds}秒`,
     scope: "スコープ",
-    idToken: "ID Token",
-    fullToken: "全文を表示",
-    header: "ヘッダー",
-    claims: "クレーム",
-    times: "時刻の項目 (UTC)",
+    fullToken: "ID Token の全文",
+    header: "ID Token のヘッダー",
+    claims: "ID Token のクレーム",
     signature: "署名の検証",
-    signatureVerified: "IdP の JWKS の鍵で検証に成功しました。",
-    signatureNotVerified: "IdP の JWKS の鍵で検証できませんでした。",
+    signatureVerified: "成功",
+    signatureNotVerified: "失敗",
     userInfo: "UserInfo",
+    userInfoSubject: "UserInfo の sub",
+    userInfoMissing: "取得失敗",
     userInfoAccepted: (subject) => html`IdP がアクセストークンを受け付けました。sub: ${subject}`,
     userInfoRefused: (refusal) => html`IdP がアクセストークンを拒否しました: ${refusal}`,
     userInfoUnavailable: "UserInfo の結果を取得できませんでした。",
@@ -177,11 +181,13 @@ export const messages: Readonly<Record<Language, Messages>> = {
     homeIntroduction:
       "This is a demo of an OpenID Provider (IdP) written in Lyren and a client that uses its sign-in. It runs the authorization code flow with PKCE.",
     homeSteps: [
-      "Choose a fictitious user and sign in",
+      "Sign in with the user name and password of a demo user",
       "Allow the client to receive information",
       "Exchange the authorization code and check the ID Token",
     ],
     startDemo: "Start the demo",
+    startAsAnother: "Sign in as another user",
+    signedInSkips: "While you are signed in, the sign-in and consent screens are skipped.",
     unregisteredTitle: "Unregistered redirect_uri",
     unregisteredText:
       "This sends an authorization request with a redirect_uri that is not registered. The IdP shows an error and does not redirect to that URL.",
@@ -209,15 +215,15 @@ export const messages: Readonly<Record<Language, Messages>> = {
     expiresIn: "Expires in",
     seconds: (seconds) => `${seconds} seconds`,
     scope: "Scope",
-    idToken: "ID Token",
-    fullToken: "Show the full token",
-    header: "Header",
-    claims: "Claims",
-    times: "Time claims (UTC)",
+    fullToken: "Full ID Token",
+    header: "ID Token header",
+    claims: "ID Token claims",
     signature: "Signature verification",
-    signatureVerified: "Verified with a key of the IdP's JWKS.",
-    signatureNotVerified: "Could not be verified with a key of the IdP's JWKS.",
+    signatureVerified: "Succeeded",
+    signatureNotVerified: "Failed",
     userInfo: "UserInfo",
+    userInfoSubject: "UserInfo sub",
+    userInfoMissing: "Unavailable",
     userInfoAccepted: (subject) => html`The IdP accepted the access token. sub: ${subject}`,
     userInfoRefused: (refusal) => html`The IdP refused the access token: ${refusal}`,
     userInfoUnavailable: "The UserInfo result could not be obtained.",

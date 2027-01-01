@@ -3,7 +3,7 @@ let env.core.(
   effect.(fail),
   failure.(oom),
   mem.(alloc, ref),
-  num.(i64),
+  num.(i64, u32),
   option.(none, option, some),
   text.(str, string),
 )
@@ -56,8 +56,50 @@ let {pub} client_state := (
   | client_state_of string
 )
 
+let {pub} session_key := (
+  | session_key_of string
+)
+
+let {pub} username := (
+  | username_of string
+)
+
+let {pub} password := (
+  | password_of string
+)
+
+let {pub} issuer := (
+  | issuer_of string
+)
+
+let {pub} key_id := (
+  | key_id_of string
+)
+
+let {pub} signing_algorithm := (
+  | signing_algorithm_of string
+)
+
 let {pub} instant := (
   | instant_of i64
+)
+
+let {pub} attempts := (
+  | attempts_of i64
+)
+
+let {pub} round := (
+  | round_of i64
+)
+
+let {pub} room := (
+  | room_left
+  | exhausted
+)
+
+let {pub} fit := (
+  | fitting
+  | oversized
 )
 
 let {pub} duration := (
@@ -72,6 +114,11 @@ let {pub} comparison := (
 let {pub} standing := (
   | unexpired
   | lapsed
+)
+
+let {pub} recency := (
+  | recent
+  | outdated
 )
 
 let {pub} client_text : ref client_id -> str :=
@@ -110,6 +157,72 @@ let {pub} scope_text : ref scope -> str :=
 let {pub} state_text : ref client_state -> str :=
   | (client_state_of value) -> string.view value
 
+let {pub} session_text : ref session_key -> str :=
+  | (session_key_of value) -> string.view value
+
+let {pub} username_text : ref username -> str :=
+  | (username_of value) -> string.view value
+
+let {pub} password_text : ref password -> str :=
+  | (password_of value) -> string.view value
+
+// In bytes, which bounds what is handed to the hash.
+let {pub} longest_password : u32 := 256
+
+let {pub} password_fit : ref password -> fit :=
+  | (password_of value) -> fit_length (str.len (string.view value))
+
+let fit_length : u32 -> fit :=
+  | length when length ≤ longest_password -> fitting
+  | _                                     -> oversized
+
+let {pub} attempts_made : ref attempts -> i64 :=
+  | (attempts_of value) -> value
+
+let {pub} copy_attempts : ref attempts -> attempts :=
+  | value -> attempts_of (attempts_made value)
+
+let {pub} one_more : ref attempts -> attempts :=
+  | value -> attempts_of (attempts_made value + 1)
+
+let {pub} one_less : ref attempts -> attempts :=
+  | value -> attempts_of (attempts_made value - 1)
+
+let {pub} round_count : ref round -> i64 :=
+  | (round_of value) -> value
+
+let {pub} copy_round : ref round -> round :=
+  | value -> round_of (round_count value)
+
+let {pub} next_round : ref round -> round :=
+  | value -> round_of (round_count value + 1)
+
+let {pub} compare_round : ref round -> ref round -> comparison :=
+  | one other -> same_figure (round_count one) (round_count other)
+
+let {pub} compare_instant : ref instant -> ref instant -> comparison :=
+  | one other -> same_figure (seconds one) (seconds other)
+
+let same_figure : i64 -> i64 -> comparison :=
+  | one other when one = other -> alike
+  | _ _                        -> unalike
+
+let {pub} room_under : ref attempts -> ref attempts -> room :=
+  | made bound -> room_between (attempts_made made) (attempts_made bound)
+
+let room_between : i64 -> i64 -> room :=
+  | made bound when made < bound -> room_left
+  | _ _                          -> exhausted
+
+let {pub} issuer_text : ref issuer -> str :=
+  | (issuer_of value) -> string.view value
+
+let {pub} key_id_text : ref key_id -> str :=
+  | (key_id_of value) -> string.view value
+
+let {pub} algorithm_text : ref signing_algorithm -> str :=
+  | (signing_algorithm_of value) -> string.view value
+
 let {pub} seconds : ref instant -> i64 :=
   | (instant_of value) -> value
 
@@ -118,6 +231,9 @@ let {pub} length : ref duration -> i64 :=
 
 let {pub} openid : () -> scope / alloc, fail oom :=
   | () -> scope_of "openid"
+
+let {pub} rs256 : () -> signing_algorithm / alloc, fail oom :=
+  | () -> signing_algorithm_of "RS256"
 
 let {pub} copy_client : ref client_id -> client_id / alloc, fail oom :=
   | value -> client_id_of "${client_text value}"
@@ -148,6 +264,10 @@ let {pub} copy_state : ref (option client_state) -> option client_state / alloc,
   | none         -> none
   | (some value) -> some (client_state_of "${state_text value}")
 
+let {pub} copy_hinted : ref (option subject) -> option subject / alloc, fail oom :=
+  | none         -> none
+  | (some value) -> some (subject_of "${subject_text value}")
+
 let {pub} copy_instant : ref instant -> instant :=
   | value -> instant_of (seconds value)
 
@@ -162,6 +282,18 @@ let {pub} compare_redirect : ref redirect_uri -> ref redirect_uri -> comparison 
 
 let {pub} compare_pkce : ref code_challenge -> ref verifier_digest -> comparison :=
   | challenge digest -> compared (challenge_text challenge) (digest_text digest)
+
+let {pub} compare_subject : ref subject -> ref subject -> comparison :=
+  | one other -> compared (subject_text one) (subject_text other)
+
+let {pub} compare_issuer : ref issuer -> ref issuer -> comparison :=
+  | one other -> compared (issuer_text one) (issuer_text other)
+
+let {pub} compare_key_id : ref key_id -> ref key_id -> comparison :=
+  | one other -> compared (key_id_text one) (key_id_text other)
+
+let {pub} compare_algorithm : ref signing_algorithm -> ref signing_algorithm -> comparison :=
+  | one other -> compared (algorithm_text one) (algorithm_text other)
 
 let compared : str -> str -> comparison :=
   | one other when one = other -> alike
