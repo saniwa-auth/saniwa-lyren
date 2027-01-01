@@ -15,11 +15,15 @@ Available now:
 - Rules for the code exchange and machine-checked proofs about them
 - TypeScript and Rust generated from the rules
 
-Not available:
+Planned, but not available yet:
 
-- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider.
+- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules specific to OpenID Connect, such as ID tokens
-- Generated code for other languages. Blood is planned.
+- Rules for authorization requests, sessions, sign-in and logout
+- Libraries of the generated code, and a CLI for verification
+- Generated code for Blood
+
+The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
 The proofs apply to the Lyren rules, not to the generated code. The check scripts compare the generated state transitions with the rules on representative inputs only, so agreement on every input is not guaranteed. See [Limitations](docs/limitations.md) for the full list.
 
