@@ -2,6 +2,8 @@
 
 English | [日本語](README.ja.md)
 
+The purpose of this project is to make it possible to build an OpenID Provider that combines conformance to the standards with freedom of implementation.
+
 saniwa-lyren is an experimental project that writes the rules of an OAuth 2.0 / OpenID Connect authorization server directly in [Lyren](https://github.com/lyren-lang/lyren). The project also keeps the proofs of these rules in Lyren. The Lyren rules are authoritative.
 
 The project aims to generate implementations in various languages from these rules. So far, the repository generates TypeScript only for the decision function `decide` and its types. The generated TypeScript is in `generated/typescript/redemption.ts`. The repository does not generate the rules for states, events or replies yet.
