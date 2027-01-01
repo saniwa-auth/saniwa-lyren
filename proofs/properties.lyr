@@ -3,7 +3,7 @@ let env.core.proof.(elim, refl)
 let env.std.proof.path.(symm)
 let env.model.(code_state, command, grant, issued_token, revoked, spent, token_of)
 let env.history.(reach, replayed)
-let env.reachable.(always_good, weight)
+let env.reachable.(always_good, good_counted, good_stopped, weight)
 
 let weight_at_most : forall (x : code_state) -> weight x <= 1 :=
   opaque
@@ -20,7 +20,7 @@ let {pub} at_most_once :
       elim (
         | (m : nat) (q : weight ((reach commands n).current.codes c) = m) -> m <= 1
       ) (weight_at_most ((reach commands n).current.codes c)) (
-        symm ((always_good commands n).counted c)
+        symm (good_counted (reach commands n) (always_good commands n) c)
       )
 
 let {pub} replayed_tokens_are_revoked :
@@ -29,4 +29,5 @@ let {pub} replayed_tokens_are_revoked :
     (reach commands n).past.replays r.code = replayed ->
     r.status = revoked :=
   opaque
-    | commands n t r held marked -> (always_good commands n).stopped t r held marked
+    | commands n t r held marked ->
+      good_stopped (reach commands n) (always_good commands n) t r held marked
