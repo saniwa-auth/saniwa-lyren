@@ -11,7 +11,7 @@
     "dev": "wrangler dev --local --config worker/wrangler.jsonc --infer-origin-from-routes=false --var ISSUER:http://localhost:8787",
     "check:deploy": "wrangler deploy --dry-run --config worker/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/flow.test.ts test/entry.test.ts test/client.test.ts test/language.test.ts test/session.test.ts test/password.test.ts test/limits.test.ts",
+    "test": "node --test test/flow.test.ts test/entry.test.ts test/client.test.ts test/language.test.ts test/session.test.ts test/password.test.ts test/limits.test.ts test/logout.test.ts test/client-session.test.ts",
     "test:workerd": "node --test test/workerd.test.ts"
   },
   "dependencies": {

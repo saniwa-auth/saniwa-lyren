@@ -18,7 +18,7 @@ import { handle, type Host } from "../worker/src/provider.ts";
 import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
 import { Browser, fillCookies, forgetSession, signInWith, type Page } from "./browser.ts";
 import * as relying from "./client.ts";
-import { core, database, hashing } from "./harness.ts";
+import { clientStore, core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 
@@ -37,7 +37,8 @@ beforeEach(async () => {
   now = Date.now();
   host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   const provider = (request: Request): Promise<Response> => handle(request, host);
-  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
+  const { sessions } = await clientStore();
+  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now, sessions };
   send = (request) =>
     enter(request, {
       limiter: { limit: async () => ({ success: true }) },
@@ -58,7 +59,8 @@ const toCallback = async (decision = "Allow", user = "hanako"): Promise<Page> =>
 const buttons = (page: Page): string[] =>
   [...page.body.matchAll(/<button class="ly-button(?: ly-button-quiet)?" type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
 
-const attemptCookies = (): string[] => [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix));
+const attemptCookies = (): string[] =>
+  [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix) && name.length === clientCookiePrefix.length + 16);
 
 // The access token is the last field of the cookie of an exchanged attempt.
 const keptAccessToken = (): string =>
@@ -82,7 +84,7 @@ const override = (path: string, answer: (response: Response) => Promise<Response
 const assertCodeLost = (page: Page): void => {
   assert.equal(page.status, 200);
   assert.match(page.body, /The IdP refused the exchange: <code>invalid_grant<\/code> \(status 400\)/);
-  assert.match(page.body, /The code has expired or has already been used\./);
+  assert.match(page.body, /The code has expired, has already been used, or was revoked by a sign-out\./);
   assert.match(page.body, /If the button was pressed twice/);
   assert.match(page.body, /the IdP revokes the access token/);
   assert.ok(!page.body.includes("seconds"), page.body);
@@ -263,8 +265,18 @@ describe("the demo client", () => {
     const first = await browser.press(start, "Start the demo");
     const second = await browser.press(start, "Start the demo");
     const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
-    const secondResult = await browser.press(await signInWith(browser, second, "taro"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "hanako"), "Allow");
     assert.match((await browser.press(firstResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+    assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+  });
+
+  test("the sign-in of another user ends the session behind a code that was not exchanged", async () => {
+    const start = await browser.open("/");
+    const first = await browser.press(start, "Start the demo");
+    const second = await browser.press(start, "Start the demo");
+    const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "taro"), "Allow");
+    assert.match((await browser.press(firstResult, "Exchange the code")).body, /The code has expired, has already been used, or was revoked by a sign-out/);
     assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>taro<\/code>/);
   });
 
@@ -545,8 +557,9 @@ describe("the screen of an exchange", () => {
         ["iat", at(seconds)],
         ["auth_time", at(seconds)],
       ]);
-      assert.equal(claims.length, 7);
+      assert.equal(claims.length, 8);
       assert.equal(claims[6]?.[0], "nonce");
+      assert.equal(claims[7]?.[0], "sid");
 
       assert.match(
         page.body,

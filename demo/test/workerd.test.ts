@@ -304,7 +304,51 @@ describe("workerd", () => {
     const path = client.authorizePath(client.authorizationRequest(client.pkce().challenge));
     const response = await send(path, { redirect: "manual", headers: { cookie: session } });
     assert.ok(client.location(response).searchParams.has("code"));
-    assert.match(response.headers.get("set-cookie") ?? "", /^__Host-lyren_session=[\w-]{43}; .*Max-Age=86400$/);
+    assert.match(response.headers.get("set-cookie") ?? "", /^__Host-lyren_session=[\w-]{43}\.[\w-]{43}; .*Max-Age=86400$/);
+  });
+
+  test("a sign-out ends the tokens of the session in the Durable Object", async () => {
+    const started = await client.start(send);
+    const session = client.sessionCookie(await client.login(send, started));
+    const target = client.location(await client.consent(send, started, "allow", `${started.cookie}; ${session}`));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = (await (await client.exchange(send, secret, form)).json()) as Record<string, string>;
+    const access = token["access_token"] ?? "";
+    assert.equal((await client.userinfo(send, access)).status, 200);
+
+    const parameters = new URLSearchParams({
+      id_token_hint: token["id_token"] ?? "",
+      post_logout_redirect_uri: `${issuer}/client/signed-out`,
+      state: "out-1",
+    });
+    const asked = await send(`/logout?${parameters}`, { redirect: "manual", headers: { cookie: session } });
+    const html = await asked.text();
+    const field = (name: string): string => new RegExp(`name="${name}" value="([\\w-]+)"`).exec(html)?.[1] ?? "";
+    const cookie = `${(asked.headers.get("set-cookie") ?? "").split(";")[0]}; ${session}`;
+    const answer = { request: field("request"), binding: field("binding"), decision: "signout" };
+    const done = await client.post(send, "/logout/confirm", answer, { cookie });
+    assert.equal(done.status, 303);
+    assert.equal(done.headers.get("location"), `${issuer}/client/signed-out?state=out-1`);
+    assert.equal((await client.userinfo(send, access)).status, 401);
+  });
+
+  test("the session of the client, and a sign-out from it through its Durable Object", async () => {
+    const browser = newBrowser();
+    const signIn = await browser.press(await browser.open("/"), "Start the demo");
+    await browser.press(await browser.press(await signInWith(browser, signIn), "Allow"), "Exchange the code");
+    await stopServer();
+    await startServer();
+    const home = await browser.open("/?lang=en");
+    assert.match(home.body, /<p>You are signed in as hanako\.<\/p>/, home.body);
+
+    const asked = await browser.press(home, "Sign out");
+    assert.equal(asked.url.pathname, "/logout", asked.body);
+    const done = await browser.press(asked, "Sign out");
+    assert.equal(done.url.pathname, "/client/signed-out", done.body);
+    assert.match(done.body, /<h1>Signed out<\/h1><p>You are signed out of the client and the IdP\.<\/p>/);
+    const after = await browser.follow(done, "Back to the start");
+    assert.ok(!after.body.includes("You are signed in as"), after.body);
+    assert.equal((await browser.press(after, "Start the demo")).url.pathname, "/authorize");
   });
 
   test("refusals", async () => {

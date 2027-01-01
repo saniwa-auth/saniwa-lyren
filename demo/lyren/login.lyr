@@ -12,9 +12,9 @@ let env.session.(no_longer_signed_in, same_user_signed_in)
 let env.ids.(
   alike, browser_key, client_id, client_state, code_challenge, compare_browser,
   compare_subject, comparison, copy_browser, copy_challenge, copy_client, copy_hinted,
-  copy_instant, copy_nonce, copy_redirect, copy_state, copy_subject, fit, fitting,
-  instant, lapsed, nonce, redirect_uri, standing, standing_at, subject, unalike,
-  unexpired,
+  copy_instant, copy_nonce, copy_redirect, copy_session, copy_state, copy_subject, fit,
+  fitting, instant, lapsed, nonce, redirect_uri, session_key, standing, standing_at,
+  subject, unalike, unexpired,
 )
 
 let {pub} authorization := (
@@ -38,6 +38,7 @@ let {pub} login := (
   progress   : progress,
   language   : language,
   expected   : option subject,
+  opened     : option session_key,
 )
 
 let {pub} proof := (
@@ -84,7 +85,7 @@ let {pub} begin :
     option login :=
   | browser asked shown expected now ->
     match clock.later (clock.request_lifetime ()) now with
-      | some end -> some (restore browser asked end awaiting_user shown expected)
+      | some end -> some (restore browser asked end awaiting_user shown expected none)
       | none     -> none
 
 let {pub} begin_signed_in :
@@ -94,19 +95,41 @@ let {pub} begin_signed_in :
     match clock.later (clock.request_lifetime ()) now with
       | some end ->
         some (
-          restore browser asked end (awaiting_consent (who, auth_time)) shown expected
+          restore browser asked end (awaiting_consent (who, auth_time)) shown expected none
         )
       | none     -> none
 
 // Asked before the password is hashed, so that only a screen of this browser costs it.
+// A login that awaits consent takes the sign-in that was sent twice.
 let {pub} sign_in_gate : ref login -> ref browser_key -> ref instant -> gate :=
   | held browser now -> match held.progress with
-    | awaiting_user -> (
-      match usable held browser now with
-        | unexpired -> accepting
-        | lapsed    -> closed
-    )
-    | _             -> closed
+    | finished -> closed
+    | _        -> match usable held browser now with
+      | unexpired -> accepting
+      | lapsed    -> closed
+
+let {pub} resent : ref login -> option session_key / alloc, fail oom :=
+  | held -> match held.progress with
+    | (awaiting_consent (_, _)) -> copy_opened (ref held.opened)
+    | _                         -> none
+
+let {pub} bound : ref login -> ref session_key -> login / alloc, fail oom :=
+  | held key ->
+    restore (copy_browser (ref held.browser)) (asked_copy (ref held.asked)) (
+      copy_instant (ref held.expires_at)
+    ) (progress_copy (ref held.progress)) (
+      locale.copy_language (ref held.language)
+    ) (copy_hinted (ref held.expected)) (some (copy_session key))
+
+let copy_opened : ref (option session_key) -> option session_key / alloc, fail oom :=
+  | none       -> none
+  | (some key) -> some (copy_session key)
+
+let progress_copy : ref progress -> progress / alloc, fail oom :=
+  | awaiting_user                     -> awaiting_user
+  | (awaiting_consent (who, auth_time)) ->
+    awaiting_consent (copy_subject who, copy_instant auth_time)
+  | finished                          -> finished
 
 // An unknown name and an oversized password are refused whatever the hashes say.
 let {pub} proof_of :
@@ -185,7 +208,7 @@ let moved : ref login -> progress -> login / alloc, fail oom :=
       copy_instant (ref held.expires_at)
     ) progress (locale.copy_language (ref held.language)) (
       copy_hinted (ref held.expected)
-    )
+    ) (copy_opened (ref held.opened))
 
 let asked_copy : ref authorization -> authorization / alloc, fail oom :=
   | asked ->
@@ -197,8 +220,8 @@ let asked_copy : ref authorization -> authorization / alloc, fail oom :=
 
 let {pub} restore :
   browser_key -> authorization -> instant -> progress -> language -> option subject ->
-    login :=
-  | browser asked expires_at progress shown expected ->
+    option session_key -> login :=
+  | browser asked expires_at progress shown expected opened ->
     login (
       browser    := browser,
       asked      := asked,
@@ -206,6 +229,7 @@ let {pub} restore :
       progress   := progress,
       language   := shown,
       expected   := expected,
+      opened     := opened,
     )
 
 

@@ -18,9 +18,14 @@ export type Host = {
   readonly equal: (one: Uint8Array, other: Uint8Array) => boolean;
 };
 
+type Lookup =
+  | { readonly table: string; readonly digest: number }
+  // The key is a field of a row read before, such as the session that a code names.
+  | { readonly table: string; readonly row: number; readonly field: string };
+
 type Plan = {
   readonly digests: readonly string[];
-  readonly lookups: readonly { readonly table: string; readonly digest: number }[];
+  readonly lookups: readonly Lookup[];
   readonly verify?: string;
   readonly password?: {
     readonly value: string;
@@ -47,6 +52,16 @@ type Decision = {
     | { readonly compute: unknown }
     | { readonly released: true };
 };
+
+const readRows = (sql: Sql, lookups: readonly Lookup[], digests: readonly string[]): unknown[] =>
+  lookups.reduce<unknown[]>((rows, lookup) => {
+    const key =
+      "digest" in lookup
+        ? digests[lookup.digest]
+        : (rows[lookup.row] as Record<string, unknown> | null | undefined)?.[lookup.field];
+    rows.push(readRow(sql, lookup.table, typeof key === "string" ? key : ""));
+    return rows;
+  }, []);
 
 export const limits = { url: 8192, body: 16384, header: 8192 } as const;
 
@@ -104,14 +119,14 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   const plan = host.core("plan", asked) as Plan;
   const digests = await Promise.all(plan.digests.map(sha256));
   const fresh = await Promise.all(
-    [randomValue(), randomValue()].map(async (value) => ({ value, digest: await sha256(value) })),
+    [randomValue(), randomValue(), randomValue()].map(async (value) => ({ value, digest: await sha256(value) })),
   );
   const hintSigned = plan.verify === undefined ? false : await signedBy(host.setup.verifyKey, plan.verify);
 
   // Nothing may await in here: a code has to be read and marked as used in one step.
   const decide = (verified: { readonly password_matched?: boolean; readonly released?: unknown }): Decision["result"] =>
     host.sql.transaction(() => {
-      const rows = plan.lookups.map(({ table, digest }) => readRow(host.sql, table, digests[digest] ?? ""));
+      const rows = readRows(host.sql, plan.lookups, digests);
       const now = Math.floor(host.now() / 1000);
       const made = host.core("decide", {
         request: asked,

@@ -680,7 +680,7 @@ describe("hostile input", () => {
           { value, digest: "abcdefghijklmnop-key" },
           { value: "cookie", digest: "browser" },
         ],
-        digests: ["abcdefghijklmnop-key", "browser", "source", "pair"],
+        digests: ["abcdefghijklmnop-key", "browser", "source", "pair", "session", "secret"],
         rows: rowsGiven,
         ...more,
         env,
@@ -711,6 +711,9 @@ describe("hostile input", () => {
         },
         null,
         null,
+        null,
+        null,
+        null,
       ],
       "unused",
       { password_matched: true },
@@ -731,6 +734,18 @@ describe("hostile input", () => {
     const token = await json(await client.exchange(send, secret, form));
     const payload = String(token["id_token"]).split(".")[1] ?? "";
     assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).nonce, state);
+  });
+
+  test("the claims are written as JSON.stringify writes them", async () => {
+    const nonce = '\b\t\n\f\r\u0000\u001f\u007f"\\/<é花😀>\u2028';
+    const started = await client.start(send, { nonce });
+    await client.login(send, started);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = await json(await client.exchange(send, secret, form));
+    const payload = Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString();
+    assert.equal(JSON.parse(payload).nonce, nonce);
+    assert.equal(payload, JSON.stringify(JSON.parse(payload)));
   });
 
   test("broken percent escapes and bytes that are no UTF-8", async () => {
@@ -861,9 +876,8 @@ describe("the host", () => {
     deleteExpired(sql, Math.floor(now / 1000) + 600);
     assert.equal(rows("login") + rows("code") + rows("token"), 0);
     assert.equal(rows("setup"), 3);
-    // The tally of the attempts ends first, and the session a day after its last use.
     assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 900);
-    deleteExpired(sql, Math.floor(now / 1000) + 86_400);
+    deleteExpired(sql, Math.floor(now / 1000) + 87_060);
     assert.equal(rows("session") + rows("throttle"), 0);
     assert.equal(rows("setup"), 3);
     assert.equal(nextExpiry(sql), undefined);
@@ -882,6 +896,12 @@ describe("the host", () => {
     for (let i = 0; i < 2000; i++) core("plan", { ...asked, query: "a".repeat(1000) });
     assert.throws(() => core("plan", { ...asked, authorization: `Bearer ${"a".repeat(400_000)}` }), CoreFailure);
     assert.throws(() => core("plan", "a".repeat(600_000)), CoreFailure);
-    assert.deepEqual(core("plan", asked), { digests: ["a"], lookups: [{ table: "token", digest: 0 }] });
+    assert.deepEqual(core("plan", asked), {
+      digests: ["a"],
+      lookups: [
+        { table: "token", digest: 0 },
+        { table: "session", row: 0, field: "session" },
+      ],
+    });
   });
 });

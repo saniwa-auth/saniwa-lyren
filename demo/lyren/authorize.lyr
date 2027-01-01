@@ -7,7 +7,7 @@ let env.core.(
   option.(none, option, some),
   text.(str, string),
 )
-let env.std.(encoding.json, encoding.json.(json), list, list.(cons, list, nil))
+let env.std.(list, list.(cons, list, nil))
 let env.clock
 let env.form
 let env.hint
@@ -30,6 +30,8 @@ let env.ids.(
   redirect_uri_of,
   request_key_of,
   request_text,
+  secret_digest_of,
+  session_key_of,
   subject,
 )
 let env.page
@@ -45,17 +47,16 @@ let env.session.(
   prompt,
   session,
   sign_in_required,
-  signature_broken,
-  signature_check,
-  signature_sound,
   undemanded,
 )
 let env.wire
+let env.wire.(json)
 let env.words
 let env.shared
 let env.shared.(
   error_page, digest_at, fresh_part, env_part, outcome, unchanged, broken,
-  accept_of, returned, head_of, held_session, login_cookie, session_header,
+  accept_of, returned, head_of, proven_session, cookie_after, signature_in,
+  login_cookie, session_header,
   sign_in_screen, consent_screen, kept_login, kept_session, user_name, code_issued,
 )
 
@@ -206,11 +207,6 @@ let nonce_length : u32 -> option string / alloc, fail oom :=
   | length when length ≤ longest_nonce -> none
   | _                                  -> some "invalid_request"
 
-let signature_in : ref json -> signature_check :=
-  | input -> match wire.flag_of "hint_signed" input with
-    | some true -> signature_sound
-    | _         -> signature_broken
-
 let hinted_request :
   ref (list (string, string)) -> option client_state -> ref (option string) -> str ->
     language -> ref instant -> ref json -> json / alloc, fail oom :=
@@ -229,13 +225,22 @@ let refreshed :
   ref (option session) -> ref (option string) -> ref instant -> ref json ->
     (list json, list json) / alloc, fail oom :=
   | (some held) (some cookie) now input -> (
-    match (digest_at 0 input, session.touch held now) with
-      | (some key, some next) -> (
-        let row := kept_session (string.view key) (ref next);
-        let jar := session_header (string.view cookie) (ref next) now;
-        (cons (row, nil), cons (jar, nil))
+    match (
+      digest_at 0 input,
+      fresh_part "value" 2 input,
+      fresh_part "digest" 2 input
+    ) with
+      | (some key, some new, some digest) -> (
+        match session.touch held (secret_digest_of "${digest}") now with
+          | none               -> (nil, nil)
+          | some (next, issue) -> (
+            let value := cookie_after issue (string.view cookie) (string.view new);
+            let row   := kept_session (string.view key) (ref next);
+            let jar   := session_header (string.view value) (ref next) now;
+            (cons (row, nil), cons (jar, nil))
+          )
       )
-      | _                     -> (nil, nil)
+      | _                                 -> (nil, nil)
   )
   | _ _ _ _ -> (nil, nil)
 
@@ -256,7 +261,7 @@ let judged :
           max_age := age_in pairs,
           hinted  := copy_hinted (ref hinted_user),
         );
-        let held   := held_session 0 input;
+        let held   := proven_session 0 1 cookie input;
         let client := registry.client ();
         match session.judge (ref held) (ref terms) (ref client) now with
           | demand_sign_in ->
@@ -269,9 +274,14 @@ let judged :
                 ) shown writes jars now input
           )
           | proceed (who, auth_time) -> (
-            match refreshed (ref held) cookie now input with
-              | (writes, jars) ->
-                code_issued (ref asked) who auth_time issuer writes jars now input
+            match digest_at 0 input with
+              | none     -> broken ()
+              | some key -> (
+                let from := session_key_of key;
+                match refreshed (ref held) cookie now input with
+                  | (writes, jars) ->
+                    code_issued (ref asked) who auth_time from issuer writes jars now input
+              )
           )
           | sign_in_required ->
             unchanged (

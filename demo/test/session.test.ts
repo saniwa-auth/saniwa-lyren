@@ -9,7 +9,7 @@ import { handle, type Host } from "../worker/src/provider.ts";
 import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/src/store.ts";
 import { Browser, signInWith, type Page } from "./browser.ts";
 import * as client from "./client.ts";
-import { core, database, hashing } from "./harness.ts";
+import { clientStore, core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 let sql: Sql;
@@ -208,9 +208,11 @@ describe("the session", () => {
     const response = await client.login(send, started);
     assert.match(
       response.headers.get("set-cookie") ?? "",
-      /^__Host-lyren_session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400$/,
+      /^__Host-lyren_session=[\w-]{43}\.[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400$/,
     );
     const [row] = stored("session");
+    const [id = "", secret = ""] = client.sessionCookie(response).slice(sessionCookiePrefix.length).split(".");
+    const digest = (value: string): string => createHash("sha256").update(value).digest("base64url");
     assert.deepEqual(row?.value, {
       status: "ongoing",
       subject: "hanako",
@@ -218,11 +220,11 @@ describe("the session", () => {
       used_at: second(),
       expires_at: second() + 604_800,
       clients: [],
+      secret: digest(secret),
     });
-    const value = client.sessionCookie(response).slice(sessionCookiePrefix.length);
-    assert.notEqual(row?.key, value);
-    assert.ok(!JSON.stringify(sql.all("SELECT key, value FROM rows")).includes(value));
-    assert.equal(row?.key.length, 43);
+    assert.equal(row?.key, digest(id));
+    const everything = JSON.stringify(sql.all("SELECT key, value FROM rows"));
+    assert.ok(!everything.includes(id) && !everything.includes(secret));
   });
 
   test("a session with consent gets a code with no screen, and keeps its auth_time", async () => {
@@ -258,12 +260,14 @@ describe("the session", () => {
       const { response } = await ask({}, session);
       assert.equal(await outcome(response), "code");
       assert.equal(response.headers.get("set-cookie"), `${session}${attributes(86_400)}`);
-      assert.equal(keptUntil(), second() + 86_400);
+      assert.equal(keptUntil(), second() + 86_400 + 660);
     }
     now += 86_400_000;
     assert.equal(await answered({}, session), "sign-in");
     assert.equal(await answered({ prompt: "none" }, session), "login_required");
     deleteExpired(sql, second());
+    assert.equal(rows("session"), 1);
+    deleteExpired(sql, second() + 660);
     assert.equal(rows("session"), 0);
   });
 
@@ -277,7 +281,7 @@ describe("the session", () => {
       assert.equal(await outcome(last), "code");
     }
     assert.equal(last?.headers.get("set-cookie"), `${session}${attributes(2_800)}`);
-    assert.equal(keptUntil(), signedInAt + 604_800);
+    assert.equal(keptUntil(), signedInAt + 604_800 + 660);
     now += 2_799_000;
     assert.equal(await answered({}, session), "code");
     now += 1_000;
@@ -317,8 +321,7 @@ describe("the session", () => {
     assert.deepEqual(statuses(), ["ongoing", "ongoing"]);
     const third = await establish("taro", first.session);
     assert.notEqual(third.session, first.session);
-    // The row of the ended one is due at once, and the consent that follows removes it.
-    assert.deepEqual(statuses(), ["ongoing", "ongoing"]);
+    assert.deepEqual(statuses(), ["ended", "ongoing", "ongoing"]);
     assert.equal(await answered({}, first.session), "sign-in");
     assert.equal(await answered({ prompt: "none" }, first.session), "login_required");
     assert.equal(await answered({}, other.session), "code");
@@ -419,10 +422,8 @@ describe("consent after the session has changed", () => {
     const taro = await signIn("taro", left.session);
     const answer = await client.consent(send, left.started, "allow", jar(left.started.cookie, taro.session));
     await signInAgain(answer, left.started);
-    assert.deepEqual(
-      stored("session").map((row) => row.value["clients"]),
-      [[]],
-    );
+    assert.deepEqual(statuses(), ["ended", "ongoing"]);
+    assert.deepEqual(stored("session")[1]?.value["clients"], []);
     const again = await client.consent(send, left.started, "allow", jar(left.started.cookie, taro.session));
     assert.equal(again.status, 400);
     assert.equal(await finishAs("hanako", left.started, taro.session), "hanako");
@@ -484,13 +485,14 @@ describe("consent after the session has changed", () => {
 });
 
 describe("two tabs of one browser", () => {
-  test("the second sign-in ends the session of the first, and both finish", async () => {
+  test("the second sign-in of the same user keeps the row, and both finish", async () => {
     const first = await opened();
     const other = await opened();
     const cookies = jar(first.cookie, other.cookie);
     const one = client.sessionCookie(await client.login(send, first, "hanako", cookies));
     const two = client.sessionCookie(await client.login(send, other, "hanako", jar(cookies, one)));
-    assert.deepEqual(statuses(), ["ended", "ongoing"]);
+    assert.deepEqual(statuses(), ["ongoing"]);
+    assert.equal(await answered({}, one), "sign-in");
     // The same user is signed in, so the tab that came first can still finish.
     assert.equal(await outcome(await client.consent(send, first, "allow", jar(cookies, two))), "code");
     assert.equal(await answered({}, two), "code");
@@ -754,11 +756,14 @@ describe("the session in the demo client", () => {
   let seenByProvider: (string | null)[];
   let browser: Browser;
 
-  beforeEach(() => {
+  let context: Context;
+
+  beforeEach(async () => {
     seenByClient = [];
     seenByProvider = [];
     const provider = (request: Request): Promise<Response> => handle(request, host);
-    const context: Context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
+    const { sessions } = await clientStore();
+    context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now, sessions };
     browser = new Browser(
       (request) =>
         enter(request, {
@@ -814,7 +819,7 @@ describe("the session in the demo client", () => {
           headers: { origin: issuer, "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ lang: "en", prompt: sent }).toString(),
         }),
-        { issuer, secret: async () => "", idp: (request) => handle(request, host), now: () => now },
+        { ...context, secret: async () => "" },
       );
       assert.equal(new URL(response.headers.get("location") ?? "").searchParams.get("prompt"), passed, sent);
     }

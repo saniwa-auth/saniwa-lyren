@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { loadSessions, type Sessions } from "../worker/src/client/sessions.ts";
 import { loadCore } from "../worker/src/core.ts";
 import { derive, type Derivation } from "../worker/src/password.ts";
-import type { Sql } from "../worker/src/store.ts";
+import { createSchema, maximumRows, type Limits, type Sql } from "../worker/src/store.ts";
 
 const generated = new URL("../worker/generated/", import.meta.url);
 
@@ -28,6 +29,12 @@ export const database = (): Sql => {
       }
     },
   };
+};
+
+export const clientStore = async (limits: Limits = maximumRows): Promise<{ sql: Sql; sessions: Sessions }> => {
+  const sql = database();
+  createSchema(sql);
+  return { sql, sessions: await loadSessions(sql, limits) };
 };
 
 const derived = new Map<string, Uint8Array>();

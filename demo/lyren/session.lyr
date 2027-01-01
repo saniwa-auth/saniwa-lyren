@@ -8,9 +8,10 @@ let env.std.(list.(cons, list, nil))
 let env.clock
 let env.ids.(
   alike, client_id, compare_algorithm, compare_client, compare_issuer, compare_key_id,
-  compare_subject, comparison, copy_client, copy_instant, copy_subject, duration,
-  instant, issuer, key_id, lapsed, outdated, recent, rs256, signing_algorithm, standing,
-  standing_at, subject, unalike, unexpired,
+  compare_secret, compare_session, compare_subject, comparison, copy_client,
+  copy_instant, copy_secret, copy_session, copy_subject, duration, instant, issuer,
+  key_id, lapsed, outdated, recent, rs256, secret_digest, session_key,
+  signing_algorithm, standing, standing_at, subject, unalike, unexpired,
 )
 
 let {pub} running := (
@@ -19,8 +20,10 @@ let {pub} running := (
   used_at    : instant,
   expires_at : instant,
   consented  : list client_id,
+  secret     : option secret_digest,
 )
 
+// An ended session holds the time until which it is kept.
 let {pub} session := (
   | ongoing running
   | ended instant
@@ -60,6 +63,33 @@ let {pub} membership := (
   | missing
 )
 
+let {pub} secrecy := (
+  | secret_kept
+  | secret_issued
+)
+
+let {pub} backing := (
+  | backed
+  | unbacked
+)
+
+let {pub} naming := (
+  | named_by_cookie
+  | named_by_login
+  | named_anew
+)
+
+let {pub} occupancy := (
+  | row_free
+  | row_taken
+)
+
+let {pub} arrival := (
+  name  : naming,
+  next  : session,
+  ended : list (session_key, session),
+)
+
 let {pub} signature_check := (
   | signature_sound
   | signature_broken
@@ -70,6 +100,7 @@ let {pub} hint_claims := (
   key       : key_id,
   issuer    : issuer,
   subject   : subject,
+  audience  : option client_id,
 )
 
 let {pub} prompt_of : demand -> demand -> demand -> demand -> option prompt :=
@@ -119,11 +150,52 @@ let usable : ref running -> ref instant -> standing :=
     standing_at now (ref end)
   )
 
-let used : ref running -> ref instant -> list client_id -> session / alloc, fail oom :=
-  | held now consented ->
+let used : ref running -> ref instant -> list client_id -> secret_digest -> session / alloc, fail oom :=
+  | held now consented secret ->
     restore_ongoing (copy_subject (ref held.subject)) (
       copy_instant (ref held.auth_time)
-    ) (copy_instant now) (copy_instant (ref held.expires_at)) consented
+    ) (copy_instant now) (copy_instant (ref held.expires_at)) consented (some secret)
+
+let secured :
+  ref (option secret_digest) -> secret_digest -> (secret_digest, secrecy) / alloc, fail oom :=
+  | (some held) _ -> (copy_secret held, secret_kept)
+  | none offered  -> (offered, secret_issued)
+
+let same_secret : ref (option secret_digest) -> ref (option secret_digest) -> comparison :=
+  | none none                 -> alike
+  | (some held) (some shown) -> compare_secret held shown
+  | _ _                       -> unalike
+
+let shows : ref session -> ref (option secret_digest) -> comparison :=
+  | (ongoing held) shown -> same_secret (ref held.secret) shown
+  | (ended _) _          -> unalike
+
+let {pub} proven : option session -> ref (option secret_digest) -> option session :=
+  | (some found) shown -> (
+    match shows (ref found) shown with
+      | alike   -> some found
+      | unalike -> none
+  )
+  | none _ -> none
+
+let {pub} signed_in_subject : ref (option session) -> ref instant -> option subject / alloc, fail oom :=
+  | (some (ongoing held)) now -> (
+    match usable held now with
+      | unexpired -> some (copy_subject (ref held.subject))
+      | lapsed    -> none
+  )
+  | _ _ -> none
+
+// Expiry withdraws nothing, and the tokens end by their own time.
+let {pub} backs :
+  ref (option session_key) -> ref (option session) -> ref subject -> backing :=
+  | none _ _ -> backed
+  | (some _) (some (ongoing held)) who -> (
+    match compare_subject (ref held.subject) who with
+      | alike   -> backed
+      | unalike -> unbacked
+  )
+  | _ _ _ -> unbacked
 
 let reusable :
   ref (option session) -> ref terms -> ref client_id -> ref instant ->
@@ -165,30 +237,38 @@ let {pub} continuity_of :
   )
   | _ _ _ -> no_longer_signed_in
 
-let {pub} start : subject -> ref instant -> option session :=
-  | who now -> match clock.later (clock.session_lifetime ()) now with
+let {pub} start : subject -> secret_digest -> ref instant -> option session :=
+  | who secret now -> match clock.later (clock.session_lifetime ()) now with
     | some end ->
-      some (restore_ongoing who (copy_instant now) (copy_instant now) end nil)
+      some (restore_ongoing who (copy_instant now) (copy_instant now) end nil (some secret))
     | none     -> none
 
-let {pub} touch : ref session -> ref instant -> option session / alloc, fail oom :=
-  | (ongoing held) now -> (
+let {pub} touch :
+  ref session -> secret_digest -> ref instant -> option (session, secrecy) / alloc, fail oom :=
+  | (ongoing held) offered now -> (
     match usable held now with
-      | unexpired -> some (used held now (copied (ref held.consented)))
+      | unexpired -> (
+        match secured (ref held.secret) offered with
+          | (secret, issue) ->
+            some (used held now (copied (ref held.consented)) secret, issue)
+      )
       | lapsed    -> none
   )
-  | _ _ -> none
+  | _ _ _ -> none
 
 let {pub} consent :
-  ref session -> ref subject -> ref client_id -> ref instant ->
-    option session / alloc, fail oom :=
-  | (ongoing held) giver client now -> (
+  ref session -> ref subject -> ref client_id -> secret_digest -> ref instant ->
+    option (session, secrecy) / alloc, fail oom :=
+  | (ongoing held) giver client offered now -> (
     match (usable held now, compare_subject (ref held.subject) giver) with
-      | (unexpired, alike) ->
-        some (used held now (joined client (ref held.consented)))
+      | (unexpired, alike) -> (
+        match secured (ref held.secret) offered with
+          | (secret, issue) ->
+            some (used held now (joined client (ref held.consented)) secret, issue)
+      )
       | _                  -> none
   )
-  | _ _ _ _ -> none
+  | _ _ _ _ _ -> none
 
 let joined :
   ref client_id -> ref (list client_id) -> list client_id / alloc, fail oom :=
@@ -200,23 +280,120 @@ let copied : ref (list client_id) -> list client_id / alloc, fail oom :=
   | nil -> nil
   | (cons (first, later)) -> cons (copy_client first, copied later)
 
-// Nothing reads an ended session, so its row is the first to go.
+// Kept past its end, so that the tokens it issued can still be refused.
+let past : ref instant -> instant :=
+  | end -> match clock.later (clock.grant_lifetime ()) end with
+    | some kept -> kept
+    | none      -> copy_instant end
+
+// A session that has expired ends too, which withdraws the tokens it issued.
 let {pub} finish : ref session -> ref instant -> option session :=
-  | (ongoing held) now -> (
-    match usable held now with
-      | unexpired -> some (ended (copy_instant now))
-      | lapsed    -> none
-  )
-  | _ _ -> none
+  | (ongoing _) now -> some (ended (past now))
+  | _ _             -> none
+
+let {pub} lasts_until : ref session -> instant :=
+  | (ongoing held)     -> ends held
+  | (ended kept_until) -> copy_instant kept_until
 
 let {pub} kept_until : ref session -> instant :=
-  | (ongoing held)     -> ends held
-  | (ended expires_at) -> copy_instant expires_at
+  | (ongoing held)     -> (
+    let end := ends held;
+    past (ref end)
+  )
+  | (ended kept_until) -> copy_instant kept_until
+
+let goes_on : ref session -> ref subject -> comparison :=
+  | (ongoing held) who -> compare_subject (ref held.subject) who
+  | (ended _) _        -> unalike
+
+let rotated : ref session -> secret_digest -> option session / alloc, fail oom :=
+  | (ongoing held) secret ->
+    some (
+      restore_ongoing (copy_subject (ref held.subject)) (
+        copy_instant (ref held.auth_time)
+      ) (copy_instant (ref held.used_at)) (copy_instant (ref held.expires_at)) (
+        copied (ref held.consented)
+      ) (some secret)
+    )
+  | (ended _) _ -> none
+
+let closing :
+  ref session_key -> ref session -> ref instant -> list (session_key, session) ->
+    list (session_key, session) / alloc, fail oom :=
+  | key held now rest -> match finish held now with
+    | some gone -> cons ((copy_session key, gone), rest)
+    | none        -> rest
+
+let recovered : ref session_key -> ref session_key -> ref session_key -> option naming :=
+  | key cookie_key login_key -> match compare_session key cookie_key with
+    | alike   -> some named_by_cookie
+    | unalike -> match compare_session key login_key with
+      | alike   -> some named_by_login
+      | unalike -> none
+
+let entered :
+  ref session_key -> option session -> occupancy -> subject -> secret_digest ->
+    ref instant -> list (session_key, session) -> option arrival / alloc, fail oom :=
+  | cookie_key (some current) login_row who secret now gone -> (
+    match goes_on (ref current) (ref who) with
+      | alike   -> (
+        match start who secret now with
+          | some next -> some (arrival (name := named_by_cookie, next := next, ended := gone))
+          | none      -> none
+      )
+      | unalike ->
+        opened login_row who secret now (closing cookie_key (ref current) now gone)
+  )
+  | _ none login_row who secret now gone -> opened login_row who secret now gone
+
+let opened :
+  occupancy -> subject -> secret_digest -> ref instant -> list (session_key, session) ->
+    option arrival / alloc, fail oom :=
+  | login_row who secret now gone -> (
+    let name := match login_row with
+      | row_free  -> named_by_login
+      | row_taken -> named_anew;
+    match start who secret now with
+      | some next -> some (arrival (name := name, next := next, ended := gone))
+      | none      -> none
+  )
+
+let displaced :
+  ref session_key -> option session -> ref session_key -> ref subject -> ref instant ->
+    list (session_key, session) / alloc, fail oom :=
+  | cookie_key (some current) kept_key who now -> (
+    match (compare_session cookie_key kept_key, goes_on (ref current) who) with
+      | (unalike, unalike) -> closing cookie_key (ref current) now nil
+      | _                  -> nil
+  )
+  | _ none _ _ _ -> nil
+
+// current is the proven session of the cookie, and earlier the one that the same sign-in opened.
+let {pub} arrive :
+  ref session_key -> option session -> ref session_key -> occupancy ->
+    option (session_key, session) -> subject -> secret_digest -> ref instant ->
+    option arrival / alloc, fail oom :=
+  | cookie_key current login_key login_row (some (key, before)) who secret now -> (
+    match goes_on (ref before) (ref who) with
+      | unalike -> entered cookie_key current login_row who secret now nil
+      | alike   -> match recovered (ref key) cookie_key login_key with
+        | none      -> (
+          let gone := closing (ref key) (ref before) now nil;
+          entered cookie_key current login_row who secret now gone
+        )
+        | some name -> match rotated (ref before) secret with
+          | none      -> none
+          | some next -> (
+            let gone := displaced cookie_key current (ref key) (ref who) now;
+            some (arrival (name := name, next := next, ended := gone))
+          )
+  )
+  | cookie_key current _ login_row none who secret now ->
+    entered cookie_key current login_row who secret now nil
 
 // An expired ID Token and any audience are accepted (OpenID Connect Core, section 3.1.2).
-let {pub} hinted_subject :
-  signature_check -> ref (option hint_claims) -> ref key_id -> ref issuer ->
-    option subject / alloc, fail oom :=
+let {pub} trusted_claims :
+  signature_check -> option hint_claims -> ref key_id -> ref issuer -> option hint_claims / alloc, fail oom :=
   | signature_sound (some claimed) own_key own_issuer -> (
     let signed_with := rs256 ();
     match (
@@ -224,14 +401,15 @@ let {pub} hinted_subject :
       compare_key_id (ref claimed.key) own_key,
       compare_issuer (ref claimed.issuer) own_issuer
     ) with
-      | (alike, alike, alike) -> some (copy_subject (ref claimed.subject))
+      | (alike, alike, alike) -> some claimed
       | _                     -> none
   )
   | _ _ _ _ -> none
 
 let {pub} restore_ongoing :
-  subject -> instant -> instant -> instant -> list client_id -> session :=
-  | who auth_time used_at expires_at consented ->
+  subject -> instant -> instant -> instant -> list client_id -> option secret_digest ->
+    session :=
+  | who auth_time used_at expires_at consented secret ->
     ongoing (
       running (
         subject    := who,
@@ -239,8 +417,9 @@ let {pub} restore_ongoing :
         used_at    := used_at,
         expires_at := expires_at,
         consented  := consented,
+        secret     := secret,
       )
     )
 
 let {pub} restore_ended : instant -> session :=
-  | expires_at -> ended expires_at
+  | kept_until -> ended kept_until

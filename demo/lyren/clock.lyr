@@ -32,6 +32,10 @@ let {pub} code_lifetime : () -> duration :=
 let {pub} token_lifetime : () -> duration :=
   | () -> duration_of 600
 
+// A code lives 60 seconds, and the token it is exchanged for at its last moment 600 more.
+let {pub} grant_lifetime : () -> duration :=
+  | () -> duration_of 660
+
 let {pub} session_lifetime : () -> duration :=
   | () -> duration_of 604800
 

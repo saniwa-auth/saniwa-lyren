@@ -72,6 +72,47 @@ let {pub} deny : ref language -> str :=
   | japanese -> "拒否"
   | english  -> "Deny"
 
+let {pub} signout_title : ref language -> str :=
+  | japanese -> "ログアウトの確認"
+  | english  -> "Sign out"
+
+let {pub} signout_label : ref language -> str :=
+  | japanese -> "ログアウト"
+  | english  -> "Sign out"
+
+let {pub} cancel : ref language -> str :=
+  | japanese -> "キャンセル"
+  | english  -> "Cancel"
+
+let {pub} asks_signout : ref language -> str -> string / alloc, fail oom :=
+  | japanese name -> "${name} としてログインしています。IdP からログアウトしますか？"
+  | english name  -> "You are signed in as ${name}. Do you want to sign out of the IdP?"
+
+let {pub} tokens_end : ref language -> str :=
+  | japanese ->
+    "ログアウトすると、発行済みのアクセストークンも使用できなくなります。"
+  | english  -> "Signing out also ends the access tokens that were issued."
+
+let {pub} signed_out_title : ref language -> str :=
+  | japanese -> "ログアウトの完了"
+  | english  -> "Signed out"
+
+let {pub} signed_out_text : ref language -> str :=
+  | japanese -> "IdP からログアウトしました。"
+  | english  -> "You are signed out of the IdP."
+
+let {pub} canceled_title : ref language -> str :=
+  | japanese -> "ログアウトのキャンセル"
+  | english  -> "Sign-out canceled"
+
+let {pub} still_signed_in : ref language -> str :=
+  | japanese -> "IdP にログインしたままです。"
+  | english  -> "You are still signed in to the IdP."
+
+let {pub} invalid_signout : ref language -> str :=
+  | japanese -> "ログアウトの要求が正しくありません。"
+  | english  -> "The sign-out request is not valid."
+
 let {pub} refused_title : ref language -> str :=
   | japanese -> "リクエストの拒否"
   | english  -> "Request refused"
