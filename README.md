@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 The purpose of this project is to make it possible to build an OpenID Provider that combines conformance to the standards with freedom of implementation.
 
-saniwa-lyren is an experiment toward that goal. It writes the rules of an authorization server directly in [Lyren](https://github.com/lyren-lang/lyren), proves properties of the rules in the same language, and generates implementations from them.
+saniwa-lyren is an experiment toward that goal. It writes the rules of an authorization server directly in [Lyren](https://github.com/lyren-lang/lyren), proves properties of the rules in the same language, and generates implementations from them. The Lyren rules are authoritative.
 
 ## Status
 
@@ -13,24 +13,24 @@ The rules cover one part of OAuth 2.0: the exchange of an authorization code for
 Available now:
 
 - Rules for the code exchange and machine-checked proofs about them
-- TypeScript generated from the rules
+- TypeScript and Rust generated from the rules
 
 Not available:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider.
 - Rules specific to OpenID Connect, such as ID tokens
-- Generated code for other languages. Rust and Blood are planned.
+- Generated code for other languages. Blood is planned.
 
-The proofs apply to the Lyren rules, not to the generated TypeScript. Tests compare the generated state transitions with the rules on representative inputs only, so agreement on every input is not guaranteed. See [Limitations](docs/limitations.md) for the full list.
+The proofs apply to the Lyren rules, not to the generated code. The check scripts compare the generated state transitions with the rules on representative inputs only, so agreement on every input is not guaranteed. See [Limitations](docs/limitations.md) for the full list.
 
 ## Proven properties
 
 - A code is exchanged at most once.
 - When a replay of a used code is recorded, every token issued from that code is revoked.
 - A request from a client other than the one that received the code changes nothing.
-- An expired, unused code changes nothing.
+- A request that presents an expired, unused code changes nothing.
 
-[Properties](docs/properties.md) lists every theorem and its conditions.
+[Properties](docs/properties.md) lists the main theorems and their conditions.
 
 ## How it works
 
@@ -39,10 +39,10 @@ flowchart LR
   spec["Rules in Lyren<br>spec/"]
   proofs["Proofs<br>proofs/"]
   generator["Generator<br>codegen/"]
-  ts["TypeScript<br>generated/"]
+  code["TypeScript and Rust<br>generated/"]
   proofs -->|prove properties of| spec
-  spec --> generator --> ts
-  ts -.->|compared with| spec
+  spec --> generator --> code
+  code -.->|compared with| spec
 ```
 
 ## Check the proofs
@@ -69,7 +69,8 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
 - [Verification](docs/verification.md): the agreement check and the mutation tests
 - [Code generation](docs/code-generation.md): the generator and its checks
-- [Generated TypeScript](docs/code-generation-typescript.md): types, checks and regeneration
+- [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
+- [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

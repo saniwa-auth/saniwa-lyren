@@ -2,7 +2,7 @@
 
 English | [日本語](ja/properties.md)
 
-This document describes the theorems proved about the rules. It also describes the model and the terms that the theorems use.
+This document describes the main theorems proved about the rules. It also describes the model and the terms that the theorems use.
 
 ## Model
 

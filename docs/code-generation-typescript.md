@@ -35,16 +35,7 @@ A creation function validates a value and returns a result of type `Parsed`. The
 
 ## Output check
 
-`scripts/check-codegen.sh` runs the generated TypeScript, and the Lyren checker compares the results with `spec/`. The inputs of the comparison depend on the target:
-
-- `decide`: all inputs
-- other definitions: representative inputs
-
-`codegen/cases.ts` defines the representative inputs.
-
-The check fails if the comparison omits any function, constant or primitive that the generator outputs. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
-
-The script also confirms that the committed TypeScript in `generated/` is identical to the generator output.
+`scripts/check-codegen.sh` runs the generated TypeScript, and the Lyren checker compares the results with `spec/`. The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.
 
@@ -63,7 +54,7 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. `scripts/
 
 Set up Lyren and Node.js as described in [Development](development.md). Run the following commands from the repository root.
 
-Write the output to a temporary file and then move the file to its destination. This prevents the target file from being left empty when generation fails.
+Write the output to a temporary file and then move the file to its destination. A direct redirection to the destination would empty the file before the generator runs. A failed generation would therefore leave an empty file.
 
 Regenerate on Linux x86_64:
 

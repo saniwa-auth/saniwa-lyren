@@ -12,9 +12,10 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, only TypeScript can be generated. The following documents describe each language:
+Go and Java are left for later work. So far, TypeScript and Rust can be generated. Blood is not supported yet. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
+- [Rust code generation](code-generation-rust.md)
 
 ## Overview
 
@@ -23,7 +24,7 @@ flowchart TD
     spec["Rules in spec/"] -->|check and export| terms["Checked terms"]
     terms --> generator["Generator codegen/main.ts"]
     declarations["Declarations in codegen/representation.ts"] --> generator
-    generator --> output["Generated code"]
+    generator --> output["Generated code<br>TypeScript and Rust"]
     generator --> readback["Rules written back into Lyren"]
     readback --> reading["Reading check: prove equality with spec/"]
     spec --> reading
@@ -31,7 +32,7 @@ flowchart TD
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs this flow. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and the output check of TypeScript. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
@@ -41,6 +42,7 @@ The Lyren checker exports the checked terms through `lyr check --dependent --exp
 
 - `modules SPEC WORK`: prepares in `WORK` the modules that are passed to the checker
 - `typescript SPEC WORK`: generates TypeScript from the export and writes it to standard output
+- `rust SPEC WORK`: generates Rust from the export and writes it to standard output
 - `readback SPEC WORK`: writes the rules that it has read back into Lyren, as `readback.lyr` in `WORK`
 
 `modules` copies the modules of `spec/` and adds the following two modules:
@@ -48,7 +50,7 @@ The Lyren checker exports the checked terms through `lyr check --dependent --exp
 - `representation_fields.lyr`: functions that read record fields, used to export the terms of `spec/`
 - `representation_base.lyr`: only the standard library imports of `spec/`, used to tell standard library declarations from those of `spec/`
 
-`scripts/generate.sh` runs `modules`, the export and `typescript` in this order.
+`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript` or `rust` selects the language, and the default is `typescript`.
 
 ## Representation declarations
 
@@ -82,7 +84,7 @@ A developer who adds a public function, constant or record to `spec/` must also 
 - A rule compares identifiers of different kinds.
 - A rule orders identifiers or calculates with them.
 
-## Supported and unsupported types
+## Supported and unsupported constructs
 
 The generator handles the following:
 
@@ -105,10 +107,26 @@ If the generator cannot handle a term, it reports an error and writes no output.
 
 ## Reading check
 
-The proof covers the functions and constants that the generator writes back. The Lyren checker verifies that each of them equals the authoritative rules on all inputs.
+The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs.
 
-The three primitives are outside this proof. Only the comparison of the generated TypeScript on representative inputs checks them.
+The three primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
 Each patch in `mutations/readback/` breaks the rules that were written back. `scripts/check-codegen.sh` confirms that the proof chosen for each patch fails.
+
+## Output check
+
+The Lyren checker compares the run results of the generated code with `spec/`. The inputs of the comparison depend on the target:
+
+- `decide`: all inputs
+- other functions and constants derived from `spec/`: representative inputs
+
+`codegen/cases.ts` defines the representative inputs, which all languages share.
+
+The check fails if the comparison omits any function, constant or primitive that the generator derives from `spec/`. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
+
+The checks also confirm that the committed code in `generated/` is identical to the generator output. The following scripts confirm this:
+
+- TypeScript: `scripts/check-codegen.sh`
+- Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
 
 See [Limitations](limitations.md) for what the checks do not guarantee.

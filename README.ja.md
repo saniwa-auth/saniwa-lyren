@@ -4,7 +4,7 @@
 
 このプロジェクトの目的は、標準仕様への準拠と実装の自由度を両立した OpenID Provider を構築できるようにすることです。
 
-saniwa-lyren は、この目的に向けた実験的なプロジェクトです。認可サーバーの規則を [Lyren](https://github.com/lyren-lang/lyren) で直接記述し、規則の性質を同じ言語で証明します。実装は規則から生成します。
+saniwa-lyren は、この目的に向けた実験的なプロジェクトです。認可サーバーの規則を [Lyren](https://github.com/lyren-lang/lyren) で直接記述し、規則の性質を同じ言語で証明します。正本は Lyren で書いた規則です。実装は規則から生成します。
 
 ## 現在の対応範囲
 
@@ -13,15 +13,15 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 現在提供しているもの:
 
 - 認可コードを交換する規則と、Lyren で検証済みの証明
-- 規則から生成した TypeScript
+- 規則から生成した TypeScript と Rust
 
 提供していないもの:
 
 - **動作する認可サーバー。** saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
 - ID トークンなど、OpenID Connect に固有の規則
-- 他のプログラミング言語の生成コード。Rust と Blood には対応する予定です。
+- 他のプログラミング言語の生成コード。Blood には対応する予定です。
 
-証明の対象は Lyren の規則であり、生成した TypeScript ではありません。生成した状態遷移は、代表的な入力についてのみテストで規則と比較します。そのため、すべての入力で両者が一致することは保証されません。制限の全項目は[制限事項](docs/ja/limitations.md)に記載しています。
+証明の対象は Lyren の規則であり、生成したコードではありません。検査スクリプトは、生成した状態遷移を代表的な入力だけで規則と比較します。そのため、すべての入力で両者が一致することは保証されません。制限の全項目は[制限事項](docs/ja/limitations.md)に記載しています。
 
 ## 証明済みの性質
 
@@ -30,7 +30,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - 発行先ではないクライアントが認可コードを提示しても、状態は変わりません。
 - 期限切れで未使用の認可コードを提示しても、状態は変わりません。
 
-すべての定理と成立条件は[性質](docs/ja/properties.md)に記載しています。
+主な定理と成立条件は[性質](docs/ja/properties.md)に記載しています。
 
 ## しくみ
 
@@ -39,10 +39,10 @@ flowchart LR
   spec["Lyren の規則<br>spec/"]
   proofs["証明<br>proofs/"]
   generator["生成器<br>codegen/"]
-  ts["TypeScript<br>generated/"]
+  code["TypeScript と Rust<br>generated/"]
   proofs -->|性質を証明| spec
-  spec --> generator --> ts
-  ts -.->|規則と比較| spec
+  spec --> generator --> code
+  code -.->|規則と比較| spec
 ```
 
 ## 証明の検査
@@ -67,9 +67,10 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 - [性質](docs/ja/properties.md): モデルと証明済みの定理
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
-- [検証](docs/ja/verification.md): 規則との照合とミューテーションテスト
+- [検証](docs/ja/verification.md): 規則との照合と変異テスト
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
-- [生成される TypeScript](docs/ja/code-generation-typescript.md): 型・検査・再生成
+- [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
+- [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成
 - [制限事項](docs/ja/limitations.md): モデルと検査の対象外となる事項
 - [開発](docs/ja/development.md): ディレクトリ構成・コマンド・CI
 

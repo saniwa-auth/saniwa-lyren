@@ -9,12 +9,16 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not describe concurrent execution.
 - The model does not distinguish public clients from confidential clients.
 
-## Facts left to the host
+## Values supplied by the host
 
-[Rules](rules.md#host) defines the host.
+[Rules](rules.md#host) describes the host and the values that the host supplies. The project does not verify how the host determines the following values:
 
-- The host supplies the results of client authentication, the `redirect_uri` comparison and the `code_verifier` check. The project does not verify how the host establishes these facts, including its string comparisons.
-- The host chooses each token number. The rules exchange nothing if the number is already in use.
+- the result of client authentication
+- the result of the `redirect_uri` comparison
+- the result of the `code_verifier` check
+- the numbers of codes and tokens
+
+The project also does not verify the string comparisons of the host.
 
 ## What the checks do not guarantee
 
@@ -22,9 +26,11 @@ This document lists what the model does not cover and what the checks do not gua
 
 - The hand-written runtime code contains only the decision. The runtime agreement check therefore does not cover states, events or replies.
 - The checks compare the generated `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
-- The only evidence for the TypeScript code that matches identifiers, compares times and updates tables is the comparison on combinations of small numbers.
+- The only evidence for the generated code that matches identifiers, compares times and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` checks only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
+
+See [Rust code generation](code-generation-rust.md#limitations) for the limitations specific to Rust.
 
 ## Assumptions of the checks
 

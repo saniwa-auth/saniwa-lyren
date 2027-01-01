@@ -2,7 +2,7 @@
 
 [English](../properties.md) | 日本語
 
-この文書では、規則について証明した定理を説明します。定理の前提となるモデルと用語も示します。
+この文書では、規則について証明した主な定理を説明します。定理の前提となるモデルと用語も示します。
 
 ## モデル
 
@@ -32,7 +32,7 @@
   - 証明: [`proofs/properties.lyr`](../../proofs/properties.lyr)
 - `never_overwritten`: 後のコマンドは、発行済みのトークンを削除しません。トークンに対応するコードとクライアントも変更しません。
   - 証明: [`proofs/overwrite.lyr`](../../proofs/overwrite.lyr)
-- `owner_replay_is_detected`: 認証済みの発行先のクライアントが使用済みのコードを一致する `redirect_uri` と `code_verifier` で提示すると、規則は再提示を記録します。
+- `owner_replay_is_detected`: 発行先のクライアントが使用済みのコードを提示すると、規則は再提示を記録します。条件はクライアントが認証済みで、`redirect_uri` と `code_verifier` が一致することです。
   - 証明: [`proofs/replies.lyr`](../../proofs/replies.lyr)
 
 ### 何も変更しないリクエスト

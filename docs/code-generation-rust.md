@@ -4,7 +4,7 @@ English | [日本語](ja/code-generation-rust.md)
 
 ## Overview
 
-The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for Rust and TypeScript. The [Code generation](../README.md#code-generation) section of the README explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
+The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for Rust and TypeScript. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
 
 The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `decide`, `rule`, `apply` and `initial`.
 
@@ -74,7 +74,7 @@ fn main() {
 
 ## Comparison with the rules
 
-The checks run the generated Rust on representative inputs, and the Lyren checker compares each result with `spec/`. For `decide`, the checks compare all inputs. The Rust checks and the TypeScript checks use the same representative inputs, which `codegen/cases.ts` defines. The comparison fails if the comparison omits a function or constant of `spec/`.
+The checks run the generated Rust, and the Lyren checker compares each result with `spec/`. The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
 
 The comparison has two stages:
 
@@ -83,7 +83,6 @@ The comparison has two stages:
 
 The two scripts also confirm the following:
 
-- The committed `generated/rust/src/exchange.rs` is identical to the generator output.
 - Each patch in `mutations/rust/` breaks the generated Rust. The Lyren checker must reject the result.
 - `codegen/misuse/accepted.rs` uses the crate correctly and must compile.
 - Each other file in `codegen/misuse/` misuses the crate, for example by passing a `ClientId` as an `AuthorizationCode`. `rustc` must reject each file with the expected error.

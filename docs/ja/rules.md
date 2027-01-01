@@ -8,7 +8,7 @@
 
 関数 `rule` は状態とコマンドを受け取り、応答と最大1つのイベントを返します。イベントは、別の関数 `apply` で状態に適用します。最初の状態は `initial` です。
 
-- [`spec/model.lyr`](../../spec/model.lyr): 状態とコマンドとイベントと応答の型、および `initial`
+- [`spec/model.lyr`](../../spec/model.lyr): 状態・コマンド・イベント・応答の型、および `initial`
 - [`spec/rules.lyr`](../../spec/rules.lyr): `rule`
 - [`spec/redemption.lyr`](../../spec/redemption.lyr): 判定関数 `decide`
 - [`spec/apply.lyr`](../../spec/apply.lyr): `apply`
@@ -18,7 +18,7 @@
 - `code_issued`: 未使用のコードの追加
 - `code_exchanged`: コードを使用済みに変更し、有効なトークンを追加
 - `replay_detected`: コードから発行したトークンの失効
-- `time_passed`: 時刻を1つ進行
+- `time_passed`: 時刻の値を1増加
 
 ## ホスト
 

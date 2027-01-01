@@ -11,7 +11,7 @@
 - `spec/` の規則の型検査
 - 手書きの判定と `spec/` の照合
 - `proofs/` にある[定理](properties.md)の検証
-- 誤りを加えた判定と規則が不合格になることを確認する変異テスト
+- 判定や規則に誤りを加えると検査が不合格になることを確認する変異テスト
 
 ## 2つの方言と手書きの判定
 
@@ -19,7 +19,7 @@ Lyren には、証明用の方言 `dependent` と実行用の方言 `full` が�
 
 ## 規則との照合
 
-手書きの `decide` が `spec/` の `decide` と同じ結果を返すことは、全64通りの入力で検査します。この検査を「規則との照合」と呼びます。手順は次のとおりです。
+検査は、手書きの `decide` と `spec/` の `decide` の結果を全64通りの入力で比較します。この検査を「規則との照合」と呼びます。手順は次のとおりです。
 
 1. [`runtime/main.lyr`](../../runtime/main.lyr) が、すべての入力について実行用の判定を評価します。
 2. 同じプログラムが、結果を `dependent` 方言の表として出力します。
@@ -42,4 +42,4 @@ Lyren には、証明用の方言 `dependent` と実行用の方言 `full` が�
 
 ## コード生成の検査
 
-生成器と生成したコードの検査は、[コード生成](code-generation.md)と[TypeScript のコード生成](code-generation-typescript.md)で説明しています。
+生成器と生成したコードの検査は、[コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md)で説明しています。
