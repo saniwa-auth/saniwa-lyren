@@ -132,7 +132,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `scripts/check-codegen.sh` の照合の指定
 - 照合の証明。例は `codegen/agrees_check_redirect.lyr`。証明のファイルを加えるだけでは検査されないため、ファイルをコピーする行と `lyr check` を実行する行を `scripts/check-codegen.sh` に加えます。これらの行を加え忘れても検査は合格するので注意してください
 - `codegen/testdata/redemption.exp`
-- `codegen/table.test.ts` と `codegen/export.test.ts` の期待値
+- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値
 
 `redemption.exp` を型検査器の出力と比較する検査はありません。そのため、古いファイルが残っても検出されません。
 

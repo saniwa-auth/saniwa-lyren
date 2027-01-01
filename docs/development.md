@@ -132,7 +132,7 @@ A function that you add to `spec/redemption.lyr` also requires the following upd
 - the comparison targets in `scripts/check-codegen.sh`
 - the proof of the comparison, such as `codegen/agrees_check_redirect.lyr`. A new proof file alone is not checked. Add to `scripts/check-codegen.sh` a line that copies the file and a line that runs `lyr check` on it. The check passes even if you forget these lines
 - `codegen/testdata/redemption.exp`
-- the expected values in `codegen/table.test.ts` and `codegen/export.test.ts`
+- the expected values in `codegen/table.test.ts`, `codegen/export.test.ts` and `codegen/lower.test.ts`
 
 No check compares `redemption.exp` with the checker output, so an outdated file goes undetected.
 
