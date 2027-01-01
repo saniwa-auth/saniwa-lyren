@@ -1,0 +1,29 @@
+let {pub} code_status := (
+  | code_unused
+  | code_redeemed
+)
+
+let {pub} client_match := (
+  | same_client
+  | different_client
+)
+
+let {pub} timeliness := (
+  | in_time
+  | expired
+)
+
+let {pub} redemption := (
+  | redeem
+  | report_replay
+  | reject
+)
+
+let {pub} decide : code_status -> client_match -> timeliness -> redemption :=
+  | s c t -> match c with
+    | different_client -> reject
+    | same_client -> match s with
+      | code_redeemed -> report_replay
+      | code_unused -> match t with
+        | in_time -> redeem
+        | expired -> reject

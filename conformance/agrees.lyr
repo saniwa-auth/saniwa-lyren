@@ -1,0 +1,27 @@
+let env.core.proof.(elim, refl)
+let env.redemption.(
+  client_match, code_redeemed, code_status, code_unused, decide, different_client,
+  expired, in_time, same_client, timeliness,
+)
+let env.observed.(observed)
+
+let {pub} agrees :
+  ∀ (s : code_status) (c : client_match) (t : timeliness) -> decide s c t = observed s c t :=
+  | s c t ->
+    elim (| (u : code_status) -> decide u c t = observed u c t) (
+      elim (| (m : client_match) -> decide code_unused m t = observed code_unused m t) (
+        elim (| (l : timeliness) ->
+          decide code_unused same_client l = observed code_unused same_client l) refl refl t
+      ) (
+        elim (| (l : timeliness) ->
+          decide code_unused different_client l = observed code_unused different_client l) refl refl t
+      ) c
+    ) (
+      elim (| (m : client_match) -> decide code_redeemed m t = observed code_redeemed m t) (
+        elim (| (l : timeliness) ->
+          decide code_redeemed same_client l = observed code_redeemed same_client l) refl refl t
+      ) (
+        elim (| (l : timeliness) ->
+          decide code_redeemed different_client l = observed code_redeemed different_client l) refl refl t
+      ) c
+    ) s

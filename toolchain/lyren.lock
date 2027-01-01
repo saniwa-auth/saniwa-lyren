@@ -1,0 +1,3 @@
+LYREN_VERSION=nightly-2026-12-31.244
+LYREN_URL=https://github.com/lyren-lang/lyren/releases/download/nightly-2026-12-31.244/lyren-linux-x86_64.tar.gz
+LYREN_SHA256=3170dbbd2e639b8f9351ae7e76c0e7c4620d2ad8ceeae55ce6fc2204b9018a39
