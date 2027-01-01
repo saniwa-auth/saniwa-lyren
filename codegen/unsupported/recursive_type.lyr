@@ -1,0 +1,10 @@
+// expect: constructor "step" is recursive
+let env.core.universe.(type)
+
+let {pub} chain : type 0 := (
+  | stop
+  | step chain
+)
+
+let {pub} keep : chain -> chain :=
+  | x -> x

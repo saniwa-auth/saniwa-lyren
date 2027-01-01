@@ -1,0 +1,14 @@
+// expect: constructor "hold" takes a function
+let env.core.universe.(type)
+
+let {pub} side : type 0 := (
+  | left
+  | right
+)
+
+let {pub} held : type 0 := (
+  | hold (side -> side)
+)
+
+let {pub} keep : held -> held :=
+  | x -> x

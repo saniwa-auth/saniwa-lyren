@@ -1,0 +1,11 @@
+--- a/generated/typescript/redemption.ts
++++ b/generated/typescript/redemption.ts
+@@ -4,7 +4,7 @@
+ 
+ export type Settings = { readonly kind: "settings_of"; readonly value: ReplayByOtherClient };
+ 
+-export const defaultSettings: Settings = { kind: "settings_of", value: "reject_only" };
++export const defaultSettings: Settings = { kind: "settings_of", value: "revoke_tokens" };
+ 
+ const unexpected = (value: never): never => {
+   throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
