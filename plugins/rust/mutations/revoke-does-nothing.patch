@@ -1,0 +1,24 @@
+--- a/plugins/rust/postgres/src/storage.rs
++++ b/plugins/rust/postgres/src/storage.rs
+@@ -136,19 +136,8 @@
+     }
+ 
+     fn revoke(&mut self, record: &ReplayRecord) -> Result<Revocation, StorageError> {
+-        let revoked = self
+-            .client
+-            .execute(
+-                "UPDATE saniwa_lyren_tokens SET status = 'revoked' \
+-                 WHERE token = $1 AND code = $2",
+-                &[&record.token.as_str(), &record.code.as_str()],
+-            )
+-            .map_err(failure)?;
+-        Ok(if revoked == 1 {
+-            Revocation::Revoked
+-        } else {
+-            Revocation::TokenNotRecorded
+-        })
++        let _ = record;
++        Ok(Revocation::Revoked)
+     }
+ }
+ 

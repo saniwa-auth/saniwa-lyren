@@ -1,0 +1,14 @@
+--- a/plugins/rust/postgres/src/codec.rs
++++ b/plugins/rust/postgres/src/codec.rs
+@@ -22,7 +22,10 @@
+         GrantColumns {
+             client_id: client.as_str().to_owned(),
+             // BIGINT keeps all 64 bits; SQL never compares this column.
+-            expires_at: expires_at.get().cast_signed(),
++            expires_at: {
++                let _ = expires_at;
++                i64::MAX
++            },
+             version: match version {
+                 OauthVersion::Oauth20 => 20,
+                 OauthVersion::Oauth21 => 21,
