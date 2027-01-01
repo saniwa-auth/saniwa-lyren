@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -371,7 +371,7 @@
+ }
+ 
+ pub fn timeliness_at(current_time: Time, limit: Time) -> Timeliness {
+-    if current_time < limit {
++    if current_time <= limit {
+         Timeliness.InTime
+     } else {
+         Timeliness.Expired

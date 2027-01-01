@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -282,7 +282,7 @@
+                 .SameRedirectUri => match verifier_match {
+                     .VerifierMatches => match code_status {
+                         .CodeUnused => match timeliness {
+-                            .InTime => Redemption.Redeem,
++                            .InTime => Redemption.RejectGrant,
+                             .Expired => Redemption.RejectGrant,
+                         },
+                         .CodeRedeemed => Redemption.ReportReplay,

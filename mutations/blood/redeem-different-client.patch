@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -291,7 +291,7 @@
+                 },
+                 .DifferentRedirectUri => Redemption.RejectGrant,
+             },
+-            .DifferentClient => Redemption.RejectGrant,
++            .DifferentClient => Redemption.Redeem,
+         },
+         .Unauthenticated => Redemption.RejectClient,
+     }

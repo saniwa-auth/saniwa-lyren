@@ -6,93 +6,31 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseExport } from "./export.ts";
-import type { Declaration, Expression, Program, Type } from "./ir.ts";
+import type { Declaration } from "./ir.ts";
 import { lowerStandalone } from "./lower.ts";
 import { BASE, FIELDS } from "./modules.ts";
 import { emitRust, fallibleNames } from "./rust.ts";
 import { mixed } from "./testdata/exports.ts";
+import {
+  argument,
+  clocks,
+  enumeration,
+  identity,
+  onHolder,
+  record,
+  sum,
+} from "./testdata/programs.ts";
 
 const root = mkdtempSync(join(tmpdir(), "codegen-rust-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 const file = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
-const sum = (name: string): Type => ({ kind: "sum", name });
-const time: Type = { kind: "number", meaning: "time" };
-const holder: Type = { kind: "record", name: "holder" };
-
-const enumeration = (name: string, ...constructors: readonly string[]): Declaration => ({
-  kind: "type",
-  name,
-  constructors: (constructors.length === 0 ? [`${name}_value`] : constructors).map(
-    (constructor) => ({ name: constructor, argument: null }),
-  ),
-});
-
-const record = (name: string, ...fields: readonly string[]): Declaration => ({
-  kind: "record",
-  name,
-  fields: fields.map((field) => ({ name: field, type: time })),
-});
-
-const argument = (index: number): Expression => ({ kind: "argument", index });
-
-const identity = (name: string, ...parameters: readonly string[]): Declaration => ({
-  kind: "function",
-  name,
-  parameters: parameters.map(sum),
-  result: sum(parameters[0] ?? ""),
-  body: parameters.slice(1).reduce<Expression>(
-    (rest, type, index) => ({
-      kind: "match",
-      target: argument(index + 1),
-      matched: type,
-      result: sum(parameters[0] ?? ""),
-      branches: [{ constructorName: `${type}_value`, binding: null, body: rest }],
-    }),
-    argument(0),
-  ),
-});
-
 const emit = (...declarations: readonly Declaration[]): string =>
   emitRust({ declarations, tables: [] }, "source.lyr");
 
 const rejects = (message: RegExp, ...declarations: readonly Declaration[]): void => {
   assert.throws(() => emit(...declarations), message);
-};
-
-const reading: Expression = { kind: "field", target: argument(0), record: "holder", field: "at" };
-
-const stamped = (at: Expression): Expression => ({
-  kind: "record",
-  name: "holder",
-  fields: [at, { kind: "time", value: 0 }],
-});
-
-const calling = (callee: string, value: Expression): Expression => ({
-  kind: "call",
-  callee,
-  arguments: [value],
-  result: holder,
-});
-
-const onHolder = (name: string, body: Expression): Declaration => ({
-  kind: "function",
-  name,
-  parameters: [holder],
-  result: holder,
-  body,
-});
-
-const clocks: Program = {
-  declarations: [
-    record("holder", "at", "since"),
-    onHolder("tick", stamped({ kind: "successor", argument: reading })),
-    onHolder("relay", calling("tick", argument(0))),
-    onHolder("twice", calling("tick", calling("relay", argument(0)))),
-    onHolder("kept", stamped(reading)),
-  ],
-  tables: [],
 };
 
 test("rejects names that become keywords", () => {

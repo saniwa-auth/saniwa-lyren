@@ -1,0 +1,13 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -252,7 +252,9 @@
+     table: Map<AuthorizationCode, CodeState>,
+     key: AuthorizationCode,
+ ) -> CodeState {
+-    table.get_cloned(key) ?? CodeState.Absent
++    table.get_cloned(key) ?? CodeState.Unused(
++        Grant { client: ClientId { text: key.text.clone() }, expires_at: Time.new(0) },
++    )
+ }
+ 
+ pub fn state_tokens_at(table: Map<TokenId, TokenSlot>, key: TokenId) -> TokenSlot {

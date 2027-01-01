@@ -39,6 +39,9 @@ cmp "$root/generated/typescript/exchange.ts" "$work/exchange.ts" ||
 node "$root/codegen/main.ts" rust "$root/spec" "$work/base" >"$work/exchange.rs"
 cmp "$root/generated/rust/src/exchange.rs" "$work/exchange.rs" ||
   fail "generated/rust/src/exchange.rs differs from the generator output"
+node "$root/codegen/main.ts" blood "$root/spec" "$work/base" >"$work/exchange.blood"
+cmp "$root/generated/blood/exchange.blood" "$work/exchange.blood" ||
+  fail "generated/blood/exchange.blood differs from the generator output"
 cmp "$root/codegen/testdata/exchange.exp" "$work/base/representation_fields.exp" ||
   fail "codegen/testdata/exchange.exp differs from the export"
 cmp "$root/codegen/testdata/standard.exp" "$work/base/representation_base.exp" ||

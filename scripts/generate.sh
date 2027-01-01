@@ -4,7 +4,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 target=typescript
 case ${1:-} in
-  typescript | rust)
+  typescript | rust | blood)
     target=$1
     shift
     ;;

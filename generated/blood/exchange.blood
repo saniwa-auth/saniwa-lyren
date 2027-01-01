@@ -1,0 +1,528 @@
+// Generated from spec/ by codegen/main.ts. Do not edit.
+
+namespace saniwa_lyren_exchange
+
+@derive(Eq, Hash)
+pub struct AuthorizationCode {
+    priv text: str,
+}
+
+pub fn AuthorizationCode.new(text: str) -> AuthorizationCode fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    AuthorizationCode { text: text.clone() }
+}
+
+pub fn AuthorizationCode.as_str(identifier: AuthorizationCode) -> view str {
+    identifier.text
+}
+
+impl std.Show for AuthorizationCode {
+    fn show(identifier: AuthorizationCode, mut out: str) {
+        out.push("AuthorizationCode(..)")
+    }
+}
+
+@derive(Eq, Hash)
+pub struct ClientId {
+    priv text: str,
+}
+
+pub fn ClientId.new(text: str) -> ClientId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    ClientId { text: text.clone() }
+}
+
+pub fn ClientId.as_str(identifier: ClientId) -> view str {
+    identifier.text
+}
+
+impl std.Show for ClientId {
+    fn show(identifier: ClientId, mut out: str) {
+        out.push("ClientId(..)")
+    }
+}
+
+@derive(Eq, Hash)
+pub struct TokenId {
+    priv text: str,
+}
+
+pub fn TokenId.new(text: str) -> TokenId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    TokenId { text: text.clone() }
+}
+
+pub fn TokenId.as_str(identifier: TokenId) -> view str {
+    identifier.text
+}
+
+impl std.Show for TokenId {
+    fn show(identifier: TokenId, mut out: str) {
+        out.push("TokenId(..)")
+    }
+}
+
+@derive(Copy, Eq, Ord, Show)
+pub struct Time {
+    priv value: u64,
+}
+
+pub fn Time.new(value: u64) -> Time {
+    Time { value }
+}
+
+pub fn Time.get(time: Time) -> u64 {
+    time.value
+}
+
+@derive(Copy, Eq, Show)
+pub struct EmptyIdentifier {}
+
+@derive(Copy, Eq, Show)
+pub struct TimeOverflow {}
+
+@derive(Copy, Eq, Show)
+pub enum ClientAuthentication {
+    Authenticated,
+    Unauthenticated,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ClientMatch {
+    SameClient,
+    DifferentClient,
+}
+
+@derive(Copy, Eq, Show)
+pub enum CodeStatus {
+    CodeUnused,
+    CodeRedeemed,
+}
+
+@derive(Copy, Eq, Show)
+pub enum RedirectMatch {
+    SameRedirectUri,
+    DifferentRedirectUri,
+}
+
+@derive(Copy, Eq, Show)
+pub enum VerifierMatch {
+    VerifierMatches,
+    VerifierDiffers,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Timeliness {
+    InTime,
+    Expired,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Redemption {
+    Redeem,
+    ReportReplay,
+    RejectClient,
+    RejectGrant,
+}
+
+@derive(Eq, Show)
+pub struct Grant {
+    pub client: ClientId,
+    pub expires_at: Time,
+}
+
+@derive(Eq, Show)
+pub struct Spent {
+    pub granted: Grant,
+    pub token: TokenId,
+}
+
+@derive(Eq, Show)
+pub enum CodeState {
+    Absent,
+    Unused(Grant),
+    Used(Spent),
+}
+
+@derive(Copy, Eq, Show)
+pub enum TokenStatus {
+    Active,
+    Revoked,
+}
+
+@derive(Eq, Show)
+pub struct IssuedToken {
+    pub code: AuthorizationCode,
+    pub client: ClientId,
+    pub status: TokenStatus,
+}
+
+@derive(Eq, Show)
+pub enum TokenSlot {
+    NoToken,
+    TokenOf(IssuedToken),
+}
+
+@derive(Eq, Show)
+pub struct State {
+    pub clock: Time,
+    pub codes: Map<AuthorizationCode, CodeState>,
+    pub tokens: Map<TokenId, TokenSlot>,
+}
+
+@derive(Eq, Show)
+pub struct Issuance {
+    pub code: AuthorizationCode,
+    pub client: ClientId,
+    pub expires_at: Time,
+}
+
+@derive(Eq, Show)
+pub struct Presentation {
+    pub code: AuthorizationCode,
+    pub client: ClientId,
+    pub token: TokenId,
+    pub authentication: ClientAuthentication,
+    pub redirect: RedirectMatch,
+    pub verifier: VerifierMatch,
+}
+
+@derive(Eq, Show)
+pub enum Command {
+    IssueCode(Issuance),
+    ExchangeCode(Presentation),
+    PassTime,
+}
+
+@derive(Eq, Show)
+pub struct ExchangeRecord {
+    pub code: AuthorizationCode,
+    pub granted: Grant,
+    pub token: TokenId,
+}
+
+@derive(Eq, Show)
+pub struct ReplayRecord {
+    pub code: AuthorizationCode,
+    pub token: TokenId,
+}
+
+@derive(Eq, Show)
+pub enum Event {
+    CodeIssued(Issuance),
+    CodeExchanged(ExchangeRecord),
+    ReplayDetected(ReplayRecord),
+    TimePassed,
+}
+
+@derive(Eq, Show)
+pub enum Outcome {
+    NoEvent,
+    Happened(Event),
+}
+
+@derive(Copy, Eq, Show)
+pub enum Reply {
+    Accepted,
+    InvalidClient,
+    InvalidGrant,
+    HostReusedNumber,
+}
+
+@derive(Eq, Show)
+pub struct Verdict {
+    pub reply: Reply,
+    pub outcome: Outcome,
+}
+
+priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
+    let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Time { value }
+}
+
+pub fn state_codes_at(
+    table: Map<AuthorizationCode, CodeState>,
+    key: AuthorizationCode,
+) -> CodeState {
+    table.get_cloned(key) ?? CodeState.Absent
+}
+
+pub fn state_tokens_at(table: Map<TokenId, TokenSlot>, key: TokenId) -> TokenSlot {
+    table.get_cloned(key) ?? TokenSlot.NoToken
+}
+
+pub fn put<
+    Key: std.Eq + std.Hash + std.Clone + std.Storable,
+    Value: std.Clone + std.Storable,
+>(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
+    let updated = table.clone()
+    updated.insert(key.clone(), value.clone())
+    updated
+}
+
+pub fn decide(
+    client_authentication: ClientAuthentication,
+    client_match: ClientMatch,
+    code_status: CodeStatus,
+    redirect_match: RedirectMatch,
+    verifier_match: VerifierMatch,
+    timeliness: Timeliness,
+) -> Redemption {
+    match client_authentication {
+        .Authenticated => match client_match {
+            .SameClient => match redirect_match {
+                .SameRedirectUri => match verifier_match {
+                    .VerifierMatches => match code_status {
+                        .CodeUnused => match timeliness {
+                            .InTime => Redemption.Redeem,
+                            .Expired => Redemption.RejectGrant,
+                        },
+                        .CodeRedeemed => Redemption.ReportReplay,
+                    },
+                    .VerifierDiffers => Redemption.RejectGrant,
+                },
+                .DifferentRedirectUri => Redemption.RejectGrant,
+            },
+            .DifferentClient => Redemption.RejectGrant,
+        },
+        .Unauthenticated => Redemption.RejectClient,
+    }
+}
+
+pub fn initial() -> State {
+    State { clock: Time.new(0), codes: Map.new(), tokens: Map.new() }
+}
+
+pub fn revoke(token_slot: TokenSlot) -> TokenSlot {
+    match token_slot {
+        .NoToken => TokenSlot.NoToken,
+        .TokenOf(issued_token) => TokenSlot.TokenOf(IssuedToken {
+            code: issued_token.code.clone(),
+            client: issued_token.client.clone(),
+            status: TokenStatus.Revoked,
+        }),
+    }
+}
+
+pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
+    match event {
+        .CodeIssued(issuance) => State {
+            clock: state.clock,
+            codes: put(
+                state.codes,
+                issuance.code,
+                CodeState.Unused(
+                    Grant { client: issuance.client.clone(), expires_at: issuance.expires_at },
+                ),
+            ),
+            tokens: state.tokens.clone(),
+        },
+        .CodeExchanged(exchange_record) => State {
+            clock: state.clock,
+            codes: put(
+                state.codes,
+                exchange_record.code,
+                CodeState.Used(Spent {
+                    granted: exchange_record.granted.clone(),
+                    token: exchange_record.token.clone(),
+                }),
+            ),
+            tokens: put(
+                state.tokens,
+                exchange_record.token,
+                TokenSlot.TokenOf(IssuedToken {
+                    code: exchange_record.code.clone(),
+                    client: exchange_record.granted.client.clone(),
+                    status: TokenStatus.Active,
+                }),
+            ),
+        },
+        .ReplayDetected(replay_record) => State {
+            clock: state.clock,
+            codes: state.codes.clone(),
+            tokens: put(
+                state.tokens,
+                replay_record.token,
+                revoke(state_tokens_at(state.tokens, replay_record.token)),
+            ),
+        },
+        .TimePassed => State {
+            clock: next_time(state.clock)?,
+            codes: state.codes.clone(),
+            tokens: state.tokens.clone(),
+        },
+    }
+}
+
+pub fn match_client(client1: ClientId, client2: ClientId) -> ClientMatch {
+    if client1 == client2 {
+        ClientMatch.SameClient
+    } else {
+        ClientMatch.DifferentClient
+    }
+}
+
+pub fn timeliness_at(current_time: Time, limit: Time) -> Timeliness {
+    if current_time < limit {
+        Timeliness.InTime
+    } else {
+        Timeliness.Expired
+    }
+}
+
+pub fn exchange_with(state: State, presentation: Presentation, grant: Grant) -> Outcome {
+    let token_slot = state_tokens_at(state.tokens, presentation.token)
+    match token_slot {
+        .NoToken => Outcome.Happened(Event.CodeExchanged(ExchangeRecord {
+            code: presentation.code.clone(),
+            granted: grant.clone(),
+            token: presentation.token.clone(),
+        })),
+        .TokenOf(_) => Outcome.NoEvent,
+    }
+}
+
+pub fn replay_of(presentation: Presentation, code_state: CodeState) -> Outcome {
+    match code_state {
+        .Absent => Outcome.NoEvent,
+        .Unused(_) => Outcome.NoEvent,
+        .Used(spent) => Outcome.Happened(Event.ReplayDetected(
+            ReplayRecord { code: presentation.code.clone(), token: spent.token.clone() },
+        )),
+    }
+}
+
+pub fn answer(
+    redemption: Redemption,
+    state: State,
+    presentation: Presentation,
+    grant: Grant,
+    code_state: CodeState,
+) -> Outcome {
+    match redemption {
+        .Redeem => exchange_with(state, presentation, grant),
+        .ReportReplay => replay_of(presentation, code_state),
+        .RejectClient => Outcome.NoEvent,
+        .RejectGrant => Outcome.NoEvent,
+    }
+}
+
+pub fn numbered_reply(outcome: Outcome) -> Reply {
+    match outcome {
+        .NoEvent => Reply.HostReusedNumber,
+        .Happened(_) => Reply.Accepted,
+    }
+}
+
+pub fn numbered(outcome: Outcome) -> Verdict {
+    Verdict { reply: numbered_reply(outcome), outcome: outcome.clone() }
+}
+
+pub fn reply_for(redemption: Redemption, outcome: Outcome) -> Reply {
+    match redemption {
+        .Redeem => numbered_reply(outcome),
+        .ReportReplay => Reply.InvalidGrant,
+        .RejectClient => Reply.InvalidClient,
+        .RejectGrant => Reply.InvalidGrant,
+    }
+}
+
+pub fn ruled(
+    redemption: Redemption,
+    state: State,
+    presentation: Presentation,
+    grant: Grant,
+    code_state: CodeState,
+) -> Verdict {
+    Verdict {
+        reply: reply_for(redemption, answer(redemption, state, presentation, grant, code_state)),
+        outcome: answer(redemption, state, presentation, grant, code_state),
+    }
+}
+
+pub fn unknown_code_reply(client_authentication: ClientAuthentication) -> Reply {
+    match client_authentication {
+        .Authenticated => Reply.InvalidGrant,
+        .Unauthenticated => Reply.InvalidClient,
+    }
+}
+
+pub fn present_at(state: State, presentation: Presentation, code_state: CodeState) -> Verdict {
+    match code_state {
+        .Absent => {
+            Verdict { reply: unknown_code_reply(presentation.authentication), outcome: Outcome.NoEvent }
+        },
+        .Unused(grant) => {
+            let redemption = match presentation.authentication {
+                .Authenticated => {
+                    let client_match = match_client(presentation.client, grant.client)
+                    match client_match {
+                        .SameClient => match presentation.redirect {
+                            .SameRedirectUri => match presentation.verifier {
+                                .VerifierMatches => {
+                                    let timeliness = timeliness_at(state.clock, grant.expires_at)
+                                    match timeliness {
+                                        .InTime => Redemption.Redeem,
+                                        .Expired => Redemption.RejectGrant,
+                                    }
+                                },
+                                .VerifierDiffers => Redemption.RejectGrant,
+                            },
+                            .DifferentRedirectUri => Redemption.RejectGrant,
+                        },
+                        .DifferentClient => Redemption.RejectGrant,
+                    }
+                },
+                .Unauthenticated => Redemption.RejectClient,
+            }
+            ruled(redemption, state, presentation, grant, code_state)
+        },
+        .Used(spent) => {
+            let redemption2 = match presentation.authentication {
+                .Authenticated => {
+                    let client_match2 = match_client(presentation.client, spent.granted.client)
+                    match client_match2 {
+                        .SameClient => match presentation.redirect {
+                            .SameRedirectUri => match presentation.verifier {
+                                .VerifierMatches => Redemption.ReportReplay,
+                                .VerifierDiffers => Redemption.RejectGrant,
+                            },
+                            .DifferentRedirectUri => Redemption.RejectGrant,
+                        },
+                        .DifferentClient => Redemption.RejectGrant,
+                    }
+                },
+                .Unauthenticated => Redemption.RejectClient,
+            }
+            ruled(redemption2, state, presentation, spent.granted, code_state)
+        },
+    }
+}
+
+pub fn issue_at(issuance: Issuance, code_state: CodeState) -> Outcome {
+    match code_state {
+        .Absent => Outcome.Happened(Event.CodeIssued(issuance.clone())),
+        .Unused(_) => Outcome.NoEvent,
+        .Used(_) => Outcome.NoEvent,
+    }
+}
+
+pub fn rule(state: State, command: Command) -> Verdict {
+    match command {
+        .IssueCode(issuance) => {
+            numbered(issue_at(issuance, state_codes_at(state.codes, issuance.code)))
+        },
+        .ExchangeCode(presentation) => {
+            present_at(state, presentation, state_codes_at(state.codes, presentation.code))
+        },
+        .PassTime => Verdict { reply: Reply.Accepted, outcome: Outcome.Happened(Event.TimePassed) },
+    }
+}
