@@ -148,6 +148,71 @@ pre {
   overflow-wrap: anywhere;
 }
 
+table {
+  margin: 0 0 1rem;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem 1.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0 0 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.facts > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 1.25rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.facts .claim {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
+.facts time {
+  margin-left: 1rem;
+  color: var(--muted);
+  font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .facts time {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+.ly-fold pre {
+  margin: 0 0 1rem;
+}
+
+.folds {
+  margin-bottom: 1.5rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -8,9 +8,9 @@ import { preferredLanguage, type Language } from "../worker/src/language.ts";
 import { messages } from "../worker/src/messages.ts";
 import { handle, type Host } from "../worker/src/provider.ts";
 import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
-import { Browser, type Page } from "./browser.ts";
+import { Browser, forgetSession, signInWith, type Page } from "./browser.ts";
 import * as relying from "./client.ts";
-import { core, database } from "./harness.ts";
+import { core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 
@@ -28,7 +28,7 @@ beforeEach(async () => {
   createSchema(sql);
   setup = await loadSetup(sql);
   now = Date.now();
-  host = { core, sql, setup, issuer, now: () => now, maximumRows };
+  host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   const provider = (request: Request): Promise<Response> => handle(request, host);
   context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
   limiter = { limit: async () => ({ success: true }) };
@@ -125,7 +125,7 @@ describe("the choice of a language", () => {
       const browser = browserFor(later);
       const signIn = await browser.open(relying.authorizePath(parameters));
       assert.equal(languageOf(signIn), chosen);
-      const consent = await browser.press(signIn, chosen === "ja" ? "花子 (Hanako)" : "Hanako");
+      const consent = await signInWith(browser, signIn, "hanako", chosen);
       assert.equal(languageOf(consent), chosen, consent.body);
     }
   });
@@ -164,7 +164,7 @@ describe("the choice of a language", () => {
       const words = messages[chosen];
       const browser = browserFor(asked);
       const signIn = await browser.press(await browser.open(`/?lang=${chosen}`), words.startDemo);
-      const consent = await browser.press(signIn, chosen === "ja" ? "花子 (Hanako)" : "Hanako");
+      const consent = await signInWith(browser, signIn, "hanako", chosen);
       const result = await browser.press(consent, chosen === "ja" ? "許可" : "Allow");
       const tokens = await browser.press(result, words.exchange);
       const replayed = await browser.press(tokens, words.replay);
@@ -215,8 +215,8 @@ const assertScreen = (page: Page, language: Language): void => {
 };
 
 const idpWords = {
-  ja: { hanako: "花子 (Hanako)", allow: "許可", deny: "拒否" },
-  en: { hanako: "Hanako", allow: "Allow", deny: "Deny" },
+  ja: { allow: "許可", deny: "拒否", wrong: "ユーザー名またはパスワードが正しくありません。" },
+  en: { allow: "Allow", deny: "Deny", wrong: "The user name or the password is not correct." },
 } as const;
 
 describe("every screen in both languages", () => {
@@ -232,9 +232,10 @@ describe("every screen in both languages", () => {
         return seen;
       };
       const run = async (decision: string = buttons.allow): Promise<Page> => {
+        forgetSession(browser);
         const home = await see(browser.open("/"));
         const signIn = await see(browser.press(home, words.startDemo));
-        const consent = await see(browser.press(signIn, buttons.hanako));
+        const consent = await see(signInWith(browser, signIn, "hanako", language));
         return see(browser.press(consent, decision));
       };
       const override = (path: string, response: () => Response): (() => void) => {
@@ -306,6 +307,11 @@ describe("every screen in both languages", () => {
       await see(browser.open(`/?${"a".repeat(8192)}`));
       await see(browser.open(`/jwks?${"a".repeat(8192)}`));
       await see(browser.open("/jwks", { headers: { authorization: "a".repeat(8193) } }));
+      forgetSession(browser);
+      const again = await see(browser.open(relying.authorizePath(parameters)));
+      const label = language === "en" ? "Sign in" : "ログイン";
+      const wrong = await see(browser.press(again, label, { username: "hanako", password: "wrong" }));
+      assert.ok(wrong.body.includes(buttons.wrong), wrong.body);
       host = { ...host, maximumRows: { ...maximumRows, login: 0 } };
       await see(browser.open(relying.authorizePath(parameters)));
       host = { ...host, maximumRows };
@@ -333,7 +339,7 @@ describe("what was stored before screens had a language", () => {
     const [row] = sql.all("SELECT key, value FROM rows WHERE tbl = 'login'");
     const { language: _, ...without } = JSON.parse(String(row?.["value"])) as Record<string, unknown>;
     sql.all("UPDATE rows SET value = ? WHERE tbl = 'login'", JSON.stringify(without));
-    const page = await browser.press(signIn, "花子 (Hanako)");
+    const page = await signInWith(browser, signIn, "hanako", "ja");
     assert.equal(page.status, 400);
     assert.ok(page.body.includes("このログインの要求は無効か、期限が切れています。"), page.body);
   });
@@ -341,7 +347,7 @@ describe("what was stored before screens had a language", () => {
   test("a client cookie without a language counts as expired", async () => {
     const browser = browserFor("ja");
     const signIn = await browser.press(await browser.open("/"), messages.ja.startDemo);
-    const result = await browser.press(await browser.press(signIn, "花子 (Hanako)"), "許可");
+    const result = await browser.press(await signInWith(browser, signIn, "hanako", "ja"), "許可");
     for (const [name, value] of browser.jar) {
       if (!name.startsWith("__Host-lyren_client_")) continue;
       const [kind, _, ...rest] = value.split(".");
@@ -370,7 +376,7 @@ describe("the colors", () => {
   };
 
   test("text has a contrast of 4.5 to 1 or more, light and dark", () => {
-    const pairs = ["text", "muted", "accent"].flatMap((text) => ["bg", "surface"].map((ground) => [text, ground]));
+    const pairs = ["text", "muted", "accent", "bad"].flatMap((text) => ["bg", "surface"].map((ground) => [text, ground]));
     for (const [text = "", ground = ""] of pairs) {
       for (const scheme of [0, 1]) {
         const [high = 0, low = 0] = [text, ground]

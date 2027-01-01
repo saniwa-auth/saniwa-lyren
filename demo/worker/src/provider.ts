@@ -1,7 +1,8 @@
 import type { Core } from "./core.ts";
-import { base64url, randomValue, sha256, sign, type Setup } from "./crypto.ts";
+import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, sourceOf, type Setup } from "./crypto.ts";
 import { failure } from "./html.ts";
 import { headerLanguage } from "./language.ts";
+import type { Derivation } from "./password.ts";
 import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "./store.ts";
 
 export type Host = {
@@ -11,11 +12,23 @@ export type Host = {
   readonly issuer: string;
   readonly now: () => number;
   readonly maximumRows: Limits;
+  readonly derive: (input: Derivation, source: string) => Promise<Uint8Array>;
+  // crypto.subtle.timingSafeEqual in a Worker, which Node has under another name.
+  readonly equal: (one: Uint8Array, other: Uint8Array) => boolean;
 };
 
 type Plan = {
   readonly digests: readonly string[];
   readonly lookups: readonly { readonly table: string; readonly digest: number }[];
+  readonly verify?: string;
+  readonly password?: {
+    readonly value: string;
+    readonly salt: string;
+    readonly hash: string;
+    readonly n: number;
+    readonly r: number;
+    readonly p: number;
+  };
 };
 
 type Made = {
@@ -26,7 +39,7 @@ type Made = {
 
 type Decision = {
   readonly writes: readonly Write[];
-  readonly result: Made | { readonly sign: string; readonly pending: unknown };
+  readonly result: Made | { readonly sign: string; readonly pending: unknown } | { readonly compute: true };
 };
 
 export const limits = { url: 8192, body: 16384, header: 8192 } as const;
@@ -69,6 +82,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   }
 
   const url = new URL(request.url);
+  const source = await sourceOf(host.setup.sourceKey, header("cf-connecting-ip"));
   const asked = {
     method: request.method,
     path: url.pathname,
@@ -78,35 +92,52 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     authorization,
     cookie,
     accept_language: acceptLanguage,
+    source,
   };
   const plan = host.core("plan", asked) as Plan;
   const digests = await Promise.all(plan.digests.map(sha256));
   const fresh = await Promise.all(
     [randomValue(), randomValue()].map(async (value) => ({ value, digest: await sha256(value) })),
   );
+  const hintSigned = plan.verify === undefined ? false : await signedBy(host.setup.verifyKey, plan.verify);
 
   // Nothing may await in here: a code has to be read and marked as used in one step.
-  const decision = host.sql.transaction(() => {
-    const rows = plan.lookups.map(({ table, digest }) => readRow(host.sql, table, digests[digest] ?? ""));
-    const now = Math.floor(host.now() / 1000);
-    const made = host.core("decide", {
-      request: asked,
-      now,
-      fresh,
-      digests,
-      rows,
-      env: {
-        issuer: host.issuer,
-        client_secret_digest: host.setup.clientSecretDigest,
-        kid: host.setup.kid,
-        n: host.setup.n,
-        e: host.setup.e,
-      },
-    }) as Decision;
-    applyWrites(host.sql, made.writes, host.maximumRows, now);
-    return made.result;
-  });
+  const decide = (verified: { readonly password_matched?: boolean }): Decision["result"] =>
+    host.sql.transaction(() => {
+      const rows = plan.lookups.map(({ table, digest }) => readRow(host.sql, table, digests[digest] ?? ""));
+      const now = Math.floor(host.now() / 1000);
+      const made = host.core("decide", {
+        request: asked,
+        now,
+        fresh,
+        digests,
+        rows,
+        hint_signed: hintSigned,
+        ...verified,
+        env: {
+          issuer: host.issuer,
+          client_secret_digest: host.setup.clientSecretDigest,
+          kid: host.setup.kid,
+          n: host.setup.n,
+          e: host.setup.e,
+        },
+      }) as Decision;
+      applyWrites(host.sql, made.writes, host.maximumRows, now, source);
+      return made.result;
+    });
 
+  // The attempt is counted in one transaction and judged in another, with the hash between them.
+  const checked = async (password: NonNullable<Plan["password"]>): Promise<Decision["result"]> => {
+    const counted = decide({});
+    if (!("compute" in counted)) return counted;
+    const { value, hash, salt, n, r, p } = password;
+    const expected = fromBase64url(hash) ?? new Uint8Array();
+    const derived = await host.derive({ password: value, salt, n, r, p, length: expected.length }, source);
+    return decide({ password_matched: host.equal(derived, expected) });
+  };
+
+  const decision = plan.password === undefined ? decide({}) : await checked(plan.password);
+  if ("compute" in decision) throw new Error("the hash was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

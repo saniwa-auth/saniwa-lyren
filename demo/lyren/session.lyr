@@ -1,0 +1,246 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+)
+let env.std.(list.(cons, list, nil))
+let env.clock
+let env.ids.(
+  alike, client_id, compare_algorithm, compare_client, compare_issuer, compare_key_id,
+  compare_subject, comparison, copy_client, copy_instant, copy_subject, duration,
+  instant, issuer, key_id, lapsed, outdated, recent, rs256, signing_algorithm, standing,
+  standing_at, subject, unalike, unexpired,
+)
+
+let {pub} running := (
+  subject    : subject,
+  auth_time  : instant,
+  used_at    : instant,
+  expires_at : instant,
+  consented  : list client_id,
+)
+
+let {pub} session := (
+  | ongoing running
+  | ended instant
+)
+
+let {pub} continuity := (
+  | same_user_signed_in instant
+  | no_longer_signed_in
+)
+
+let {pub} demand := (
+  | demanded
+  | undemanded
+)
+
+let {pub} prompt := (
+  | silent
+  | interactive (demand, demand)
+)
+
+let {pub} terms := (
+  prompt  : prompt,
+  max_age : option duration,
+  hinted  : option subject,
+)
+
+let {pub} step := (
+  | demand_sign_in
+  | demand_consent (subject, instant)
+  | proceed (subject, instant)
+  | sign_in_required
+  | consent_required
+)
+
+let {pub} membership := (
+  | included
+  | missing
+)
+
+let {pub} signature_check := (
+  | signature_sound
+  | signature_broken
+)
+
+let {pub} hint_claims := (
+  algorithm : signing_algorithm,
+  key       : key_id,
+  issuer    : issuer,
+  subject   : subject,
+)
+
+let {pub} prompt_of : demand -> demand -> demand -> demand -> option prompt :=
+  | unattended others again consent -> match unattended with
+    | demanded -> (
+      match others with
+        | demanded   -> none
+        | undemanded -> some silent
+    )
+    | undemanded -> some (interactive (again, consent))
+
+let {pub} judge :
+  ref (option session) -> ref terms -> ref client_id -> ref instant ->
+    step / alloc, fail oom :=
+  | held asked client now -> match asked.prompt with
+    | silent -> (
+      match reusable held asked client now with
+        | none -> sign_in_required
+        | some (who, auth_time, consented) -> match consented with
+          | included -> proceed (who, auth_time)
+          | missing  -> consent_required
+    )
+    | (interactive (again, consent)) -> match again with
+      | demanded   -> demand_sign_in
+      | undemanded -> match reusable held asked client now with
+        | none -> demand_sign_in
+        | some (who, auth_time, consented) -> match consent with
+          | demanded   -> demand_consent (who, auth_time)
+          | undemanded -> match consented with
+            | included -> proceed (who, auth_time)
+            | missing  -> demand_consent (who, auth_time)
+
+let earlier : instant -> instant -> instant :=
+  | one other -> match standing_at (ref one) (ref other) with
+    | unexpired -> one
+    | lapsed    -> other
+
+// It ends a day after its last use, and seven days after the sign-in at the latest.
+let ends : ref running -> instant :=
+  | held -> match clock.later (clock.session_idle_lifetime ()) (ref held.used_at) with
+    | some idle -> earlier idle (copy_instant (ref held.expires_at))
+    | none      -> copy_instant (ref held.expires_at)
+
+let usable : ref running -> ref instant -> standing :=
+  | held now -> (
+    let end := ends held;
+    standing_at now (ref end)
+  )
+
+let used : ref running -> ref instant -> list client_id -> session / alloc, fail oom :=
+  | held now consented ->
+    restore_ongoing (copy_subject (ref held.subject)) (
+      copy_instant (ref held.auth_time)
+    ) (copy_instant now) (copy_instant (ref held.expires_at)) consented
+
+let reusable :
+  ref (option session) -> ref terms -> ref client_id -> ref instant ->
+    option (subject, instant, membership) / alloc, fail oom :=
+  | (some (ongoing held)) asked client now -> (
+    match usable held now with
+      | lapsed    -> none
+      | unexpired -> match clock.recency_of (ref held.auth_time) now (
+        ref asked.max_age
+      ) with
+        | outdated -> none
+        | recent   -> match expected (ref asked.hinted) (ref held.subject) with
+          | unalike -> none
+          | alike   ->
+            some (
+              copy_subject (ref held.subject),
+              copy_instant (ref held.auth_time),
+              among client (ref held.consented)
+            )
+  )
+  | _ _ _ _ -> none
+
+let expected : ref (option subject) -> ref subject -> comparison :=
+  | none _           -> alike
+  | (some hinted) who -> compare_subject hinted who
+
+let among : ref client_id -> ref (list client_id) -> membership :=
+  | _ nil -> missing
+  | client (cons (first, later)) -> match compare_client client first with
+    | alike   -> included
+    | unalike -> among client later
+
+let {pub} continuity_of :
+  ref (option session) -> ref subject -> ref instant -> continuity :=
+  | (some (ongoing held)) who now -> (
+    match (usable held now, compare_subject (ref held.subject) who) with
+      | (unexpired, alike) -> same_user_signed_in (copy_instant (ref held.auth_time))
+      | _                  -> no_longer_signed_in
+  )
+  | _ _ _ -> no_longer_signed_in
+
+let {pub} start : subject -> ref instant -> option session :=
+  | who now -> match clock.later (clock.session_lifetime ()) now with
+    | some end ->
+      some (restore_ongoing who (copy_instant now) (copy_instant now) end nil)
+    | none     -> none
+
+let {pub} touch : ref session -> ref instant -> option session / alloc, fail oom :=
+  | (ongoing held) now -> (
+    match usable held now with
+      | unexpired -> some (used held now (copied (ref held.consented)))
+      | lapsed    -> none
+  )
+  | _ _ -> none
+
+let {pub} consent :
+  ref session -> ref subject -> ref client_id -> ref instant ->
+    option session / alloc, fail oom :=
+  | (ongoing held) giver client now -> (
+    match (usable held now, compare_subject (ref held.subject) giver) with
+      | (unexpired, alike) ->
+        some (used held now (joined client (ref held.consented)))
+      | _                  -> none
+  )
+  | _ _ _ _ -> none
+
+let joined :
+  ref client_id -> ref (list client_id) -> list client_id / alloc, fail oom :=
+  | client consented -> match among client consented with
+    | included -> copied consented
+    | missing  -> cons (copy_client client, copied consented)
+
+let copied : ref (list client_id) -> list client_id / alloc, fail oom :=
+  | nil -> nil
+  | (cons (first, later)) -> cons (copy_client first, copied later)
+
+// An ended session keeps the end of its time, until which its row is kept.
+let {pub} finish : ref session -> ref instant -> option session :=
+  | (ongoing held) now -> (
+    match usable held now with
+      | unexpired -> some (ended (ends held))
+      | lapsed    -> none
+  )
+  | _ _ -> none
+
+let {pub} kept_until : ref session -> instant :=
+  | (ongoing held)     -> ends held
+  | (ended expires_at) -> copy_instant expires_at
+
+// An expired ID Token and any audience are accepted (OpenID Connect Core, section 3.1.2).
+let {pub} hinted_subject :
+  signature_check -> ref (option hint_claims) -> ref key_id -> ref issuer ->
+    option subject / alloc, fail oom :=
+  | signature_sound (some claimed) own_key own_issuer -> (
+    let signed_with := rs256 ();
+    match (
+      compare_algorithm (ref claimed.algorithm) (ref signed_with),
+      compare_key_id (ref claimed.key) own_key,
+      compare_issuer (ref claimed.issuer) own_issuer
+    ) with
+      | (alike, alike, alike) -> some (copy_subject (ref claimed.subject))
+      | _                     -> none
+  )
+  | _ _ _ _ -> none
+
+let {pub} restore_ongoing :
+  subject -> instant -> instant -> instant -> list client_id -> session :=
+  | who auth_time used_at expires_at consented ->
+    ongoing (
+      running (
+        subject    := who,
+        auth_time  := auth_time,
+        used_at    := used_at,
+        expires_at := expires_at,
+        consented  := consented,
+      )
+    )
+
+let {pub} restore_ended : instant -> session :=
+  | expires_at -> ended expires_at

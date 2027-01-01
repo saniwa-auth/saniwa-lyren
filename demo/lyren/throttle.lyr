@@ -1,0 +1,74 @@
+let env.core.(
+  mem.(ref),
+  option.(none, option, some),
+)
+let env.clock
+let env.ids.(
+  attempts, attempts_of, copy_attempts, copy_instant, exhausted, instant, lapsed,
+  one_more, room_left, room_under, standing_at, unexpired,
+)
+
+let {pub} tally := (
+  made  : attempts,
+  until : instant,
+)
+
+let {pub} reservation := (
+  | reserved (tally, tally)
+  | limited instant
+)
+
+// A source is limited with its successes too, since the passwords of the demo are public.
+let source_limit : () -> attempts :=
+  | () -> attempts_of 30
+
+// No limit is on a user alone, so nobody can keep others from signing in.
+let pair_limit : () -> attempts :=
+  | () -> attempts_of 5
+
+let {pub} restore_tally : attempts -> instant -> tally :=
+  | made until -> tally (made := made, until := until,)
+
+let running : ref (option tally) -> ref instant -> ref instant -> tally :=
+  | (some held) now end -> (
+    match standing_at now (ref held.until) with
+      | unexpired ->
+        restore_tally (copy_attempts (ref held.made)) (copy_instant (ref held.until))
+      | lapsed    -> restore_tally (attempts_of 0) (copy_instant end)
+  )
+  | _ _ end -> restore_tally (attempts_of 0) (copy_instant end)
+
+// An attempt counts before its password is checked, so attempts at once stay in the limit.
+let {pub} reserve :
+  ref (option tally) -> ref (option tally) -> ref instant -> option reservation :=
+  | source pair now -> match clock.later (clock.attempt_window ()) now with
+    | none -> none
+    | some end -> (
+      let from_source := running source now (ref end);
+      let of_pair     := running pair   now (ref end);
+      let bound       := source_limit ();
+      let pair_bound  := pair_limit ();
+      match (
+        room_under (ref from_source.made) (ref bound),
+        room_under (ref of_pair.made) (ref pair_bound)
+      ) with
+        | (exhausted, _)         ->
+          some (limited (copy_instant (ref from_source.until)))
+        | (room_left, exhausted) ->
+          some (limited (copy_instant (ref of_pair.until)))
+        | (room_left, room_left) ->
+          some (
+            reserved (
+              restore_tally (one_more (ref from_source.made)) (
+                copy_instant (ref from_source.until)
+              ),
+              restore_tally (one_more (ref of_pair.made)) (
+                copy_instant (ref of_pair.until)
+              )
+            )
+          )
+    )
+
+// The right password forgets the failures of its pair.
+let {pub} cleared : ref instant -> tally :=
+  | now -> restore_tally (attempts_of 0) (copy_instant now)

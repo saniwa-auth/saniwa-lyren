@@ -7,19 +7,24 @@ let env.core.(
 )
 let env.std.(
   encoding.json,
-  encoding.json.(json, members, null, text),
+  encoding.json.(items, json, members, null, text),
   list.(cons, list, nil),
 )
 let env.clock
 let env.grant
 let env.locale
+let env.session
+let env.session.(ended, ongoing, session)
+let env.throttle
+let env.throttle.(tally)
 let env.locale.(language)
 let env.grant.(access, active, claims, code, code_use, revoked, unused, used)
 let env.ids.(
-  browser_key_of, browser_text, challenge_text, client_id_of, client_state,
+  attempts_made, attempts_of, browser_key_of, browser_text, challenge_text, client_id,
+  client_id_of, client_state,
   client_state_of, client_text, code_challenge_of, instant, nonce, nonce_of, nonce_text,
-  redirect_text, redirect_uri_of, scope_of, scope_text, seconds, state_text, subject_of,
-  subject_text, token_key_of, token_text,
+  redirect_text, redirect_uri_of, scope_of, scope_text, seconds, state_text, subject,
+  subject_of, subject_text, token_key_of, token_text,
 )
 let env.login
 let env.login.(
@@ -30,7 +35,10 @@ let env.wire
 let {pub} login_row : ref login -> json / alloc, fail oom :=
   | held -> (
     let asked := ref held.asked;
-    let rest  := progress_fields (ref held.progress);
+    let rest  := cons (
+      expected_field (ref held.expected),
+      progress_fields (ref held.progress)
+    );
     members (
       cons (
         wire.field "browser" (browser_text (ref held.browser)),
@@ -65,6 +73,10 @@ let nonce_field : ref (option nonce) -> (string, json) / alloc, fail oom :=
   | none         -> ("nonce", null)
   | (some value) -> wire.field "nonce" (nonce_text value)
 
+let expected_field : ref (option subject) -> (string, json) / alloc, fail oom :=
+  | none         -> ("expected", null)
+  | (some value) -> wire.field "expected" (subject_text value)
+
 let progress_fields : ref progress -> list (string, json) / alloc, fail oom :=
   | awaiting_user -> cons (wire.field "progress" "awaiting_user", nil)
   | (awaiting_consent (who, auth_time)) ->
@@ -87,7 +99,9 @@ let {pub} login_from_row : ref json -> option login / alloc, fail oom :=
             | none -> none
             | some shown ->
               some (
-                login.restore (browser_key_of browser) asked expires_at progress shown
+                login.restore (browser_key_of browser) asked expires_at progress shown (
+                  expected_in row
+                )
               )
         )
         | _                                -> none
@@ -97,6 +111,11 @@ let {pub} login_from_row : ref json -> option login / alloc, fail oom :=
 let language_in : ref json -> option language / alloc, fail oom :=
   | row -> match wire.string_of "language" row with
     | some value -> locale.stored (string.view value)
+    | none       -> none
+
+let expected_in : ref json -> option subject / alloc, fail oom :=
+  | row -> match wire.string_of "expected" row with
+    | some value -> some (subject_of value)
     | none       -> none
 
 let asked_of : ref json -> option authorization / alloc, fail oom :=
@@ -249,6 +268,89 @@ let {pub} access_from_row : ref json -> option access / alloc, fail oom :=
           | _                       -> none
       )
       | _         -> none
+
+let {pub} session_row : ref session -> json / alloc, fail oom :=
+  | (ongoing held) ->
+    members (
+      cons (
+        wire.field "status" "ongoing",
+        cons (
+          wire.field "subject" (subject_text (ref held.subject)),
+          cons (
+            wire.number_field "auth_time" (seconds (ref held.auth_time)),
+            cons (
+              wire.number_field "used_at" (seconds (ref held.used_at)),
+              cons (
+                wire.number_field "expires_at" (seconds (ref held.expires_at)),
+                cons (("clients", items (client_names (ref held.consented))), nil)
+              )
+            )
+          )
+        )
+      )
+    )
+  | (ended expires_at) ->
+    members (
+      cons (
+        wire.field "status" "ended",
+        cons (wire.number_field "expires_at" (seconds expires_at), nil)
+      )
+    )
+
+let client_names : ref (list client_id) -> list json / alloc, fail oom :=
+  | nil -> nil
+  | (cons (first, later)) ->
+    cons (text "${client_text first}", client_names later)
+
+let {pub} session_from_row : ref json -> option session / alloc, fail oom :=
+  | row -> match (wire.string_of "status" row, instant_in "expires_at" row) with
+    | (some status, some expires_at) -> (
+      match string.view status with
+        | "ended"   -> some (session.restore_ended expires_at)
+        | "ongoing" -> ongoing_from_row expires_at row
+        | _         -> none
+    )
+    | _                              -> none
+
+let ongoing_from_row : instant -> ref json -> option session / alloc, fail oom :=
+  | expires_at row ->
+    match (wire.string_of "subject" row, instant_in "auth_time" row) with
+      | (some who, some auth_time) -> (
+        match (instant_in "used_at" row, json.member "clients" row) with
+          | (some used_at, some found) -> (
+            match found with
+              | items names ->
+                some (
+                  session.restore_ongoing (subject_of who) auth_time used_at expires_at (
+                    clients_in names
+                  )
+                )
+              | _           -> none
+          )
+          | _                          -> none
+      )
+      | _                          -> none
+
+let clients_in : ref (list json) -> list client_id / alloc, fail oom :=
+  | nil -> nil
+  | (cons (first, later)) -> match first with
+    | text name -> cons (client_id_of "${name}", clients_in later)
+    | _         -> clients_in later
+
+let {pub} tally_row : ref tally -> json / alloc, fail oom :=
+  | held ->
+    members (
+      cons (
+        wire.number_field "attempts" (attempts_made (ref held.made)),
+        cons (wire.number_field "until" (seconds (ref held.until)), nil)
+      )
+    )
+
+let {pub} tally_from_row : ref json -> option tally / alloc, fail oom :=
+  | row -> match (wire.number_of "attempts" row, instant_in "until" row) with
+    | (some made, some until) ->
+      some (throttle.restore_tally (attempts_of made) until)
+    | _                       -> none
 
 let {pub} claims_json : str -> ref claims -> json / alloc, fail oom :=
   | issuer held -> (

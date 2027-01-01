@@ -21,11 +21,28 @@ let {pub} sign_in_title : ref language -> str :=
   | japanese -> "ログイン"
   | english  -> "Sign in"
 
-let {pub} choose_user : ref language -> str -> string / alloc, fail oom :=
+let {pub} sign_in_to : ref language -> str -> string / alloc, fail oom :=
   | japanese client ->
-    "${client} にログインする利用者を選択してください。利用者は架空の人物で、パスワードは不要です。"
+    "${client} にログインします。次のデモ用の利用者を使用してください。利用者は架空の人物です。"
   | english client  ->
-    "Choose the user to sign in to ${client}. The users are fictitious and no password is needed."
+    "Sign in to ${client} with one of these demo users. The users are fictitious."
+
+let {pub} user_name_label : ref language -> str :=
+  | japanese -> "ユーザー名"
+  | english  -> "User name"
+
+let {pub} password_label : ref language -> str :=
+  | japanese -> "パスワード"
+  | english  -> "Password"
+
+let {pub} wrong_credentials : ref language -> str :=
+  | japanese -> "ユーザー名またはパスワードが正しくありません。"
+  | english  -> "The user name or the password is not correct."
+
+let {pub} too_many : ref language -> str :=
+  | japanese ->
+    "試行の回数が上限に達しました。15分ほど待ってから、もう一度お試しください。"
+  | english  -> "Too many attempts. Wait about 15 minutes and try again."
 
 let {pub} hanako : ref language -> str :=
   | japanese -> "花子 (Hanako)"

@@ -8,6 +8,7 @@ let env.core.(
 let env.std.encoding.html.(encode_value)
 let env.locale
 let env.locale.(language)
+let env.registry
 let env.ui
 let env.words
 
@@ -25,23 +26,70 @@ let document : ref language -> str -> str -> string / alloc, fail oom :=
   )
 
 // request and binding have to be escaped by the caller.
-let form : str -> str -> str -> str -> string / alloc, fail oom :=
-  | action request binding buttons ->
-    "<form method=\"post\" action=\"${action}\"><input type=\"hidden\" name=\"request\" value=\"${request}\"><input type=\"hidden\" name=\"binding\" value=\"${binding}\"><div class=\"actions\">${buttons}</div></form>"
+let form : str -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | action request binding fields buttons ->
+    "<form method=\"post\" action=\"${action}\"><input type=\"hidden\" name=\"request\" value=\"${request}\"><input type=\"hidden\" name=\"binding\" value=\"${binding}\">${fields}<div class=\"actions\">${buttons}</div></form>"
 
-let {pub} sign_in : ref language -> str -> str -> str -> string / alloc, fail oom :=
-  | shown request binding client -> (
+let demo_user : str -> str -> string / alloc, fail oom :=
+  | name password ->
+    "<tr><td><code>${name}</code></td><td><code>${password}</code></td></tr>"
+
+let demo_users : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let name   := words.user_name_label shown;
+    let secret := words.password_label  shown;
+    let first  := demo_user "hanako" registry.hanako_password;
+    let second := demo_user "taro"   registry.taro_password;
+    "<table><thead><tr><th scope=\"col\">${name}</th><th scope=\"col\">${secret}</th></tr></thead><tbody>${first}${second}</tbody></table>"
+  )
+
+let {pub} answered := (
+  | unanswered
+  | refused
+  | throttled
+)
+
+// The error does not say which field is wrong, so both fields point to it.
+let fields : ref language -> str -> answered -> string / alloc, fail oom :=
+  | shown username unanswered -> entry shown username "" ""
+  | shown username refused    -> (
+    let marks   := ui.refusal "password-hint";
+    let message := ui.hint "password-hint" (words.wrong_credentials shown);
+    entry shown username (string.view marks) (string.view message)
+  )
+  | shown username throttled  -> (
+    let marks   := ui.described "password-hint";
+    let message := ui.hint "password-hint" (words.too_many shown);
+    entry shown username (string.view marks) (string.view message)
+  )
+
+let entry : ref language -> str -> str -> str -> string / alloc, fail oom :=
+  | shown username marks message -> (
+    let safe  := encode_value username;
+    let value := ui.filled (string.view safe);
+    let first := ui.input "text" "username" "username" (
+      words.user_name_label shown
+    ) (string.view value) marks "";
+    let second := ui.input "password" "password" "current-password" (
+      words.password_label shown
+    ) "" marks message;
+    "${first}${second}"
+  )
+
+let {pub} sign_in :
+  ref language -> str -> str -> str -> str -> answered -> string / alloc, fail oom :=
+  | shown request binding client username answer -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
-    let intro        := words.choose_user shown (string.view safe_client);
-    let first        := ui.button "user" "hanako" (words.hanako shown);
-    let second       := ui.quiet_button "user" "taro" (words.taro shown);
-    let buttons      := "${first}${second}";
+    let intro        := words.sign_in_to shown (string.view safe_client);
+    let users        := demo_users shown;
+    let typed_fields := fields shown username answer;
+    let button       := ui.submit (words.sign_in_title shown);
     let chooser      := form "/login" (string.view safe_request) (
       string.view safe_binding
-    ) (string.view buttons);
-    let body := "<p>${intro}</p>${chooser}";
+    ) (string.view typed_fields) (string.view button);
+    let body := "<p>${intro}</p>${users}${chooser}";
     document shown (words.sign_in_title shown) (string.view body)
   )
 
@@ -59,7 +107,7 @@ let {pub} consent :
     let buttons      := "${allow}${deny}";
     let answers      := form "/consent" (string.view safe_request) (
       string.view safe_binding
-    ) (string.view buttons);
+    ) "" (string.view buttons);
     let body := "<p>${signed}</p><p>${asks}</p>${answers}";
     document shown (words.consent_title shown) (string.view body)
   )

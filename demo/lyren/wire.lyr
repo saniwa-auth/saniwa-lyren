@@ -265,6 +265,15 @@ let {pub} number_of : str -> ref json -> option i64 :=
     )
     | none -> none
 
+let {pub} flag_of : str -> ref json -> option bool :=
+  | name x -> match json.member name x with
+    | some found -> (
+      match found with
+        | flag value -> some value
+        | _          -> none
+    )
+    | none -> none
+
 let {pub} field : str -> str -> (string, json) / alloc, fail oom :=
   | name value -> ("${name}", text "${value}")
 

@@ -14,7 +14,7 @@ import {
   type Sql,
 } from "../worker/src/store.ts";
 import * as client from "./client.ts";
-import { core, database } from "./harness.ts";
+import { core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 let sql: Sql;
@@ -30,7 +30,7 @@ beforeEach(async () => {
   setup = await loadSetup(sql);
   secret = String(sql.all("SELECT value FROM rows WHERE tbl = 'setup' AND key = 'client_secret'")[0]?.["value"]);
   now = Date.now();
-  host = { core, sql, setup, issuer, now: () => now, maximumRows };
+  host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   send = (path, init) => handle(new Request(`${issuer}${path}`, init), host);
 });
 
@@ -299,7 +299,7 @@ describe("the browser that started a request", () => {
   });
 
   const finish = async (tab: client.Started, cookies: string): Promise<void> => {
-    const target = client.location(await client.consent(send, tab, "allow", cookies));
+    const target = client.location(await client.consent(send, tab, "allow", `${cookies}; ${tab.session}`));
     const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
     assert.equal((await client.exchange(send, secret, form)).status, 200);
   };
@@ -364,10 +364,10 @@ describe("the browser that started a request", () => {
       const started = await client.start(send);
       await client.login(send, started);
       const answered = await client.consent(send, started, decision);
-      assert.equal(
-        answered.headers.get("set-cookie"),
-        `${started.cookie.split("=")[0]}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
-      );
+      // Consent is a use of the session, whose cookie is then set again.
+      const [cleared, ...others] = answered.headers.getSetCookie();
+      assert.equal(cleared, `${started.cookie.split("=")[0]}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`);
+      assert.equal(others.length, decision === "allow" ? 1 : 0);
     }
   });
 
@@ -377,7 +377,7 @@ describe("the browser that started a request", () => {
     const cookies = `${others}; ${started.cookie}`;
     assert.ok(cookies.length < 8192);
     assert.equal((await client.login(send, started, "hanako", cookies)).status, 200);
-    assert.equal((await client.consent(send, started, "allow", cookies)).status, 303);
+    assert.equal((await client.consent(send, started, "allow", `${cookies}; ${started.session}`)).status, 303);
   });
 
   test("each step happens once and in order", async () => {
@@ -393,7 +393,10 @@ describe("the browser that started a request", () => {
 
   test("an unknown user, decision or request", async () => {
     const started = await client.start(send);
-    await assertRefusedPage(await client.login(send, started, "mallory"));
+    const unknown = await client.login(send, started, "mallory");
+    assert.equal(unknown.status, 200);
+    assert.match(await unknown.text(), /The user name or the password is not correct\./);
+    assert.equal(rows("session"), 0);
     await assertRefusedPage(await client.login(send, { ...started, request: "unknown" }));
     await client.login(send, started);
     await assertRefusedPage(await client.consent(send, started, "maybe"));
@@ -654,7 +657,7 @@ describe("hostile input", () => {
     const escaped = "&quot;&gt;&lt;script&gt;&#39;&amp;";
     const asked = { content_type: null, authorization: null, cookie: null, body: "", query: "" };
     const env = { issuer, client_secret_digest: "", kid: "", n: "", e: "" };
-    const call = (request: object, rowsGiven: unknown[], value: string): string => {
+    const call = (request: object, rowsGiven: unknown[], value: string, more: object = {}): string => {
       const made = core("decide", {
         request,
         now: 100,
@@ -662,8 +665,9 @@ describe("hostile input", () => {
           { value, digest: "abcdefghijklmnop-key" },
           { value: "cookie", digest: "browser" },
         ],
-        digests: ["abcdefghijklmnop-key", "browser"],
+        digests: ["abcdefghijklmnop-key", "browser", "source", "pair"],
         rows: rowsGiven,
+        ...more,
         env,
       }) as { result: { status: number; body: string } };
       assert.equal(made.result.status, 200);
@@ -678,7 +682,7 @@ describe("hostile input", () => {
         path: "/login",
         content_type: "application/x-www-form-urlencoded",
         cookie: "__Host-lyren_login_abcdefghijklmnop=cookie",
-        body: Buffer.from(new URLSearchParams({ request: hostile, binding: "abcdefghijklmnop", user: "hanako" }).toString()).toString("base64url"),
+        body: Buffer.from(new URLSearchParams({ request: hostile, binding: "abcdefghijklmnop", username: "hanako", password: "lyren-hanako" }).toString()).toString("base64url"),
       },
       [
         {
@@ -690,8 +694,11 @@ describe("hostile input", () => {
           progress: "awaiting_user",
           language: "en",
         },
+        null,
+        null,
       ],
       "unused",
+      { password_matched: true },
     );
     for (const page of [signIn, consentPage]) {
       assert.ok(!page.includes("<script>"), page);
@@ -801,18 +808,18 @@ describe("the host", () => {
     now += 1_000;
     assert.equal(await authorize(), 200);
     assert.equal(rows("login"), 1);
-    assert.equal(rows("setup"), 2);
+    assert.equal(rows("setup"), 3);
   });
 
   test("a row that exists is updated however full its table is", async () => {
     const started = await client.start(send);
-    host = { ...host, maximumRows: { login: 0, code: 1, token: 1 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 1, token: 1 } };
     assert.equal((await client.login(send, started)).status, 200);
     const target = client.location(await client.consent(send, started));
     const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
-    host = { ...host, maximumRows: { login: 0, code: 0, token: 1 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 0, token: 1 } };
     const token = await json(await client.exchange(send, secret, form));
-    host = { ...host, maximumRows: { login: 0, code: 0, token: 0 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 0, token: 0 } };
     await refused(await client.exchange(send, secret, form), 400, "invalid_grant");
     assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
   });
@@ -823,7 +830,7 @@ describe("the host", () => {
       const write = { table, key: "client_secret", value: "x", expires_at: at + 60 };
       assert.throws(() => sql.transaction(() => applyWrites(sql, [write], maximumRows, at)), /without a limit/);
     }
-    assert.equal(rows("setup"), 2);
+    assert.equal(rows("setup"), 3);
     assert.equal(rows("other") + rows("constructor"), 0);
   });
 
@@ -839,7 +846,12 @@ describe("the host", () => {
     assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 60);
     deleteExpired(sql, Math.floor(now / 1000) + 600);
     assert.equal(rows("login") + rows("code") + rows("token"), 0);
-    assert.equal(rows("setup"), 2);
+    assert.equal(rows("setup"), 3);
+    // The tally of the attempts ends first, and the session a day after its last use.
+    assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 900);
+    deleteExpired(sql, Math.floor(now / 1000) + 86_400);
+    assert.equal(rows("session") + rows("throttle"), 0);
+    assert.equal(rows("setup"), 3);
     assert.equal(nextExpiry(sql), undefined);
   });
 

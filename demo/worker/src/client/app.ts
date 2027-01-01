@@ -5,7 +5,16 @@ import { failure, redirect } from "../html.ts";
 import { headerLanguage, parseLanguage, type Language } from "../language.ts";
 import { limits, readBody } from "../provider.ts";
 import { Attempt, type Command } from "./domain/attempt.ts";
-import { AccessToken, AttemptId, AuthorizationCode, AuthorizationState, CodeVerifier, Instant, Nonce } from "./domain/brand.ts";
+import {
+  AccessToken,
+  AttemptId,
+  AuthorizationCode,
+  AuthorizationState,
+  CodeVerifier,
+  Instant,
+  Nonce,
+  Prompt,
+} from "./domain/brand.ts";
 import { authorizationUrl, client, discover, exchange, userInfo, type Provider } from "./relying-party.ts";
 import * as screens from "./screens.ts";
 
@@ -74,7 +83,7 @@ const start = async (request: Request, context: Context): Promise<Response> => {
   const state = AuthorizationState(oauth.generateRandomState()) as AuthorizationState;
   const nonce = Nonce(oauth.generateRandomNonce()) as Nonce;
   const verifier = CodeVerifier(oauth.generateRandomCodeVerifier()) as CodeVerifier;
-  const location = await authorizationUrl(context, language, state, nonce, verifier);
+  const location = await authorizationUrl(context, language, state, nonce, verifier, Prompt(form.get("prompt")));
   const cookie = kept(await identify(state), Attempt.start(language, state, nonce, verifier));
   return redirect(location, [...overflow(request), cookie]);
 };
