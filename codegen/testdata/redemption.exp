@@ -97,22 +97,22 @@ lam 94 30 66
 var 88
 key 2
 lam 97 36 66
-var 89
-key 2
-lam 100 42 66
 var 90
 key 2
-lam 103 48 66
+lam 100 48 66
 var 91
 key 2
-lam 106 54 66
+lam 103 54 66
+var 89
+key 2
+lam 106 42 66
 var 92
 key 2
 lam 109 60 66
 elim_sum 108 1 60 110 2 67 70
-elim_sum 105 1 54 107 2 111 70
-elim_sum 102 1 48 104 2 112 70
-elim_sum 99 1 42 101 2 113 68
+elim_sum 105 1 42 107 2 111 68
+elim_sum 102 1 54 104 2 112 70
+elim_sum 99 1 48 101 2 113 70
 key 2
 lam 115 42 66
 var 86
@@ -120,7 +120,7 @@ elim_sum 117 1 9 21 1 24
 key 2
 lam 119 3 66
 elim_sum 118 1 3 120 2 70 68
-elim_sum 99 1 42 116 2 70 121
+elim_sum 105 1 42 116 2 70 121
 elim_sum 96 1 36 98 2 114 122
 elim_sum 93 1 30 95 2 123 69
 lam 92 60 124

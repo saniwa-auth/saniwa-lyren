@@ -1,7 +1,7 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
 @@ -80,32 +80,7 @@
-               return unexpected(codeStatus);
+               return unexpected(redirectMatch);
            }
          case "different_client":
 -          switch (codeStatus) {

@@ -50,12 +50,12 @@ export const decide = (
     case "authenticated":
       switch (clientMatch) {
         case "same_client":
-          switch (codeStatus) {
-            case "code_unused":
-              switch (redirectMatch) {
-                case "same_redirect_uri":
-                  switch (verifierMatch) {
-                    case "verifier_matches":
+          switch (redirectMatch) {
+            case "same_redirect_uri":
+              switch (verifierMatch) {
+                case "verifier_matches":
+                  switch (codeStatus) {
+                    case "code_unused":
                       switch (timeliness) {
                         case "in_time":
                           return "redeem";
@@ -64,20 +64,20 @@ export const decide = (
                         default:
                           return unexpected(timeliness);
                       }
-                    case "verifier_differs":
-                      return "reject_grant";
+                    case "code_redeemed":
+                      return "report_replay";
                     default:
-                      return unexpected(verifierMatch);
+                      return unexpected(codeStatus);
                   }
-                case "different_redirect_uri":
+                case "verifier_differs":
                   return "reject_grant";
                 default:
-                  return unexpected(redirectMatch);
+                  return unexpected(verifierMatch);
               }
-            case "code_redeemed":
-              return "report_replay";
+            case "different_redirect_uri":
+              return "reject_grant";
             default:
-              return unexpected(codeStatus);
+              return unexpected(redirectMatch);
           }
         case "different_client":
           switch (codeStatus) {
