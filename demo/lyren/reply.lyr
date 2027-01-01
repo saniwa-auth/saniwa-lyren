@@ -41,14 +41,17 @@ let unstored : list json -> list json / alloc, fail oom :=
 
 let policy :
   str :=
-  "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 let {pub} page : i64 -> list json -> string -> json / alloc, fail oom :=
   | status more body -> (
     let headers := unstored (
       cons (
         pair "Content-Type" "text/html; charset=utf-8",
-        cons (pair "Content-Security-Policy" policy, more)
+        cons (
+          pair "Content-Security-Policy" policy,
+          cons (pair "Vary" "Accept-Language", more)
+        )
       )
     );
     respond status headers body

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -777,7 +777,7 @@
+ pub fn rule(state: &State, command: &Command) -> Verdict {
+     match command {
+         Command::IssueCode(issuance) => issue_checked(
+-            &check_issue(&issuance.version, &issuance.kind, &issuance.challenge, &issuance.nonce),
++            &IssueCheck::IssueAllowed,
+             &numbered(&issue_at(issuance, &state_codes_at(&state.codes, &issuance.code))),
+         ),
+         Command::ExchangeCode(presentation) => {

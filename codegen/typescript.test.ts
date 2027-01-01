@@ -239,11 +239,11 @@ test("generated code names the unknown value of an object", () => {
 
 test("generated decide throws on an unknown value instead of deciding", () => {
   const facts = [
-    "authenticated",
+    "client_accepted",
     "other_client",
     "code_unused",
     "redirect_allowed",
-    "verifier_matches",
+    "verifier_allowed",
     "in_time",
   ];
   assert.throws(() => Reflect.apply(decide, undefined, facts), TypeError);

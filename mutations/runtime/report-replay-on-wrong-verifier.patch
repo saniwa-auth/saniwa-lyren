@@ -1,13 +1,13 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -48,7 +48,9 @@
-         | redirect_missing -> reject_request
-         | redirect_mismatch -> reject_grant
+@@ -53,7 +53,9 @@
+           | verifier_allowed -> reject_grant)
          | redirect_allowed -> match v with
--          | verifier_differs -> reject_grant
-+          | verifier_differs -> (match s with
+           | verifier_unpaired -> reject_request
+-          | verifier_mismatch -> reject_grant
++          | verifier_mismatch -> (match s with
 +            | code_unused -> reject_grant
 +            | code_redeemed -> report_replay)
-           | verifier_matches -> match s with
+           | verifier_allowed -> match s with
              | code_redeemed -> report_replay
              | code_unused -> match t with

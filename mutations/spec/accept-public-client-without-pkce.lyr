@@ -1,0 +1,26 @@
+let env.core.proof.(refl)
+let env.redemption.(
+  no_credentials, no_verifier, oauth_2_0, public, same_redirect_uri, without_challenge,
+)
+let env.issue.(without_nonce)
+let env.model.(accepted, code_issued, command, exchange_code, initial, state)
+let env.apply.(apply)
+let env.rules.(rule)
+
+// The rules never issue this code, so the state applies the event directly.
+let issued : state :=
+  apply initial (
+    code_issued (
+      code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+      challenge := without_challenge, kind := public, nonce := without_nonce
+    )
+  )
+
+let exchange : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := no_credentials,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let {pub} public_client_without_pkce_is_accepted :
+  (rule issued exchange).reply = accepted := opaque refl

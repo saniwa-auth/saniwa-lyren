@@ -1,8 +1,8 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -325,7 +325,7 @@
-                 RedirectCheck::RedirectAllowed => match verifier_match {
-                     VerifierMatch::VerifierMatches => match code_status {
+@@ -420,7 +420,7 @@
+                 RedirectCheck::RedirectAllowed => match verifier_check {
+                     VerifierCheck::VerifierAllowed => match code_status {
                          CodeStatus::CodeUnused => match timeliness {
 -                            Timeliness::InTime => Redemption::Redeem,
 +                            Timeliness::InTime => Redemption::RejectGrant,

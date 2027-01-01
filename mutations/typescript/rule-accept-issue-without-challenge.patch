@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -816,7 +816,7 @@
+     case "issue_code": {
+       const issuance = command.value;
+       return issueChecked(
+-        checkIssue(issuance.version, issuance.kind, issuance.challenge, issuance.nonce),
++        "issue_allowed",
+         numbered(issueAt(issuance, stateCodesAt(state.codes, issuance.code))),
+       );
+     }

@@ -1,6 +1,6 @@
 --- a/spec/rules.lyr
 +++ b/spec/rules.lyr
-@@ -61,7 +61,7 @@
+@@ -64,7 +64,7 @@
  
  let {pub} reply_for : redemption -> outcome -> reply :=
    | d o ->

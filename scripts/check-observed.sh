@@ -1,14 +1,14 @@
 #!/bin/sh
 set -eu
 
-target=${1:?usage: sh scripts/check-observed.sh rust|blood DIR [correct|mutations]}
+target=${1:?usage: sh scripts/check-observed.sh rust|blood DIR [correct|mutations|decision-mutations|rule-mutations]}
 shift
-usage="usage: sh scripts/check-$target.sh DIR [correct|mutations]"
+usage="usage: sh scripts/check-$target.sh DIR [correct|mutations|decision-mutations|rule-mutations]"
 root=$(cd "$(dirname "$0")/.." && pwd)
 observed=$(cd "${1:?$usage}" && pwd)
 part=${2:-all}
 case $part in
-  all | correct | mutations) ;;
+  all | correct | mutations | decision-mutations | rule-mutations) ;;
   *)
     echo "$usage" >&2
     exit 2
@@ -42,17 +42,24 @@ complete() {
 complete "$observed/correct"
 cp -R "$observed/correct" "$work/correct"
 
-if [ "$part" != mutations ]; then
-  echo "== agreement"
-  while read -r module; do
-    (cd "$work/correct" && lyr check --dependent "$module.lyr") || fail "$module does not agree"
-  done <"$work/correct/cases.list"
-fi
+case $part in
+  all | correct)
+    echo "== agreement"
+    while read -r module; do
+      (cd "$work/correct" && lyr check --dependent "$module.lyr") || fail "$module does not agree"
+    done <"$work/correct/cases.list"
+    ;;
+esac
 
 if [ "$part" != correct ]; then
   checked=0
   for patch in "$root"/mutations/"$target"/*.patch; do
     name=$(basename "$patch" .patch)
+    case $part:$name in
+      decision-mutations:rule-* | decision-mutations:apply-*) continue ;;
+      rule-mutations:rule-* | rule-mutations:apply-*) ;;
+      rule-mutations:*) continue ;;
+    esac
     echo "== mutation $name"
     complete "$observed/mutations/$name"
     cmp -s "$observed/correct/cases.list" "$observed/mutations/$name/cases.list" ||

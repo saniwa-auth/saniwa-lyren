@@ -1,0 +1,77 @@
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.redemption.(
+  check_verifier, client_kind, code_challenge, confidential, no_verifier, oauth_2_0, oauth_2_1,
+  oauth_version, public, verifier_differs, verifier_match, verifier_matches, with_challenge,
+  without_challenge,
+)
+let env.observed.(observed_check_verifier)
+
+let row : oauth_version -> client_kind -> code_challenge -> type 0 :=
+  | o k c ->
+    forall (v : verifier_match) -> check_verifier o k c v = observed_check_verifier o k c v
+
+let by_verifier :
+  forall (o : oauth_version) (k : client_kind) (c : code_challenge) ->
+    check_verifier o k c verifier_matches = observed_check_verifier o k c verifier_matches ->
+    check_verifier o k c verifier_differs = observed_check_verifier o k c verifier_differs ->
+    check_verifier o k c no_verifier = observed_check_verifier o k c no_verifier ->
+    row o k c :=
+  opaque
+    | o k c one two three v ->
+      elim (
+        | (y : verifier_match) -> check_verifier o k c y = observed_check_verifier o k c y
+      ) one two three v
+
+let by_challenge :
+  forall (o : oauth_version) (k : client_kind) ->
+    row o k with_challenge -> row o k without_challenge ->
+    forall (c : code_challenge) -> row o k c :=
+  opaque
+    | o k one two c -> elim (| (y : code_challenge) -> row o k y) one two c
+
+let by_kind :
+  forall (o : oauth_version) ->
+    (forall (c : code_challenge) -> row o confidential c) ->
+    (forall (c : code_challenge) -> row o public c) ->
+    forall (k : client_kind) (c : code_challenge) -> row o k c :=
+  opaque
+    | o one two k ->
+      elim (| (y : client_kind) -> forall (c : code_challenge) -> row o y c) one two k
+
+let {pub} agrees_check_verifier :
+  forall (o : oauth_version) (k : client_kind) (c : code_challenge) (v : verifier_match) ->
+    check_verifier o k c v = observed_check_verifier o k c v :=
+  opaque
+    | o k c v ->
+      elim (
+        | (y : oauth_version) -> forall (z : client_kind) (x : code_challenge) -> row y z x
+      ) (
+        by_kind oauth_2_0 (
+          by_challenge oauth_2_0 confidential (
+            by_verifier oauth_2_0 confidential with_challenge refl refl refl
+          ) (
+            by_verifier oauth_2_0 confidential without_challenge refl refl refl
+          )
+        ) (
+          by_challenge oauth_2_0 public (
+            by_verifier oauth_2_0 public with_challenge refl refl refl
+          ) (
+            by_verifier oauth_2_0 public without_challenge refl refl refl
+          )
+        )
+      ) (
+        by_kind oauth_2_1 (
+          by_challenge oauth_2_1 confidential (
+            by_verifier oauth_2_1 confidential with_challenge refl refl refl
+          ) (
+            by_verifier oauth_2_1 confidential without_challenge refl refl refl
+          )
+        ) (
+          by_challenge oauth_2_1 public (
+            by_verifier oauth_2_1 public with_challenge refl refl refl
+          ) (
+            by_verifier oauth_2_1 public without_challenge refl refl refl
+          )
+        )
+      ) o k c v

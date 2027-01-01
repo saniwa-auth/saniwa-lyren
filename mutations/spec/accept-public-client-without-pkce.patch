@@ -1,0 +1,11 @@
+--- a/spec/redemption.lyr
++++ b/spec/redemption.lyr
+@@ -114,7 +114,7 @@
+         verifier_allowed
+       ) (
+         // RFC 9700 section 2.1.1: a public client must use PKCE.
+-        verifier_unpaired
++        verifier_allowed
+       ) k
+     ) (
+       // The OAuth 2.1 setting requires PKCE for every client. The draft permits an exception that this setting does not use.

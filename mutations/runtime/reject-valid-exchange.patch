@@ -1,7 +1,7 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -52,5 +52,5 @@
-           | verifier_matches -> match s with
+@@ -57,5 +57,5 @@
+           | verifier_allowed -> match s with
              | code_redeemed -> report_replay
              | code_unused -> match t with
 -              | in_time -> redeem

@@ -5,6 +5,8 @@ let env.core.(
   option.(none, option, some),
 )
 let env.clock
+let env.locale
+let env.locale.(language)
 let env.ids.(
   alike, browser_key, client_id, client_state, code_challenge, compare_browser,
   comparison, copy_browser, copy_challenge, copy_client, copy_instant, copy_nonce,
@@ -31,6 +33,7 @@ let {pub} login := (
   asked      : authorization,
   expires_at : instant,
   progress   : progress,
+  language   : language,
 )
 
 let {pub} signed_in := (
@@ -51,9 +54,10 @@ let {pub} requested :
       challenge    := challenge,
     )
 
-let {pub} begin : browser_key -> authorization -> ref instant -> option login :=
-  | browser asked now -> match clock.later (clock.request_lifetime ()) now with
-    | some end -> some (restore browser asked end awaiting_user)
+let {pub} begin :
+  browser_key -> authorization -> language -> ref instant -> option login :=
+  | browser asked shown now -> match clock.later (clock.request_lifetime ()) now with
+    | some end -> some (restore browser asked end awaiting_user shown)
     | none     -> none
 
 let {pub} choose_user :
@@ -75,11 +79,7 @@ let {pub} answer_consent :
       match usable held browser now with
         | unexpired ->
           some (
-            signed_in (
-              next      := moved held finished,
-              who       := who,
-              auth_time := auth_time,
-            )
+            signed_in (next := moved held finished, who := who, auth_time := auth_time,)
           )
         | lapsed    -> none
     )
@@ -96,28 +96,27 @@ let usable : ref login -> ref browser_key -> ref instant -> standing :=
 
 let moved : ref login -> progress -> login / alloc, fail oom :=
   | held progress ->
-    restore
-      (copy_browser (ref held.browser))
-      (asked_copy (ref held.asked))
-      (copy_instant (ref held.expires_at))
-      progress
+    restore (copy_browser (ref held.browser)) (asked_copy (ref held.asked)) (
+      copy_instant (ref held.expires_at)
+    ) progress (locale.copy_language (ref held.language))
 
 let asked_copy : ref authorization -> authorization / alloc, fail oom :=
   | asked ->
-    requested
-      (copy_client (ref asked.client))
-      (copy_redirect (ref asked.redirect_uri))
-      (copy_state (ref asked.state))
-      (copy_nonce (ref asked.nonce))
-      (copy_challenge (ref asked.challenge))
+    requested (copy_client (ref asked.client)) (
+      copy_redirect (ref asked.redirect_uri)
+    ) (copy_state (ref asked.state)) (copy_nonce (ref asked.nonce)) (
+      copy_challenge (ref asked.challenge)
+    )
 
-let {pub} restore : browser_key -> authorization -> instant -> progress -> login :=
-  | browser asked expires_at progress ->
+let {pub} restore :
+  browser_key -> authorization -> instant -> progress -> language -> login :=
+  | browser asked expires_at progress shown ->
     login (
       browser    := browser,
       asked      := asked,
       expires_at := expires_at,
       progress   := progress,
+      language   := shown,
     )
 
 let {pub} restore_awaiting_user : () -> progress :=

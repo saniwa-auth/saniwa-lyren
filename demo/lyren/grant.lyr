@@ -13,11 +13,11 @@ let env.ids.(
 )
 let env.login.(authorization)
 let env.redemption.(
-  authenticated, client_authentication, client_match, code_redeemed, code_status,
-  code_unused, decide, different_client, expired, in_time, redeem, redemption,
+  client_accepted, client_check, client_match, client_rejected, code_redeemed,
+  code_status, code_unused, decide, different_client, expired, in_time, redeem,
   redirect_allowed, redirect_check, redirect_mismatch, reject_client, reject_grant,
-  reject_request, report_replay, same_client, timeliness, unauthenticated,
-  verifier_differs, verifier_match, verifier_matches,
+  reject_request, report_replay, same_client, timeliness, verifier_allowed,
+  verifier_check, verifier_mismatch,
 )
 
 let {pub} code_use := (
@@ -44,9 +44,9 @@ let {pub} access := (
 
 let {pub} presentation := (
   client          : client_id,
-  authentication  : client_authentication,
+  authentication  : client_check,
   redirect_uri    : option redirect_uri,
-  verifier_digest : verifier_digest,
+  verifier_digest : option verifier_digest,
 )
 
 let {pub} claims := (
@@ -86,9 +86,9 @@ let {pub} issue :
     | none            -> none
 
 // decide judges the state of a stored code, which an unknown code does not have.
-let {pub} unknown : client_authentication -> exchange_result :=
-  | authenticated   -> grant_refused
-  | unauthenticated -> client_refused
+let {pub} unknown : client_check -> exchange_result :=
+  | client_accepted -> grant_refused
+  | client_rejected -> client_refused
 
 let {pub} exchange :
   ref code -> ref presentation -> token_key -> ref instant ->
@@ -109,9 +109,9 @@ let {pub} exchange :
       | reject_request -> request_refused
   )
 
-let authentication_copy : ref client_authentication -> client_authentication :=
-  | authenticated   -> authenticated
-  | unauthenticated -> unauthenticated
+let authentication_copy : ref client_check -> client_check :=
+  | client_accepted -> client_accepted
+  | client_rejected -> client_rejected
 
 let match_client : ref client_id -> ref client_id -> client_match :=
   | owner presented -> match compare_client owner presented with
@@ -129,10 +129,12 @@ let check_redirect : ref redirect_uri -> ref (option redirect_uri) -> redirect_c
     | alike   -> redirect_allowed
     | unalike -> redirect_mismatch
 
-let match_verifier : ref code_challenge -> ref verifier_digest -> verifier_match :=
-  | challenge digest -> match compare_pkce challenge digest with
-    | alike   -> verifier_matches
-    | unalike -> verifier_differs
+let match_verifier :
+  ref code_challenge -> ref (option verifier_digest) -> verifier_check :=
+  | _ none -> verifier_mismatch
+  | challenge (some digest) -> match compare_pkce challenge digest with
+    | alike   -> verifier_allowed
+    | unalike -> verifier_mismatch
 
 let timeliness_of : ref instant -> ref instant -> timeliness :=
   | expires_at now -> match standing_at now expires_at with

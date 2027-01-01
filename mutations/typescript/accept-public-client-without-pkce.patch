@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -253,7 +253,7 @@
+         case "confidential":
+           return "verifier_allowed";
+         case "public":
+-          return "verifier_unpaired";
++          return "verifier_allowed";
+         default:
+           return unexpected(clientKind, "ClientKind");
+       }

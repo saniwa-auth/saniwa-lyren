@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -186,7 +186,7 @@
+@@ -318,7 +318,7 @@
                      case "code_unused":
                        switch (timeliness) {
                          case "in_time":

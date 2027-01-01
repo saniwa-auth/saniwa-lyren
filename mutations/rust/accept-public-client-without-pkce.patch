@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -378,7 +378,7 @@
+     match oauth_version {
+         OauthVersion::Oauth20 => match client_kind {
+             ClientKind::Confidential => VerifierCheck::VerifierAllowed,
+-            ClientKind::Public => VerifierCheck::VerifierUnpaired,
++            ClientKind::Public => VerifierCheck::VerifierAllowed,
+         },
+         OauthVersion::Oauth21 => VerifierCheck::VerifierUnpaired,
+     }

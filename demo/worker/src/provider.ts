@@ -1,6 +1,7 @@
 import type { Core } from "./core.ts";
 import { base64url, randomValue, sha256, sign, type Setup } from "./crypto.ts";
 import { failure } from "./html.ts";
+import { headerLanguage } from "./language.ts";
 import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "./store.ts";
 
 export type Host = {
@@ -54,14 +55,18 @@ const respond = (made: Made): Response =>
   });
 
 const answer = async (request: Request, host: Host): Promise<Response> => {
-  if (request.url.length > limits.url) return failure(414);
+  const language = headerLanguage(request);
+  if (request.url.length > limits.url) return failure(414, language);
   const body = await readBody(request);
-  if (body === undefined) return failure(413);
+  if (body === undefined) return failure(413, language);
   const header = (name: string): string | null => request.headers.get(name);
   const authorization = header("authorization");
   const cookie = header("cookie");
   const contentType = header("content-type");
-  if ([authorization, contentType].some((value) => (value?.length ?? 0) > limits.header)) return failure(431);
+  const acceptLanguage = header("accept-language");
+  if ([authorization, contentType, acceptLanguage].some((value) => (value?.length ?? 0) > limits.header)) {
+    return failure(431, language);
+  }
 
   const url = new URL(request.url);
   const asked = {
@@ -72,6 +77,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     content_type: contentType,
     authorization,
     cookie,
+    accept_language: acceptLanguage,
   };
   const plan = host.core("plan", asked) as Plan;
   const digests = await Promise.all(plan.digests.map(sha256));
@@ -111,6 +117,6 @@ export const handle = async (request: Request, host: Host): Promise<Response> =>
     return await answer(request, host);
   } catch (error) {
     // The cause stays out of the response and the log, since it may quote a secret.
-    return failure(error instanceof StoreFull ? 503 : 500);
+    return failure(error instanceof StoreFull ? 503 : 500, headerLanguage(request));
   }
 };

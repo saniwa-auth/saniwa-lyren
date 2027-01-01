@@ -1,11 +1,11 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -295,7 +295,7 @@
+@@ -423,7 +423,7 @@
                              Timeliness::InTime => Redemption::Redeem,
                              Timeliness::Expired => Redemption::RejectGrant,
                          },
 -                        CodeStatus::CodeRedeemed => Redemption::ReportReplay,
 +                        CodeStatus::CodeRedeemed => Redemption::Redeem,
                      },
-                     VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                 },
+                     VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                     VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,

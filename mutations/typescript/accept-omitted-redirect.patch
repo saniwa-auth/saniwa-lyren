@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -184,7 +184,7 @@
+@@ -201,7 +201,7 @@
      case "no_redirect_uri":
        switch (oauthVersion) {
          case "oauth_2_0":

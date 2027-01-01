@@ -1,0 +1,206 @@
+# 規則
+
+[English](../rules.md) | 日本語
+
+この文書では、`spec/` の規則の構造を説明します。コードの発行と交換のリクエストを処理する流れも説明します。用語は[性質](properties.md)で定義しています。
+
+## 構造
+
+関数 `rule` は状態とコマンドを受け取り、応答と最大1つのイベントを返します。イベントは、別の関数 `apply` で状態に適用します。最初の状態は `initial` です。
+
+- [`spec/model.lyr`](../../spec/model.lyr): 状態・コマンド・イベント・応答の型、および `initial`
+- [`spec/rules.lyr`](../../spec/rules.lyr): `rule`
+- [`spec/issue.lyr`](../../spec/issue.lyr): 関数 `check_issue`
+- [`spec/redemption.lyr`](../../spec/redemption.lyr): 判定関数 `decide` と関数 `check_client`・`check_redirect`・`check_verifier`
+- [`spec/apply.lyr`](../../spec/apply.lyr): `apply`
+
+`apply` はイベントに応じて状態を次のように変更します。
+
+- `code_issued`: 未使用のコードの追加
+- `code_exchanged`: コードを使用済みに変更し、有効なトークンを追加
+- `replay_detected`: コードから発行したトークンの失効
+- `time_passed`: 時刻の値を1増加
+
+## ホスト
+
+ホストは、規則を呼び出すプログラムです。コードとトークンの番号はホストが選択します。ホストは各リクエストの事実も渡します。
+
+コードの発行で、ホストは次の事実を渡します。
+
+- OAuth の区分
+- クライアントの種別。値は `confidential` か `public`
+- 認可リクエストに `code_challenge` があったかどうか
+- 認可リクエストに `nonce` があったかどうか
+
+交換のリクエストで、ホストは次の事実を渡します。
+
+- クライアント認証の結果。成功・認証情報なし・失敗の3つ
+- `redirect_uri` がリクエストに含まれていたかどうかと、その比較結果
+- `code_verifier` がリクエストに含まれていたかどうかと、その検証結果
+
+ホストは認証情報がないことをそのまま渡します。認証情報なしを許すかどうかは規則が決めます。
+
+## 応答
+
+- `accepted`: 規則がコマンドを受け付けたことを示す値
+- `invalid_client`: クライアント認証の失敗を示すエラー。発行先の機密クライアントが認証情報を送らない場合も、規則はこの値を返す
+- `invalid_grant`: コードの交換の拒否を示すエラー。`code_challenge` のあるコードの交換に `code_verifier` がない場合も、規則はこの値を返す
+- `invalid_request`: 必須のパラメーターの不足か、`code_challenge` と `code_verifier` の有無の食い違いを示すエラー。交換の場合は、`check_client` が受け付ける発行先のクライアントに適用する。規則は次の場合にこの値を返す
+  - コードの発行で、必要な `code_challenge` がない
+  - OAuth 2.0 の区分のコードの交換で、`redirect_uri` がない
+  - `code_challenge` のないコードの交換で、`code_verifier` が送られた
+  - PKCE が必要なのにコードに `code_challenge` がなく、交換のリクエストにも `code_verifier` がない
+- `host_reused_number`: ホストの選択したコードかトークンの番号が使用済みであることを示す値。クライアントに対するエラーではない
+
+## コードの発行
+
+規則は、コードと一緒に次の事実を記録します。
+
+- クライアント
+- 有効期限
+- OAuth の区分
+- クライアントの種別
+- 認可リクエストに `code_challenge` があったかどうか
+
+交換のリクエストの処理では、記録した値を使います。そのため、発行後にクライアントの登録が変わっても発行済みのコードの扱いは変わりません。
+
+関数 `check_issue` は、規則がコードを発行できるかどうかを判定します。引数は次の4つです。
+
+- `oauth_version`: `oauth_2_0` か `oauth_2_1`
+- `client_kind`: `confidential` か `public`
+- `code_challenge`: `with_challenge` か `without_challenge`
+- `nonce_presence`: `with_nonce` か `without_nonce`
+
+戻り値は `issue_allowed` か `challenge_missing` です。
+
+- `code_challenge` がある場合、戻り値は常に `issue_allowed` です。
+- `code_challenge` がない場合、戻り値が `issue_allowed` になる組み合わせは1つだけです。区分が `oauth_2_0` で種別が `confidential` の `with_nonce` です。ほかの場合はすべて `challenge_missing` です。
+
+`check_issue` が `challenge_missing` を返すと、`rule` は `invalid_request` を返して何も変更しません。`rule` はこの判定をコードの番号の使用状況より先に行います。
+
+## 交換のリクエストの処理
+
+```mermaid
+flowchart TD
+    request["exchange_code"] --> issued{"コードは発行済みか"}
+    issued -- いいえ --> unknown{"クライアント認証に失敗したか"}
+    unknown -- はい --> unknownClient["invalid_client<br/>イベントなし"]
+    unknown -- いいえ --> unknownGrant["invalid_grant<br/>イベントなし"]
+    issued -- "はい: 未使用か使用済み" --> authentication
+
+    subgraph decision["decide"]
+        authentication{"check_client はクライアントを受け付けるか"}
+        client{"発行先のクライアントか"}
+        missing{"redirect_missing か verifier_unpaired があるか"}
+        mismatch{"redirect_mismatch か verifier_mismatch があるか"}
+        status{"コードは使用済みか"}
+        time{"コードは期限切れか"}
+        authentication -- はい --> client
+        client -- はい --> missing
+        missing -- いいえ --> mismatch
+        mismatch -- いいえ --> status
+        status -- いいえ --> time
+    end
+
+    authentication -- いいえ --> rejectClient["reject_client<br/>invalid_client<br/>イベントなし"]
+    client -- いいえ --> rejectGrant["reject_grant<br/>invalid_grant<br/>イベントなし"]
+    missing -- はい --> rejectRequest["reject_request<br/>invalid_request<br/>イベントなし"]
+    mismatch -- はい --> rejectGrant
+    time -- はい --> rejectGrant
+    status -- はい --> replay["report_replay<br/>invalid_grant<br/>replay_detected"]
+    time -- いいえ --> redeem["redeem"]
+    redeem --> free{"トークンの番号は未使用か"}
+    free -- はい --> accepted["accepted<br/>code_exchanged"]
+    free -- いいえ --> reused["host_reused_number<br/>イベントなし"]
+```
+
+## 判定関数 `decide`
+
+`decide` は6つの引数を受け取ります。`redirect_check` と `verifier_check` は3つの値のいずれかを取ります。ほかの4つの引数は2つの値のいずれかを取ります。次の一覧は引数の順に並べ、各引数を型の名前で示しています。
+
+1. `client_check`: 規則がクライアントを受け付けるかどうか。値は `client_accepted` か `client_rejected` です。規則が [`check_client`](#関数-check_client) で求めます。
+2. `client_match`: リクエストを送ったクライアントが発行先のクライアントかどうか。値は `same_client` か `different_client` です。規則が2つのクライアントを比較して求めます。
+3. `code_status`: コードが使用済みかどうか。値は `code_unused` か `code_redeemed` です。規則が状態から求めます。
+4. `redirect_check`: `redirect_uri` の確認の結果。値は `redirect_allowed`・`redirect_mismatch`・`redirect_missing` のいずれかです。規則が [`check_redirect`](#関数-check_redirect) で求めます。
+5. `verifier_check`: `code_verifier` の確認の結果。値は `verifier_allowed`・`verifier_mismatch`・`verifier_unpaired` のいずれかです。規則が [`check_verifier`](#関数-check_verifier) で求めます。
+6. `timeliness`: コードが有効期限内かどうか。値は `in_time` か `expired` です。現在の時刻がコードの有効期限より前であれば、規則は `in_time` とします。
+
+戻り値は次の5つのいずれかです。
+
+- `redeem`: コードの交換
+- `report_replay`: 再提示の記録
+- `reject_client`: クライアントの拒否
+- `reject_grant`: コードの拒否
+- `reject_request`: リクエストの拒否
+
+## 関数 `check_client`
+
+`check_client` は次の3つの引数を受け取ります。
+
+- `client_match`: リクエストを送ったクライアントが発行先のクライアントかどうか。値は `same_client` か `different_client`
+- `client_kind`: コードに記録したクライアントの種別。値は `confidential` か `public`
+- `client_authentication`: クライアント認証の結果。値は `authenticated`・`no_credentials`・`unauthenticated` のいずれか。`no_credentials` は認証情報が送られなかったことを表す。`unauthenticated` は認証の失敗を表す
+
+戻り値は `client_accepted` か `client_rejected` です。
+
+- `authenticated` の場合、戻り値は `client_accepted` です。
+- `unauthenticated` の場合、戻り値は `client_rejected` です。
+- 発行先のクライアントが `no_credentials` の場合、戻り値は種別で決まります。パブリッククライアントは `client_accepted` です。機密クライアントは `client_rejected` です。
+- 発行先と別のクライアントが `no_credentials` の場合、戻り値は `client_accepted` です。
+
+記録した種別は発行先のクライアントのものです。そのため、規則は別のクライアントの判断にこの種別を使えません。別のクライアントに対しては、`decide` がクライアントの比較で `reject_grant` を返します。応答は `invalid_grant` です。
+
+## 関数 `check_redirect`
+
+`check_redirect` は次の2つの引数を受け取ります。
+
+- `oauth_version`: コードに記録した OAuth の区分。値は `oauth_2_0` か `oauth_2_1`
+- `redirect_match`: 比較の結果。値は `same_redirect_uri`・`different_redirect_uri`・`no_redirect_uri` のいずれか。`no_redirect_uri` はリクエストに `redirect_uri` がなかったことを表す
+
+戻り値は `redirect_allowed`・`redirect_mismatch`・`redirect_missing` のいずれかです。
+
+## 関数 `check_verifier`
+
+`check_verifier` は次の4つの引数を受け取ります。
+
+- `oauth_version`: コードに記録した OAuth の区分。値は `oauth_2_0` か `oauth_2_1`
+- `client_kind`: コードに記録したクライアントの種別。値は `confidential` か `public`
+- `code_challenge`: コードが `code_challenge` を記録しているかどうか。値は `with_challenge` か `without_challenge`
+- `verifier_match`: ホストによる検証の結果。値は `verifier_matches`・`verifier_differs`・`no_verifier` のいずれか。`no_verifier` はリクエストに `code_verifier` がなかったことを表す
+
+戻り値は `verifier_allowed`・`verifier_mismatch`・`verifier_unpaired` のいずれかです。
+
+`code_challenge` のあるコードでは、戻り値は次のとおりです。
+
+- `verifier_matches` の場合は `verifier_allowed` です。
+- `verifier_differs` か `no_verifier` の場合は `verifier_mismatch` です。
+
+`code_challenge` のないコードでは、戻り値は次のとおりです。
+
+- リクエストに `code_verifier` がある場合は、値にかかわらず `verifier_unpaired` です。
+- リクエストに `code_verifier` がなく、区分が `oauth_2_0` で種別が `confidential` の場合は `verifier_allowed` です。
+- リクエストに `code_verifier` がないほかの場合は `verifier_unpaired` です。
+
+## OAuth 2.0 と OAuth 2.1 の違い
+
+コードの OAuth の区分は `oauth_2_0` か `oauth_2_1` です。2つの区分で規則が異なる点は、`redirect_uri` の省略と PKCE の2つです。
+
+OAuth 2.1 は Internet-Draft であり、正式な標準ではありません。このプロジェクトは `draft-ietf-oauth-v2-1-18` を参照しています。モデルは、すべての認可リクエストが `redirect_uri` を含む OpenID Connect を前提とします。
+
+### `redirect_uri` の省略
+
+`check_client` が受け付ける発行先のクライアントからのリクエストでは、規則は `redirect_uri` を次のように確認します。
+
+- 区分が `oauth_2_0` のコードのリクエストに `redirect_uri` がない場合、規則は `invalid_request` を返して何も変更しません。
+- 区分が `oauth_2_1` のコードのリクエストに `redirect_uri` がない場合、規則は省略を許可します。
+- リクエストに `redirect_uri` がある場合、規則はどちらの区分でも値を比較します。値が一致しなければ、規則は `invalid_grant` を返します。ただし `check_verifier` が `verifier_unpaired` を返す場合、規則は `invalid_request` を返します。
+
+### PKCE
+
+- 区分が `oauth_2_1` の場合、すべてのクライアントに PKCE が必須です。
+- 区分が `oauth_2_0` の場合、パブリッククライアントには PKCE が必須です。
+- 区分が `oauth_2_0` の場合、機密クライアントは PKCE を省略できることがあります。条件は認可リクエストに `nonce` があることです。
+
+区分が `oauth_2_0` でも機密クライアントが `code_challenge` を送った場合、交換には `code_verifier` が必要です。`code_verifier` がない場合のエラーを定めた標準はありません。規則は RFC 7636 の 4.6 節の解釈として `invalid_grant` を返します。
+
+OAuth 2.0 の区分の要件の根拠は RFC 9700 の 2.1.1 節です。OAuth 2.1 の草案は PKCE の要件に例外を認めています。規則は `oauth_2_1` の区分でこの例外を使いません。

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -663,7 +663,7 @@
+                                 RedirectCheck::RedirectAllowed => {
+                                     let verifier_check = check_verifier(
+                                         &grant.version,
+-                                        &grant.kind,
++                                        &ClientKind::Confidential,
+                                         &grant.challenge,
+                                         &presentation.verifier,
+                                     );

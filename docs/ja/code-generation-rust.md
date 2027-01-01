@@ -4,9 +4,9 @@
 
 ## 概要
 
-生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は README の[コード生成](../../README.ja.md#コード生成)で説明しています。`codegen/representation.ts` の宣言も同じ節の説明を参照してください。
+生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/representation.ts` の宣言も同じ文書で説明しています。
 
-`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持ちません。このクレートは、規則の型と `check_redirect`、`decide`、`rule`、`apply`、`initial` の各関数を提供します。
+`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
 
 生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトはクレートを crates.io に公開しません。
 
@@ -26,8 +26,11 @@
 規則から生成した関数は引数を参照で受け取り、新しい値を返します。これらの関数は引数を変更しません。
 
 - `check_redirect` は OAuth の区分と `redirect_uri` の比較結果を受け取り、`RedirectCheck` を返します。
-- `decide` は `RedirectCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
-- `rule` は状態と操作を受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
+- `check_client` はクライアントの比較結果・クライアントの種類・クライアント認証の結果を受け取り、`ClientCheck` を返します。
+- `check_verifier` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`code_verifier` の比較結果を受け取り、`VerifierCheck` を返します。
+- `check_issue` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`nonce` の有無を受け取り、`IssueCheck` を返します。
+- `decide` は `ClientCheck`・`RedirectCheck`・`VerifierCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
+- `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。`Err(TimeOverflow)` を返すのは `apply` だけです。時刻が `u64::MAX` を超える場合に、`apply` はこのエラーを返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
 
@@ -57,6 +60,9 @@ fn main() {
         client: client.clone(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
+        nonce: NoncePresence::WithNonce,
     });
     let (state, reply) = step(initial(), &issue).expect("time overflow");
     assert_eq!(reply, Reply::Accepted);
@@ -76,7 +82,7 @@ fn main() {
 
 ## 規則との照合
 
-照合のスクリプトは生成した Rust を代表的な入力で実行し、Lyren の型検査器が各結果を `spec/` と比較します。`check_redirect` と `decide` については全入力を比較します。代表的な入力は `codegen/cases.ts` で定義しており、TypeScript の検査と共通です。`spec/` の関数や定数のうち1つでも比較の対象に含まれていない場合、照合は失敗します。
+照合のスクリプトは生成した Rust を実行し、Lyren の型検査器が各結果を `spec/` と比較します。比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
 
 照合は2段階で実行します。
 
@@ -85,12 +91,11 @@ fn main() {
 
 この2つのスクリプトは、次の点も確認します。
 
-- コミットした `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること。
 - `mutations/rust/` の各パッチで誤りを加えた Rust を、Lyren の型検査器が拒否すること。
 - クレートを正しく使用する `codegen/misuse/accepted.rs` がコンパイルできること。
 - `codegen/misuse/` のほかの各ファイルを、`rustc` が想定どおりのエラーで拒否すること。各ファイルは、`ClientId` を `AuthorizationCode` として渡すといった誤用を含みます。
 
-`scripts/observe-rust.sh` は、`codegen/testdata/` にコミットした Lyren のエクスポートから Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
+`scripts/observe-rust.sh` は、`codegen/testdata/` の `exchange.exp` と `standard.exp` から Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
 
 ## 手順
 
@@ -154,7 +159,7 @@ sh scripts/observe-rust.sh .work/rust
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust
 ```
 
-コンテナがマウントするのはリポジトリだけです。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
+コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 
 `toolchain/docker.sh` は、170秒を超えるとコマンドを停止します。実行が遅い環境では、検査を2つに分けて実行してください。引数 `correct` は生成した Rust を検査し、引数 `mutations` は誤りを加えた Rust を検査します。
 
@@ -167,6 +172,6 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 - 検査は、`rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 検査は、代表的な入力が Rust の全分岐を実行するかを測定していません。TypeScript の分岐は `codegen/coverage.test.ts` が測定します。
-- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` が正しいことを前提とします。代表的な入力と `rustc` が正しいことも前提とします。
+- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` と `codegen/proofs.ts` が正しいことを前提とします。代表的な入力と `rustc` が正しいことも前提とします。
 - 識別子の比較は定数時間ではありません。
 - `apply` は、イベントのたびに2つのテーブル全体を複製します。
