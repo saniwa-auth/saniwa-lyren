@@ -29,10 +29,11 @@ let env.ids.(
   browser_key_of, client_id_of, client_state, client_state_of, code_challenge_of,
   code_key, code_key_of, code_text, instant, length, nonce, nonce_of, redirect_uri,
   redirect_uri_of, request_key, request_key_of, request_text, seconds, state_text,
-  subject, subject_text, token_key, token_key_of, token_text, verifier_digest_of,
+  subject, subject_text, token_key, token_key_of, token_text, verifier_digest,
+  verifier_digest_of,
 )
 let env.page
-let env.redemption.(authenticated, client_authentication, unauthenticated)
+let env.redemption.(client_accepted, client_check, client_rejected)
 let env.registry
 let env.reply
 let env.rows
@@ -53,7 +54,7 @@ let token_request := (
   secret       : string,
   code         : string,
   redirect_uri : option string,
-  verifier     : string,
+  verifier     : option string,
 )
 
 let intent := (
@@ -259,23 +260,27 @@ let names_other : str -> option string -> bool :=
 
 let code_fields :
   string -> string -> ref (list (string, string)) -> intent / alloc, fail oom :=
-  | client secret pairs ->
-    match (form.value_of "code" pairs, form.value_of "code_verifier" pairs) with
-      | (some code, some verifier) -> (
-        match form.spelled 43 128 true (string.view verifier) with
-          | false -> token_error "invalid_request"
-          | true  ->
-            exchange_code (
-              token_request (
-                client       := client,
-                secret       := secret,
-                code         := code,
-                redirect_uri := form.value_of "redirect_uri" pairs,
-                verifier     := verifier,
-              )
+  | client secret pairs -> match form.value_of "code" pairs with
+    | none      -> token_error "invalid_request"
+    | some code -> (
+      let verifier := form.value_of "code_verifier" pairs;
+      match verifier_spelled (ref verifier) with
+        | false -> token_error "invalid_request"
+        | true  ->
+          exchange_code (
+            token_request (
+              client       := client,
+              secret       := secret,
+              code         := code,
+              redirect_uri := form.value_of "redirect_uri" pairs,
+              verifier     := verifier,
             )
-      )
-      | _                          -> token_error "invalid_request"
+          )
+    )
+
+let verifier_spelled : ref (option string) -> bool :=
+  | none            -> true
+  | (some verifier) -> form.spelled 43 128 true (string.view verifier)
 
 let bearer_of : ref (option string) -> option string / alloc, fail oom :=
   | none          -> none
@@ -302,6 +307,10 @@ let wanted : list json -> list json -> json / alloc, fail oom :=
 let word : string -> json / alloc, fail oom :=
   | value -> text value
 
+let optional_word : option string -> list json / alloc, fail oom :=
+  | (some value) -> cons (word value, nil)
+  | none         -> nil
+
 let planned : intent -> json / alloc, fail oom :=
   | choose (id, _, browser, _) ->
     wanted (cons (word id, cons (word browser, nil))) (cons (lookup "login" 0, nil))
@@ -317,7 +326,7 @@ let planned : intent -> json / alloc, fail oom :=
     )
   ) ->
     wanted (
-      cons (word secret, cons (word code, cons (word verifier, nil)))
+      cons (word secret, cons (word code, optional_word verifier))
     ) (cons (lookup "code" 1, nil))
   | read_user token -> wanted (cons (word token, nil)) (cons (lookup "token" 0, nil))
   | _               -> wanted nil nil
@@ -771,14 +780,14 @@ let granted :
       )
       | _                      -> broken ()
 
-let authentication_of : str -> str -> str -> client_authentication :=
+let authentication_of : str -> str -> str -> client_check :=
   | client presented registered ->
     match (
       decide_bool (client = registry.client_name),
       decide_bool (presented = registered)
     ) with
-      | (true, true) -> authenticated
-      | _            -> unauthenticated
+      | (true, true) -> client_accepted
+      | _            -> client_rejected
 
 let refusal : exchange_result -> json / alloc, fail oom :=
   | client_refused  -> unchanged (client_challenge ())
@@ -798,8 +807,8 @@ let exchange :
   ) issuer now input ->
     match (digest_at 0 input, env_part "client_secret_digest" input) with
       | (some presented, some registered) -> (
-        match (digest_at 1 input, digest_at 2 input) with
-          | (some code_digest, some verifier_digest) -> (
+        match digest_at 1 input with
+          | some code_digest -> (
             let authentication := authentication_of (string.view client) (
               string.view presented
             ) (string.view registered);
@@ -814,19 +823,23 @@ let exchange :
                       client          := client_id_of "${client}",
                       authentication  := authentication,
                       redirect_uri    := redirect_of_parameter redirect_uri,
-                      verifier_digest := verifier_digest_of verifier_digest,
+                      verifier_digest := verifier_of_digest (digest_at 2 input),
                     );
                     redeemed (ref held) (ref asked) (
                       code_key_of "${code_digest}"
                     ) issuer now input
                   )
           )
-          | _                                        -> broken ()
+          | _                -> broken ()
       )
       | _                                 -> broken ()
 
 let redirect_of_parameter : option string -> option redirect_uri :=
   | (some value) -> some (redirect_uri_of value)
+  | none         -> none
+
+let verifier_of_digest : option string -> option verifier_digest :=
+  | (some value) -> some (verifier_digest_of value)
   | none         -> none
 
 let redeemed :
