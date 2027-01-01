@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -278,7 +278,7 @@
+         case "verifier_differs":
+           return "verifier_mismatch";
+         case "no_verifier":
+-          return "verifier_mismatch";
++          return "verifier_allowed";
+         default:
+           return unexpected(verifierMatch, "VerifierMatch");
+       }

@@ -61,6 +61,8 @@ export const representation: Representation = {
       field("client", client),
       field("expires_at", time),
       field("version", named("oauth_version")),
+      field("challenge", named("code_challenge")),
+      field("kind", named("client_kind")),
     ),
     record("spent", field("granted", named("grant")), field("token", token)),
     record(
@@ -81,6 +83,9 @@ export const representation: Representation = {
       field("client", client),
       field("expires_at", time),
       field("version", named("oauth_version")),
+      field("challenge", named("code_challenge")),
+      field("kind", named("client_kind")),
+      field("nonce", named("nonce_presence")),
     ),
     record(
       "presentation",
@@ -119,6 +124,9 @@ export const representation: Representation = {
   initial: "initial",
   generated: [
     plain("check_redirect"),
+    plain("check_client"),
+    plain("check_verifier"),
+    plain("check_issue"),
     plain("decide"),
     plain("initial"),
     plain("rule"),
@@ -126,6 +134,7 @@ export const representation: Representation = {
   ],
   helpers: [
     plain("choose"),
+    plain("check_absent_pair"),
     { name: "judge", naturals: ["time"] },
     plain("exchange_with"),
     plain("replay_of"),
@@ -137,6 +146,7 @@ export const representation: Representation = {
     plain("unknown_code_reply"),
     plain("present_at"),
     plain("issue_at"),
+    plain("issue_checked"),
     plain("revoke"),
   ],
 };

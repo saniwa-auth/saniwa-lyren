@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -456,7 +456,7 @@
+                     NoncePresence::WithNonce => IssueCheck::IssueAllowed,
+                     NoncePresence::WithoutNonce => IssueCheck::ChallengeMissing,
+                 },
+-                ClientKind::Public => IssueCheck::ChallengeMissing,
++                ClientKind::Public => IssueCheck::IssueAllowed,
+             },
+             OauthVersion::Oauth21 => IssueCheck::ChallengeMissing,
+         },

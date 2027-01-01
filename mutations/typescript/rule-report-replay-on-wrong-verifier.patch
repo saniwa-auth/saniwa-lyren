@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -495,7 +495,7 @@
-                       case "verifier_matches":
+@@ -728,7 +728,7 @@
+                       case "verifier_allowed":
                          return "report_replay";
-                       case "verifier_differs":
+                       case "verifier_mismatch":
 -                        return "reject_grant";
 +                        return "report_replay";
+                       case "verifier_unpaired":
+                         return "reject_request";
                        default:
-                         return unexpected(presentation.verifier, "VerifierMatch");
-                     }

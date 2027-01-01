@@ -96,8 +96,15 @@ pub struct EmptyIdentifier;
 pub struct TimeOverflow;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClientKind {
+    Confidential,
+    Public,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ClientAuthentication {
     Authenticated,
+    NoCredentials,
     Unauthenticated,
 }
 
@@ -105,6 +112,12 @@ pub enum ClientAuthentication {
 pub enum ClientMatch {
     SameClient,
     DifferentClient,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClientCheck {
+    ClientAccepted,
+    ClientRejected,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,9 +147,23 @@ pub enum RedirectCheck {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CodeChallenge {
+    WithChallenge,
+    WithoutChallenge,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VerifierMatch {
     VerifierMatches,
     VerifierDiffers,
+    NoVerifier,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VerifierCheck {
+    VerifierAllowed,
+    VerifierMismatch,
+    VerifierUnpaired,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,11 +181,25 @@ pub enum Redemption {
     RejectRequest,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NoncePresence {
+    WithNonce,
+    WithoutNonce,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IssueCheck {
+    IssueAllowed,
+    ChallengeMissing,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Grant {
     pub client: ClientId,
     pub expires_at: Time,
     pub version: OauthVersion,
+    pub challenge: CodeChallenge,
+    pub kind: ClientKind,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -206,6 +247,9 @@ pub struct Issuance {
     pub client: ClientId,
     pub expires_at: Time,
     pub version: OauthVersion,
+    pub challenge: CodeChallenge,
+    pub kind: ClientKind,
+    pub nonce: NoncePresence,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -311,33 +355,111 @@ pub fn check_redirect(
 }
 
 #[must_use]
-pub fn decide(
+pub fn check_client(
+    client_match: &ClientMatch,
+    client_kind: &ClientKind,
     client_authentication: &ClientAuthentication,
+) -> ClientCheck {
+    match client_authentication {
+        ClientAuthentication::Authenticated => ClientCheck::ClientAccepted,
+        ClientAuthentication::NoCredentials => match client_match {
+            ClientMatch::SameClient => match client_kind {
+                ClientKind::Confidential => ClientCheck::ClientRejected,
+                ClientKind::Public => ClientCheck::ClientAccepted,
+            },
+            ClientMatch::DifferentClient => ClientCheck::ClientAccepted,
+        },
+        ClientAuthentication::Unauthenticated => ClientCheck::ClientRejected,
+    }
+}
+
+#[must_use]
+pub fn check_absent_pair(oauth_version: &OauthVersion, client_kind: &ClientKind) -> VerifierCheck {
+    match oauth_version {
+        OauthVersion::Oauth20 => match client_kind {
+            ClientKind::Confidential => VerifierCheck::VerifierAllowed,
+            ClientKind::Public => VerifierCheck::VerifierUnpaired,
+        },
+        OauthVersion::Oauth21 => VerifierCheck::VerifierUnpaired,
+    }
+}
+
+#[must_use]
+pub fn check_verifier(
+    oauth_version: &OauthVersion,
+    client_kind: &ClientKind,
+    code_challenge: &CodeChallenge,
+    verifier_match: &VerifierMatch,
+) -> VerifierCheck {
+    match code_challenge {
+        CodeChallenge::WithChallenge => match verifier_match {
+            VerifierMatch::VerifierMatches => VerifierCheck::VerifierAllowed,
+            VerifierMatch::VerifierDiffers => VerifierCheck::VerifierMismatch,
+            VerifierMatch::NoVerifier => VerifierCheck::VerifierMismatch,
+        },
+        CodeChallenge::WithoutChallenge => match verifier_match {
+            VerifierMatch::VerifierMatches => VerifierCheck::VerifierUnpaired,
+            VerifierMatch::VerifierDiffers => VerifierCheck::VerifierUnpaired,
+            VerifierMatch::NoVerifier => check_absent_pair(oauth_version, client_kind),
+        },
+    }
+}
+
+#[must_use]
+pub fn decide(
+    client_check: &ClientCheck,
     client_match: &ClientMatch,
     code_status: &CodeStatus,
     redirect_check: &RedirectCheck,
-    verifier_match: &VerifierMatch,
+    verifier_check: &VerifierCheck,
     timeliness: &Timeliness,
 ) -> Redemption {
-    match client_authentication {
-        ClientAuthentication::Authenticated => match client_match {
+    match client_check {
+        ClientCheck::ClientAccepted => match client_match {
             ClientMatch::SameClient => match redirect_check {
-                RedirectCheck::RedirectAllowed => match verifier_match {
-                    VerifierMatch::VerifierMatches => match code_status {
+                RedirectCheck::RedirectAllowed => match verifier_check {
+                    VerifierCheck::VerifierAllowed => match code_status {
                         CodeStatus::CodeUnused => match timeliness {
                             Timeliness::InTime => Redemption::Redeem,
                             Timeliness::Expired => Redemption::RejectGrant,
                         },
                         CodeStatus::CodeRedeemed => Redemption::ReportReplay,
                     },
-                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
+                    VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                    VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
                 },
-                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                RedirectCheck::RedirectMismatch => match verifier_check {
+                    VerifierCheck::VerifierAllowed => Redemption::RejectGrant,
+                    VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                    VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                },
                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
             },
             ClientMatch::DifferentClient => Redemption::RejectGrant,
         },
-        ClientAuthentication::Unauthenticated => Redemption::RejectClient,
+        ClientCheck::ClientRejected => Redemption::RejectClient,
+    }
+}
+
+#[must_use]
+pub fn check_issue(
+    oauth_version: &OauthVersion,
+    client_kind: &ClientKind,
+    code_challenge: &CodeChallenge,
+    nonce_presence: &NoncePresence,
+) -> IssueCheck {
+    match code_challenge {
+        CodeChallenge::WithChallenge => IssueCheck::IssueAllowed,
+        CodeChallenge::WithoutChallenge => match oauth_version {
+            OauthVersion::Oauth20 => match client_kind {
+                ClientKind::Confidential => match nonce_presence {
+                    NoncePresence::WithNonce => IssueCheck::IssueAllowed,
+                    NoncePresence::WithoutNonce => IssueCheck::ChallengeMissing,
+                },
+                ClientKind::Public => IssueCheck::ChallengeMissing,
+            },
+            OauthVersion::Oauth21 => IssueCheck::ChallengeMissing,
+        },
     }
 }
 
@@ -369,6 +491,8 @@ pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
                     client: issuance.client.clone(),
                     expires_at: issuance.expires_at,
                     version: issuance.version,
+                    challenge: issuance.challenge,
+                    kind: issuance.kind,
                 }),
             ),
             tokens: state.tokens.clone(),
@@ -511,6 +635,7 @@ pub fn ruled(
 pub fn unknown_code_reply(client_authentication: &ClientAuthentication) -> Reply {
     match client_authentication {
         ClientAuthentication::Authenticated => Reply::InvalidGrant,
+        ClientAuthentication::NoCredentials => Reply::InvalidGrant,
         ClientAuthentication::Unauthenticated => Reply::InvalidClient,
     }
 }
@@ -523,54 +648,106 @@ pub fn present_at(state: &State, presentation: &Presentation, code_state: &CodeS
             outcome: Outcome::NoEvent,
         },
         CodeState::Unused(grant) => {
-            let redemption = match presentation.authentication {
-                ClientAuthentication::Authenticated => {
+            let client_check = check_client(
+                &match_client(&presentation.client, &grant.client),
+                &grant.kind,
+                &presentation.authentication,
+            );
+            let redemption = match client_check {
+                ClientCheck::ClientAccepted => {
                     let client_match = match_client(&presentation.client, &grant.client);
                     match client_match {
                         ClientMatch::SameClient => {
                             let redirect_check = check_redirect(&grant.version, &presentation.redirect);
                             match redirect_check {
-                                RedirectCheck::RedirectAllowed => match presentation.verifier {
-                                    VerifierMatch::VerifierMatches => {
-                                        let timeliness = timeliness_at(&state.clock, &grant.expires_at);
-                                        match timeliness {
-                                            Timeliness::InTime => Redemption::Redeem,
-                                            Timeliness::Expired => Redemption::RejectGrant,
+                                RedirectCheck::RedirectAllowed => {
+                                    let verifier_check = check_verifier(
+                                        &grant.version,
+                                        &grant.kind,
+                                        &grant.challenge,
+                                        &presentation.verifier,
+                                    );
+                                    match verifier_check {
+                                        VerifierCheck::VerifierAllowed => {
+                                            let timeliness = timeliness_at(&state.clock, &grant.expires_at);
+                                            match timeliness {
+                                                Timeliness::InTime => Redemption::Redeem,
+                                                Timeliness::Expired => Redemption::RejectGrant,
+                                            }
                                         }
+                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
                                     }
-                                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                                },
-                                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                                }
+                                RedirectCheck::RedirectMismatch => {
+                                    let verifier_check2 = check_verifier(
+                                        &grant.version,
+                                        &grant.kind,
+                                        &grant.challenge,
+                                        &presentation.verifier,
+                                    );
+                                    match verifier_check2 {
+                                        VerifierCheck::VerifierAllowed => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                    }
+                                }
                                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
                             }
                         }
                         ClientMatch::DifferentClient => Redemption::RejectGrant,
                     }
                 }
-                ClientAuthentication::Unauthenticated => Redemption::RejectClient,
+                ClientCheck::ClientRejected => Redemption::RejectClient,
             };
             ruled(&redemption, state, presentation, grant, code_state)
         }
         CodeState::Used(spent) => {
-            let redemption2 = match presentation.authentication {
-                ClientAuthentication::Authenticated => {
+            let client_check2 = check_client(
+                &match_client(&presentation.client, &spent.granted.client),
+                &spent.granted.kind,
+                &presentation.authentication,
+            );
+            let redemption2 = match client_check2 {
+                ClientCheck::ClientAccepted => {
                     let client_match2 = match_client(&presentation.client, &spent.granted.client);
                     match client_match2 {
                         ClientMatch::SameClient => {
                             let redirect_check2 = check_redirect(&spent.granted.version, &presentation.redirect);
                             match redirect_check2 {
-                                RedirectCheck::RedirectAllowed => match presentation.verifier {
-                                    VerifierMatch::VerifierMatches => Redemption::ReportReplay,
-                                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                                },
-                                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                                RedirectCheck::RedirectAllowed => {
+                                    let verifier_check3 = check_verifier(
+                                        &spent.granted.version,
+                                        &spent.granted.kind,
+                                        &spent.granted.challenge,
+                                        &presentation.verifier,
+                                    );
+                                    match verifier_check3 {
+                                        VerifierCheck::VerifierAllowed => Redemption::ReportReplay,
+                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                    }
+                                }
+                                RedirectCheck::RedirectMismatch => {
+                                    let verifier_check4 = check_verifier(
+                                        &spent.granted.version,
+                                        &spent.granted.kind,
+                                        &spent.granted.challenge,
+                                        &presentation.verifier,
+                                    );
+                                    match verifier_check4 {
+                                        VerifierCheck::VerifierAllowed => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
+                                        VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                    }
+                                }
                                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
                             }
                         }
                         ClientMatch::DifferentClient => Redemption::RejectGrant,
                     }
                 }
-                ClientAuthentication::Unauthenticated => Redemption::RejectClient,
+                ClientCheck::ClientRejected => Redemption::RejectClient,
             };
             ruled(&redemption2, state, presentation, &spent.granted, code_state)
         }
@@ -587,11 +764,22 @@ pub fn issue_at(issuance: &Issuance, code_state: &CodeState) -> Outcome {
 }
 
 #[must_use]
+pub fn issue_checked(issue_check: &IssueCheck, verdict: &Verdict) -> Verdict {
+    match issue_check {
+        IssueCheck::IssueAllowed => verdict.clone(),
+        IssueCheck::ChallengeMissing => {
+            Verdict { reply: Reply::InvalidRequest, outcome: Outcome::NoEvent }
+        }
+    }
+}
+
+#[must_use]
 pub fn rule(state: &State, command: &Command) -> Verdict {
     match command {
-        Command::IssueCode(issuance) => {
-            numbered(&issue_at(issuance, &state_codes_at(&state.codes, &issuance.code)))
-        }
+        Command::IssueCode(issuance) => issue_checked(
+            &check_issue(&issuance.version, &issuance.kind, &issuance.challenge, &issuance.nonce),
+            &numbered(&issue_at(issuance, &state_codes_at(&state.codes, &issuance.code))),
+        ),
         Command::ExchangeCode(presentation) => {
             present_at(state, presentation, &state_codes_at(&state.codes, &presentation.code))
         }

@@ -34,7 +34,7 @@ Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely 
   - Proof: [`proofs/properties.lyr`](../proofs/properties.lyr)
 - `never_overwritten`: A later command never removes an issued token or changes its code or client.
   - Proof: [`proofs/overwrite.lyr`](../proofs/overwrite.lyr)
-- `owner_replay_is_detected`: The rules record a replay when the authenticated original client presents a used code, the `redirect_uri` check passes and the `code_verifier` matches. For a code issued under OAuth 2.1, an omitted `redirect_uri` also passes the check.
+- `owner_replay_is_detected`: The rules record a replay when the original client presents a used code and the request passes `check_client`, `check_redirect` and `check_verifier`. The theorem covers a public client without credentials and an omitted `redirect_uri` under OAuth 2.1. It also covers a code that a confidential client got under OAuth 2.0 without PKCE. In every case, the request must pass all three checks.
   - Proof: [`proofs/replies.lyr`](../proofs/replies.lyr)
 
 ### Requests that change nothing
@@ -45,12 +45,31 @@ Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely 
   - Proof: [`proofs/stranger_properties.lyr`](../proofs/stranger_properties.lyr)
 - `owner_wrong_redirect_changes_nothing` and `owner_wrong_verifier_changes_nothing`: A request from the original client with a mismatched `redirect_uri` or `code_verifier` changes nothing, even for a used code.
   - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
-- `owner_omitted_redirect_is_invalid_request` and `owner_omitted_redirect_changes_nothing`: These theorems cover a request in which the original client presents a code issued under OAuth 2.0 without `redirect_uri`. If the client is authenticated, the rules return `invalid_request`. The request changes nothing, whether or not the client is authenticated.
+- `owner_wrong_redirect_is_invalid_grant`: The original client passes `check_client` and sends a mismatched `redirect_uri`. Unless `check_verifier` returns `verifier_unpaired`, the rules return `invalid_grant` and change nothing.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `owner_wrong_verifier_is_invalid_grant`: The original client passes `check_client` and sends a mismatched `code_verifier` for a code with a `code_challenge`. Unless `check_redirect` returns `redirect_missing`, the rules return `invalid_grant` and change nothing.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `owner_missing_verifier_is_invalid_grant` and `owner_missing_verifier_changes_nothing`: These theorems cover a request in which the original client presents a code with a `code_challenge` without `code_verifier`. The request changes nothing. If `check_client` accepts the client and `redirect_uri` is not missing, the rules return `invalid_grant`.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `owner_omitted_redirect_is_invalid_request` and `owner_omitted_redirect_changes_nothing`: These theorems cover a request in which the original client presents a code issued under OAuth 2.0 without `redirect_uri`. If `check_client` accepts the client, the rules return `invalid_request`. The request changes nothing, whether or not `check_client` accepts the client.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `owner_unpaired_verifier_is_invalid_request` and `owner_unpaired_verifier_changes_nothing`: These theorems cover a request from the original client for which `check_verifier` returns `verifier_unpaired`. The request changes nothing. If `check_client` accepts the client, the rules return `invalid_request`.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `confidential_client_needs_authentication`: When the original client is confidential and requests an exchange without credentials, the rules return `invalid_client` and change nothing.
   - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
 
 ### Replies
 
 - `accepted_only_on_exchange`: The rules accept an exchange request only if they exchange an unused code.
   - Proof: [`proofs/replies.lyr`](../proofs/replies.lyr)
-- `unauthenticated_gets_invalid_client`: An unauthenticated exchange request gets `invalid_client` and changes nothing.
+- `unauthenticated_gets_invalid_client`: An exchange request with failed client authentication, `unauthenticated`, gets `invalid_client` and changes nothing. The theorem does not cover a request without credentials, `no_credentials`.
   - Proof: [`proofs/replies.lyr`](../proofs/replies.lyr)
+
+### PKCE
+
+- `oauth_2_1_requires_pkce` and `public_client_requires_pkce`: For a code issued under OAuth 2.1 and for a code of a public client, `check_verifier` never returns `verifier_allowed` for an exchange without `code_verifier`. This holds whether or not the code records a `code_challenge`.
+  - Proof: [`proofs/pkce.lyr`](../proofs/pkce.lyr)
+- `oauth_2_1_issue_requires_challenge`, `public_client_issue_requires_challenge` and `issue_without_nonce_requires_challenge`: Without a `code_challenge`, `check_issue` returns `challenge_missing` for OAuth 2.1, for a public client and for an authorization request without `nonce`.
+  - Proof: [`proofs/pkce.lyr`](../proofs/pkce.lyr)
+- `missing_challenge_issues_nothing`: When `check_issue` returns `challenge_missing`, `rule` returns `invalid_request` and issues no code.
+  - Proof: [`proofs/pkce.lyr`](../proofs/pkce.lyr)

@@ -6,7 +6,7 @@
 
 生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/representation.ts` の宣言も同じ文書で説明しています。
 
-`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
+`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
 
 生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトはクレートを crates.io に公開しません。
 
@@ -26,7 +26,10 @@
 規則から生成した関数は引数を参照で受け取り、新しい値を返します。これらの関数は引数を変更しません。
 
 - `check_redirect` は OAuth の区分と `redirect_uri` の比較結果を受け取り、`RedirectCheck` を返します。
-- `decide` は `RedirectCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
+- `check_client` はクライアントの比較結果・クライアントの種類・クライアント認証の結果を受け取り、`ClientCheck` を返します。
+- `check_verifier` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`code_verifier` の比較結果を受け取り、`VerifierCheck` を返します。
+- `check_issue` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`nonce` の有無を受け取り、`IssueCheck` を返します。
+- `decide` は `ClientCheck`・`RedirectCheck`・`VerifierCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。`Err(TimeOverflow)` を返すのは `apply` だけです。時刻が `u64::MAX` を超える場合に、`apply` はこのエラーを返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
@@ -57,6 +60,9 @@ fn main() {
         client: client.clone(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
+        nonce: NoncePresence::WithNonce,
     });
     let (state, reply) = step(initial(), &issue).expect("time overflow");
     assert_eq!(reply, Reply::Accepted);

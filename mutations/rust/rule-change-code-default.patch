@@ -1,6 +1,6 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -276,7 +276,13 @@
+@@ -320,7 +320,15 @@
      table: &BTreeMap<AuthorizationCode, CodeState>,
      key: &AuthorizationCode,
  ) -> CodeState {
@@ -10,6 +10,8 @@
 +            client: ClientId(key.0.clone()),
 +            expires_at: Time(0),
 +            version: OauthVersion::Oauth20,
++            challenge: CodeChallenge::WithChallenge,
++            kind: ClientKind::Confidential,
 +        })
 +    })
  }

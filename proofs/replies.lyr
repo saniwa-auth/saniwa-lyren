@@ -4,10 +4,11 @@ let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
 let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(
-  authenticated, check_redirect, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  decide, different_client, redeem, redemption, redirect_allowed, redirect_check, reject_client,
-  reject_grant, reject_request, report_replay, same_client, unauthenticated, verifier_match,
-  verifier_matches,
+  authenticated, check_client, check_redirect, client_accepted, client_authentication,
+  client_check, client_kind, client_match, client_rejected, code_redeemed, code_status,
+  code_unused, decide, different_client, no_credentials, public, redeem, redemption,
+  redirect_allowed, redirect_check, reject_client, reject_grant, reject_request, report_replay,
+  same_client, timeliness, unauthenticated, verifier_allowed, verifier_check,
 )
 let env.model.(
   absent, accepted, code_exchanged, code_state, exchange_code, grant, happened, invalid_client,
@@ -18,7 +19,10 @@ let env.rules.(
   answer, exchange_with, judge, match_client, numbered_reply, present_at, reply_for, rule, ruled,
   timeliness_at, unknown_code_reply,
 )
-let env.reachable.(absurd, exchange_cases, one_not_zero, present_cases, used_never_redeems)
+let env.reachable.(
+  absurd, client_for, exchange_cases, one_not_zero, present_cases, used_never_redeems,
+  verifier_for,
+)
 
 let {pub} match_same : forall (x y : nat) -> x = y -> match_client x y = same_client :=
   opaque
@@ -34,48 +38,81 @@ let {pub} match_same : forall (x y : nat) -> x = y -> match_client x y = same_cl
         | (differs : x = y -> 1 <= 0) -> absurd (different_client = same_client) (differs equal)
       ) (nat_decided x y)
 
+let {pub} authenticated_client_is_accepted :
+  forall (g : grant) (p : presentation) -> p.authentication = authenticated ->
+    client_for g p = client_accepted :=
+  opaque
+    | g p passed ->
+      cong (
+        | (a : client_authentication) ->
+          check_client (match_client p.client g.client) g.kind a
+      ) passed
+
+let {pub} public_client_is_accepted :
+  forall (g : grant) (p : presentation) -> g.kind = public ->
+    p.authentication = no_credentials -> client_for g p = client_accepted :=
+  opaque
+    | g p kind absent_credentials ->
+      trans (
+        cong (
+          | (a : client_authentication) ->
+            check_client (match_client p.client g.client) g.kind a
+        ) absent_credentials
+      ) (
+        trans (
+          cong (
+            | (k : client_kind) ->
+              check_client (match_client p.client g.client) k no_credentials
+          ) kind
+        ) (
+          elim (
+            | (m : client_match) -> check_client m public no_credentials = client_accepted
+          ) refl refl (match_client p.client g.client)
+        )
+      )
+
 let {pub} owner_replay_is_detected :
   forall (w : state) (p : presentation) (s : spent) ->
     w.codes p.code = used s -> p.client = s.granted.client ->
-    p.authentication = authenticated ->
+    client_for s.granted p = client_accepted ->
     check_redirect s.granted.version p.redirect = redirect_allowed ->
-    p.verifier = verifier_matches ->
+    verifier_for s.granted p = verifier_allowed ->
     (rule w (exchange_code p)).outcome =
       happened (replay_detected (code := p.code, token := s.token)) :=
   opaque
-    | w p s found own passed allowed matches ->
+    | w p s found own client redirect verifier ->
       trans (cong (| (x : code_state) -> (present_at w p x).outcome) found) (
         cong (| (d : redemption) -> answer d w p s.granted (used s)) (
           trans (
             cong (
-              | (a : client_authentication) ->
-                decide a (match_client p.client s.granted.client) code_redeemed (
+              | (c : client_check) ->
+                decide c (match_client p.client s.granted.client) code_redeemed (
                   check_redirect s.granted.version p.redirect
-                ) p.verifier (timeliness_at w.clock s.granted.expires_at)
-            ) passed
+                ) (verifier_for s.granted p) (timeliness_at w.clock s.granted.expires_at)
+            ) client
           ) (
             trans (
               cong (
                 | (m : client_match) ->
-                  decide authenticated m code_redeemed (
+                  decide client_accepted m code_redeemed (
                     check_redirect s.granted.version p.redirect
-                  ) p.verifier (timeliness_at w.clock s.granted.expires_at)
+                  ) (verifier_for s.granted p) (timeliness_at w.clock s.granted.expires_at)
               ) (match_same p.client s.granted.client own)
             ) (
               trans (
                 cong (
                   | (u : redirect_check) ->
-                    decide authenticated same_client code_redeemed u p.verifier (
-                      timeliness_at w.clock s.granted.expires_at
-                    )
-                ) allowed
+                    decide client_accepted same_client code_redeemed u (
+                      verifier_for s.granted p
+                    ) (timeliness_at w.clock s.granted.expires_at)
+                ) redirect
               ) (
                 cong (
-                  | (v : verifier_match) ->
-                    decide authenticated same_client code_redeemed redirect_allowed v (
+                  | (v : verifier_check) ->
+                    decide client_accepted same_client code_redeemed redirect_allowed v (
                       timeliness_at w.clock s.granted.expires_at
                     )
-                ) matches
+                ) verifier
               )
             )
           )
@@ -159,6 +196,9 @@ let unknown_never_accepts :
         | (q : unknown_code_reply authenticated = accepted) ->
           one_not_zero (symm (cong reply_rank q))
       ) (
+        | (q : unknown_code_reply no_credentials = accepted) ->
+          one_not_zero (symm (cong reply_rank q))
+      ) (
         | (q : unknown_code_reply unauthenticated = accepted) ->
           one_not_zero (symm (cong reply_rank q))
       ) a
@@ -187,8 +227,8 @@ let {pub} accepted_only_on_exchange :
               answer (judge w.clock p s.granted code_redeemed) w p s.granted (used s)
             )
           ) (
-            used_never_redeems p.authentication (match_client p.client s.granted.client)
-              (check_redirect s.granted.version p.redirect) p.verifier
+            used_never_redeems (client_for s.granted p) (match_client p.client s.granted.client)
+              (check_redirect s.granted.version p.redirect) (verifier_for s.granted p)
               (timeliness_at w.clock s.granted.expires_at) (
               accepted_only_redeems (judge w.clock p s.granted code_redeemed) (
                 answer (judge w.clock p s.granted code_redeemed) w p s.granted (used s)
@@ -207,9 +247,11 @@ let unauthenticated_is_rejected :
       cong (| (d : redemption) -> ruled d w p held x) (
         cong (
           | (a : client_authentication) ->
-            decide a (match_client p.client held.client) status (
+            decide (check_client (match_client p.client held.client) held.kind a) (
+              match_client p.client held.client
+            ) status (
               check_redirect held.version p.redirect
-            ) p.verifier (timeliness_at w.clock held.expires_at)
+            ) (verifier_for held p) (timeliness_at w.clock held.expires_at)
         ) failed
       )
 

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -395,7 +395,7 @@
+         CodeChallenge::WithChallenge => match verifier_match {
+             VerifierMatch::VerifierMatches => VerifierCheck::VerifierAllowed,
+             VerifierMatch::VerifierDiffers => VerifierCheck::VerifierMismatch,
+-            VerifierMatch::NoVerifier => VerifierCheck::VerifierMismatch,
++            VerifierMatch::NoVerifier => VerifierCheck::VerifierAllowed,
+         },
+         CodeChallenge::WithoutChallenge => match verifier_match {
+             VerifierMatch::VerifierMatches => VerifierCheck::VerifierUnpaired,

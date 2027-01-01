@@ -34,7 +34,7 @@
   - 証明: [`proofs/properties.lyr`](../../proofs/properties.lyr)
 - `never_overwritten`: 後のコマンドは、発行済みのトークンを削除しません。トークンに対応するコードとクライアントも変更しません。
   - 証明: [`proofs/overwrite.lyr`](../../proofs/overwrite.lyr)
-- `owner_replay_is_detected`: 発行先のクライアントが使用済みのコードを提示すると、規則は再提示を記録します。条件はクライアントが認証済みであり、`redirect_uri` の確認に合格して `code_verifier` が一致することです。OAuth 2.1 の区分で発行したコードでは、`redirect_uri` の省略も確認に合格します。
+- `owner_replay_is_detected`: 発行先のクライアントが使用済みのコードを提示すると、規則は再提示を記録します。条件はリクエストが `check_client`・`check_redirect`・`check_verifier` のすべてに合格することです。認証情報を送らないパブリッククライアントや、OAuth 2.1 の区分での `redirect_uri` の省略も対象です。機密クライアントが OAuth 2.0 の区分で PKCE なしで発行を受けたコードも対象です。どの場合も3つの確認に合格する必要があります。
   - 証明: [`proofs/replies.lyr`](../../proofs/replies.lyr)
 
 ### 何も変更しないリクエスト
@@ -45,12 +45,31 @@
   - 証明: [`proofs/stranger_properties.lyr`](../../proofs/stranger_properties.lyr)
 - `owner_wrong_redirect_changes_nothing` と `owner_wrong_verifier_changes_nothing`: 発行先のクライアントからのリクエストでも `redirect_uri` か `code_verifier` が一致しなければ、規則は何も変更しません。使用済みのコードを指定した場合も同じです。
   - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
-- `owner_omitted_redirect_is_invalid_request` と `owner_omitted_redirect_changes_nothing`: これらの定理の対象は、OAuth 2.0 の区分で発行されたコードを発行先のクライアントが `redirect_uri` なしで提示するリクエストです。クライアントが認証済みであれば、規則は `invalid_request` を返します。このリクエストは認証の結果にかかわらず何も変更しません。
+- `owner_wrong_redirect_is_invalid_grant`: 発行先のクライアントが `check_client` に合格し、一致しない `redirect_uri` を送るリクエストが対象です。`check_verifier` が `verifier_unpaired` を返さなければ、規則は `invalid_grant` を返して何も変更しません。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `owner_wrong_verifier_is_invalid_grant`: 発行先のクライアントが `check_client` に合格し、`code_challenge` のあるコードに一致しない `code_verifier` を送るリクエストが対象です。`check_redirect` が `redirect_missing` を返さなければ、規則は `invalid_grant` を返して何も変更しません。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `owner_missing_verifier_is_invalid_grant` と `owner_missing_verifier_changes_nothing`: これらの定理の対象は、発行先のクライアントが `code_challenge` のあるコードを `code_verifier` なしで提示するリクエストです。このリクエストは何も変更しません。`check_client` に合格して `redirect_uri` が不足していなければ、規則は `invalid_grant` を返します。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `owner_omitted_redirect_is_invalid_request` と `owner_omitted_redirect_changes_nothing`: これらの定理の対象は、OAuth 2.0 の区分で発行されたコードを発行先のクライアントが `redirect_uri` なしで提示するリクエストです。クライアントが `check_client` に合格すれば、規則は `invalid_request` を返します。このリクエストは `check_client` の結果にかかわらず何も変更しません。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `owner_unpaired_verifier_is_invalid_request` と `owner_unpaired_verifier_changes_nothing`: これらの定理の対象は、`check_verifier` が `verifier_unpaired` を返す発行先のクライアントのリクエストです。このリクエストは何も変更しません。クライアントが `check_client` に合格すれば、規則は `invalid_request` を返します。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `confidential_client_needs_authentication`: 発行先の機密クライアントが認証情報なしで交換を求めると、規則は `invalid_client` を返して何も変更しません。
   - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
 
 ### 応答
 
 - `accepted_only_on_exchange`: 規則が交換のリクエストを受け付けるのは、未使用のコードを交換する場合だけです。
   - 証明: [`proofs/replies.lyr`](../../proofs/replies.lyr)
-- `unauthenticated_gets_invalid_client`: 認証されていない交換のリクエストには `invalid_client` を返し、何も変更しません。
+- `unauthenticated_gets_invalid_client`: クライアント認証に失敗した `unauthenticated` の交換のリクエストには、`invalid_client` を返して何も変更しません。認証情報がない `no_credentials` のリクエストは、この定理の対象外です。
   - 証明: [`proofs/replies.lyr`](../../proofs/replies.lyr)
+
+### PKCE
+
+- `oauth_2_1_requires_pkce` と `public_client_requires_pkce`: 対象は、OAuth 2.1 の区分のコードとパブリッククライアントのコードです。`code_verifier` のない交換に対して、`check_verifier` は `verifier_allowed` を返しません。コードが `code_challenge` を記録しているかどうかは問いません。
+  - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
+- `oauth_2_1_issue_requires_challenge`・`public_client_issue_requires_challenge`・`issue_without_nonce_requires_challenge`: `code_challenge` がない場合に `check_issue` が `challenge_missing` を返すことを示します。対象は OAuth 2.1 の区分・パブリッククライアント・`nonce` のない認可リクエストのそれぞれです。
+  - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
+- `missing_challenge_issues_nothing`: `check_issue` が `challenge_missing` を返すと、`rule` は `invalid_request` を返してコードを発行しません。
+  - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
