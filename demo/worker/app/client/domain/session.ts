@@ -1,12 +1,6 @@
 import { parseLanguage, type Language } from "../../language.ts";
+import { err, ok, type Result } from "../../result.ts";
 import { IdToken, Instant, LogoutState, Seconds, Sid, Subject } from "./brand.ts";
-
-export type Result<Value, Failure> =
-  | Readonly<{ kind: "ok"; value: Value }>
-  | Readonly<{ kind: "err"; error: Failure }>;
-
-const ok = <Value>(value: Value): Result<Value, never> => ({ kind: "ok", value });
-const err = <Failure>(error: Failure): Result<never, Failure> => ({ kind: "err", error });
 
 export type SignedIn = Readonly<{
   kind: "signed_in";

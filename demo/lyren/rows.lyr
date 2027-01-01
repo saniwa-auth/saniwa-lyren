@@ -77,7 +77,7 @@ let state_field : ref (option client_state) -> (string, json) / alloc, fail oom 
   | none         -> ("state", null)
   | (some value) -> wire.field "state" (state_text value)
 
-let nonce_field : ref (option nonce) -> (string, json) / alloc, fail oom :=
+let {pub} nonce_field : ref (option nonce) -> (string, json) / alloc, fail oom :=
   | none         -> ("nonce", null)
   | (some value) -> wire.field "nonce" (nonce_text value)
 

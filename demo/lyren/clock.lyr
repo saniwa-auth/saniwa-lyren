@@ -26,9 +26,6 @@ let {pub} later : duration -> ref instant -> option instant :=
 let {pub} request_lifetime : () -> duration :=
   | () -> duration_of 600
 
-let {pub} code_lifetime : () -> duration :=
-  | () -> duration_of 60
-
 let {pub} token_lifetime : () -> duration :=
   | () -> duration_of 600
 

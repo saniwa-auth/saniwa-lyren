@@ -1,0 +1,50 @@
+import {
+  authorizationCode,
+  clientId,
+  time,
+  type AuthorizationCode,
+  type ClientId,
+  type Parsed,
+  type Time,
+} from "./rules.ts";
+
+declare const brand: unique symbol;
+type Brand<Value, Name extends string> = Value & { readonly [brand]: Name };
+
+export type RedirectUri = Brand<string, "RedirectUri">;
+export type Challenge = Brand<string, "Challenge">;
+export type Subject = Brand<string, "Subject">;
+export type Nonce = Brand<string, "Nonce">;
+export type Scope = Brand<string, "Scope">;
+export type SessionKey = Brand<string, "SessionKey">;
+export type Seconds = Brand<number, "Seconds">;
+
+const spelled =
+  <Value>(pattern: RegExp) =>
+  (value: unknown): Value | undefined =>
+    typeof value === "string" && pattern.test(value) ? (value as Value) : undefined;
+
+const filled = /^[\s\S]+$/;
+const digest = /^[A-Za-z0-9_-]{43}$/;
+
+export const RedirectUri = spelled<RedirectUri>(filled);
+export const Challenge = spelled<Challenge>(digest);
+export const Subject = spelled<Subject>(/^[\x20-\x7e]{1,255}$/);
+export const Nonce = spelled<Nonce>(filled);
+export const Scope = spelled<Scope>(filled);
+export const SessionKey = spelled<SessionKey>(digest);
+
+export const Seconds = (value: number): Seconds => Math.max(0, Math.floor(value)) as Seconds;
+
+const accepted = <Value>(parsed: Parsed<Value>): Value | undefined => (parsed.kind === "ok" ? parsed.value : undefined);
+
+export const clientOf = (value: unknown): ClientId | undefined =>
+  typeof value === "string" ? accepted(clientId(value)) : undefined;
+
+export const codeOf = (value: unknown): AuthorizationCode | undefined =>
+  typeof value === "string" ? accepted(authorizationCode(value)) : undefined;
+
+export const timeOf = (value: unknown): Time | undefined =>
+  typeof value === "number" ? accepted(time(value)) : undefined;
+
+export const timeAfter = (at: Time, lifetime: Seconds): Time | undefined => accepted(time(at + lifetime));

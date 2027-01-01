@@ -1,3 +1,4 @@
+import { authorizationCodeWrite } from "./authorization-code.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -47,6 +48,7 @@ type Made = {
 
 type Decision = {
   readonly writes: readonly Write[];
+  readonly issue?: unknown;
   readonly result:
     | Made
     | { readonly sign: string; readonly pending: unknown }
@@ -127,7 +129,11 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           e: host.setup.e,
         },
       }) as Decision;
-      applyWrites(host.sql, made.writes, host.maximumRows, now, site);
+      const writes =
+        made.issue === undefined
+          ? made.writes
+          : [authorizationCodeWrite(host.sql, made.issue, fresh[0]?.digest, now), ...made.writes];
+      applyWrites(host.sql, writes, host.maximumRows, now, site);
       return made.result;
     });
 
