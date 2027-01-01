@@ -38,6 +38,8 @@ const overflow = (request: Request): string[] => {
   return names.slice(0, Math.max(0, names.length - keptAttempts + 1)).map((name) => `${name}=; ${attributes}; Max-Age=0`);
 };
 
+const removed = (id: AttemptId): string => `${prefix}${id}=; ${attributes}; Max-Age=0`;
+
 const find = (request: Request, id: AttemptId): Attempt | undefined => {
   const [value, second] = pairs(request)
     .filter(([name]) => name === `${prefix}${id}`)
@@ -107,10 +109,12 @@ const operate = async (request: Request, context: Context): Promise<Response> =>
     return screens.replayed(id, command.attempt, "refused" in answer ? answer.refused : undefined, after);
   }
   if ("refused" in answer) {
-    return screens.refusedExchange(id, command.attempt, instant(context), command.operation, answer.refused);
+    const open = Attempt.afterRefusal(command, answer.refused.error);
+    if (open === undefined) return screens.codeLost(answer.refused, { cookies: [removed(id)] });
+    return screens.refusedExchange(id, open, instant(context), command.operation, answer.refused);
   }
-  const accessToken = AccessToken(answer.tokens.accessToken);
-  if (accessToken === undefined) throw new Error("the access token has an unexpected shape");
+  const accessToken = "tokens" in answer ? AccessToken(answer.tokens.accessToken) : undefined;
+  if (!("tokens" in answer) || accessToken === undefined) return screens.unreadable({ cookies: [removed(id)] });
   const done = Attempt.redeem(command.attempt, accessToken);
   const info = await userInfo(context, server, accessToken, answer.tokens.claims.sub);
   return screens.exchanged(id, done, answer.tokens, info, { cookies: [kept(id, done)] });

@@ -75,10 +75,11 @@ ${startAgain}`);
 
 const refusal = (refused: Refusal): Html => html`<code>${refused.error}</code> (status ${refused.status})`;
 
-const userInfoResult = (answer: UserInfo): Html =>
-  "subject" in answer
-    ? html`<p>UserInfo accepted the access token. sub: <code>${answer.subject}</code></p>`
-    : html`<p>UserInfo refused the access token: ${refusal(answer.refused)}</p>`;
+const userInfoResult = (answer: UserInfo): Html => {
+  if ("subject" in answer) return html`<p>UserInfo accepted the access token. sub: <code>${answer.subject}</code></p>`;
+  if ("refused" in answer) return html`<p>UserInfo refused the access token: ${refusal(answer.refused)}</p>`;
+  return html`<p>The client could not get a result from UserInfo.</p>`;
+};
 
 const part = (token: string, index: number): string => {
   const encoded = (token.split(".")[index] ?? "").replaceAll("-", "+").replaceAll("_", "/");
@@ -124,10 +125,29 @@ export const refusedExchange = (
     200,
     "Token exchange",
     html`<p>The provider refused the exchange: ${refusal(refused)}</p>
-<p>${operation === "wrong_verifier" ? "The request had a code_verifier that does not match. Such a request does not use up the code." : "A code that has expired is refused."}</p>
+${operation === "wrong_verifier" ? html`<p>The request had a code_verifier that does not match. Such a request does not use up the code.</p>` : ""}
 ${expiry(attempt, now)}
 ${forms(id, Attempt.operations(attempt))}
 ${startAgain}`,
+  );
+
+export const codeLost = (refused: Refusal, options: Cookies): Response =>
+  screen(
+    200,
+    "Token exchange",
+    html`<p>The provider refused the exchange: ${refusal(refused)}</p>
+<p>The code has expired, or it has already been used. Pressing the button twice also uses the code, because the second request sends a used code again. When a used code is sent again, the provider revokes the access token that it issued for the code.</p>
+${startAgain}`,
+    options,
+  );
+
+export const unreadable = (options: Cookies): Response =>
+  screen(
+    502,
+    "Token exchange",
+    html`<p>The provider answered the token request, but the client could not accept the answer. The code may already be used. Start again from the beginning.</p>
+${startAgain}`,
+    options,
   );
 
 export const replayed = (id: AttemptId, attempt: Exchanged, refused: Refusal | undefined, answer: UserInfo): Response =>

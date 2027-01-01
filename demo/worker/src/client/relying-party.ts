@@ -54,7 +54,10 @@ export const authorizationUrl = async (
 
 export type Refusal = Readonly<{ error: string; status: number }>;
 
-export type UserInfo = Readonly<{ subject: string }> | Readonly<{ refused: Refusal }>;
+export type UserInfo =
+  | Readonly<{ subject: string }>
+  | Readonly<{ refused: Refusal }>
+  | Readonly<{ unavailable: true }>;
 
 export type Tokens = Readonly<{
   accessToken: string;
@@ -65,7 +68,10 @@ export type Tokens = Readonly<{
   signatureVerified: boolean;
 }>;
 
-export type TokenAnswer = Readonly<{ tokens: Tokens }> | Readonly<{ refused: Refusal }>;
+export type TokenAnswer =
+  | Readonly<{ tokens: Tokens }>
+  | Readonly<{ refused: Refusal }>
+  | Readonly<{ unreadable: true }>;
 
 export const exchange = async (
   provider: Provider,
@@ -92,10 +98,12 @@ export const exchange = async (
     });
   } catch (error) {
     if (error instanceof oauth.ResponseBodyError) return { refused: { error: error.error, status: error.status } };
+    // A 200 means that the provider has used the code, whatever is wrong with the answer.
+    if (response.status === 200) return { unreadable: true };
     throw error;
   }
   const claims = oauth.getValidatedIdTokenClaims(result);
-  if (claims === undefined || result.id_token === undefined) throw new Error("the response has no ID Token");
+  if (claims === undefined || result.id_token === undefined) return { unreadable: true };
   const signatureVerified = await oauth.validateApplicationLevelSignature(server, response, transport(provider)).then(
     () => true,
     () => false,
@@ -112,20 +120,21 @@ export const exchange = async (
   };
 };
 
+// The caller still has to set the cookie of an exchange that succeeded, so this never throws.
 export const userInfo = async (
   provider: Provider,
   server: oauth.AuthorizationServer,
   accessToken: AccessToken,
   subject: string | typeof oauth.skipSubjectCheck,
 ): Promise<UserInfo> => {
-  const response = await oauth.userInfoRequest(server, client, accessToken, transport(provider));
   try {
+    const response = await oauth.userInfoRequest(server, client, accessToken, transport(provider));
     const answered = await oauth.processUserInfoResponse(server, client, subject, response);
     return { subject: answered.sub };
   } catch (error) {
     if (error instanceof oauth.WWWAuthenticateChallengeError) {
       return { refused: { error: error.cause[0]?.parameters.error ?? "", status: error.status } };
     }
-    throw error;
+    return { unavailable: true };
   }
 };

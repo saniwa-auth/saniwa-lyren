@@ -37,9 +37,9 @@ export type Attempt = Started | CodeReceived | Exchanged;
 
 export type Operation = "exchange" | "wrong_verifier" | "replay";
 
-export type Command =
-  | Readonly<{ operation: "exchange" | "wrong_verifier"; attempt: CodeReceived }>
-  | Readonly<{ operation: "replay"; attempt: Exchanged }>;
+export type CodeCommand = Readonly<{ operation: "exchange" | "wrong_verifier"; attempt: CodeReceived }>;
+
+export type Command = CodeCommand | Readonly<{ operation: "replay"; attempt: Exchanged }>;
 
 // The same as code_lifetime in demo/lyren/clock.lyr.
 const codeLifetime = Seconds(60);
@@ -100,6 +100,10 @@ export const Attempt = {
     if (attempt.kind === "exchanged" && asked === "replay") return { operation: asked, attempt };
     return undefined;
   },
+
+  // A refusal of the right code_verifier leaves nothing to do, since the code is expired or used.
+  afterRefusal: (command: CodeCommand, error: unknown): CodeReceived | undefined =>
+    command.operation === "exchange" && error === "invalid_grant" ? undefined : command.attempt,
 
   secondsLeft: (attempt: CodeReceived, now: Instant): Seconds => Seconds(codeLifetime - (now - attempt.receivedAt)),
 

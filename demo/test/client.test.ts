@@ -54,6 +54,35 @@ const toCallback = async (decision = "Allow", user = "Hanako"): Promise<Page> =>
   return browser.press(consent, decision);
 };
 
+const buttons = (page: Page): string[] =>
+  [...page.body.matchAll(/<button type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
+
+const attemptCookies = (): string[] => [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix));
+
+const override = (path: string, answer: (response: Response) => Promise<Response> | Response): void => {
+  const inner = context.idp;
+  context = {
+    ...context,
+    idp: async (request) => {
+      const response = await inner(request);
+      return new URL(request.url).pathname === path ? answer(response) : response;
+    },
+  };
+};
+
+const assertCodeLost = (page: Page): void => {
+  assert.equal(page.status, 200);
+  assert.match(page.body, /The provider refused the exchange: <code>invalid_grant<\/code> \(status 400\)/);
+  assert.match(page.body, /The code has expired, or it has already been used\./);
+  assert.match(page.body, /Pressing the button twice also uses the code/);
+  assert.match(page.body, /the provider revokes the access token/);
+  assert.ok(!page.body.includes("seconds"), page.body);
+  assert.deepEqual(buttons(page), []);
+  assert.match(page.body, /<a href="\/">Back to the start<\/a>/);
+  assert.match(page.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=; .*Max-Age=0$/);
+  assert.deepEqual(attemptCookies(), []);
+};
+
 const count = (table: string): number =>
   Number(sql.all("SELECT COUNT(*) AS total FROM rows WHERE tbl = ?", table)[0]?.["total"]);
 
@@ -117,6 +146,8 @@ describe("the demo client", () => {
     const refused = await browser.press(result, "Exchange with a wrong code_verifier");
     assert.match(refused.body, /The provider refused the exchange: <code>invalid_grant<\/code>/);
     assert.match(refused.body, /does not use up the code/);
+    assert.deepEqual(buttons(refused), ["Exchange the code", "Exchange with a wrong code_verifier"]);
+    assert.equal(attemptCookies().length, 1);
     const tokens = await browser.press(refused, "Exchange the code");
     assert.match(tokens.body, /The provider exchanged the code/);
     assertScreens();
@@ -128,9 +159,77 @@ describe("the demo client", () => {
     const reloaded = await browser.open(result.url.href);
     assert.match(reloaded.body, /About 35 seconds were left/);
     now += 35_000;
-    const refused = await browser.press(reloaded, "Exchange the code");
-    assert.match(refused.body, /The provider refused the exchange: <code>invalid_grant<\/code>/);
-    assert.match(refused.body, /About 0 seconds were left/);
+    assertCodeLost(await browser.press(reloaded, "Exchange the code"));
+    assertScreens();
+  });
+
+  test("a second press of the exchange button explains the used code", async () => {
+    const result = await toCallback();
+    const before = new Map(browser.jar);
+    const first = await browser.press(result, "Exchange the code");
+    assert.match(first.body, /The provider exchanged the code/);
+    const access = [...browser.jar.values()].join(" ").split(".").at(-1) ?? "";
+    // The second press is sent before the response to the first one has changed the cookie.
+    browser.jar.clear();
+    for (const [name, value] of before) browser.jar.set(name, value);
+    assertCodeLost(await browser.press(result, "Exchange the code"));
+    const info = await context.idp(new Request(`${issuer}/userinfo`, { headers: { authorization: `Bearer ${access}` } }));
+    assert.equal(info.status, 401);
+    assertScreens();
+  });
+
+  test("a failure of UserInfo after an exchange keeps the exchanged state", async () => {
+    const failures = [
+      () => new Response("leaked-detail", { status: 500 }),
+      () => Promise.reject(new Error("leaked-detail")),
+    ];
+    const working = context.idp;
+    for (const failing of failures) {
+      context = { ...context, idp: working };
+      const result = await toCallback();
+      override("/userinfo", failing);
+      const tokens = await browser.press(result, "Exchange the code");
+      assert.equal(tokens.status, 200);
+      assert.match(tokens.body, /The provider exchanged the code/);
+      assert.match(tokens.body, /The client could not get a result from UserInfo/);
+      assert.ok(!tokens.body.includes("leaked-detail"));
+      assert.match(tokens.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=exchanged\./);
+      assert.deepEqual(buttons(tokens), ["Send the used code again"]);
+      assert.deepEqual(buttons(await browser.open(result.url.href)), ["Send the used code again"]);
+
+      const again = await browser.press(tokens, "Send the used code again");
+      assert.match(again.body, /The provider refused the used code: <code>invalid_grant<\/code>/);
+      assert.match(again.body, /The client could not get a result from UserInfo/);
+      assert.ok(!again.body.includes("is revoked or has expired"));
+      assert.ok(!again.body.includes("leaked-detail"));
+      assert.deepEqual(buttons(again), ["Send the used code again"]);
+      browser.jar.clear();
+    }
+    assertScreens();
+  });
+
+  test("an answer of the token endpoint that cannot be accepted ends the attempt", async () => {
+    const changed = async (response: Response, change: object): Promise<Response> =>
+      Response.json({ ...((await response.json()) as object), ...change });
+    const answers = [
+      () => new Response("leaked-detail", { status: 200 }),
+      () => Response.json({}),
+      (response: Response) => changed(response, { id_token: "leaked.detail.here" }),
+      (response: Response) => changed(response, { id_token: undefined }),
+    ];
+    const working = context.idp;
+    for (const answer of answers) {
+      context = { ...context, idp: working };
+      const result = await toCallback();
+      override("/token", answer);
+      const page = await browser.press(result, "Exchange the code");
+      assert.equal(page.status, 502);
+      assert.match(page.body, /The code may already be used\. Start again from the beginning\./);
+      assert.ok(!page.body.includes("leaked"), page.body);
+      assert.deepEqual(buttons(page), []);
+      assert.match(page.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=; .*Max-Age=0$/);
+      assert.deepEqual(attemptCookies(), []);
+    }
     assertScreens();
   });
 
@@ -361,6 +460,14 @@ describe("the states of an attempt", () => {
         assert.equal(Attempt.command(attempt, operation) !== undefined, accepted, `${attempt.kind} ${operation}`);
       }
     }
+  });
+
+  test("only a refusal of the right code_verifier as invalid_grant ends an attempt", () => {
+    const after = (operation: "exchange" | "wrong_verifier", error: string): unknown =>
+      Attempt.afterRefusal({ operation, attempt: received }, error);
+    assert.equal(after("exchange", "invalid_grant"), undefined);
+    assert.equal(after("exchange", "invalid_client"), received);
+    assert.equal(after("wrong_verifier", "invalid_grant"), received);
   });
 
   test("a response moves only a started attempt", () => {
