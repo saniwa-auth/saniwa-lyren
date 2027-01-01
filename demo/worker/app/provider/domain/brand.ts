@@ -2,10 +2,12 @@ import {
   authorizationCode,
   clientId,
   time,
+  tokenId,
   type AuthorizationCode,
   type ClientId,
   type Parsed,
   type Time,
+  type TokenId,
 } from "./rules.ts";
 
 declare const brand: unique symbol;
@@ -43,6 +45,9 @@ export const clientOf = (value: unknown): ClientId | undefined =>
 
 export const codeOf = (value: unknown): AuthorizationCode | undefined =>
   typeof value === "string" ? accepted(authorizationCode(value)) : undefined;
+
+export const tokenOf = (value: unknown): TokenId | undefined =>
+  typeof value === "string" ? accepted(tokenId(value)) : undefined;
 
 export const timeOf = (value: unknown): Time | undefined =>
   typeof value === "number" ? accepted(time(value)) : undefined;

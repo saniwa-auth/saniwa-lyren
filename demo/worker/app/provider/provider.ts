@@ -1,4 +1,4 @@
-import { authorizationCodeWrite } from "./authorization-code.ts";
+import { authorizationCodeExchange, authorizationCodeWrite } from "./authorization-code.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -52,6 +52,7 @@ type Decision = {
   readonly result:
     | Made
     | { readonly sign: string; readonly pending: unknown }
+    | { readonly exchange: unknown }
     // The windows that counted an attempt, as the core gave them.
     | { readonly compute: unknown }
     | { readonly released: true };
@@ -113,22 +114,38 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     host.sql.transaction(() => {
       const rows = readRows(host.sql, plan.lookups, digests);
       const now = Math.floor(host.now() / 1000);
-      const made = host.core("decide", {
-        request: asked,
-        now,
-        fresh,
-        digests,
-        rows,
-        hint_signed: hintSigned,
-        ...verified,
-        env: {
-          issuer: host.issuer,
-          client_secret_digest: host.setup.clientSecretDigest,
-          kid: host.setup.kid,
-          n: host.setup.n,
-          e: host.setup.e,
-        },
-      }) as Decision;
+      const judge = (ruled: { readonly ruled?: unknown }): Decision =>
+        host.core("decide", {
+          request: asked,
+          now,
+          fresh,
+          digests,
+          rows,
+          hint_signed: hintSigned,
+          ...verified,
+          ...ruled,
+          env: {
+            issuer: host.issuer,
+            client_secret_digest: host.setup.clientSecretDigest,
+            kid: host.setup.kid,
+            n: host.setup.n,
+            e: host.setup.e,
+          },
+        }) as Decision;
+      const made = judge({});
+      if ("exchange" in made.result) {
+        const { ruled, writes } = authorizationCodeExchange(
+          host.sql,
+          made.result.exchange,
+          digests[1],
+          fresh[0]?.digest,
+          now,
+        );
+        const answered = judge({ ruled }).result;
+        if (ruled.reply === "accepted" && !("sign" in answered)) throw new Error("the exchange cannot be answered");
+        applyWrites(host.sql, writes, host.maximumRows, now, site);
+        return answered;
+      }
       const writes =
         made.issue === undefined
           ? made.writes
@@ -155,6 +172,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
 
   const decision = plan.password === undefined ? decide({}) : await checked(plan.password);
   if ("compute" in decision || "released" in decision) throw new Error("the hash was asked for twice");
+  if ("exchange" in decision) throw new Error("the exchange was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

@@ -10,10 +10,11 @@ import {
   timeAfter,
   timeOf,
 } from "./brand.ts";
-import { Code, type Attributes, type Unused } from "./code.ts";
+import { Code, type Attributes, type UnusedCode } from "./code.ts";
 import { demoClient } from "./registration.ts";
 import {
   apply,
+  initial,
   rule,
   stateCodesAt,
   type AuthorizationCode,
@@ -23,7 +24,7 @@ import {
   type Time,
 } from "./rules.ts";
 
-export type IssueRequest = Attributes & Readonly<{ client: ClientId }>;
+export type IssueRequest = Attributes & Readonly<{ client: ClientId; session: SessionKey }>;
 
 type Asked = Readonly<
   Record<
@@ -54,14 +55,16 @@ export const IssueRequest = {
   },
 } as const;
 
-export type IssueFailure = Exclude<Reply, "accepted"> | "expiry_out_of_range" | "code_not_issued";
+export type IssueFailure = Exclude<Reply, "accepted"> | "unreadable_row" | "expiry_out_of_range" | "code_not_issued";
 
 export const issueCode = (
   request: IssueRequest,
   key: AuthorizationCode,
   now: Time,
   row: unknown,
-): Result<Code<Unused>, IssueFailure> => {
+): Result<UnusedCode, IssueFailure> => {
+  const kept = Code.restore(key, row);
+  if (kept.kind === "err") return kept;
   const expiresAt = timeAfter(now, demoClient.codeLifetime);
   if (expiresAt === undefined) return err("expiry_out_of_range");
   const issuance: Issuance = {
@@ -73,10 +76,10 @@ export const issueCode = (
     kind: demoClient.kind,
     nonce: request.nonce === null ? "without_nonce" : "with_nonce",
   };
-  const state = Code.stateAt(key, row, issuance, now);
+  const state = Code.stateAt(kept.value, initial.tokens, now);
   const verdict = rule(state, { kind: "issue_code", value: issuance });
   if (verdict.reply !== "accepted") return err(verdict.reply);
   if (verdict.outcome.kind !== "happened" || verdict.outcome.value.kind !== "code_issued") return err("code_not_issued");
   const held = stateCodesAt(apply(state, verdict.outcome.value).codes, key);
-  return held.kind === "unused" ? ok(Code.of(key, held, request)) : err("code_not_issued");
+  return held.kind === "unused" ? ok(Code.unused(key, held, request)) : err("code_not_issued");
 };

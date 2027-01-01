@@ -24,24 +24,12 @@ let {pub} request_key := (
   | request_key_of string
 )
 
-let {pub} code_key := (
-  | code_key_of string
-)
-
-let {pub} token_key := (
-  | token_key_of string
-)
-
 let {pub} redirect_uri := (
   | redirect_uri_of string
 )
 
 let {pub} code_challenge := (
   | code_challenge_of string
-)
-
-let {pub} verifier_digest := (
-  | verifier_digest_of string
 )
 
 let {pub} nonce := (
@@ -137,20 +125,11 @@ let {pub} browser_text : ref browser_key -> str :=
 let {pub} request_text : ref request_key -> str :=
   | (request_key_of value) -> string.view value
 
-let {pub} code_text : ref code_key -> str :=
-  | (code_key_of value) -> string.view value
-
-let {pub} token_text : ref token_key -> str :=
-  | (token_key_of value) -> string.view value
-
 let {pub} redirect_text : ref redirect_uri -> str :=
   | (redirect_uri_of value) -> string.view value
 
 let {pub} challenge_text : ref code_challenge -> str :=
   | (code_challenge_of value) -> string.view value
-
-let {pub} digest_text : ref verifier_digest -> str :=
-  | (verifier_digest_of value) -> string.view value
 
 let {pub} nonce_text : ref nonce -> str :=
   | (nonce_of value) -> string.view value
@@ -251,17 +230,11 @@ let {pub} copy_subject : ref subject -> subject / alloc, fail oom :=
 let {pub} copy_browser : ref browser_key -> browser_key / alloc, fail oom :=
   | value -> browser_key_of "${browser_text value}"
 
-let {pub} copy_token_key : ref token_key -> token_key / alloc, fail oom :=
-  | value -> token_key_of "${token_text value}"
-
 let {pub} copy_redirect : ref redirect_uri -> redirect_uri / alloc, fail oom :=
   | value -> redirect_uri_of "${redirect_text value}"
 
 let {pub} copy_challenge : ref code_challenge -> code_challenge / alloc, fail oom :=
   | value -> code_challenge_of "${challenge_text value}"
-
-let {pub} copy_scope : ref scope -> scope / alloc, fail oom :=
-  | value -> scope_of "${scope_text value}"
 
 let {pub} copy_nonce : ref (option nonce) -> option nonce / alloc, fail oom :=
   | none         -> none
@@ -298,9 +271,6 @@ let {pub} compare_browser : ref browser_key -> ref browser_key -> comparison :=
 
 let {pub} compare_redirect : ref redirect_uri -> ref redirect_uri -> comparison :=
   | one other -> compared (redirect_text one) (redirect_text other)
-
-let {pub} compare_pkce : ref code_challenge -> ref verifier_digest -> comparison :=
-  | challenge digest -> compared (challenge_text challenge) (digest_text digest)
 
 let {pub} compare_subject : ref subject -> ref subject -> comparison :=
   | one other -> compared (subject_text one) (subject_text other)
