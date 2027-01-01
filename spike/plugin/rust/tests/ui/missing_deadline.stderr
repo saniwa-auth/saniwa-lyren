@@ -1,0 +1,15 @@
+error[E0061]: this function takes 2 arguments but 1 argument was supplied
+ --> tests/ui/missing_deadline.rs:5:5
+  |
+5 |     Columns::new(grant.client().clone())
+  |     ^^^^^^^^^^^^------------------------ argument #2 of type `Time` is missing
+  |
+note: associated function defined here
+ --> src/plugins/storage.rs
+  |
+  |     pub fn new(owner: ClientId, deadline: Time) -> Self {
+  |            ^^^
+help: provide the argument
+  |
+5 |     Columns::new(grant.client().clone(), /* Time */)
+  |                                        ++++++++++++

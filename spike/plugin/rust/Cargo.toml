@@ -1,0 +1,15 @@
+[package]
+name = "saniwa-plugin-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+postgres = "=0.19.15"
+
+[dev-dependencies]
+trybuild = "=1.0.128"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

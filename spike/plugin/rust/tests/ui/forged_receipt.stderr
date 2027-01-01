@@ -1,0 +1,5 @@
+error[E0451]: field `_private` of struct `ClaimReceipt` is private
+ --> tests/ui/forged_receipt.rs:4:28
+  |
+4 |     let _ = ClaimReceipt { _private: () };
+  |                            ^^^^^^^^ private field

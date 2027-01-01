@@ -1,0 +1,21 @@
+error[E0308]: mismatched types
+ --> tests/ui/copied_receipt.rs:4:5
+  |
+3 | fn duplicate(receipt: &ClaimReceipt) -> ClaimReceipt {
+  |                                         ------------ expected `ClaimReceipt` because of return type
+4 |     receipt.clone()
+  |     ^^^^^^^^^^^^^^^ expected `ClaimReceipt`, found `&ClaimReceipt`
+  |
+note: `ClaimReceipt` does not implement `Clone`, so `&ClaimReceipt` was cloned instead
+ --> tests/ui/copied_receipt.rs:4:5
+  |
+4 |     receipt.clone()
+  |     ^^^^^^^
+
+error[E0382]: use of moved value: `receipt`
+ --> tests/ui/copied_receipt.rs:8:48
+  |
+7 | fn redeem_twice(receipt: ClaimReceipt) -> (Granted, Granted) {
+  |                 ------- move occurs because `receipt` has type `ClaimReceipt`, which does not implement the `Copy` trait
+8 |     (Granted::redeem(receipt), Granted::redeem(receipt))
+  |                      ------- value moved here  ^^^^^^^ value used here after move
