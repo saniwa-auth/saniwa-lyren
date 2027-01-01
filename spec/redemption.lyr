@@ -1,0 +1,31 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+
+let {pub} code_status : type 0 := (
+  | code_unused
+  | code_redeemed
+)
+
+let {pub} client_match : type 0 := (
+  | same_client
+  | different_client
+)
+
+let {pub} timeliness : type 0 := (
+  | in_time
+  | expired
+)
+
+let {pub} redemption : type 0 := (
+  | redeem
+  | report_replay
+  | reject
+)
+
+let {pub} decide : code_status -> client_match -> timeliness -> redemption :=
+  | s c t ->
+    elim (| (m : client_match) -> redemption) (
+      elim (| (u : code_status) -> redemption) (
+        elim (| (l : timeliness) -> redemption) redeem reject t
+      ) report_replay s
+    ) reject c
