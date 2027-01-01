@@ -42,4 +42,4 @@ Each patch in [`mutations/spec/`](../mutations/spec/) breaks the authoritative r
 
 ## Code generation checks
 
-[Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md) and [Rust code generation](code-generation-rust.md) describe the checks of the generator and the generated code.
+[Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md), [Rust code generation](code-generation-rust.md) and [Blood code generation](code-generation-blood.md) describe the checks of the generator and the generated code.

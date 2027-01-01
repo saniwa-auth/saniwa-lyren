@@ -13,13 +13,13 @@ The rules cover one part of OAuth: the exchange of an authorization code for a t
 Available now:
 
 - Rules for the code exchange and machine-checked proofs about them
-- TypeScript and Rust generated from the rules
+- TypeScript, Rust and Blood generated from the rules
 
 Not available:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider.
 - Rules specific to OpenID Connect, such as ID tokens
-- Generated code for other languages. Blood is planned.
+- Generated code for other languages
 
 The proofs apply to the Lyren rules, not to the generated code. The check scripts compare the generated state transitions with the rules on representative inputs only, so agreement on every input is not guaranteed. See [Limitations](docs/limitations.md) for the full list.
 
@@ -41,7 +41,7 @@ flowchart LR
   spec["Rules in Lyren<br>spec/"]
   proofs["Proofs<br>proofs/"]
   generator["Generator<br>codegen/"]
-  code["TypeScript and Rust<br>generated/"]
+  code["TypeScript, Rust and Blood<br>generated/"]
   proofs -->|prove properties of| spec
   spec --> generator --> code
   code -.->|compared with| spec
@@ -76,6 +76,7 @@ The mutation tests print errors on purpose. The check passes if the last line is
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
+- [Blood code generation](docs/code-generation-blood.md): API, checks and regeneration
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

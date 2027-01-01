@@ -9,8 +9,8 @@ This document explains the directory layout and how to run the checks. It also l
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
 - `runtime/`: hand-written decision and the program that prints its table
-- `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples
-- `generated/`: generated TypeScript and the crate that contains the generated Rust
+- `codegen/`: TypeScript, Rust and Blood generators, including their comparison programs, tests, unsupported examples and misuse examples
+- `generated/`: generated TypeScript, the crate that contains the generated Rust and the package that contains the generated Blood
 - `conformance/`: proofs of agreement between the tables and `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. The patches break the following:
@@ -19,8 +19,9 @@ This document explains the directory layout and how to run the checks. It also l
   - the rules written back by the generator
   - the generated TypeScript
   - the generated Rust
+  - the generated Blood
 - `scripts/`: check scripts and generation script
-- `toolchain/`: pinned Lyren version with install and Docker scripts
+- `toolchain/`: pinned Lyren version with install and Docker scripts, and pinned Blood version with an install script
 - `docs/`: detailed documentation
 - `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers
 
@@ -55,7 +56,7 @@ The script reads the following environment variables:
 
 ## Checking code generation
 
-See [Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md) and [Rust code generation](code-generation-rust.md) for what the checks verify.
+See [Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md), [Rust code generation](code-generation-rust.md) and [Blood code generation](code-generation-blood.md) for what the checks verify.
 
 ### Type check and generator tests
 
@@ -97,19 +98,26 @@ The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` se
 
 See [Rust code generation](code-generation-rust.md#commands) for the commands that check the generated Rust.
 
+### Check the generated Blood
+
+`scripts/check-codegen.sh` also confirms that `generated/blood/exchange.blood` is identical to the generator output.
+
+See [Blood code generation](code-generation-blood.md#commands) for the commands that check the generated Blood.
+
 ## Checking plugins
 
 See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`.
 
 ## CI
 
-GitHub Actions runs the following five jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following six jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
+- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
 
 ## Adding a function to `spec/`
 
@@ -119,13 +127,14 @@ To add a function that will be generated, change the files in the following orde
 2. `codegen/representation.ts`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. See [Representation declarations](code-generation.md#representation-declarations).
 3. `generated/typescript/exchange.ts`: [regenerate](code-generation-typescript.md#regeneration) the file.
 4. `generated/rust/src/exchange.rs`: [regenerate](code-generation-rust.md#regeneration) the file with the output of `sh scripts/generate.sh rust`.
-5. `mutations/typescript/`, `mutations/rust/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
-6. `codegen/testdata/`: [update the exports](#updating-the-exports).
-7. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks and the Rust checks share these cases.
-8. `codegen/main.test.ts`: update the number of proofs that the test expects.
-9. `codegen/representation.test.ts`: add the function to the list of function names that the test expects.
+5. `generated/blood/exchange.blood`: [regenerate](code-generation-blood.md#regeneration) the file with the output of `sh scripts/generate.sh blood`.
+6. `mutations/typescript/`, `mutations/rust/`, `mutations/blood/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
+7. `codegen/testdata/`: [update the exports](#updating-the-exports).
+8. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks, the Rust checks and the Blood checks share these cases.
+9. `codegen/main.test.ts`: update the number of proofs that the test expects.
+10. `codegen/representation.test.ts`: add the function to the list of function names that the test expects.
 
-Steps 7 to 9 apply only when the function appears in the generated code as its own function. A function that is expanded into its callers, such as `judge`, needs none of these steps.
+Steps 8 to 10 apply only when the function appears in the generated code as its own function. A function that is expanded into its callers, such as `judge`, needs none of these steps.
 
 A function that you add to `spec/redemption.lyr` also requires the following updates:
 
@@ -136,11 +145,11 @@ A function that you add to `spec/redemption.lyr` also requires the following upd
 
 No check compares `redemption.exp` with the checker output, so an outdated file goes undetected.
 
-Then run the checks for the rules and for code generation. The checks for code generation include the [Rust comparison checks](code-generation-rust.md#comparison-checks).
+Then run the checks for the rules and for code generation. The checks for code generation include the [Rust comparison checks](code-generation-rust.md#comparison-checks) and the [Blood comparison checks](code-generation-blood.md#comparison-checks).
 
 `scripts/generate.sh` writes the generated code to standard output. It takes two optional arguments in this order:
 
-- `typescript` or `rust`: the language to generate. The default is `typescript`.
+- `typescript`, `rust` or `blood`: the language to generate. The default is `typescript`.
 - a working directory: the script writes the exports there. Without this argument, the script uses a temporary directory and deletes it on exit.
 
 ### Updating the exports

@@ -12,10 +12,11 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, TypeScript and Rust can be generated. Blood is not supported yet. The following documents describe each language:
+Go and Java are left for later work. So far, the generator can generate Rust, Blood and TypeScript. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
 - [Rust code generation](code-generation-rust.md)
+- [Blood code generation](code-generation-blood.md)
 
 ## Overview
 
@@ -24,7 +25,7 @@ flowchart TD
     spec["Rules in spec/"] -->|check and export| terms["Checked terms"]
     terms --> generator["Generator codegen/main.ts"]
     declarations["Declarations in codegen/representation.ts"] --> generator
-    generator --> output["Generated code<br>TypeScript and Rust"]
+    generator --> output["Generated code<br>TypeScript, Rust and Blood"]
     generator --> readback["Rules written back into Lyren"]
     readback --> reading["Reading check: prove equality with spec/"]
     spec --> reading
@@ -32,7 +33,7 @@ flowchart TD
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. `scripts/observe-blood.sh` and `scripts/check-blood.sh` run the output check of Blood. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
@@ -43,6 +44,7 @@ The Lyren checker exports the checked terms through `lyr check --dependent --exp
 - `modules SPEC WORK`: prepares in `WORK` the modules that are passed to the checker
 - `typescript SPEC WORK`: generates TypeScript from the export and writes it to standard output
 - `rust SPEC WORK`: generates Rust from the export and writes it to standard output
+- `blood SPEC WORK`: generates Blood from the export and writes it to standard output
 - `readback SPEC WORK`: writes the rules that it has read back into Lyren, as `readback.lyr` in `WORK`
 
 `modules` copies the modules of `spec/` and adds the following two modules:
@@ -50,7 +52,7 @@ The Lyren checker exports the checked terms through `lyr check --dependent --exp
 - `representation_fields.lyr`: functions that read record fields, used to export the terms of `spec/`
 - `representation_base.lyr`: only the standard library imports of `spec/`, used to tell standard library declarations from those of `spec/`
 
-`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript` or `rust` selects the language, and the default is `typescript`.
+`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript`, `rust` or `blood` selects the language, and the default is `typescript`.
 
 ## Representation declarations
 
@@ -124,11 +126,12 @@ The Lyren checker compares the run results of the generated code with `spec/`. T
 
 The check fails if the comparison omits any function, constant or primitive that the generator derives from `spec/`. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
 
-The checks also confirm that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. The following scripts confirm this:
+The checks also confirm that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. The following scripts confirm this:
 
 - TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
+- Blood: `scripts/check-codegen.sh` and `scripts/observe-blood.sh`
 
-Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
+Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.

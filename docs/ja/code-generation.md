@@ -12,10 +12,11 @@
 2. Blood
 3. TypeScript
 
-Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript と Rust です。Blood には未対応です。言語ごとの内容は次の文書で説明します。
+Go と Java への対応は後の課題です。現時点で生成器が生成できる言語は Rust・Blood・TypeScript です。言語ごとの内容は次の文書で説明します。
 
 - [TypeScript のコード生成](code-generation-typescript.md)
 - [Rust のコード生成](code-generation-rust.md)
+- [Blood のコード生成](code-generation-blood.md)
 
 ## 全体の流れ
 
@@ -24,7 +25,7 @@ flowchart TD
     spec["spec/ の規則"] -->|検査してエクスポート| terms["検査済みの項"]
     terms --> generator["生成器 codegen/main.ts"]
     declarations["codegen/representation.ts の宣言"] --> generator
-    generator --> output["生成コード<br>TypeScript と Rust"]
+    generator --> output["生成コード<br>TypeScript・Rust・Blood"]
     generator --> readback["Lyren に逆変換した規則"]
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
     spec --> reading
@@ -32,7 +33,7 @@ flowchart TD
     spec --> comparison
 ```
 
-2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。コマンドは [開発](development.md) で説明します。
+2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。Blood の出力の検査は `scripts/observe-blood.sh` と `scripts/check-blood.sh` が実行します。コマンドは [開発](development.md) で説明します。
 
 ## 生成器の入力と出力
 
@@ -43,6 +44,7 @@ Lyren の型検査器は、検査済みの項を `lyr check --dependent --export
 - `modules SPEC WORK`: 型検査器に渡すモジュールを `WORK` に用意
 - `typescript SPEC WORK`: エクスポートから TypeScript を生成して標準出力に出力
 - `rust SPEC WORK`: エクスポートから Rust を生成して標準出力に出力
+- `blood SPEC WORK`: エクスポートから Blood を生成して標準出力に出力
 - `readback SPEC WORK`: 読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
 
 `modules` は `spec/` のモジュールをコピーし、次の2つのモジュールを追加します。
@@ -50,7 +52,7 @@ Lyren の型検査器は、検査済みの項を `lyr check --dependent --export
 - `representation_fields.lyr`: レコードのフィールドを読み取る関数のモジュール。`spec/` の項のエクスポートに使用
 - `representation_base.lyr`: `spec/` が使う標準ライブラリの import だけのモジュール。標準ライブラリの宣言と `spec/` の宣言の区別に使用
 
-`scripts/generate.sh` は `modules`・エクスポート・コードの生成を順に実行します。生成する言語は引数の `typescript` か `rust` で指定し、省略した場合は `typescript` です。
+`scripts/generate.sh` は `modules`・エクスポート・コードの生成を順に実行します。生成する言語は引数の `typescript`・`rust`・`blood` のいずれかで指定し、省略した場合は `typescript` です。
 
 ## 表現の宣言
 
@@ -124,11 +126,12 @@ Lyren の型検査器は、生成したコードの実行結果を `spec/` と�
 
 生成器が `spec/` から生成する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
 
-検査は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
+検査は、`generated/typescript/exchange.ts`・`generated/rust/src/exchange.rs`・`generated/blood/exchange.blood` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
 
 - TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
+- Blood: `scripts/check-codegen.sh` と `scripts/observe-blood.sh`
 
-`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。
+`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

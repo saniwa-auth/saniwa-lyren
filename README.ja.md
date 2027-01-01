@@ -13,13 +13,13 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 現在提供しているもの:
 
 - 認可コードを交換する規則と、Lyren で検証済みの証明
-- 規則から生成した TypeScript と Rust
+- 規則から生成した TypeScript・Rust・Blood
 
 提供していないもの:
 
 - **動作する認可サーバー。** saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
 - ID トークンなど、OpenID Connect に固有の規則
-- 他のプログラミング言語の生成コード。Blood には対応する予定です。
+- 他のプログラミング言語の生成コード
 
 証明の対象は Lyren の規則であり、生成したコードではありません。検査スクリプトは、生成した状態遷移を代表的な入力だけで規則と比較します。そのため、すべての入力で両者が一致することは保証されません。制限の全項目は[制限事項](docs/ja/limitations.md)に記載しています。
 
@@ -41,7 +41,7 @@ flowchart LR
   spec["Lyren の規則<br>spec/"]
   proofs["証明<br>proofs/"]
   generator["生成器<br>codegen/"]
-  code["TypeScript と Rust<br>generated/"]
+  code["TypeScript・Rust・Blood<br>generated/"]
   proofs -->|性質を証明| spec
   spec --> generator --> code
   code -.->|規則と比較| spec
@@ -76,6 +76,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成
+- [Blood のコード生成](docs/ja/code-generation-blood.md): API・検査・再生成
 - [制限事項](docs/ja/limitations.md): モデルと検査の対象外となる事項
 - [開発](docs/ja/development.md): ディレクトリ構成・コマンド・CI
 

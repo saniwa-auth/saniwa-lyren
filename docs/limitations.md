@@ -38,7 +38,7 @@ The project also does not verify the string comparisons of the host.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
-See [Rust code generation](code-generation-rust.md#limitations) for the limitations specific to Rust.
+See [Rust code generation](code-generation-rust.md#limitations) for the limitations specific to Rust, and [Blood code generation](code-generation-blood.md#limitations) for the limitations specific to Blood.
 
 ## Assumptions of the checks
 

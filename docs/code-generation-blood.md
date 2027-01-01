@@ -1,0 +1,218 @@
+# Blood code generation
+
+English | [日本語](ja/code-generation-blood.md)
+
+## Overview
+
+The generator writes Blood from the Lyren rules. The generator uses the same intermediate representation for Blood, Rust and TypeScript. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
+
+The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
+
+The generator writes only `exchange.blood`. Developers write `package.blood` and `exchange_tests.blood` by hand. The project does not publish the package to a registry.
+
+## API
+
+### Types
+
+- `AuthorizationCode`, `ClientId` and `TokenId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
+- `Time` holds a `u64`.
+- `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
+- The sum types of the rules are enums. The generated `match` expressions have no `_` arm. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
+
+### Functions
+
+The functions generated from the rules return new values. The functions do not change their arguments.
+
+- `check_redirect` takes the OAuth version and the result of the `redirect_uri` comparison and returns a `RedirectCheck`.
+- `check_client` takes the result of the client comparison, the kind of the client and the result of client authentication and returns a `ClientCheck`.
+- `check_verifier` takes the OAuth version, the kind of the client, the presence of `code_challenge` and the result of the `code_verifier` comparison and returns a `VerifierCheck`.
+- `check_issue` takes the OAuth version, the kind of the client, the presence of `code_challenge` and the presence of `nonce` and returns an `IssueCheck`.
+- `decide` takes the facts about a request, including a `ClientCheck`, a `RedirectCheck` and a `VerifierCheck`, and returns a `Redemption`.
+- `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
+- `apply` takes a state and an event and returns a new state. `apply` fails with `TimeOverflow` when the clock would exceed the maximum value of `u64`.
+- `initial` returns a state with the clock at zero and empty tables.
+
+Only the `new` functions of the identifiers and `apply` can fail.
+
+### Example
+
+The following program issues a code and then exchanges the code. The program consists of three files. Put `workspace.blood` and the `app/` directory in the repository root. The workspace lists `generated/blood` as a member.
+
+`workspace.blood`:
+
+```blood
+Workspace {
+    members: ["generated/blood", "app"]
+}
+```
+
+`app/package.blood`:
+
+```blood
+Package {
+    name: "app"
+    entry: "app.main"
+    deps: [Dep { name: "saniwa_lyren_exchange" }]
+}
+```
+
+`app/main.blood`:
+
+```blood
+namespace app
+
+fn step(
+    state: saniwa_lyren_exchange.State,
+    command: saniwa_lyren_exchange.Command,
+) -> (saniwa_lyren_exchange.State, saniwa_lyren_exchange.Reply) fails { saniwa_lyren_exchange.TimeOverflow } {
+    let verdict = saniwa_lyren_exchange.rule(state, command)
+    let next = match verdict.outcome {
+        .NoEvent => state.clone(),
+        .Happened(event) => saniwa_lyren_exchange.apply(state, event)?,
+    }
+    (next, verdict.reply)
+}
+
+pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchange.TimeOverflow } {
+    let code = saniwa_lyren_exchange.AuthorizationCode.new("code-1")?
+    let client = saniwa_lyren_exchange.ClientId.new("client-1")?
+    let token = saniwa_lyren_exchange.TokenId.new("token-1")?
+
+    let issue = saniwa_lyren_exchange.Command.IssueCode(saniwa_lyren_exchange.Issuance {
+        code: code.clone(),
+        client: client.clone(),
+        expires_at: saniwa_lyren_exchange.Time.new(1),
+        version: .Oauth20,
+        challenge: .WithChallenge,
+        kind: .Confidential,
+        nonce: .WithNonce,
+    })
+    let (issued, first) = step(saniwa_lyren_exchange.initial(), issue)?
+    assert first == saniwa_lyren_exchange.Reply.Accepted
+
+    let exchange = saniwa_lyren_exchange.Command.ExchangeCode(saniwa_lyren_exchange.Presentation {
+        code,
+        client,
+        token,
+        authentication: .Authenticated,
+        redirect: .SameRedirectUri,
+        verifier: .VerifierMatches,
+    })
+    let (_, second) = step(issued, exchange)?
+    assert second == saniwa_lyren_exchange.Reply.Accepted
+}
+```
+
+Install Blood as shown in [Commands](#commands), then build and run the program from the repository root:
+
+```sh
+blood build app.main --dev -o app-dev
+./app-dev
+```
+
+## Comparison with the rules
+
+The checks run the generated Blood, and the Lyren checker compares each result with `spec/`. The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
+
+The comparison has two stages:
+
+1. Observation: `scripts/observe-blood.sh` uses Node.js and Blood but not Lyren. The script runs the generated Blood and writes the results into Lyren proof modules. The script builds the observation program in both the dev and release profiles and confirms that both builds produce the same output.
+2. Check: `scripts/check-blood.sh` uses only Lyren. The Lyren checker checks the proof modules.
+
+The two scripts also confirm the following:
+
+- Each patch in `mutations/blood/` breaks the generated Blood. The Lyren checker must reject the result.
+- `codegen/misuse/accepted.blood` uses the package correctly and must compile.
+- Each other `.blood` file in `codegen/misuse/` misuses the package, for example by passing a `ClientId` as an `AuthorizationCode`. `blood check` must reject each file with the expected error.
+
+`scripts/observe-blood.sh` generates the Blood from two Lyren exports, `exchange.exp` and `standard.exp` in `codegen/testdata/`. `scripts/check-codegen.sh` confirms that these files match the exports of the Lyren checker. A change to `spec/` that changes the exports therefore also requires new files in `codegen/testdata/`.
+
+## Commands
+
+You need the following tools:
+
+- Node.js 24 or later
+- Blood 0.0.30, which you install with `toolchain/install-blood.sh`. The script verifies the SHA-256 hash of the archive before unpacking it. The script supports Linux x86_64 and macOS arm64
+- `git`
+- Lyren, which you install with `toolchain/install.sh`
+- Docker on macOS
+
+Run the following commands from the repository root. Install Lyren and Blood first, then add the directory of Blood to `PATH`:
+
+```sh
+sh toolchain/install.sh "$HOME/lyren"
+sh toolchain/install-blood.sh "$HOME/blood"
+export PATH="$HOME/blood:$PATH"
+```
+
+### Regeneration
+
+The commands write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.
+
+Regenerate on Linux x86_64:
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
+  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+```
+
+Regenerate on macOS with Docker:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
+  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+```
+
+### Package checks
+
+Run the type check, the lint and the tests of the package:
+
+```sh
+(cd generated/blood && blood check)
+(cd generated/blood && blood lint)
+(cd generated/blood && blood test --dev)
+(cd generated/blood && blood test --release)
+```
+
+### Comparison checks
+
+`scripts/observe-blood.sh` writes into the directory that you name. The directory must be empty or must contain earlier output of the script. The following commands use `.work/blood`, which Git ignores.
+
+Run both stages on Linux x86_64:
+
+```sh
+sh scripts/observe-blood.sh .work/blood
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-blood.sh .work/blood
+```
+
+On macOS, run the observation on the host and the check in Docker. `toolchain/docker.sh` stops a command after 170 seconds, so run the check in three parts:
+
+```sh
+sh scripts/observe-blood.sh .work/blood
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood decision-mutations
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood rule-mutations
+```
+
+The second argument of `scripts/check-blood.sh` selects the part of the check:
+
+- `correct`: checks the generated Blood
+- `mutations`: checks all broken versions
+- `decision-mutations`: checks the patches whose names start with neither `rule-` nor `apply-`
+- `rule-mutations`: checks only the patches whose names start with `rule-` or `apply-`
+
+Without the second argument, the script runs the checks of `correct` and `mutations`.
+
+The container mounts only the repository and Lyren, both read-only. The output directory must therefore be inside the repository, and you must pass a relative path.
+
+## Limitations
+
+- The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The checks do not measure whether the representative inputs run every branch of the Blood. For TypeScript, `codegen/coverage.test.ts` measures the branches.
+- The checks trust `codegen/observe-blood.ts`, `codegen/observe-native.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust the representative inputs and the Blood compiler.
+- The comparison of identifiers uses `==` and does not guarantee constant time.
+- `apply` clones both `Map` tables for every event.
+- The rules do not create the values of authorization codes and tokens. The host program must create values that are hard to guess.
+- The results of `as_str()` and `hash()` can leak identifier values. The caller must control where the caller writes these results.
+- Blood is still a pre-alpha in the 0.0 series. A different version of Blood may fail to compile the generated code.
