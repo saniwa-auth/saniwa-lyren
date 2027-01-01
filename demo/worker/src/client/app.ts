@@ -27,6 +27,7 @@ import {
   client,
   discover,
   exchange,
+  logoutEndpoint,
   logoutUrl,
   userInfo,
   type Provider,
@@ -181,7 +182,6 @@ const operate = async (request: Request, context: Context): Promise<Response> =>
   return within(attempt, () => perform(request, context, id, command));
 };
 
-// The exchange has used the code, so a failure here only leaves the client signed out.
 const established = async (request: Request, context: Context, tokens: Tokens): Promise<string[]> => {
   const subject = Subject(tokens.claims.sub);
   const sid = Sid(tokens.claims["sid"]);
@@ -193,7 +193,10 @@ const established = async (request: Request, context: Context, tokens: Tokens): 
   try {
     await context.sessions.establish(previous, id, session, siteKey(request.headers.get("cf-connecting-ip")));
   } catch {
-    return [];
+    // The exchange has used the code, so a failure here only leaves the client signed out.
+    if (previous === undefined) return [];
+    await context.sessions.end(previous, instant(context)).catch(() => undefined);
+    return [removedSession];
   }
   return [keptSession(id)];
 };
@@ -227,11 +230,13 @@ const signOut = async (request: Request, context: Context): Promise<Response> =>
   if (form === undefined) return failure(413, headerLanguage(request));
   const language = chosen(request, form.get("lang"));
   const id = ClientSessionId(only(request, sessionName));
+  // Discovery can fail, and a session ended before it would leave no hint to try again with.
+  const endpoint = await logoutEndpoint(context);
   const ended = id === undefined ? undefined : await context.sessions.end(id, instant(context));
   // Without a session there is no hint, and the provider still asks before it ends its own.
-  if (ended === undefined) return redirect(await logoutUrl(context, language, undefined), [removedSession]);
+  if (ended === undefined) return redirect(logoutUrl(endpoint, context.issuer, language, undefined), [removedSession]);
   const state = LogoutState(oauth.generateRandomState()) as LogoutState;
-  const location = await logoutUrl(context, language, { hint: ended.idToken, state });
+  const location = logoutUrl(endpoint, context.issuer, language, { hint: ended.idToken, state });
   return redirect(location, [removedSession, keptSignOut(SignOut.start(language, state))]);
 };
 

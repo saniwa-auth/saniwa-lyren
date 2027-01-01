@@ -136,20 +136,21 @@ let confirmed :
   ref confirmation -> ref session_key -> option session -> ref instant ->
     option signout_answer / alloc, fail oom :=
   | held current_key current now -> (
-    match session.signed_in_subject (ref current) now with
-      | none     -> some (nothing_left (left_as held signout_done))
-      | some who -> (
-        match compare_session current_key (ref held.target) with
-          | unalike -> (
-            let next := moved held awaiting_answer (copy_session current_key);
-            some (asking_again (next, who))
-          )
-          | alike   -> match current with
-            | none       -> none
-            | some found -> match session.finish (ref found) now with
-              | none        -> none
-              | some gone -> some (ending (left_as held signout_done, gone))
+    match (
+      session.signed_in_subject (ref current) now,
+      compare_session current_key (ref held.target),
+    ) with
+      | (some who, unalike) -> (
+        let next := moved held awaiting_answer (copy_session current_key);
+        some (asking_again (next, who))
       )
+      | (none, unalike)     -> some (nothing_left (left_as held signout_done))
+      // The screen said that the access tokens end, so an expired session ends too.
+      | (_, alike)          -> match current with
+        | none       -> some (nothing_left (left_as held signout_done))
+        | some found -> match session.finish (ref found) now with
+          | none      -> some (nothing_left (left_as held signout_done))
+          | some gone -> some (ending (left_as held signout_done, gone))
   )
 
 let usable : ref confirmation -> ref browser_key -> ref instant -> standing :=

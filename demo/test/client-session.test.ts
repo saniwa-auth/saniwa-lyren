@@ -209,6 +209,26 @@ describe("the session of the demo client", () => {
     assert.ok(!browser.jar.has(sessionName));
   });
 
+  test("a storage that fails for another user leaves no session of the user before", async () => {
+    await signedInAs("hanako");
+    const working = context.sessions;
+    const failing = async (): Promise<never> => Promise.reject(new Error("down"));
+    for (const [end, left] of [
+      [working.end, 0],
+      [failing, 1],
+    ] as const) {
+      context = { ...context, sessions: working };
+      await signedInAs("hanako", "Sign in as another user");
+      context = { ...context, sessions: { ...working, establish: failing, end } };
+      const tokens = await signedInAs("taro", "Sign in as another user");
+      assert.match(tokens.body, /The IdP accepted the code and issued tokens/);
+      assert.ok(tokens.headers.getSetCookie().includes(`${sessionName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`));
+      assert.ok(!browser.jar.has(sessionName));
+      assert.equal(await shown(), undefined);
+      assert.equal(rows().length, left);
+    }
+  });
+
   test("a full table makes room from the sender that holds the most", async () => {
     const { sql: small, sessions } = await clientStore({ ...maximumRows, session: 3 });
     const at = Instant(100) as Instant;
@@ -314,6 +334,26 @@ describe("a sign-out from the demo client", () => {
     }
     assert.equal(rows().length, 1);
     assert.equal(await shown(), "hanako");
+  });
+
+  test("a discovery that fails ends nothing, and the next press carries the hint", async () => {
+    await signedInAs();
+    const cookies = { [sessionName]: browser.jar.get(sessionName) ?? "" };
+    const working = context;
+    override("/.well-known/openid-configuration", () => new Response(null, { status: 500 }));
+    const failed = await leave(cookies);
+    assert.equal(failed.status, 502);
+    assert.equal(failed.headers.get("set-cookie"), null);
+    assert.equal(rows().length, 1);
+
+    context = working;
+    const again = await leave(cookies);
+    assert.equal(again.status, 303);
+    const target = new URL(again.headers.get("location") ?? "");
+    assert.equal(target.searchParams.get("id_token_hint")?.split(".").length, 3);
+    assert.equal(target.searchParams.get("post_logout_redirect_uri"), `${issuer}/client/signed-out`);
+    assert.match(target.searchParams.get("state") ?? "", /^[\w-]{43}$/);
+    assert.equal(rows().length, 0);
   });
 
   test("without a session of the client, the provider is asked with no hint", async () => {

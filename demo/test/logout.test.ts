@@ -524,6 +524,62 @@ describe("the end session endpoint", () => {
     assert.equal(await title(response), "Signed out");
   });
 
+  // Near the end of the 7 days, so that the session expires while its access token is still valid.
+  const askedAtTheEnd = async () => {
+    const { session } = await establish();
+    for (let use = 0; use < 7; use++) {
+      now += 86_000_000;
+      assert.equal(await answered(session), "code");
+    }
+    now += 604_800_000 - 7 * 86_000_000 - 10_000;
+    const pending = await reissued(session);
+    const { access_token, id_token } = await tokens(pending.code, pending.verifier);
+    const asked = await confirmation(await leave(full(id_token), session));
+    now += 20_000;
+    return { session, access_token, asked };
+  };
+
+  test("a sign-out confirmed after the session has expired still ends its tokens", async () => {
+    const { session, access_token, asked } = await askedAtTheEnd();
+    assert.equal(await userinfoStatus(access_token), 200);
+    const response = await confirm(asked, session);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), `${signedOutUri}?state=out-1`);
+    assert.ok(
+      response.headers.getSetCookie().includes(`${sessionCookiePrefix}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`),
+    );
+    assert.deepEqual(rowOf(session), { status: "ended", expires_at: second() + 660 });
+    assert.equal(await userinfoStatus(access_token), 401);
+    assert.equal((await confirm(asked, session)).headers.get("location"), `${signedOutUri}?state=out-1`);
+  });
+
+  test("a cancel after the session has expired ends no token", async () => {
+    const { session, access_token, asked } = await askedAtTheEnd();
+    assert.equal(await title(await confirm(asked, session, "cancel")), "Signed out");
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(await userinfoStatus(access_token), 200);
+  });
+
+  test("an expired session with a wrong secret, or another one than was asked about, is not ended", async () => {
+    const { session, access_token, asked } = await askedAtTheEnd();
+    const other = `${idOnly(session)}.${"A".repeat(43)}`;
+    assert.equal((await confirm(asked, other)).status, 303);
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(await userinfoStatus(access_token), 200);
+
+    const hanako = await signedIn("hanako");
+    const again = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signedIn("taro");
+    sql.all(
+      "UPDATE rows SET value = json_set(value, '$.expires_at', ?) WHERE tbl = 'session' AND key = ?",
+      second(),
+      digest(parts(taro.session).id),
+    );
+    assert.equal((await confirm(again, taro.session)).status, 303);
+    assert.equal(rowOf(taro.session)?.["status"], "ongoing");
+    assert.equal(await userinfoStatus(taro.access_token), 200);
+  });
+
   test("the answer needs the cookie and the binding of its request, and comes in time", async () => {
     const { session } = await signedIn();
     const asked = await confirmation(await leave({}, session));

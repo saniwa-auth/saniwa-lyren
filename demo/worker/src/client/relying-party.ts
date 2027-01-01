@@ -67,19 +67,22 @@ export const authorizationUrl = async (
   return url.href;
 };
 
-export const logoutUrl = async (
-  provider: Provider,
+export const logoutEndpoint = async (provider: Provider): Promise<URL> =>
+  new URL((await discover(provider)).end_session_endpoint ?? "");
+
+export const logoutUrl = (
+  endpoint: URL,
+  issuer: string,
   language: Language,
   returning: Readonly<{ hint: IdToken; state: LogoutState }> | undefined,
-): Promise<string> => {
-  const server = await discover(provider);
-  const url = new URL(server.end_session_endpoint ?? "");
+): string => {
+  const url = new URL(endpoint);
   url.search = new URLSearchParams({
     ...(returning === undefined
       ? {}
       : {
           id_token_hint: returning.hint,
-          post_logout_redirect_uri: signedOutUri(provider.issuer),
+          post_logout_redirect_uri: signedOutUri(issuer),
           state: returning.state,
         }),
     ui_locales: language,
