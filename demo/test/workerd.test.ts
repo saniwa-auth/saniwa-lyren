@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
-import { notice } from "../worker/src/html.ts";
+import { messages } from "../worker/src/messages.ts";
 import { Browser, fillCookies } from "./browser.ts";
 import * as client from "./client.ts";
 
@@ -146,7 +146,7 @@ describe("workerd", () => {
     assert.equal(signIn.status, 200, signIn.body);
     const result = await browser.press(await browser.press(signIn, "Hanako"), "Allow");
     const tokens = await browser.press(result, "Exchange the code");
-    assert.match(tokens.body, /The provider exchanged the code/, tokens.body);
+    assert.match(tokens.body, /The IdP accepted the code and issued tokens/, tokens.body);
   });
 
   test("the demo from the start page, through its forms", async () => {
@@ -159,21 +159,21 @@ describe("workerd", () => {
     const result = await signedIn("Allow");
     assert.equal(result.url.pathname, "/client/callback", result.body);
     const tokens = await browser.press(result, "Exchange the code");
-    assert.match(tokens.body, /Verified with a key of the provider/, tokens.body);
+    assert.match(tokens.body, /Verified with a key of the IdP/, tokens.body);
     assert.match(tokens.body, /sub: <code>hanako<\/code>/);
     const again = await browser.press(tokens, "Send the used code again");
-    assert.match(again.body, /refused the used code: <code>invalid_grant<\/code>/);
-    assert.match(again.body, /refused the access token: <code>invalid_token<\/code> \(status 401\)/);
+    assert.match(again.body, /The IdP refused the used code: <code>invalid_grant<\/code>/);
+    assert.match(again.body, /The IdP refused the access token: <code>invalid_token<\/code> \(status 401\)/);
 
     const wrong = await browser.press(await signedIn("Allow"), "Exchange with a wrong code_verifier");
-    assert.match(wrong.body, /refused the exchange: <code>invalid_grant<\/code>/);
-    assert.match((await browser.press(wrong, "Exchange the code")).body, /The provider exchanged the code/);
+    assert.match(wrong.body, /The IdP refused the exchange: <code>invalid_grant<\/code>/);
+    assert.match((await browser.press(wrong, "Exchange the code")).body, /The IdP accepted the code and issued tokens/);
 
     assert.match((await signedIn("Deny")).body, /<code>access_denied<\/code>/);
 
-    const unregistered = await browser.follow(await browser.open("/"), "Send a request with an unregistered redirect URI");
+    const unregistered = await browser.follow(await browser.open("/"), "Send with an unregistered redirect_uri");
     assert.equal(unregistered.status, 400);
-    assert.match(unregistered.body, /The redirect URI is not registered/);
+    assert.match(unregistered.body, /This redirect_uri is not registered for the client/);
     await browser.open("/nothing");
 
     const key = JSON.parse(storedSetup("signing_key")) as Record<string, string>;
@@ -183,22 +183,43 @@ describe("workerd", () => {
       const everything = `${page.body}\n${[...page.headers].join("\n")}`;
       for (const value of hidden) assert.ok(!everything.includes(value), page.url.pathname);
       if (!(page.headers.get("content-type") ?? "").startsWith("text/html")) continue;
-      assert.ok(page.body.includes(`<body><p class="notice">${notice}</p>`), page.body);
+      assert.ok(page.body.includes(`<p class="notice">${messages.en.notice}</p>`), page.body);
     }
     assert.ok(browser.seen.length > 20);
   });
 
-  test("the style sheet is a static file that no limit counts", async () => {
+  test("the demo in Japanese, with its images served as files", async () => {
+    const browser = newBrowser();
+    const signIn = await browser.press(await browser.open("/?lang=ja"), messages.ja.startDemo);
+    const result = await browser.press(await browser.press(signIn, "太郎 (Taro)"), "許可");
+    const tokens = await browser.press(result, messages.ja.exchange);
+    assert.match(tokens.body, /<html lang="ja">/, tokens.body);
+    assert.match(tokens.body, /IdP がアクセストークンを受け付けました。sub: <code>taro<\/code>/);
+    for (const name of ["/wordmark.svg", "/logo.svg"]) {
+      const image = await send(name);
+      assert.equal(image.status, 200, name);
+      assert.match(image.headers.get("content-type") ?? "", /^image\/svg\+xml/);
+      assert.equal(image.headers.get("x-robots-tag"), "noindex, nofollow");
+    }
+  });
+
+  test("the style sheets and the license are static files that no limit counts", async () => {
     const passed = Date.now() % 60_000;
     if (passed > 40_000) await sleep(60_000 - passed);
     const address = "192.0.2.77";
     for (let i = 0; i < 61; i++) await sendFrom(address, "/jwks");
     assert.equal((await sendFrom(address, "/")).status, 429);
-    const style = await sendFrom(address, "/style.css");
-    assert.equal(style.status, 200);
-    assert.match(style.headers.get("content-type") ?? "", /^text\/css/);
-    assert.equal(style.headers.get("x-robots-tag"), "noindex, nofollow");
-    assert.equal(style.headers.get("x-content-type-options"), "nosniff");
+    for (const [name, type] of [
+      ["/style.css", /^text\/css/],
+      ["/ui.css", /^text\/css/],
+      ["/licenses/lyren.txt", /^text\/plain/],
+    ] as const) {
+      const file = await sendFrom(address, name);
+      assert.equal(file.status, 200, name);
+      assert.match(file.headers.get("content-type") ?? "", type, name);
+      assert.equal(file.headers.get("x-robots-tag"), "noindex, nofollow", name);
+      assert.equal(file.headers.get("x-content-type-options"), "nosniff", name);
+    }
   });
 
   test("two tabs of one browser, each with the longest nonce", async () => {

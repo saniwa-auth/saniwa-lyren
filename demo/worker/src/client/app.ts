@@ -2,8 +2,9 @@ import * as oauth from "oauth4webapi";
 import { clientCookiePrefix as prefix } from "../cookies.ts";
 import { sha256 } from "../crypto.ts";
 import { failure, redirect } from "../html.ts";
+import { headerLanguage, parseLanguage, type Language } from "../language.ts";
 import { limits, readBody } from "../provider.ts";
-import { Attempt } from "./domain/attempt.ts";
+import { Attempt, type Command } from "./domain/attempt.ts";
 import { AccessToken, AttemptId, AuthorizationCode, AuthorizationState, CodeVerifier, Instant, Nonce } from "./domain/brand.ts";
 import { authorizationUrl, client, discover, exchange, userInfo, type Provider } from "./relying-party.ts";
 import * as screens from "./screens.ts";
@@ -56,51 +57,80 @@ const sameOrigin = (request: Request, issuer: string): boolean => {
   return origin === "null" && request.headers.get("sec-fetch-site") === "same-origin";
 };
 
-const unknown = "This attempt is not known to this browser, or it has expired.";
+const readForm = async (request: Request): Promise<URLSearchParams | undefined> => {
+  const body = await readBody(request);
+  return body === undefined ? undefined : new URLSearchParams(new TextDecoder().decode(body));
+};
+
+const chosen = (request: Request, named: unknown): Language => parseLanguage(named) ?? headerLanguage(request);
+
+const home = async (request: Request): Promise<Response> =>
+  screens.home(chosen(request, new URL(request.url).searchParams.get("lang")));
 
 const start = async (request: Request, context: Context): Promise<Response> => {
+  const form = await readForm(request);
+  if (form === undefined) return failure(413, headerLanguage(request));
+  const language = chosen(request, form.get("lang"));
   const state = AuthorizationState(oauth.generateRandomState()) as AuthorizationState;
   const nonce = Nonce(oauth.generateRandomNonce()) as Nonce;
   const verifier = CodeVerifier(oauth.generateRandomCodeVerifier()) as CodeVerifier;
-  const location = await authorizationUrl(context, state, nonce, verifier);
-  const cookie = kept(await identify(state), Attempt.start(state, nonce, verifier));
+  const location = await authorizationUrl(context, language, state, nonce, verifier);
+  const cookie = kept(await identify(state), Attempt.start(language, state, nonce, verifier));
   return redirect(location, [...overflow(request), cookie]);
 };
+
+// The attempt knows its language, so a failure after it is found uses that.
+const within = (attempt: Attempt, run: () => Promise<Response>): Promise<Response> =>
+  run().catch(() => failure(502, attempt.language));
 
 const callback = async (request: Request, context: Context): Promise<Response> => {
   const parameters = new URL(request.url).searchParams;
   const state = AuthorizationState(parameters.get("state"));
-  if (state === undefined) return screens.problem(400, unknown);
+  if (state === undefined) return screens.problem(400, headerLanguage(request), "unknownAttempt");
   const id = await identify(state);
   const attempt = find(request, id);
-  if (attempt === undefined) return screens.problem(400, unknown);
+  if (attempt === undefined) return screens.problem(400, headerLanguage(request), "unknownAttempt");
+  return within(attempt, () => arrive(context, parameters, id, attempt));
+};
 
+const arrive = async (
+  context: Context,
+  parameters: URLSearchParams,
+  id: AttemptId,
+  attempt: Attempt,
+): Promise<Response> => {
+  const { language } = attempt;
   const server = await discover(context);
   let returned: URLSearchParams;
   try {
     returned = oauth.validateAuthResponse(server, client, parameters, attempt.state);
   } catch (error) {
-    if (error instanceof oauth.AuthorizationResponseError) return screens.authorizationError(error.error);
-    return screens.problem(400, "This authorization response is not valid.");
+    if (error instanceof oauth.AuthorizationResponseError) return screens.authorizationError(language, error.error);
+    return screens.problem(400, language, "invalidResponse");
   }
   const code = AuthorizationCode(returned.get("code"));
   const arrived = code === undefined ? undefined : Attempt.arrive(attempt, code, instant(context));
-  if (arrived === undefined) return screens.problem(400, "This authorization response is not valid.");
+  if (arrived === undefined) return screens.problem(400, language, "invalidResponse");
   return arrived.kind === "exchanged"
     ? screens.alreadyExchanged(id, arrived)
     : screens.received(id, arrived, instant(context), { cookies: [kept(id, arrived)] });
 };
 
 const operate = async (request: Request, context: Context): Promise<Response> => {
-  const body = await readBody(request);
-  if (body === undefined) return failure(413);
-  const form = new URLSearchParams(new TextDecoder().decode(body));
+  const form = await readForm(request);
+  if (form === undefined) return failure(413, headerLanguage(request));
   const id = AttemptId(form.get("attempt"));
   const attempt = id === undefined ? undefined : find(request, id);
-  if (id === undefined || attempt === undefined) return screens.problem(400, unknown);
+  if (id === undefined || attempt === undefined) {
+    return screens.problem(400, headerLanguage(request), "unknownAttempt");
+  }
   const command = Attempt.command(attempt, form.get("operation"));
-  if (command === undefined) return screens.problem(400, "This operation is not possible now.");
+  if (command === undefined) return screens.problem(400, attempt.language, "notPossible");
+  return within(attempt, () => perform(context, id, command));
+};
 
+const perform = async (context: Context, id: AttemptId, command: Command): Promise<Response> => {
+  const { language } = command.attempt;
   const server = await discover(context);
   const verifier = command.operation === "wrong_verifier" ? oauth.generateRandomCodeVerifier() : command.attempt.verifier;
   const answer = await exchange(context, server, command.attempt, verifier);
@@ -110,18 +140,20 @@ const operate = async (request: Request, context: Context): Promise<Response> =>
   }
   if ("refused" in answer) {
     const open = Attempt.afterRefusal(command, answer.refused.error);
-    if (open === undefined) return screens.codeLost(answer.refused, { cookies: [removed(id)] });
+    if (open === undefined) return screens.codeLost(language, answer.refused, { cookies: [removed(id)] });
     return screens.refusedExchange(id, open, instant(context), command.operation, answer.refused);
   }
   const accessToken = "tokens" in answer ? AccessToken(answer.tokens.accessToken) : undefined;
-  if (!("tokens" in answer) || accessToken === undefined) return screens.unreadable({ cookies: [removed(id)] });
+  if (!("tokens" in answer) || accessToken === undefined) {
+    return screens.unreadable(language, { cookies: [removed(id)] });
+  }
   const done = Attempt.redeem(command.attempt, accessToken);
   const info = await userInfo(context, server, accessToken, answer.tokens.claims.sub);
   return screens.exchanged(id, done, answer.tokens, info, { cookies: [kept(id, done)] });
 };
 
 const routes = {
-  "/": { method: "GET", run: async () => screens.home() },
+  "/": { method: "GET", run: home },
   "/client/start": { method: "POST", run: start },
   "/client/callback": { method: "GET", run: callback },
   "/client/exchange": { method: "POST", run: operate },
@@ -132,15 +164,16 @@ export const isClientPath = (path: string): boolean =>
 
 export const handleClient = async (request: Request, context: Context): Promise<Response> => {
   const url = new URL(request.url);
-  if (request.url.length > limits.url) return failure(414);
-  if (!Object.hasOwn(routes, url.pathname)) return failure(404);
+  const language = headerLanguage(request);
+  if (request.url.length > limits.url) return failure(414, language);
+  if (!Object.hasOwn(routes, url.pathname)) return failure(404, language);
   const route = routes[url.pathname as keyof typeof routes];
-  if (request.method !== route.method) return failure(405, { Allow: route.method });
-  if (route.method === "POST" && !sameOrigin(request, context.issuer)) return failure(403);
+  if (request.method !== route.method) return failure(405, language, { Allow: route.method });
+  if (route.method === "POST" && !sameOrigin(request, context.issuer)) return failure(403, language);
   try {
     return await route.run(request, context);
   } catch {
     // The error may carry the request to the token endpoint, so nothing of it is shown.
-    return failure(502);
+    return failure(502, language);
   }
 };
