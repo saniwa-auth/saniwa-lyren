@@ -1,5 +1,6 @@
 import type { Core } from "./core.ts";
 import { base64url, randomValue, sha256, sign, type Setup } from "./crypto.ts";
+import { failure } from "./html.ts";
 import { applyWrites, readRow, StoreFull, type Limits, type Sql, type Write } from "./store.ts";
 
 export type Host = {
@@ -27,20 +28,9 @@ type Decision = {
   readonly result: Made | { readonly sign: string; readonly pending: unknown };
 };
 
-const limits = { url: 8192, body: 16384, header: 8192 } as const;
+export const limits = { url: 8192, body: 16384, header: 8192 } as const;
 
-const failure = (status: number): Response =>
-  new Response(null, {
-    status,
-    headers: {
-      "Cache-Control": "no-store",
-      "X-Robots-Tag": "noindex, nofollow",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-    },
-  });
-
-const readBody = async (request: Request): Promise<Uint8Array | undefined> => {
+export const readBody = async (request: Request): Promise<Uint8Array | undefined> => {
   const bytes = new Uint8Array(limits.body);
   let length = 0;
   if (request.body === null) return bytes.subarray(0, 0);
@@ -71,7 +61,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   const authorization = header("authorization");
   const cookie = header("cookie");
   const contentType = header("content-type");
-  if ([authorization, cookie, contentType].some((value) => (value?.length ?? 0) > limits.header)) return failure(431);
+  if ([authorization, contentType].some((value) => (value?.length ?? 0) > limits.header)) return failure(431);
 
   const url = new URL(request.url);
   const asked = {
