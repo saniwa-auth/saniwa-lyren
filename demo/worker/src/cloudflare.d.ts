@@ -32,5 +32,8 @@ type DurableObjectState = {
 
 type DurableObjectNamespace = {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(request: Request): Promise<Response> };
+  get(id: unknown): {
+    fetch(request: Request): Promise<Response>;
+    clientSecret(): Promise<string>;
+  };
 };

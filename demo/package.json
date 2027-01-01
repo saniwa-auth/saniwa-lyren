@@ -8,10 +8,14 @@
   },
   "scripts": {
     "build": "sh build.sh",
-    "dev": "wrangler dev --local --config worker/wrangler.jsonc",
+    "dev": "wrangler dev --local --config worker/wrangler.jsonc --infer-origin-from-routes=false --var ISSUER:http://localhost:8787",
+    "check:deploy": "wrangler deploy --dry-run --config worker/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/flow.test.ts",
+    "test": "node --test test/flow.test.ts test/entry.test.ts test/client.test.ts",
     "test:workerd": "node --test test/workerd.test.ts"
+  },
+  "dependencies": {
+    "oauth4webapi": "3.8.9"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

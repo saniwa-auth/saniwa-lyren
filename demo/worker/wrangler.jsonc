@@ -2,7 +2,14 @@
   "name": "saniwa-lyren-demo",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "vars": { "ISSUER": "http://localhost:8787" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "lyren-demo.saniwa.kosui.me", "custom_domain": true }],
+  "vars": { "ISSUER": "https://lyren-demo.saniwa.kosui.me" },
+  // The URL of a callback carries an authorization code, so no request is logged.
+  "observability": { "enabled": false },
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } }],
+  "assets": { "directory": "./public" },
   "durable_objects": {
     "bindings": [{ "name": "PROVIDER", "class_name": "Provider" }]
   },
