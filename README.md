@@ -30,6 +30,8 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
 
+A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
+
 [Properties](docs/properties.md) lists the main theorems and their conditions.
 
 ## How it works
@@ -68,6 +70,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [Properties](docs/properties.md): the model and the proven theorems
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
 - [Verification](docs/verification.md): the agreement check and the mutation tests
+- [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration

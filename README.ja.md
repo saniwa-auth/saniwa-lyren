@@ -30,6 +30,8 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - 発行先ではないクライアントが認可コードを提示しても、状態は変わりません。
 - 期限切れで未使用の認可コードを提示しても、状態は変わりません。
 
+同時に届くリクエストは、別のモデルで扱います。このモデルでは所定の要件を満たすどの保存方式でも、同じ認可コードの交換に成功するリクエストは最大1つです。モデルは、条件付き更新の途中にほかの操作が割り込まないことを前提とします。保存の実装は証明の対象外です。詳細は[プラグインの検証](docs/ja/plugin-verification.md)で説明しています。
+
 主な定理と成立条件は[性質](docs/ja/properties.md)に記載しています。
 
 ## しくみ
@@ -68,6 +70,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [性質](docs/ja/properties.md): モデルと証明済みの定理
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
 - [検証](docs/ja/verification.md): 規則との照合と変異テスト
+- [プラグインの検証](docs/ja/plugin-verification.md): 保存方式のモデル・要件・定理
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成

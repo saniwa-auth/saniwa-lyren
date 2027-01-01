@@ -12,6 +12,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
 - `conformance/`: proofs of agreement between the tables and `spec/`
+- `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. The patches break the following:
   - the rules
   - the runtime decision
@@ -91,14 +92,19 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 See [Rust code generation](code-generation-rust.md#commands) for the commands that check the generated Rust.
 
+## Checking plugins
+
+See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`.
+
 ## CI
 
-GitHub Actions runs the following four jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following five jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh`
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd
+- `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 
 ## Adding a function to `spec/`
 

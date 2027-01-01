@@ -14,6 +14,8 @@ The model starts from an empty state and runs one command at a time. There are t
 
 Apart from the state, the proofs keep a history of the exchanges and replays of each code. [`proofs/history.lyr`](../proofs/history.lyr) defines this history. The rules cannot read it.
 
+Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely on the model starting from an empty state. `owner_replay_is_detected` and the theorems about requests that change nothing and about replies hold in any state, whether or not the model can reach the state.
+
 ## Terms
 
 - Code: an authorization code

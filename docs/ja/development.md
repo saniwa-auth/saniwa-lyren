@@ -12,6 +12,7 @@
 - `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
 - `conformance/`: 表と `spec/` の一致を示す証明
+- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。パッチの対象は次のとおり
   - 規則
   - 実行用の判定
@@ -91,14 +92,19 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
+## プラグインの検査
+
+`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。
+
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の4つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の5つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` を実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む
+- `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
 
 ## `spec/` に関数を追加する場合
 

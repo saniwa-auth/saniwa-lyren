@@ -6,7 +6,7 @@ This document lists what the model does not cover and what the checks do not gua
 
 ## Outside the model
 
-- The model does not describe concurrent execution.
+- The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
 - The model does not distinguish public clients from confidential clients.
 
 ## Values supplied by the host
