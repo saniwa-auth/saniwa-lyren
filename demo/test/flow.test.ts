@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
-import { CoreFailure, loadCore } from "../worker/src/core.ts";
+import { CoreFailure } from "../worker/src/core.ts";
 import { loadSetup, type Setup } from "../worker/src/crypto.ts";
 import { handle, type Host } from "../worker/src/provider.ts";
 import {
@@ -16,32 +14,9 @@ import {
   type Sql,
 } from "../worker/src/store.ts";
 import * as client from "./client.ts";
+import { core, database } from "./harness.ts";
 
 const issuer = "https://op.example";
-const generated = new URL("../worker/generated/", import.meta.url);
-const core = loadCore(
-  new WebAssembly.Module(readFileSync(new URL("idp.wasm", generated))),
-  JSON.parse(readFileSync(new URL("idp.abi.json", generated), "utf8")),
-);
-
-const database = (): Sql => {
-  const db = new DatabaseSync(":memory:");
-  return {
-    all: (query, ...bindings) => db.prepare(query).all(...bindings),
-    transaction: (run) => {
-      db.exec("BEGIN");
-      try {
-        const result = run();
-        db.exec("COMMIT");
-        return result;
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-};
-
 let sql: Sql;
 let setup: Setup;
 let host: Host;
@@ -163,12 +138,12 @@ describe("the authorization code flow", () => {
     );
     assert.match(
       started.page.headers.get("set-cookie") ?? "",
-      /^__Host-lyren_browser=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
+      /^__Host-lyren_login_[\w-]{16}=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/,
     );
 
     const asked = await client.login(send, started, "taro");
     assert.equal(asked.status, 200);
-    assert.match(asked.headers.get("content-security-policy") ?? "", /form-action 'self' https:\/\/client\.example;/);
+    assert.match(asked.headers.get("content-security-policy") ?? "", /form-action 'self';/);
     assert.match(await asked.text(), /Signed in as Taro/);
 
     const allowed = await client.consent(send, started);
@@ -286,14 +261,7 @@ describe("authorization requests that are refused", () => {
     const parameters = client.authorizationRequest(challenge);
     const page = await client.post(send, "/authorize?state=from-the-query", parameters);
     assert.equal(page.status, 200);
-    const html = await page.text();
-    const started = {
-      request: /name="request" value="([\w-]+)"/.exec(html)?.[1] ?? "",
-      cookie: (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
-      verifier,
-      page,
-      html,
-    };
+    const started = await client.startedBy(page, verifier);
     await client.login(send, started);
     const target = client.location(await client.consent(send, started));
     assert.equal(target.searchParams.get("state"), "state-1");
@@ -322,51 +290,94 @@ describe("the browser that started a request", () => {
     const other = await client.start(send);
     await assertRefusedPage(await client.login(send, mine, "hanako", other.cookie));
     await assertRefusedPage(await client.login(send, mine, "hanako", ""));
-    await assertRefusedPage(await client.login(send, mine, "hanako", `${mine.cookie}; ${other.cookie}`));
+    const twice = `${mine.cookie}; ${mine.cookie.split("=")[0]}=${other.cookie.split("=")[1]}`;
+    await assertRefusedPage(await client.login(send, mine, "hanako", twice));
     assert.equal((await client.login(send, mine)).status, 200);
     await assertRefusedPage(await client.consent(send, mine, "allow", other.cookie));
     await assertRefusedPage(await client.consent(send, mine, "allow", ""));
     assert.equal((await client.consent(send, mine)).status, 303);
   });
 
-  const finish = async (tab: client.Started): Promise<void> => {
-    const target = client.location(await client.consent(send, tab));
+  const finish = async (tab: client.Started, cookies: string): Promise<void> => {
+    const target = client.location(await client.consent(send, tab, "allow", cookies));
     const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
     assert.equal((await client.exchange(send, secret, form)).status, 200);
   };
 
-  test("two tabs of one browser go to the end in either order", async () => {
+  const joined = (...tabs: client.Started[]): string => tabs.map((tab) => tab.cookie).join("; ");
+
+  // Each pair of tabs can be answered once, so each order opens a pair of its own.
+  const bothFinish = async (open: () => Promise<[client.Started, client.Started]>): Promise<void> => {
     for (const reversed of [false, true]) {
-      const first = await client.start(send, { state: "first" });
-      const second = await client.start(send, { state: "second" }, first.cookie);
-      assert.equal(second.cookie, first.cookie);
-      assert.match(second.page.headers.get("set-cookie") ?? "", /; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+      const [first, second] = await open();
+      assert.notEqual(second.cookie.split("=")[0], first.cookie.split("=")[0]);
+      assert.notEqual(second.cookie.split("=")[1], first.cookie.split("=")[1]);
+      const cookies = joined(first, second);
       const tabs = reversed ? [second, first] : [first, second];
-      for (const tab of tabs) assert.equal((await client.login(send, tab, "hanako", second.cookie)).status, 200);
-      for (const tab of tabs) await finish({ ...tab, cookie: second.cookie });
+      for (const tab of tabs) assert.equal((await client.login(send, tab, "hanako", cookies)).status, 200);
+      for (const tab of tabs) await finish(tab, cookies);
+    }
+  };
+
+  test("two tabs opened one after the other go to the end in either order", async () => {
+    await bothFinish(async () => {
+      const first = await client.start(send);
+      const { verifier, challenge } = client.pkce();
+      const path = client.authorizePath(client.authorizationRequest(challenge));
+      const second = await send(path, { headers: { cookie: first.cookie } });
+      return [first, await client.startedBy(second, verifier)];
+    });
+  });
+
+  test("two tabs opened at once without a cookie both go to the end", async () => {
+    await bothFinish(() => Promise.all([client.start(send), client.start(send)]));
+  });
+
+  test("a second tab started by a POST from another site keeps the first one", async () => {
+    await bothFinish(async () => {
+      const first = await client.start(send);
+      // A browser sends no SameSite=Lax cookie with such a POST.
+      const { verifier, challenge } = client.pkce();
+      const second = await client.post(send, "/authorize", client.authorizationRequest(challenge));
+      return [first, await client.startedBy(second, verifier)];
+    });
+  });
+
+  test("the cookie of another request is refused", async () => {
+    const mine = await client.start(send);
+    const other = await client.start(send);
+    const renamed = `${mine.cookie.split("=")[0]}=${other.cookie.split("=")[1]}`;
+    await assertRefusedPage(await client.login(send, mine, "hanako", renamed));
+    const moved = `${other.cookie.split("=")[0]}=${mine.cookie.split("=")[1]}`;
+    await assertRefusedPage(await client.login(send, { ...mine, binding: other.binding }, "hanako", moved));
+    for (const binding of ["", "A".repeat(16), `${mine.binding}A`, "..", mine.request]) {
+      await assertRefusedPage(await client.login(send, { ...mine, binding }, "hanako", mine.cookie));
+    }
+    assert.equal((await client.login(send, mine)).status, 200);
+    await assertRefusedPage(await client.consent(send, mine, "allow", renamed));
+    await assertRefusedPage(await client.consent(send, { ...mine, binding: other.binding }, "allow", moved));
+    assert.equal((await client.consent(send, mine)).status, 303);
+  });
+
+  test("an answered consent removes the cookie of its request", async () => {
+    for (const decision of ["allow", "deny"]) {
+      const started = await client.start(send);
+      await client.login(send, started);
+      const answered = await client.consent(send, started, decision);
+      assert.equal(
+        answered.headers.get("set-cookie"),
+        `${started.cookie.split("=")[0]}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
+      );
     }
   });
 
-  test("a cookie of another shape is replaced", async () => {
-    const value = "A".repeat(43);
-    const name = "__Host-lyren_browser";
-    assert.equal((await client.start(send, {}, `${name}=${value}`)).cookie, `${name}=${value}`);
-    const others = [
-      `${name}=`,
-      `${name}=${"A".repeat(42)}`,
-      `${name}=${"A".repeat(44)}`,
-      `${name}=${"A".repeat(42)}.`,
-      `${name}=${"A".repeat(42)}%`,
-      `${name}="${value}"`,
-      `${name}=${value}; ${name}=${value}`,
-      `lyren_browser=${value}`,
-    ];
-    for (const held of others) {
-      const started = await client.start(send, {}, held);
-      assert.match(started.cookie, /^__Host-lyren_browser=[\w-]{43}$/, held);
-      assert.notEqual(started.cookie, `${name}=${value}`, held);
-      assert.equal((await client.login(send, started)).status, 200, held);
-    }
+  test("the cookie is found among many others", async () => {
+    const started = await client.start(send);
+    const others = Array.from({ length: 900 }, (_, index) => `c${index}=1`).join("; ");
+    const cookies = `${others}; ${started.cookie}`;
+    assert.ok(cookies.length < 8192);
+    assert.equal((await client.login(send, started, "hanako", cookies)).status, 200);
+    assert.equal((await client.consent(send, started, "allow", cookies)).status, 303);
   });
 
   test("each step happens once and in order", async () => {
@@ -402,17 +413,6 @@ describe("the browser that started a request", () => {
 describe("long values", () => {
   const nonceOf = (token: Record<string, unknown>): unknown =>
     JSON.parse(Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString()).nonce;
-
-  const pageOf = async (page: Response, verifier: string): Promise<client.Started> => {
-    const html = await page.text();
-    return {
-      request: /name="request" value="([\w-]+)"/.exec(html)?.[1] ?? "",
-      cookie: (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
-      verifier,
-      page,
-      html,
-    };
-  };
 
   const throughToken = async (started: client.Started, state: string, nonce: string): Promise<void> => {
     assert.equal(started.page.status, 200);
@@ -461,7 +461,7 @@ describe("long values", () => {
           method === "GET"
             ? await send(client.authorizePath(parameters))
             : await client.post(send, "/authorize", parameters);
-        await throughToken(await pageOf(page, verifier), state, nonce);
+        await throughToken(await client.startedBy(page, verifier), state, nonce);
 
         const over = { ...parameters, nonce: "a".repeat(513), state: state.slice(0, -2) };
         assertErrorRedirect(await client.post(send, "/authorize", over), "invalid_request", over.state);
@@ -659,10 +659,10 @@ describe("hostile input", () => {
         request,
         now: 100,
         fresh: [
-          { value, digest: "key" },
+          { value, digest: "abcdefghijklmnop-key" },
           { value: "cookie", digest: "browser" },
         ],
-        digests: ["key", "browser"],
+        digests: ["abcdefghijklmnop-key", "browser"],
         rows: rowsGiven,
         env,
       }) as { result: { status: number; body: string } };
@@ -677,8 +677,8 @@ describe("hostile input", () => {
         method: "POST",
         path: "/login",
         content_type: "application/x-www-form-urlencoded",
-        cookie: "__Host-lyren_browser=cookie",
-        body: Buffer.from(new URLSearchParams({ request: hostile, user: "hanako" }).toString()).toString("base64url"),
+        cookie: "__Host-lyren_login_abcdefghijklmnop=cookie",
+        body: Buffer.from(new URLSearchParams({ request: hostile, binding: "abcdefghijklmnop", user: "hanako" }).toString()).toString("base64url"),
       },
       [
         {
@@ -738,15 +738,8 @@ describe("hostile input", () => {
     const fixed = new URLSearchParams({ ...parameters, state: "" }).toString().length;
     const largest = " ".repeat(16384 - fixed);
     const posted = await client.post(send, "/authorize", { ...parameters, state: largest });
-    const postedHtml = await posted.text();
     assert.equal(posted.status, 200);
-    const large = {
-      request: /name="request" value="([\w-]+)"/.exec(postedHtml)?.[1] ?? "",
-      cookie: (posted.headers.get("set-cookie") ?? "").split(";")[0] ?? "",
-      verifier: "",
-      page: posted,
-      html: postedHtml,
-    };
+    const large = await client.startedBy(posted, "");
     assert.equal((await client.login(send, large)).status, 200);
     assert.equal(client.location(await client.consent(send, large)).searchParams.get("state"), largest);
 
@@ -764,7 +757,6 @@ describe("hostile input", () => {
       await refused(await client.post(send, "/token", body, headers), 400, "invalid_request");
     }
     assert.equal((await client.post(send, "/token", "a".repeat(16385), headers)).status, 413);
-    assert.equal((await send("/userinfo", { headers: { cookie: "a".repeat(8193) } })).status, 431);
     const bearer = `Bearer ${'"'.repeat(8000)}`;
     assert.equal((await send("/userinfo", { headers: { authorization: bearer, cookie: "\\".repeat(8192) } })).status, 401);
     const pair = `Basic ${Buffer.from("a".repeat(6000)).toString("base64")}`;

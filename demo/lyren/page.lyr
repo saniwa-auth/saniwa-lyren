@@ -7,32 +7,39 @@ let env.core.(
 )
 let env.std.encoding.html.(encode_value)
 
+// The same words as in demo/worker/src/html.ts.
+let notice :
+  str :=
+  "This is a demo for evaluation. It cannot be used for real authentication. Do not enter real information."
+
 let document : str -> str -> string / alloc, fail oom :=
   | title body ->
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>"
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><p class=\"notice\">${notice}</p><main><h1>${title}</h1>${body}</main></body></html>"
 
-let {pub} sign_in : str -> str -> string / alloc, fail oom :=
-  | request client -> (
+let {pub} sign_in : str -> str -> str -> string / alloc, fail oom :=
+  | request binding client -> (
     let safe_request := encode_value request;
+    let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
     let body         :=
-      "<p>Choose a demo user to continue to ${safe_client}.</p><form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><button type=\"submit\" name=\"user\" value=\"hanako\">Hanako</button> <button type=\"submit\" name=\"user\" value=\"taro\">Taro</button></form>";
+      "<p>Choose a demo user to continue to ${safe_client}.</p><form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"user\" value=\"hanako\">Hanako</button> <button type=\"submit\" name=\"user\" value=\"taro\">Taro</button></form>";
     document "Sign in" (string.view body)
   )
 
-let {pub} consent : str -> str -> str -> string / alloc, fail oom :=
-  | request client name -> (
+let {pub} consent : str -> str -> str -> str -> string / alloc, fail oom :=
+  | request binding client name -> (
     let safe_request := encode_value request;
+    let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
     let safe_name    := encode_value name;
     let body         :=
-      "<p>Signed in as ${safe_name}.</p><p>${safe_client} asks to know who you are (openid).</p><form method=\"post\" action=\"/consent\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button> <button type=\"submit\" name=\"decision\" value=\"deny\">Deny</button></form>";
+      "<p>Signed in as ${safe_name}.</p><p>${safe_client} asks to know who you are (openid).</p><form method=\"post\" action=\"/consent\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button> <button type=\"submit\" name=\"decision\" value=\"deny\">Deny</button></form>";
     document "Allow access" (string.view body)
   )
 
-let {pub} failure : str -> string / alloc, fail oom :=
-  | message -> (
+let {pub} failure : str -> str -> string / alloc, fail oom :=
+  | title message -> (
     let safe := encode_value message;
     let body := "<p>${safe}</p>";
-    document "Request refused" (string.view body)
+    document title (string.view body)
   )
