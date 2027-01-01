@@ -1,5 +1,4 @@
 let env.core.proof.(refl)
-let env.settings.(default_settings)
 let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
 let env.model.(accepted, command, exchange_code, happened, issue_code, replay_detected)
 let env.rules.(rule)
@@ -13,9 +12,9 @@ let by_owner : command :=
     redirect := same_redirect_uri, verifier := verifier_matches
   )
 
-let redeemed : world := run default_settings (run default_settings start issue) by_owner
+let redeemed : world := run (run start issue) by_owner
 
 let {pub} replay_is_accepted :
-  rule default_settings redeemed.current by_owner =
+  rule redeemed.current by_owner =
     (reply := accepted, outcome := happened (replay_detected (code := 0, token := 1))) :=
   opaque refl

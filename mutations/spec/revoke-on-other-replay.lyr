@@ -1,0 +1,24 @@
+let env.core.proof.(refl)
+let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
+let env.model.(command, exchange_code, issue_code, revoked, token_of)
+let env.history.(run, start, world)
+
+let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
+
+let by_owner : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let by_stranger : command :=
+  exchange_code (
+    code := 0, client := 0, token := 0, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let redeemed : world := run (run start issue) by_owner
+
+let {pub} stranger_replay_revokes :
+  (run redeemed by_stranger).current.tokens 1 =
+    token_of (code := 0, client := 1, status := revoked) := opaque refl

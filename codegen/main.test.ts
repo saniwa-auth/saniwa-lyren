@@ -32,9 +32,9 @@ test("generates the committed TypeScript from the mixed export", () => {
 });
 
 test("reports an error on standard error and writes no output", () => {
-  const broken = replaceLine(redemption, 134, "end 132 12", "end 132 11");
+  const broken = replaceLine(redemption, 95, "end 93 8", "end 93 7");
   const result = generate("broken.exp", broken, "spec/redemption.lyr");
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^codegen: line 134: expected "end 132 12"/m);
+  assert.match(result.stderr, /^codegen: line 95: expected "end 93 8"/m);
 });

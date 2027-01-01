@@ -1,5 +1,0 @@
-let env.core.proof.(refl)
-let env.settings.(default_settings)
-let env.observed.(observed_default)
-
-let {pub} agrees_default : default_settings = observed_default := opaque refl

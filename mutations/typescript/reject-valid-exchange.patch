@@ -1,6 +1,6 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
-@@ -58,7 +58,7 @@
+@@ -38,7 +38,7 @@
                      case "code_unused":
                        switch (timeliness) {
                          case "in_time":

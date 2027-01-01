@@ -1,28 +1,5 @@
 // Generated from spec/redemption.lyr by codegen/main.ts. Do not edit.
 
-export type ReplayByOtherClient = "reject_only" | "revoke_tokens";
-
-export type Settings = { readonly kind: "settings_of"; readonly value: ReplayByOtherClient };
-
-export const defaultSettings: Settings = { kind: "settings_of", value: "reject_only" };
-
-const unexpected = (value: never): never => {
-  throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
-};
-
-export const onOtherClientReplay = (
-  settings: Settings,
-): ReplayByOtherClient => {
-  switch (settings.kind) {
-    case "settings_of": {
-      const replayByOtherClient = settings.value;
-      return replayByOtherClient;
-    }
-    default:
-      return unexpected(settings.kind);
-  }
-};
-
 export type ClientAuthentication = "authenticated" | "unauthenticated";
 
 export type ClientMatch = "same_client" | "different_client";
@@ -37,8 +14,11 @@ export type Timeliness = "in_time" | "expired";
 
 export type Redemption = "redeem" | "report_replay" | "reject_client" | "reject_grant";
 
+const unexpected = (value: never): never => {
+  throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
+};
+
 export const decide = (
-  settings: Settings,
   clientAuthentication: ClientAuthentication,
   clientMatch: ClientMatch,
   codeStatus: CodeStatus,
@@ -80,32 +60,7 @@ export const decide = (
               return unexpected(redirectMatch);
           }
         case "different_client":
-          switch (codeStatus) {
-            case "code_unused":
-              return "reject_grant";
-            case "code_redeemed": {
-              const replayByOtherClient = ((): ReplayByOtherClient => {
-                switch (settings.kind) {
-                  case "settings_of": {
-                    const replayByOtherClient2 = settings.value;
-                    return replayByOtherClient2;
-                  }
-                  default:
-                    return unexpected(settings.kind);
-                }
-              })();
-              switch (replayByOtherClient) {
-                case "reject_only":
-                  return "reject_grant";
-                case "revoke_tokens":
-                  return "report_replay";
-                default:
-                  return unexpected(replayByOtherClient);
-              }
-            }
-            default:
-              return unexpected(codeStatus);
-          }
+          return "reject_grant";
         default:
           return unexpected(clientMatch);
       }

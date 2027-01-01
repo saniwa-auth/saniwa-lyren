@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseExport } from "./export.ts";
-import { redemption, replaceLine } from "./testdata/exports.ts";
+import { mixed, redemption, replaceLine } from "./testdata/exports.ts";
 
 const rejects = (source: string, message: RegExp): void => {
   assert.throws(() => parseExport(source), message);
 };
 
 const broken = (line: number, from: string, to: string): string =>
-  replaceLine(redemption, line, from, to);
+  replaceLine(mixed, line, from, to);
 
 const methods = "elim_sum 19 1 9 21 1 24";
 
 test("parses the redemption export", () => {
   const nodes = parseExport(redemption);
-  assert.equal(nodes.length, 132);
+  assert.equal(nodes.length, 93);
   assert.equal(nodes[0]?.line, 2);
 });
 
@@ -23,11 +23,11 @@ test("rejects an unknown header", () => {
 });
 
 test("rejects an export without an end line", () => {
-  rejects(redemption.replace("end 132 12\n", ""), /truncated export, missing end line/);
+  rejects(redemption.replace("end 93 8\n", ""), /truncated export, missing end line/);
 });
 
 test("rejects an export cut in the middle of a line", () => {
-  rejects(redemption.slice(0, redemption.indexOf("def 85") + 6), /wrong number of arguments/);
+  rejects(redemption.slice(0, redemption.indexOf("def 56") + 6), /wrong number of arguments/);
 });
 
 test("rejects an end line without a newline", () => {
@@ -35,11 +35,11 @@ test("rejects an end line without a newline", () => {
 });
 
 test("rejects a wrong node count", () => {
-  rejects(broken(134, "end 132 12", "end 131 12"), /line 134: expected "end 132 12"/);
+  rejects(broken(104, "end 102 11", "end 101 11"), /line 104: expected "end 102 11"/);
 });
 
 test("rejects a wrong declaration count", () => {
-  rejects(broken(134, "end 132 12", "end 132 11"), /line 134: expected "end 132 12"/);
+  rejects(broken(104, "end 102 11", "end 102 10"), /line 104: expected "end 102 11"/);
 });
 
 test("rejects content after the end line", () => {

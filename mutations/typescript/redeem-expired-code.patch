@@ -1,6 +1,6 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
-@@ -60,7 +60,7 @@
+@@ -40,7 +40,7 @@
                          case "in_time":
                            return "redeem";
                          case "expired":

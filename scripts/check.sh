@@ -44,7 +44,6 @@ mkdir "$work/base"
 cp -R "$root/runtime" "$work/base/runtime"
 observe "$work/base"
 (cd "$work/base/proof" && lyr check --dependent agrees.lyr)
-(cd "$work/base/proof" && lyr check --dependent agrees_default.lyr)
 
 echo "== proofs"
 mkdir "$work/proofs"
@@ -52,16 +51,6 @@ cp "$root"/spec/*.lyr "$root"/proofs/*.lyr "$work/proofs/"
 for module in "$root"/proofs/*.lyr; do
   echo "proof ${module##*/}"
   (cd "$work/proofs" && lyr check --dependent "${module##*/}")
-done
-
-echo "== setting texts"
-(cd "$work/base/runtime" && lyr check --dialect full settings_text.lyr)
-emit "$work/base/runtime" evidence "$work/cited"
-(cd "$work/proofs" && awk '$0 == "// evidence" { n++; next } { print > ("evidence_" n ".lyr") }' "$work/cited")
-[ -f "$work/proofs/evidence_1.lyr" ] || fail "the setting texts cite no theorem"
-for module in "$work"/proofs/evidence_*.lyr; do
-  cat "$module"
-  (cd "$work/proofs" && lyr check --dependent "${module##*/}") || fail "a cited theorem does not check"
 done
 
 for patch in "$root"/mutations/runtime/*.patch; do
@@ -77,19 +66,14 @@ for patch in "$root"/mutations/runtime/*.patch; do
   fi
   observe "$dir"
 
-  module=agrees code=E37
   value='(redeem|report_replay|reject_client|reject_grant)'
-  if [ "$name" = revoke-by-default ]; then
-    module=agrees_default code=E38
-    value='settings_of (reject_only|revoke_tokens)'
-  fi
   status=0
-  (cd "$dir/proof" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
+  (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
-  grep -Eq "^$module\.lyr:.*error\[$code\] .* mismatch\. Expected \($value = $value\)" "$log" ||
+  grep -Eq "^agrees\.lyr:.*error\[E37\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
-  only_error "$code" "$log" || fail "$name: the agreement check reported another error"
+  only_error E37 "$log" || fail "$name: the agreement check reported another error"
   echo "rejected: $name"
 done
 
@@ -99,10 +83,11 @@ for patch in "$root"/mutations/spec/*.patch; do
   log="$dir/proof.log"
   echo "== spec mutation $name"
   case $name in
-    redeem-used-code) module=any_setting file=reachable lemma=used_never_redeems ;;
-    keep-token-on-replay) module=any_setting file=reachable lemma=keeps_replay ;;
+    redeem-used-code) module=properties file=reachable lemma=used_never_redeems ;;
+    keep-token-on-replay) module=properties file=reachable lemma=keeps_replay ;;
     accept-replay) module=replies file=replies lemma=accepted_only_redeems ;;
     replay-before-value-checks) module=owner_mismatch file=owner_mismatch lemma=wrong_verifier_rejects ;;
+    revoke-on-other-replay) module=stranger_properties file=stranger lemma=rejecting_never_reports ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

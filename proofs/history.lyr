@@ -1,7 +1,6 @@
 let env.core.num.(nat)
 let env.core.proof.(elim)
 let env.core.universe.(type)
-let env.settings.(settings)
 let env.maps.(put)
 let env.apply.(apply)
 let env.rules.(rule)
@@ -47,11 +46,11 @@ let {pub} evolve : world -> event -> world :=
 let {pub} advance : world -> outcome -> world :=
   | w o -> elim (| (y : outcome) -> world) w (| (e : event) -> evolve w e) o
 
-let {pub} run : settings -> world -> command -> world :=
-  | g w c -> advance w (rule g w.current c).outcome
+let {pub} run : world -> command -> world :=
+  | w c -> advance w (rule w.current c).outcome
 
-let {pub} reach : settings -> (nat -> command) -> nat -> world :=
-  | g commands n ->
+let {pub} reach : (nat -> command) -> nat -> world :=
+  | commands n ->
     elim (| (k : nat) -> world) start (
-      | (k : nat) (w : world) -> run g w (commands k)
+      | (k : nat) (w : world) -> run w (commands k)
     ) n
