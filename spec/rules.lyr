@@ -3,12 +3,12 @@ let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(
-  client_authentication, client_match, code_redeemed, code_status, code_unused, decide,
+  check_redirect, client_authentication, client_match, code_redeemed, code_status, code_unused, decide,
   different_client, expired, in_time, redemption, same_client, timeliness,
 )
 let env.model.(
   accepted, code_exchanged, code_issued, code_state, command, event, grant, happened,
-  host_reused_number, invalid_client, invalid_grant, issuance, issued_token, no_event, outcome,
+  host_reused_number, invalid_client, invalid_grant, invalid_request, issuance, issued_token, no_event, outcome,
   presentation, replay_detected, reply, spent, state, time_passed, token_slot, verdict,
 )
 
@@ -32,9 +32,9 @@ let {pub} timeliness_at : nat -> nat -> timeliness :=
 let {pub} judge :
   nat -> presentation -> grant -> code_status -> redemption :=
   | now p held s ->
-    decide p.authentication (match_client p.client held.client) s p.redirect p.verifier (
-      timeliness_at now held.expires_at
-    )
+    decide p.authentication (match_client p.client held.client) s (
+      check_redirect held.version p.redirect
+    ) p.verifier (timeliness_at now held.expires_at)
 
 // The host chooses the token number, so the model has to refuse a number already in use.
 let {pub} exchange_with : state -> presentation -> grant -> outcome :=
@@ -51,7 +51,7 @@ let {pub} replay_of : presentation -> code_state -> outcome :=
 
 let {pub} answer : redemption -> state -> presentation -> grant -> code_state -> outcome :=
   | d w p held x ->
-    elim (| (y : redemption) -> outcome) (exchange_with w p held) (replay_of p x) no_event no_event d
+    elim (| (y : redemption) -> outcome) (exchange_with w p held) (replay_of p x) no_event no_event no_event d
 
 let {pub} numbered_reply : outcome -> reply :=
   | o -> elim (| (y : outcome) -> reply) host_reused_number (| (e : event) -> accepted) o
@@ -61,7 +61,9 @@ let {pub} numbered : outcome -> verdict :=
 
 let {pub} reply_for : redemption -> outcome -> reply :=
   | d o ->
-    elim (| (y : redemption) -> reply) (numbered_reply o) invalid_grant invalid_client invalid_grant d
+    elim (| (y : redemption) -> reply) (numbered_reply o) invalid_grant invalid_client invalid_grant (
+      invalid_request
+    ) d
 
 let {pub} ruled : redemption -> state -> presentation -> grant -> code_state -> verdict :=
   | d w p held x -> (reply := reply_for d (answer d w p held x), outcome := answer d w p held x)

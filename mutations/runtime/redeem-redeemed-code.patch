@@ -1,7 +1,7 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -47,7 +47,7 @@
-         | same_redirect_uri -> match v with
+@@ -50,7 +50,7 @@
+         | redirect_allowed -> match v with
            | verifier_differs -> reject_grant
            | verifier_matches -> match s with
 -            | code_redeemed -> report_replay

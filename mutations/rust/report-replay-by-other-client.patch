@@ -1,8 +1,8 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -301,7 +301,10 @@
-                 },
-                 RedirectMatch::DifferentRedirectUri => Redemption::RejectGrant,
+@@ -335,7 +335,10 @@
+                 RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
              },
 -            ClientMatch::DifferentClient => Redemption::RejectGrant,
 +            ClientMatch::DifferentClient => match code_status {

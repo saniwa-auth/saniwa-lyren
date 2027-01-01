@@ -114,9 +114,23 @@ pub enum CodeStatus {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OauthVersion {
+    Oauth20,
+    Oauth21,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RedirectMatch {
     SameRedirectUri,
     DifferentRedirectUri,
+    NoRedirectUri,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RedirectCheck {
+    RedirectAllowed,
+    RedirectMismatch,
+    RedirectMissing,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -137,12 +151,14 @@ pub enum Redemption {
     ReportReplay,
     RejectClient,
     RejectGrant,
+    RejectRequest,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Grant {
     pub client: ClientId,
     pub expires_at: Time,
+    pub version: OauthVersion,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -189,6 +205,7 @@ pub struct Issuance {
     pub code: AuthorizationCode,
     pub client: ClientId,
     pub expires_at: Time,
+    pub version: OauthVersion,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -241,6 +258,7 @@ pub enum Reply {
     InvalidClient,
     InvalidGrant,
     HostReusedNumber,
+    InvalidRequest,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -278,18 +296,33 @@ pub fn put<Key: Clone + Ord, Value: Clone>(
 }
 
 #[must_use]
+pub fn check_redirect(
+    oauth_version: &OauthVersion,
+    redirect_match: &RedirectMatch,
+) -> RedirectCheck {
+    match redirect_match {
+        RedirectMatch::SameRedirectUri => RedirectCheck::RedirectAllowed,
+        RedirectMatch::DifferentRedirectUri => RedirectCheck::RedirectMismatch,
+        RedirectMatch::NoRedirectUri => match oauth_version {
+            OauthVersion::Oauth20 => RedirectCheck::RedirectMissing,
+            OauthVersion::Oauth21 => RedirectCheck::RedirectAllowed,
+        },
+    }
+}
+
+#[must_use]
 pub fn decide(
     client_authentication: &ClientAuthentication,
     client_match: &ClientMatch,
     code_status: &CodeStatus,
-    redirect_match: &RedirectMatch,
+    redirect_check: &RedirectCheck,
     verifier_match: &VerifierMatch,
     timeliness: &Timeliness,
 ) -> Redemption {
     match client_authentication {
         ClientAuthentication::Authenticated => match client_match {
-            ClientMatch::SameClient => match redirect_match {
-                RedirectMatch::SameRedirectUri => match verifier_match {
+            ClientMatch::SameClient => match redirect_check {
+                RedirectCheck::RedirectAllowed => match verifier_match {
                     VerifierMatch::VerifierMatches => match code_status {
                         CodeStatus::CodeUnused => match timeliness {
                             Timeliness::InTime => Redemption::Redeem,
@@ -299,7 +332,8 @@ pub fn decide(
                     },
                     VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
                 },
-                RedirectMatch::DifferentRedirectUri => Redemption::RejectGrant,
+                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                RedirectCheck::RedirectMissing => Redemption::RejectRequest,
             },
             ClientMatch::DifferentClient => Redemption::RejectGrant,
         },
@@ -331,9 +365,11 @@ pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
             codes: put(
                 &state.codes,
                 &issuance.code,
-                &CodeState::Unused(
-                    Grant { client: issuance.client.clone(), expires_at: issuance.expires_at },
-                ),
+                &CodeState::Unused(Grant {
+                    client: issuance.client.clone(),
+                    expires_at: issuance.expires_at,
+                    version: issuance.version,
+                }),
             ),
             tokens: state.tokens.clone(),
         }),
@@ -429,6 +465,7 @@ pub fn answer(
         Redemption::ReportReplay => replay_of(presentation, code_state),
         Redemption::RejectClient => Outcome::NoEvent,
         Redemption::RejectGrant => Outcome::NoEvent,
+        Redemption::RejectRequest => Outcome::NoEvent,
     }
 }
 
@@ -452,6 +489,7 @@ pub fn reply_for(redemption: &Redemption, outcome: &Outcome) -> Reply {
         Redemption::ReportReplay => Reply::InvalidGrant,
         Redemption::RejectClient => Reply::InvalidClient,
         Redemption::RejectGrant => Reply::InvalidGrant,
+        Redemption::RejectRequest => Reply::InvalidRequest,
     }
 }
 
@@ -489,19 +527,23 @@ pub fn present_at(state: &State, presentation: &Presentation, code_state: &CodeS
                 ClientAuthentication::Authenticated => {
                     let client_match = match_client(&presentation.client, &grant.client);
                     match client_match {
-                        ClientMatch::SameClient => match presentation.redirect {
-                            RedirectMatch::SameRedirectUri => match presentation.verifier {
-                                VerifierMatch::VerifierMatches => {
-                                    let timeliness = timeliness_at(&state.clock, &grant.expires_at);
-                                    match timeliness {
-                                        Timeliness::InTime => Redemption::Redeem,
-                                        Timeliness::Expired => Redemption::RejectGrant,
+                        ClientMatch::SameClient => {
+                            let redirect_check = check_redirect(&grant.version, &presentation.redirect);
+                            match redirect_check {
+                                RedirectCheck::RedirectAllowed => match presentation.verifier {
+                                    VerifierMatch::VerifierMatches => {
+                                        let timeliness = timeliness_at(&state.clock, &grant.expires_at);
+                                        match timeliness {
+                                            Timeliness::InTime => Redemption::Redeem,
+                                            Timeliness::Expired => Redemption::RejectGrant,
+                                        }
                                     }
-                                }
-                                VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                            },
-                            RedirectMatch::DifferentRedirectUri => Redemption::RejectGrant,
-                        },
+                                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
+                                },
+                                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                                RedirectCheck::RedirectMissing => Redemption::RejectRequest,
+                            }
+                        }
                         ClientMatch::DifferentClient => Redemption::RejectGrant,
                     }
                 }
@@ -514,13 +556,17 @@ pub fn present_at(state: &State, presentation: &Presentation, code_state: &CodeS
                 ClientAuthentication::Authenticated => {
                     let client_match2 = match_client(&presentation.client, &spent.granted.client);
                     match client_match2 {
-                        ClientMatch::SameClient => match presentation.redirect {
-                            RedirectMatch::SameRedirectUri => match presentation.verifier {
-                                VerifierMatch::VerifierMatches => Redemption::ReportReplay,
-                                VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                            },
-                            RedirectMatch::DifferentRedirectUri => Redemption::RejectGrant,
-                        },
+                        ClientMatch::SameClient => {
+                            let redirect_check2 = check_redirect(&spent.granted.version, &presentation.redirect);
+                            match redirect_check2 {
+                                RedirectCheck::RedirectAllowed => match presentation.verifier {
+                                    VerifierMatch::VerifierMatches => Redemption::ReportReplay,
+                                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
+                                },
+                                RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                                RedirectCheck::RedirectMissing => Redemption::RejectRequest,
+                            }
+                        }
                         ClientMatch::DifferentClient => Redemption::RejectGrant,
                     }
                 }

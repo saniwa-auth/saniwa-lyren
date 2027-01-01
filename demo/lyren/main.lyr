@@ -20,7 +20,7 @@ let env.form
 let env.grant
 let env.grant.(
   access, client_refused, code, exchange_result, grant_refused, issued, presentation,
-  replayed,
+  replayed, request_refused,
 )
 let env.login
 let env.login.(login, signed_in)
@@ -735,8 +735,9 @@ let authentication_of : str -> str -> str -> client_authentication :=
       | _            -> unauthenticated
 
 let refusal : exchange_result -> json / alloc, fail oom :=
-  | client_refused -> unchanged (client_challenge ())
-  | _              -> unchanged (reply.oauth_error 400 "invalid_grant" nil)
+  | client_refused  -> unchanged (client_challenge ())
+  | request_refused -> unchanged (reply.oauth_error 400 "invalid_request" nil)
+  | _               -> unchanged (reply.oauth_error 400 "invalid_grant" nil)
 
 let exchange :
   token_request -> str -> ref instant -> ref json -> json / alloc, fail oom :=
@@ -799,9 +800,10 @@ let redeemed :
             ) (ref until);
             outcome (cons (row, nil)) (reply.oauth_error 400 "invalid_grant" nil)
           )
-          | replayed none  -> refusal grant_refused
-          | client_refused -> refusal client_refused
-          | grant_refused  -> refusal grant_refused
+          | replayed none   -> refusal grant_refused
+          | client_refused  -> refusal client_refused
+          | grant_refused   -> refusal grant_refused
+          | request_refused -> refusal request_refused
       )
       | _                      -> broken ()
 

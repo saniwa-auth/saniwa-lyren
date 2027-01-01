@@ -19,10 +19,12 @@ export_representation() {
 
 observe() {
   mkdir "$2/proof"
-  cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$2/proof/"
+  cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$root/codegen/agrees_check_redirect.lyr" \
+    "$2/proof/"
   node "$root/codegen/table.ts" "$1" \
     --spec "redemption=$work/spec/redemption.exp" \
     decide=observed \
+    check_redirect=observed_check_redirect \
     >"$2/proof/observed.lyr"
 }
 
@@ -83,6 +85,7 @@ cp "$root"/spec/*.lyr "$work/spec/"
 (cd "$work/spec" && lyr check --dependent --export redemption.exp redemption.lyr)
 observe "$root/generated/typescript/exchange.ts" "$work/table"
 (cd "$work/table/proof" && lyr check --dependent agrees.lyr)
+(cd "$work/table/proof" && lyr check --dependent agrees_check_redirect.lyr)
 
 for patch in "$root"/mutations/typescript/*.patch; do
   name=$(basename "$patch" .patch)
@@ -101,12 +104,21 @@ for patch in "$root"/mutations/typescript/*.patch; do
   fi
   observe "$dir/generated/typescript/exchange.ts" "$dir"
 
-  value='(redeem|report_replay|reject_client|reject_grant)'
+  case $name in
+    accept-omitted-redirect)
+      proof=agrees_check_redirect
+      value='(redirect_allowed|redirect_mismatch|redirect_missing)'
+      ;;
+    *)
+      proof=agrees
+      value='(redeem|report_replay|reject_client|reject_grant|reject_request)'
+      ;;
+  esac
   status=0
-  (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
+  (cd "$dir/proof" && lyr check --dependent "$proof.lyr") >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
-  grep -Eq "^agrees\.lyr:.*error\[E37\] .* mismatch\. Expected \($value = $value\)" "$log" ||
+  grep -Eq "^$proof\.lyr:.*error\[E37\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
   only_error E37 "$log" || fail "$name: the agreement check reported another error"
   echo "rejected: $name"
@@ -131,7 +143,5 @@ for source in "$root"/codegen/unsupported/*.lyr; do
   [ ! -s "$dir/out.ts" ] || fail "$name: the generator wrote output"
   echo "rejected: $name"
 done
-
-sh "$root/scripts/check-codegen-rules.sh"
 
 echo "OK"

@@ -1,14 +1,14 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -44,26 +44,26 @@
+@@ -70,29 +70,29 @@
    | a m s u v t ->
      elim (| (a0 : client_authentication) -> redemption) (
        elim (| (m0 : client_match) -> redemption) (
--        elim (| (u0 : redirect_match) -> redemption) (
+-        elim (| (u0 : redirect_check) -> redemption) (
 -          elim (| (v0 : verifier_match) -> redemption) (
 -            elim (| (s0 : code_status) -> redemption) (
 +        elim (| (s0 : code_status) -> redemption) (
-+          elim (| (u0 : redirect_match) -> redemption) (
++          elim (| (u0 : redirect_check) -> redemption) (
 +            elim (| (v0 : verifier_match) -> redemption) (
                elim (| (t0 : timeliness) -> redemption) redeem (
                  // RFC 6749 section 4.1.2: an authorization code expires.
@@ -28,10 +28,16 @@
 +            // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
              reject_grant
 -          ) v
++          ) (
++            // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
++            reject_request
 +          ) u
          ) (
 -          // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
 -          reject_grant
+-        ) (
+-          // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
+-          reject_request
 -        ) u
 +          // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
 +          report_replay

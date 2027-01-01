@@ -1,9 +1,9 @@
 let env.core.proof.(refl)
-let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
+let env.redemption.(authenticated, oauth_2_1, same_redirect_uri, verifier_matches)
 let env.model.(active, command, exchange_code, issue_code, token_of)
 let env.history.(replayed, run, start, world)
 
-let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
+let issue : command := issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_1)
 
 let by_owner : command :=
   exchange_code (
