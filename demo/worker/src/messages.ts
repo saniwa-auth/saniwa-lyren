@@ -24,6 +24,11 @@ export type Messages = {
   readonly documentationUrl: string;
   readonly sourceCode: string;
 
+  readonly signedInAs: (name: string) => string;
+  readonly signOut: string;
+  readonly signedOutTitle: string;
+  readonly signedOutText: string;
+
   readonly resultTitle: string;
   readonly codeReceived: string;
   readonly codeLabel: string;
@@ -103,6 +108,11 @@ export const messages: Readonly<Record<Language, Messages>> = {
     documentationUrl: "https://saniwa.kosui.me/ja/",
     sourceCode: "ソースコード",
 
+    signedInAs: (name) => `${name} としてログインしています。`,
+    signOut: "ログアウト",
+    signedOutTitle: "ログアウトの完了",
+    signedOutText: "クライアントと IdP からログアウトしました。",
+
     resultTitle: "認可の結果",
     codeReceived: "IdP から認可コードを受け取りました。クライアントは、まだコードを交換していません。",
     codeLabel: "認可コード",
@@ -141,7 +151,7 @@ export const messages: Readonly<Record<Language, Messages>> = {
     exchangeRefused: (refusal) => html`IdP が交換を拒否しました: ${refusal}`,
     wrongVerifier: "code_verifier が一致しないため拒否されました。この要求では、コードは使用済みになりません。",
     codeLost:
-      "コードの期限が切れているか、コードが既に使用されています。ボタンを2回押した場合も、2回目の要求は使用済みのコードの再送になります。使用済みのコードが再送されると、IdP はそのコードで発行したアクセストークンを失効させます。",
+      "コードの期限が切れているか、コードが既に使用されているか、ログアウトで失効しています。ボタンを2回押した場合も、2回目の要求は使用済みのコードの再送になります。使用済みのコードが再送されると、IdP はそのコードで発行したアクセストークンを失効させます。",
     unreadable:
       "IdP の応答を確認できませんでした。コードは使用済みになっている可能性があります。最初からやり直してください。",
 
@@ -197,6 +207,11 @@ export const messages: Readonly<Record<Language, Messages>> = {
     documentationUrl: "https://saniwa.kosui.me/",
     sourceCode: "Source code",
 
+    signedInAs: (name) => `You are signed in as ${name}.`,
+    signOut: "Sign out",
+    signedOutTitle: "Signed out",
+    signedOutText: "You are signed out of the client and the IdP.",
+
     resultTitle: "Authorization result",
     codeReceived: "The client received an authorization code from the IdP. It has not exchanged the code yet.",
     codeLabel: "Authorization code",
@@ -235,7 +250,7 @@ export const messages: Readonly<Record<Language, Messages>> = {
     exchangeRefused: (refusal) => html`The IdP refused the exchange: ${refusal}`,
     wrongVerifier: "It was refused because the code_verifier does not match. This request does not use up the code.",
     codeLost:
-      "The code has expired or has already been used. If the button was pressed twice, the second request also sends a used code. When a used code is sent again, the IdP revokes the access token issued for the code.",
+      "The code has expired, has already been used, or was revoked by a sign-out. If the button was pressed twice, the second request also sends a used code. When a used code is sent again, the IdP revokes the access token issued for the code.",
     unreadable:
       "The IdP's response could not be confirmed. The code may already have been used. Start again from the beginning.",
 

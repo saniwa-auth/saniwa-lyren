@@ -1,7 +1,15 @@
 import * as oauth from "oauth4webapi";
 import type { Language } from "../language.ts";
 import type { CodeReceived, Exchanged } from "./domain/attempt.ts";
-import type { AccessToken, AuthorizationState, CodeVerifier, Nonce, Prompt } from "./domain/brand.ts";
+import type {
+  AccessToken,
+  AuthorizationState,
+  CodeVerifier,
+  IdToken,
+  LogoutState,
+  Nonce,
+  Prompt,
+} from "./domain/brand.ts";
 
 export type Provider = {
   readonly issuer: string;
@@ -12,6 +20,8 @@ export type Provider = {
 export const client: oauth.Client = { client_id: "demo-client" };
 
 export const redirectUri = (issuer: string): string => `${issuer}/client/callback`;
+
+export const signedOutUri = (issuer: string): string => `${issuer}/client/signed-out`;
 
 const transport = (provider: Provider) => ({
   [oauth.customFetch]: <Method, Body>(url: string, options: oauth.CustomFetchOptions<Method, Body>) =>
@@ -53,6 +63,26 @@ export const authorizationUrl = async (
     code_challenge_method: "S256",
     ui_locales: language,
     ...(prompt === undefined ? {} : { prompt }),
+  }).toString();
+  return url.href;
+};
+
+export const logoutUrl = async (
+  provider: Provider,
+  language: Language,
+  returning: Readonly<{ hint: IdToken; state: LogoutState }> | undefined,
+): Promise<string> => {
+  const server = await discover(provider);
+  const url = new URL(server.end_session_endpoint ?? "");
+  url.search = new URLSearchParams({
+    ...(returning === undefined
+      ? {}
+      : {
+          id_token_hint: returning.hint,
+          post_logout_redirect_uri: signedOutUri(provider.issuer),
+          state: returning.state,
+        }),
+    ui_locales: language,
   }).toString();
   return url.href;
 };

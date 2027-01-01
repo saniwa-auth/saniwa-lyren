@@ -61,6 +61,13 @@ const keepSetup = (sql: Sql, name: string, value: string): void => {
   sql.all("INSERT OR IGNORE INTO rows (tbl, key, value, expires_at) VALUES ('setup', ?, ?, NULL)", name, value);
 };
 
+export const loadSourceKey = async (sql: Sql): Promise<CryptoKey> => {
+  // A provider that was set up before has the signing key and not this secret.
+  keepSetup(sql, "source_secret", randomValue());
+  const secret = new TextEncoder().encode(storedSetup(sql, "source_secret") ?? "");
+  return crypto.subtle.importKey("raw", secret, keyed, false, ["sign"]);
+};
+
 export const loadSetup = async (sql: Sql): Promise<Setup> => {
   if (storedSetup(sql, "signing_key") === undefined) {
     const pair = await crypto.subtle.generateKey(
@@ -74,8 +81,6 @@ export const loadSetup = async (sql: Sql): Promise<Setup> => {
       keepSetup(sql, "client_secret", randomValue());
     });
   }
-  // A provider that was set up before has the signing key and not this secret.
-  keepSetup(sql, "source_secret", randomValue());
   const jwk = JSON.parse(storedSetup(sql, "signing_key") ?? "") as JsonWebKey & { kid: string; n: string; e: string };
   return {
     clientSecretDigest: await sha256(storedSetup(sql, "client_secret") ?? ""),
@@ -84,12 +89,6 @@ export const loadSetup = async (sql: Sql): Promise<Setup> => {
     e: jwk.e,
     signingKey: await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["sign"]),
     verifyKey: await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e }, algorithm, false, ["verify"]),
-    sourceKey: await crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(storedSetup(sql, "source_secret") ?? ""),
-      keyed,
-      false,
-      ["sign"],
-    ),
+    sourceKey: await loadSourceKey(sql),
   };
 };

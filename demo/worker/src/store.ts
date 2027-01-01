@@ -70,6 +70,10 @@ const makeRoom = (sql: Sql, table: string): void => {
   );
 };
 
+export const deleteRow = (sql: Sql, table: string, key: string): void => {
+  sql.all("DELETE FROM rows WHERE tbl = ? AND key = ?", table, key);
+};
+
 // Must run in a transaction, so that going over a limit writes nothing.
 export const applyWrites = (
   sql: Sql,

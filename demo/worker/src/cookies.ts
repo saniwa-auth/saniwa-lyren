@@ -1,12 +1,15 @@
 // The same as cookie_prefix in demo/lyren/shared.lyr.
 export const loginCookiePrefix = "__Host-lyren_login_";
 export const clientCookiePrefix = "__Host-lyren_client_";
+export const clientSessionCookiePrefix = `${clientCookiePrefix}session=`;
+export const signOutCookiePrefix = `${clientCookiePrefix}logout=`;
 // The same as session_cookie in demo/lyren/shared.lyr. The = keeps a longer name out.
 export const sessionCookiePrefix = "__Host-lyren_session=";
 
 // The client never gets the cookies of the provider, and the provider never those of the client.
 export const providerCookiePrefixes = [loginCookiePrefix, sessionCookiePrefix] as const;
-export const clientCookiePrefixes = [clientCookiePrefix] as const;
+// A cookie counts for the first prefix that fits it, so the shortest comes last.
+export const clientCookiePrefixes = [clientSessionCookiePrefix, signOutCookiePrefix, clientCookiePrefix] as const;
 
 const allPrefixes = [...providerCookiePrefixes, ...clientCookiePrefixes];
 

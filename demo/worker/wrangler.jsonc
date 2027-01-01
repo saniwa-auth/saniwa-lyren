@@ -15,11 +15,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "PROVIDER", "class_name": "Provider" },
-      { "name": "HASHER", "class_name": "Hasher" }
+      { "name": "HASHER", "class_name": "Hasher" },
+      { "name": "CLIENT", "class_name": "Client" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Provider"] },
-    { "tag": "v2", "new_sqlite_classes": ["Hasher"] }
+    { "tag": "v2", "new_sqlite_classes": ["Hasher"] },
+    { "tag": "v3", "new_sqlite_classes": ["Client"] }
   ]
 }

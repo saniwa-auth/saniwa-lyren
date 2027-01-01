@@ -10,7 +10,7 @@ import { handle, type Host } from "../worker/src/provider.ts";
 import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
 import { Browser, forgetSession, signInWith, type Page } from "./browser.ts";
 import * as relying from "./client.ts";
-import { core, database, hashing } from "./harness.ts";
+import { clientStore, core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 
@@ -30,7 +30,8 @@ beforeEach(async () => {
   now = Date.now();
   host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   const provider = (request: Request): Promise<Response> => handle(request, host);
-  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
+  const { sessions } = await clientStore();
+  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now, sessions };
   limiter = { limit: async () => ({ success: true }) };
   send = (request) =>
     enter(request, { limiter, client: (forwarded) => handleClient(forwarded, context), provider });

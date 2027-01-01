@@ -1,29 +1,50 @@
 import * as oauth from "oauth4webapi";
-import { clientCookiePrefix as prefix } from "../cookies.ts";
-import { sha256 } from "../crypto.ts";
+import { clientCookiePrefix as prefix, clientSessionCookiePrefix, signOutCookiePrefix } from "../cookies.ts";
+import { randomValue, sha256 } from "../crypto.ts";
 import { failure, redirect } from "../html.ts";
 import { headerLanguage, parseLanguage, type Language } from "../language.ts";
 import { limits, readBody } from "../provider.ts";
+import { siteKey } from "../rate.ts";
 import { Attempt, type Command } from "./domain/attempt.ts";
 import {
   AccessToken,
   AttemptId,
   AuthorizationCode,
   AuthorizationState,
+  ClientSessionId,
   CodeVerifier,
+  IdToken,
   Instant,
+  LogoutState,
   Nonce,
   Prompt,
+  Sid,
+  Subject,
 } from "./domain/brand.ts";
-import { authorizationUrl, client, discover, exchange, userInfo, type Provider } from "./relying-party.ts";
+import { ClientSession, SignOut, type Leaving } from "./domain/session.ts";
+import {
+  authorizationUrl,
+  client,
+  discover,
+  exchange,
+  logoutUrl,
+  userInfo,
+  type Provider,
+  type Tokens,
+} from "./relying-party.ts";
 import * as screens from "./screens.ts";
+import type { Sessions } from "./sessions.ts";
 
-export type Context = Provider & { readonly now: () => number };
+export type Context = Provider & { readonly now: () => number; readonly sessions: Sessions };
 
 // Fewer than the entry passes on, so none of the kept attempts is dropped there.
 const keptAttempts = 8;
 
 const attributes = "Path=/; Secure; HttpOnly; SameSite=Lax";
+
+const sessionName = clientSessionCookiePrefix.slice(0, -1);
+
+const signOutName = signOutCookiePrefix.slice(0, -1);
 
 const pairs = (request: Request): [string, string][] =>
   (request.headers.get("cookie") ?? "").split(";").map((part) => {
@@ -44,18 +65,33 @@ const kept = (id: AttemptId, attempt: Attempt): string =>
 const overflow = (request: Request): string[] => {
   const names = pairs(request)
     .map(([name]) => name)
-    .filter((name) => name.startsWith(prefix));
+    .filter((name) => name.startsWith(prefix) && AttemptId(name.slice(prefix.length)) !== undefined);
   return names.slice(0, Math.max(0, names.length - keptAttempts + 1)).map((name) => `${name}=; ${attributes}; Max-Age=0`);
 };
 
 const removed = (id: AttemptId): string => `${prefix}${id}=; ${attributes}; Max-Age=0`;
 
-const find = (request: Request, id: AttemptId): Attempt | undefined => {
+const only = (request: Request, wanted: string): string | undefined => {
   const [value, second] = pairs(request)
-    .filter(([name]) => name === `${prefix}${id}`)
+    .filter(([name]) => name === wanted)
     .map(([, value]) => value);
-  return value === undefined || second !== undefined ? undefined : Attempt.restore(value.split("."));
+  return second === undefined ? value : undefined;
 };
+
+const find = (request: Request, id: AttemptId): Attempt | undefined => {
+  const value = only(request, `${prefix}${id}`);
+  return value === undefined ? undefined : Attempt.restore(value.split("."));
+};
+
+const keptSession = (id: ClientSessionId): string =>
+  `${sessionName}=${id}; ${attributes}; Max-Age=${ClientSession.idleLifetime}`;
+
+const removedSession = `${sessionName}=; ${attributes}; Max-Age=0`;
+
+const keptSignOut = (leaving: Leaving): string =>
+  `${signOutName}=${SignOut.fields(leaving).join(".")}; ${attributes}; Max-Age=600`;
+
+const removedSignOut = `${signOutName}=; ${attributes}; Max-Age=0`;
 
 const instant = (context: Context): Instant => Instant(Math.floor(context.now() / 1000)) as Instant;
 
@@ -73,8 +109,15 @@ const readForm = async (request: Request): Promise<URLSearchParams | undefined> 
 
 const chosen = (request: Request, named: unknown): Language => parseLanguage(named) ?? headerLanguage(request);
 
-const home = async (request: Request): Promise<Response> =>
-  screens.home(chosen(request, new URL(request.url).searchParams.get("lang")));
+const home = async (request: Request, context: Context): Promise<Response> => {
+  const language = chosen(request, new URL(request.url).searchParams.get("lang"));
+  const id = ClientSessionId(only(request, sessionName));
+  if (id === undefined) return screens.home(language);
+  const session = await context.sessions.resume(id, instant(context));
+  return session === undefined
+    ? screens.home(language, undefined, { cookies: [removedSession] })
+    : screens.home(language, session.subject, { cookies: [keptSession(id)] });
+};
 
 const start = async (request: Request, context: Context): Promise<Response> => {
   const form = await readForm(request);
@@ -135,10 +178,27 @@ const operate = async (request: Request, context: Context): Promise<Response> =>
   }
   const command = Attempt.command(attempt, form.get("operation"));
   if (command === undefined) return screens.problem(400, attempt.language, "notPossible");
-  return within(attempt, () => perform(context, id, command));
+  return within(attempt, () => perform(request, context, id, command));
 };
 
-const perform = async (context: Context, id: AttemptId, command: Command): Promise<Response> => {
+// The exchange has used the code, so a failure here only leaves the client signed out.
+const established = async (request: Request, context: Context, tokens: Tokens): Promise<string[]> => {
+  const subject = Subject(tokens.claims.sub);
+  const sid = Sid(tokens.claims["sid"]);
+  const idToken = IdToken(tokens.idToken);
+  if (!tokens.signatureVerified || subject === undefined || sid === undefined || idToken === undefined) return [];
+  const id = ClientSessionId(randomValue()) as ClientSessionId;
+  const previous = ClientSessionId(only(request, sessionName));
+  const session = ClientSession.start(subject, sid, idToken, instant(context));
+  try {
+    await context.sessions.establish(previous, id, session, siteKey(request.headers.get("cf-connecting-ip")));
+  } catch {
+    return [];
+  }
+  return [keptSession(id)];
+};
+
+const perform = async (request: Request, context: Context, id: AttemptId, command: Command): Promise<Response> => {
   const { language } = command.attempt;
   const server = await discover(context);
   const verifier = command.operation === "wrong_verifier" ? oauth.generateRandomCodeVerifier() : command.attempt.verifier;
@@ -158,7 +218,29 @@ const perform = async (context: Context, id: AttemptId, command: Command): Promi
   }
   const done = Attempt.redeem(command.attempt, accessToken);
   const info = await userInfo(context, server, accessToken, answer.tokens.claims.sub);
-  return screens.exchanged(id, done, answer.tokens, info, { cookies: [kept(id, done)] });
+  const session = await established(request, context, answer.tokens);
+  return screens.exchanged(id, done, answer.tokens, info, { cookies: [kept(id, done), ...session] });
+};
+
+const signOut = async (request: Request, context: Context): Promise<Response> => {
+  const form = await readForm(request);
+  if (form === undefined) return failure(413, headerLanguage(request));
+  const language = chosen(request, form.get("lang"));
+  const id = ClientSessionId(only(request, sessionName));
+  const ended = id === undefined ? undefined : await context.sessions.end(id, instant(context));
+  // Without a session there is no hint, and the provider still asks before it ends its own.
+  if (ended === undefined) return redirect(await logoutUrl(context, language, undefined), [removedSession]);
+  const state = LogoutState(oauth.generateRandomState()) as LogoutState;
+  const location = await logoutUrl(context, language, { hint: ended.idToken, state });
+  return redirect(location, [removedSession, keptSignOut(SignOut.start(language, state))]);
+};
+
+const signedOut = async (request: Request): Promise<Response> => {
+  const requested = SignOut.restore(only(request, signOutName)?.split(".") ?? []);
+  const returned = LogoutState(new URL(request.url).searchParams.get("state"));
+  const left = requested === undefined ? undefined : SignOut.finish(requested, returned);
+  if (left?.kind !== "ok") return redirect("/");
+  return screens.signedOut(left.value.language, { cookies: [removedSignOut] });
 };
 
 const routes = {
@@ -166,6 +248,8 @@ const routes = {
   "/client/start": { method: "POST", run: start },
   "/client/callback": { method: "GET", run: callback },
   "/client/exchange": { method: "POST", run: operate },
+  "/client/logout": { method: "POST", run: signOut },
+  "/client/signed-out": { method: "GET", run: signedOut },
 } as const;
 
 export const isClientPath = (path: string): boolean =>

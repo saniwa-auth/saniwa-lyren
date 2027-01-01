@@ -100,7 +100,7 @@ let {pub} answer :
     | unexpired -> match held.progress with
       | awaiting_answer -> (
         match decision with
-          | signout_canceled  -> some (staying (left_as held kept_signed_in))
+          | signout_canceled  -> some (canceled held (ref current) now)
           | signout_confirmed -> confirmed held current_key current now
       )
       | signout_done      -> (
@@ -114,9 +114,20 @@ let {pub} answer :
       )
       | kept_signed_in  -> (
         match decision with
-          | signout_canceled  -> some (staying (left_as held kept_signed_in))
+          | signout_canceled  -> some (canceled held (ref current) now)
           | signout_confirmed -> none
       )
+
+let canceled :
+  ref confirmation -> ref (option session) -> ref instant ->
+    signout_answer / alloc, fail oom :=
+  | held current now -> match session.signed_in_subject current now with
+    | some _ -> staying (left_as held kept_signed_in)
+    | none   -> nothing_left (
+      restore (copy_browser (ref held.browser)) (copy_session (ref held.target)) stays (
+        copy_instant (ref held.expires_at)
+      ) kept_signed_in (locale.copy_language (ref held.language))
+    )
 
 let left_as : ref confirmation -> signout_progress -> confirmation / alloc, fail oom :=
   | held progress -> moved held progress (copy_session (ref held.target))

@@ -332,6 +332,25 @@ describe("workerd", () => {
     assert.equal((await client.userinfo(send, access)).status, 401);
   });
 
+  test("the session of the client, and a sign-out from it through its Durable Object", async () => {
+    const browser = newBrowser();
+    const signIn = await browser.press(await browser.open("/"), "Start the demo");
+    await browser.press(await browser.press(await signInWith(browser, signIn), "Allow"), "Exchange the code");
+    await stopServer();
+    await startServer();
+    const home = await browser.open("/?lang=en");
+    assert.match(home.body, /<p>You are signed in as hanako\.<\/p>/, home.body);
+
+    const asked = await browser.press(home, "Sign out");
+    assert.equal(asked.url.pathname, "/logout", asked.body);
+    const done = await browser.press(asked, "Sign out");
+    assert.equal(done.url.pathname, "/client/signed-out", done.body);
+    assert.match(done.body, /<h1>Signed out<\/h1><p>You are signed out of the client and the IdP\.<\/p>/);
+    const after = await browser.follow(done, "Back to the start");
+    assert.ok(!after.body.includes("You are signed in as"), after.body);
+    assert.equal((await browser.press(after, "Start the demo")).url.pathname, "/authorize");
+  });
+
   test("refusals", async () => {
     const mine = await client.start(send);
     const other = await client.start(send);

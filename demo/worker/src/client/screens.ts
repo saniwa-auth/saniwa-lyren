@@ -2,7 +2,7 @@ import { html, screen, type Html, type ScreenOptions } from "../html.ts";
 import type { Language } from "../language.ts";
 import { messages } from "../messages.ts";
 import { Attempt, type CodeReceived, type Exchanged, type Operation } from "./domain/attempt.ts";
-import type { AttemptId, Instant } from "./domain/brand.ts";
+import type { AttemptId, Instant, Subject } from "./domain/brand.ts";
 import { client, redirectUri, type Refusal, type Tokens, type UserInfo } from "./relying-party.ts";
 
 const button = (label: string, main: boolean): Html =>
@@ -35,7 +35,13 @@ const abbreviated = (value: string): string => `${value.slice(0, 8)}...`;
 
 const startAgain = (language: Language): Html => link(`/?lang=${language}`, messages[language].backToStart);
 
-export const home = (language: Language): Response => {
+const signedInAs = (language: Language, subject: Subject): Html => {
+  const words = messages[language];
+  const signOut = form("/client/logout", [hidden("lang", language)], button(words.signOut, false));
+  return html`<p>${words.signedInAs(subject)}</p><div class="actions">${signOut}</div>`;
+};
+
+export const home = (language: Language, subject?: Subject, options: ScreenOptions = {}): Response => {
   const words = messages[language];
   const unregistered = new URLSearchParams({
     response_type: "code",
@@ -51,7 +57,7 @@ export const home = (language: Language): Response => {
     200,
     language,
     words.homeTitle,
-    html`<p>${words.homeIntroduction}</p><ol>${steps}</ol>
+    html`${subject === undefined ? "" : signedInAs(language, subject)}<p>${words.homeIntroduction}</p><ol>${steps}</ol>
 <div class="actions">${form("/client/start", [hidden("lang", language)], button(words.startDemo, true))}${form("/client/start", [hidden("lang", language), hidden("prompt", "login")], button(words.startAsAnother, false))}</div>
 <p>${words.signedInSkips}</p>
 <h2>${words.unregisteredTitle}</h2>
@@ -59,8 +65,14 @@ export const home = (language: Language): Response => {
 ${link(`/authorize?${unregistered}`, words.unregisteredLink)}
 <h2>${words.relatedTitle}</h2>
 <ul><li><a href="${words.documentationUrl}" hreflang="${language}">${words.documentation}</a></li><li><a href="https://github.com/saniwa-auth/saniwa-lyren">${words.sourceCode}</a></li></ul>`,
-    { languageSwitch: true },
+    { ...options, languageSwitch: true },
   );
+};
+
+export const signedOut = (language: Language, options: ScreenOptions): Response => {
+  const words = messages[language];
+  return screen(200, language, words.signedOutTitle, html`<p>${words.signedOutText}</p>
+${startAgain(language)}`, options);
 };
 
 const expiry = (attempt: CodeReceived, now: Instant): Html => {

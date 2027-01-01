@@ -9,7 +9,7 @@ import { handle, type Host } from "../worker/src/provider.ts";
 import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/src/store.ts";
 import { Browser, signInWith, type Page } from "./browser.ts";
 import * as client from "./client.ts";
-import { core, database, hashing } from "./harness.ts";
+import { clientStore, core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 let sql: Sql;
@@ -756,11 +756,14 @@ describe("the session in the demo client", () => {
   let seenByProvider: (string | null)[];
   let browser: Browser;
 
-  beforeEach(() => {
+  let context: Context;
+
+  beforeEach(async () => {
     seenByClient = [];
     seenByProvider = [];
     const provider = (request: Request): Promise<Response> => handle(request, host);
-    const context: Context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
+    const { sessions } = await clientStore();
+    context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now, sessions };
     browser = new Browser(
       (request) =>
         enter(request, {
@@ -816,7 +819,7 @@ describe("the session in the demo client", () => {
           headers: { origin: issuer, "content-type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ lang: "en", prompt: sent }).toString(),
         }),
-        { issuer, secret: async () => "", idp: (request) => handle(request, host), now: () => now },
+        { ...context, secret: async () => "" },
       );
       assert.equal(new URL(response.headers.get("location") ?? "").searchParams.get("prompt"), passed, sent);
     }

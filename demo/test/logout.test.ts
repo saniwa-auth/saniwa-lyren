@@ -499,6 +499,31 @@ describe("the end session endpoint", () => {
     assert.equal(await title(await confirm(asked, session)), "Signed out");
   });
 
+  test("a cancel after the session has ended elsewhere completes, and does not redirect", async () => {
+    const { session, id_token } = await signedIn();
+    const asked = await confirmation(await leave(full(id_token), session));
+    const other = await confirmation(await leave(full(id_token), session));
+    assert.equal((await confirm(other, session)).status, 303);
+    for (let press = 0; press < 2; press++) {
+      const response = await confirm(asked, session, "cancel");
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("location"), null);
+      assert.match(await response.text(), /<h1>Signed out<\/h1><p>You are signed out of the IdP\.<\/p>/);
+    }
+    await assertRefused(await confirm(asked, session), "a sign-out after the cancel");
+  });
+
+  test("a second cancel completes when the session has expired since the first", async () => {
+    const { session, id_token } = await signedIn();
+    now += 86_000_000;
+    const asked = await confirmation(await leave(full(id_token), session));
+    assert.equal(await title(await confirm(asked, session, "cancel")), "Sign-out canceled");
+    now += 500_000;
+    const response = await confirm(asked, session, "cancel");
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(await title(response), "Signed out");
+  });
+
   test("the answer needs the cookie and the binding of its request, and comes in time", async () => {
     const { session } = await signedIn();
     const asked = await confirmation(await leave({}, session));

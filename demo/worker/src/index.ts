@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import abi from "../generated/idp.abi.json" with { type: "json" };
 import module from "../generated/idp.wasm";
 import { handleClient } from "./client/app.ts";
+import { loadSessions, type Sessions } from "./client/sessions.ts";
 import { loadCore } from "./core.ts";
 import { fromBase64url, loadSetup, readClientSecret } from "./crypto.ts";
 import { enter, type Limiter } from "./entry.ts";
@@ -14,6 +15,10 @@ type Env = {
   readonly HASHER: {
     idFromName(name: string): unknown;
     get(id: unknown): { derive(input: Derivation): Promise<Uint8Array> };
+  };
+  readonly CLIENT: {
+    idFromName(name: string): unknown;
+    get(id: unknown): Sessions;
   };
   readonly LIMITER: Limiter;
   readonly ISSUER: string;
@@ -32,22 +37,42 @@ export class Hasher extends DurableObject<Env> {
 const hasherOf = (env: Env, source: string) =>
   env.HASHER.get(env.HASHER.idFromName(String(fromBase64url(source)?.[0] ?? 0)));
 
-export class Provider extends DurableObject<Env> {
-  readonly #sql: Sql;
+class Stored extends DurableObject<Env> {
+  protected readonly sql: Sql;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = {
+      all: (query, ...bindings) => ctx.storage.sql.exec(query, ...bindings).toArray(),
+      transaction: (run) => ctx.storage.transactionSync(run),
+    };
+  }
+
+  override async alarm(): Promise<void> {
+    deleteExpired(this.sql, Math.floor(Date.now() / 1000));
+    await this.scheduleSweep();
+  }
+
+  protected async scheduleSweep(): Promise<void> {
+    const next = nextExpiry(this.sql);
+    if (next === undefined) return;
+    const wanted = sweepTime(next, Date.now());
+    const scheduled = await this.ctx.storage.getAlarm();
+    if (scheduled === null || wanted < scheduled) await this.ctx.storage.setAlarm(wanted);
+  }
+}
+
+export class Provider extends Stored {
   #host: Host | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.#sql = {
-      all: (query, ...bindings) => ctx.storage.sql.exec(query, ...bindings).toArray(),
-      transaction: (run) => ctx.storage.transactionSync(run),
-    };
     ctx.blockConcurrencyWhile(async () => {
-      createSchema(this.#sql);
-      const setup = await loadSetup(this.#sql);
+      createSchema(this.sql);
+      const setup = await loadSetup(this.sql);
       this.#host = {
         core,
-        sql: this.#sql,
+        sql: this.sql,
         setup,
         issuer: env.ISSUER,
         now: Date.now,
@@ -60,26 +85,40 @@ export class Provider extends DurableObject<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const response = await handle(request, this.#host as Host);
-    await this.#scheduleSweep();
+    await this.scheduleSweep();
     return response;
   }
 
   // A method of the binding, which no request from outside can call.
   async clientSecret(): Promise<string> {
-    return readClientSecret(this.#sql);
+    return readClientSecret(this.sql);
+  }
+}
+
+export class Client extends Stored implements Sessions {
+  #sessions: Sessions | undefined;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      createSchema(this.sql);
+      this.#sessions = await loadSessions(this.sql);
+    });
   }
 
-  override async alarm(): Promise<void> {
-    deleteExpired(this.#sql, Math.floor(Date.now() / 1000));
-    await this.#scheduleSweep();
+  async establish(...input: Parameters<Sessions["establish"]>): Promise<void> {
+    await (this.#sessions as Sessions).establish(...input);
+    await this.scheduleSweep();
   }
 
-  async #scheduleSweep(): Promise<void> {
-    const next = nextExpiry(this.#sql);
-    if (next === undefined) return;
-    const wanted = sweepTime(next, Date.now());
-    const scheduled = await this.ctx.storage.getAlarm();
-    if (scheduled === null || wanted < scheduled) await this.ctx.storage.setAlarm(wanted);
+  async resume(...input: Parameters<Sessions["resume"]>): ReturnType<Sessions["resume"]> {
+    const session = await (this.#sessions as Sessions).resume(...input);
+    await this.scheduleSweep();
+    return session;
+  }
+
+  async end(...input: Parameters<Sessions["end"]>): ReturnType<Sessions["end"]> {
+    return (this.#sessions as Sessions).end(...input);
   }
 }
 
@@ -87,7 +126,8 @@ export default {
   fetch: (request: Request, env: Env): Promise<Response> => {
     const stub = env.PROVIDER.get(env.PROVIDER.idFromName("provider"));
     const provider = (forwarded: Request): Promise<Response> => stub.fetch(forwarded);
-    const context = { issuer: env.ISSUER, secret: () => stub.clientSecret(), idp: provider, now: Date.now };
+    const sessions = env.CLIENT.get(env.CLIENT.idFromName("client"));
+    const context = { issuer: env.ISSUER, secret: () => stub.clientSecret(), idp: provider, now: Date.now, sessions };
     return enter(request, {
       limiter: env.LIMITER,
       client: (forwarded) => handleClient(forwarded, context),
