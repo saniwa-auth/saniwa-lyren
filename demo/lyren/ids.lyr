@@ -60,6 +60,10 @@ let {pub} session_key := (
   | session_key_of string
 )
 
+let {pub} secret_digest := (
+  | secret_digest_of string
+)
+
 let {pub} username := (
   | username_of string
 )
@@ -159,6 +163,9 @@ let {pub} state_text : ref client_state -> str :=
 
 let {pub} session_text : ref session_key -> str :=
   | (session_key_of value) -> string.view value
+
+let {pub} secret_text : ref secret_digest -> str :=
+  | (secret_digest_of value) -> string.view value
 
 let {pub} username_text : ref username -> str :=
   | (username_of value) -> string.view value
@@ -270,6 +277,18 @@ let {pub} copy_hinted : ref (option subject) -> option subject / alloc, fail oom
 
 let {pub} copy_instant : ref instant -> instant :=
   | value -> instant_of (seconds value)
+
+let {pub} copy_session : ref session_key -> session_key / alloc, fail oom :=
+  | value -> session_key_of "${session_text value}"
+
+let {pub} copy_secret : ref secret_digest -> secret_digest / alloc, fail oom :=
+  | value -> secret_digest_of "${secret_text value}"
+
+let {pub} compare_session : ref session_key -> ref session_key -> comparison :=
+  | one other -> compared (session_text one) (session_text other)
+
+let {pub} compare_secret : ref secret_digest -> ref secret_digest -> comparison :=
+  | one other -> compared (secret_text one) (secret_text other)
 
 let {pub} compare_client : ref client_id -> ref client_id -> comparison :=
   | one other -> compared (client_text one) (client_text other)

@@ -110,10 +110,13 @@ describe("the computation of a hash", () => {
     assert.equal(computed.length, 0);
     assert.equal(rows("throttle"), 0);
     assert.equal((await client.login(home, mine)).status, 200);
+    // The consent screen is waiting, so the sign-in that was sent twice is checked again.
+    assert.equal((await client.login(home, mine)).status, 200);
+    assert.equal((await client.consent(home, mine)).status, 303);
     assert.equal((await client.login(home, mine)).status, 400);
     now += 600_000;
     assert.equal((await client.login(home, late)).status, 400);
-    assert.equal(computed.length, 1);
+    assert.equal(computed.length, 2);
   });
 
   test("a request that ends or is answered meanwhile is refused", async () => {
@@ -269,14 +272,15 @@ describe("a hash that could not be computed", () => {
     throw new Error("the object is gone");
   };
 
-  test("answers 500 and counts as no attempt", async () => {
+  test("answers 500 and counts as no failure of the pair", async () => {
     during = broken;
     for (let i = 0; i < 8; i++) {
       const response = await attempt(home, "hanako");
       assert.equal(response.status, 500);
       assert.equal(response.headers.get("set-cookie"), null);
     }
-    assert.deepEqual(tallies(), [0, 0]);
+    // The sender keeps its attempts, so a hash that fails cannot be asked for without end.
+    assert.deepEqual(tallies(), [8, 0]);
     during = async () => {};
     for (let i = 0; i < 5; i++) assert.equal(await statusOf(home, "hanako", "wrong"), 200);
     assert.equal(await statusOf(home, "hanako"), 429);
@@ -290,7 +294,7 @@ describe("a hash that could not be computed", () => {
       await broken();
     };
     assert.equal(await statusOf(home, "hanako"), 500);
-    assert.deepEqual(tallies(), [2, 2]);
+    assert.deepEqual(tallies(), [3, 2]);
   });
 
   test("takes nothing from a window that came later", async () => {
@@ -312,8 +316,7 @@ describe("a hash that could not be computed", () => {
       await broken();
     };
     assert.equal(await statusOf(home, "hanako"), 500);
-    // The source has the success and the failure, and the pair the failure alone.
-    assert.deepEqual(tallies(), [2, 1]);
+    assert.deepEqual(tallies(), [3, 1]);
   });
 });
 

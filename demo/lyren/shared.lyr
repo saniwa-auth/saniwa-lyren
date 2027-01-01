@@ -1,6 +1,6 @@
-// The responses and rows that the screens of main.lyr, authorize.lyr and signin.lyr share.
+// The responses and rows that the screens of main.lyr, authorize.lyr, signin.lyr and logout.lyr share.
 let env.core.(
-  bool.(bool, decide_bool),
+  bool.(bool, decide_bool, false, true),
   effect.(fail, state),
   failure.(oom),
   mem.(alloc, ref),
@@ -10,8 +10,6 @@ let env.core.(
   text.(str, string),
 )
 let env.std.(
-  encoding.json,
-  encoding.json.(items, json, members, text),
   list,
   list.(cons, list, nil),
   text,
@@ -28,6 +26,9 @@ let env.ids.(
   instant,
   length,
   seconds,
+  secret_digest,
+  secret_digest_of,
+  session_key,
   state_text,
   subject,
   subject_text,
@@ -37,8 +38,12 @@ let env.registry
 let env.reply
 let env.rows
 let env.session
-let env.session.(session)
+let env.session.(
+  secrecy, secret_issued, secret_kept, session, signature_broken, signature_check,
+  signature_sound,
+)
 let env.wire
+let env.wire.(items, json, members, text)
 let env.words
 let env.signin
 let env.signin.(answered)
@@ -78,8 +83,8 @@ let {pub} word : string -> json / alloc, fail oom :=
   | value -> text value
 
 let {pub} member_at : str -> u32 -> ref json -> option (ref json) :=
-  | name index input -> match json.member name input with
-    | some found -> json.item index found
+  | name index input -> match wire.member name input with
+    | some found -> wire.item index found
     | none       -> none
 
 let {pub} digest_at : u32 -> ref json -> option string :=
@@ -97,7 +102,7 @@ let {pub} fresh_part : str -> u32 -> ref json -> option string :=
     | none       -> none
 
 let {pub} env_part : str -> ref json -> option string :=
-  | name input -> match json.member "env" input with
+  | name input -> match wire.member "env" input with
     | some found -> wire.string_of name found
     | none       -> none
 
@@ -128,7 +133,7 @@ let {pub} broken : () -> json / alloc, fail oom :=
   | () -> unchanged (failure_page 500 english (words.server_title (ref english)) nil)
 
 let {pub} accept_of : ref json -> option string :=
-  | input -> match json.member "request" input with
+  | input -> match wire.member "request" input with
     | some found -> wire.string_of "accept_language" found
     | none       -> none
 
@@ -181,9 +186,74 @@ let {pub} login_cookie : str -> str -> str -> json / alloc, fail oom :=
     reply.header "Set-Cookie" (string.view jar)
   )
 
+// A cookie is ID.secret, and one written before sessions had secrets is the ID alone.
+let {pub} cookie_id : str -> string / alloc, fail oom :=
+  | value -> match text.cut "." value with
+    | some (id, _) -> "${id}"
+    | none         -> "${value}"
+
+let dotted : str -> bool :=
+  | value -> match text.cut "." value with
+    | some (_, _) -> true
+    | none        -> false
+
+let {pub} cookie_digests : ref (option string) -> list json / alloc, fail oom :=
+  | none         -> cons (text "", cons (text "", nil))
+  | (some value) -> (
+    let id     := cookie_id (string.view value);
+    let secret := match text.cut "." (string.view value) with
+      | some (_, rest) -> "${rest}"
+      | none           -> "";
+    cons (text id, cons (text secret, nil))
+  )
+
+// The digest of the secret in the cookie, which plan asked for at this place.
+let presented : ref (option string) -> u32 -> ref json -> option secret_digest / alloc, fail oom :=
+  | none _ _           -> none
+  | (some value) at input -> match dotted (string.view value) with
+    | false -> none
+    | true  -> match digest_at at input with
+      | some digest -> some (secret_digest_of digest)
+      | none        -> none
+
+let {pub} proven_session :
+  u32 -> u32 -> ref (option string) -> ref json -> option session / alloc, fail oom :=
+  | row secret cookie input -> (
+    let shown := presented cookie secret input;
+    session.proven (held_session row input) (ref shown)
+  )
+
+let {pub} cookie_after : secrecy -> str -> str -> string / alloc, fail oom :=
+  | secret_kept value _     -> "${value}"
+  | secret_issued value new -> (
+    let id := cookie_id value;
+    "${id}.${new}"
+  )
+
+let {pub} signature_in : ref json -> signature_check :=
+  | input -> match wire.flag_of "hint_signed" input with
+    | some true -> signature_sound
+    | _         -> signature_broken
+
+let {pub} ended_cookie : () -> json / alloc, fail oom :=
+  | () -> (
+    let jar :=
+      "${session_cookie}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0";
+    reply.header "Set-Cookie" (string.view jar)
+  )
+
+let {pub} linked : str -> i64 -> str -> json / alloc, fail oom :=
+  | table row field ->
+    members (
+      cons (
+        wire.field "table" table,
+        cons (wire.number_field "row" row, cons (wire.field "field" field, nil))
+      )
+    )
+
 let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fail oom :=
   | value held now -> (
-    let until    := session.kept_until held;
+    let until    := session.lasts_until held;
     let lifetime := length (ref (clock.span_between now (ref until)));
     let jar      :=
       "${session_cookie}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${lifetime}";
@@ -238,12 +308,12 @@ let {pub} cleared : str -> list json / alloc, fail oom :=
   | binding -> cons (cleared_cookie binding, nil)
 
 let {pub} code_issued :
-  ref authorization -> subject -> instant -> str -> list json -> list json ->
-    ref instant -> ref json -> json / alloc, fail oom :=
-  | asked who auth_time issuer writes headers now input ->
+  ref authorization -> subject -> instant -> session_key -> str -> list json ->
+    list json -> ref instant -> ref json -> json / alloc, fail oom :=
+  | asked who auth_time from issuer writes headers now input ->
     match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
       | (some value, some key) -> (
-        match grant.issue asked who auth_time now with
+        match grant.issue asked who auth_time (some from) now with
           | none -> broken ()
           | some issued_code -> (
             let kept := stored "code" (string.view key) (

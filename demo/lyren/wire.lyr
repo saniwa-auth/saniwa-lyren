@@ -1,7 +1,8 @@
-// The reader of env.std.encoding.json does not compile to Wasm.
+// env.std.encoding.json costs much of the parser's limit on bytes, and its reader does not compile to Wasm.
 let env.core.(
+  arith.(div),
   array.(slice),
-  bool.(bool, false, true),
+  bool.(bool, decide_bool, false, true),
   effect.(fail, state),
   failure.(oom),
   mem.(alloc, arena, mut, ref),
@@ -11,12 +12,19 @@ let env.core.(
   text.(bytes, str, string),
 )
 let env.std.(
-  encoding.json,
-  encoding.json.(flag, items, json, members, null, text, whole),
   list,
   list.(cons, list, nil),
   text.builder,
   text.builder.(builder),
+)
+
+let {pub} json := (
+  | null
+  | flag    bool
+  | whole   i64
+  | text    string
+  | items   (list json)
+  | members (list (string, json))
 )
 
 let {pub} read : str -> option json / alloc, fail oom :=
@@ -248,7 +256,7 @@ let hexadecimal : u8 -> u32 :=
   | _                  -> 16
 
 let {pub} string_of : str -> ref json -> option string :=
-  | name x -> match json.member name x with
+  | name x -> match member name x with
     | some found -> (
       match found with
         | text value -> some "${value}"
@@ -257,7 +265,7 @@ let {pub} string_of : str -> ref json -> option string :=
     | none -> none
 
 let {pub} number_of : str -> ref json -> option i64 :=
-  | name x -> match json.member name x with
+  | name x -> match member name x with
     | some found -> (
       match found with
         | whole value -> some value
@@ -266,7 +274,7 @@ let {pub} number_of : str -> ref json -> option i64 :=
     | none -> none
 
 let {pub} flag_of : str -> ref json -> option bool :=
-  | name x -> match json.member name x with
+  | name x -> match member name x with
     | some found -> (
       match found with
         | flag value -> some value
@@ -280,5 +288,108 @@ let {pub} field : str -> str -> (string, json) / alloc, fail oom :=
 let {pub} number_field : str -> i64 -> (string, json) / alloc, fail oom :=
   | name value -> ("${name}", whole value)
 
+let {pub} member : str -> ref {r} json -> option (ref {r} json) :=
+  | name (members xs) -> member_of name xs
+  | _ _               -> none
+
+let member_of : str -> ref {r} (list (string, json)) -> option (ref {r} json) :=
+  | _ nil -> none
+  | wanted (cons ((name, x), later)) ->
+    match decide_bool (string.view name = wanted) with
+      | true  -> some x
+      | false -> member_of wanted later
+
+let {pub} item : u32 -> ref {r} json -> option (ref {r} json) :=
+  | n (items xs) -> list.at n xs
+  | _ _          -> none
+
 let {pub} written : json -> string / alloc, fail oom :=
-  | x -> json.encode (ref x)
+  | x -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    add (ref x) page;
+    builder.text page
+  )
+
+let add : ref json -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | null page         -> builder.add "null" page
+  | (flag true) page  -> builder.add "true" page
+  | (flag false) page -> builder.add "false" page
+  | (whole n) page    -> builder.add_i64 n page
+  | (text part) page  -> quote (string.view part) page
+  | (items xs) page   -> (
+    builder.add "[" page;
+    add_items xs page;
+    builder.add "]" page
+  )
+  | (members xs) page -> (
+    builder.add "{" page;
+    add_members xs page;
+    builder.add "}" page
+  )
+
+let add_items : ref (list json) -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | nil _                    -> ()
+  | (cons (x, nil)) page     -> add x page
+  | (cons (x, later)) page   -> (
+    add x page;
+    builder.add "," page;
+    add_items later page
+  )
+
+let add_members :
+  ref (list (string, json)) -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | nil _                              -> ()
+  | (cons ((name, x), nil)) page       -> add_member (string.view name) x page
+  | (cons ((name, x), later)) page     -> (
+    add_member (string.view name) x page;
+    builder.add "," page;
+    add_members later page
+  )
+
+let add_member : str -> ref json -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | name x page -> (
+    quote name page;
+    builder.add ":" page;
+    add x page
+  )
+
+let quote : str -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | part page -> (
+    builder.add "\"" page;
+    quote_from (str.len part) 0 part page;
+    builder.add "\"" page
+  )
+
+let quote_from :
+  u32 -> u32 -> str -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | 0 _ _ _ -> ()
+  | left at part page -> (
+    let data := str.bytes part;
+    let stop := plain_end at data;
+    builder.add (between at stop part) page;
+    match stop < slice.len data with
+      | false -> ()
+      | true  -> (
+        escape (data[stop]) page;
+        quote_from (left - 1) (stop + 1) part page
+      )
+  )
+
+let escape : u8 -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | 34 page -> builder.add "\\\"" page
+  | 92 page -> builder.add "\\\\" page
+  | 8 page  -> builder.add "\\b" page
+  | 9 page  -> builder.add "\\t" page
+  | 10 page -> builder.add "\\n" page
+  | 12 page -> builder.add "\\f" page
+  | 13 page -> builder.add "\\r" page
+  | c page  -> (
+    builder.add "\\u00" page;
+    builder.add_char (hex_digit (div (u32 c) 16)) page;
+    builder.add_char (hex_digit (u32 c - div (u32 c) 16 * 16)) page
+  )
+
+let hex_digit : u32 -> u32 :=
+  | n when n < 10 -> 48 + n
+  | n             -> 87 + n

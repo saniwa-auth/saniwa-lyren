@@ -10,8 +10,6 @@ let env.core.(
 )
 let env.std.(
   encoding.base64,
-  encoding.json,
-  encoding.json.(flag, items, json, members, null, text),
   list,
   list.(cons, list, nil),
   text,
@@ -19,9 +17,9 @@ let env.std.(
 let env.clock
 let env.form
 let env.grant
-let env.hint
 let env.grant.(
   access,
+  active,
   client_refused,
   code,
   exchange_result,
@@ -30,10 +28,16 @@ let env.grant.(
   presentation,
   replayed,
   request_refused,
+  revoked,
 )
 let env.locale
 let env.locale.(language)
 let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
+let env.logout
+let env.logout.(signout_form)
+let env.signout.(signout_canceled, signout_confirmed, signout_decision)
+let env.session
+let env.session.(backing, session, unbacked)
 let env.ids.(
   username,
   client_id_of,
@@ -44,6 +48,8 @@ let env.ids.(
   length,
   redirect_uri,
   redirect_uri_of,
+  session_key,
+  session_key_of,
   subject,
   subject_text,
   token_key,
@@ -56,15 +62,16 @@ let env.redemption.(client_accepted, client_check, client_rejected)
 let env.registry
 let env.reply
 let env.rows
-let env.session.(session)
 let env.wire
+let env.wire.(flag, items, json, members, null, text)
 let env.words
 let env.shared
 let env.shared.(
-  error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup,
+  error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup, linked,
   wanted, word, member_at, digest_at, fresh_part, env_part, stored, outcome,
-  unchanged, broken, named,
+  unchanged, broken, named, cookie_digests, held_session,
 )
+let env.hint
 let env.signin
 let env.signin.(sign_in_form, after_request, sign_in_plan, sign_in, answered)
 let env.authorize
@@ -95,6 +102,8 @@ let intent := (
   | publish_keys
   | start_request (list (string, string), option string)
   | choose        sign_in_form
+  | leave         (option (list (string, string)), option string, bool)
+  | confirm_leave signout_form
   | answer        (string, string, string, consent_decision, option string)
   | exchange_code token_request
   | read_user     string
@@ -151,6 +160,8 @@ let interpret : ref request -> intent / alloc, fail oom :=
     | "/authorize" -> authorization_intent asked
     | "/login"     -> only "POST" asked (sign_in_intent asked)
     | "/consent"   -> only "POST" asked (consent_intent asked)
+    | "/logout"    -> get_or_post asked (leave_intent asked)
+    | "/logout/confirm" -> only "POST" asked (confirm_intent asked)
     | "/token"     -> only "POST" asked (token_intent   asked)
     | "/userinfo"  -> get_or_post asked (user_intent asked)
     | _            -> settled (missing_page (accepted asked))
@@ -283,6 +294,53 @@ let consent_intent : ref request -> intent / alloc, fail oom :=
         )
         | _                       -> stale_request asked
 
+let leave_intent : ref request -> intent / alloc, fail oom :=
+  | asked -> match string.view asked.method with
+    | "GET" ->
+      leave (form.parse (string.view asked.query), session_in (ref asked.cookie), false)
+    | _     -> leave (submitted asked, session_in (ref asked.cookie), true)
+
+let stale_signout : ref request -> intent / alloc, fail oom :=
+  | asked -> settled (logout.unreadable_signout (accepted asked))
+
+let confirm_intent : ref request -> intent / alloc, fail oom :=
+  | asked -> match form_of asked with
+    | none -> stale_signout asked
+    | some pairs ->
+      match (
+        form.value_of "request" (ref pairs),
+        form.value_of "binding" (ref pairs)
+      ) with
+        | (some id, some binding) -> (
+          match (
+            browser_of (string.view binding) (ref asked.cookie),
+            form.value_of "decision" (ref pairs)
+          ) with
+            | (some browser, some decision) -> (
+              match string.view decision with
+                | "signout" ->
+                  confirmation_of asked id binding browser signout_confirmed
+                | "cancel"  ->
+                  confirmation_of asked id binding browser signout_canceled
+                | _         -> stale_signout asked
+            )
+            | _                             -> stale_signout asked
+        )
+        | _                       -> stale_signout asked
+
+let confirmation_of :
+  ref request -> string -> string -> string -> signout_decision -> intent / alloc, fail oom :=
+  | asked id binding browser decision ->
+    confirm_leave (
+      signout_form (
+        request  := id,
+        binding  := binding,
+        browser  := browser,
+        decision := decision,
+        session  := session_in (ref asked.cookie),
+      )
+    )
+
 let basic_of : ref (option string) -> option (string, string) / alloc, fail oom :=
   | none          -> none
   | (some header) -> form.basic (string.view header)
@@ -359,15 +417,18 @@ let verification :
 
 let authorization_plan :
   list (string, json) -> option string -> json / alloc, fail oom :=
-  | more none        ->
-    members (cons (("digests", items nil), cons (("lookups", items nil), more)))
-  | more (some held) ->
+  | more held ->
     members (
       cons (
-        ("digests", items (cons (word held, nil))),
+        ("digests", items (cookie_digests (ref held))),
         cons (("lookups", items (cons (lookup "session" 0, nil))), more)
       )
     )
+
+let hint_in :
+  ref (option (list (string, string))) -> list (string, json) / alloc, fail oom :=
+  | none         -> nil
+  | (some pairs) -> verification (form.value_of "id_token_hint" pairs)
 
 let optional_word : option string -> list json / alloc, fail oom :=
   | (some value) -> cons (word value, nil)
@@ -380,6 +441,16 @@ let planned : intent -> json / alloc, fail oom :=
     ) held
   | (choose given) -> sign_in_plan (ref given)
   | (answer (id, _, browser, _, held)) -> after_request id browser held
+  | (leave (pairs, held, _)) -> authorization_plan (hint_in (ref pairs)) held
+  | confirm_leave (
+    signout_form (
+      request  := id,
+      binding  := _,
+      browser  := browser,
+      decision := _,
+      session  := held
+    )
+  ) -> logout.after_confirmation id browser held
   | exchange_code (
     token_request (
       client       := _,
@@ -391,8 +462,11 @@ let planned : intent -> json / alloc, fail oom :=
   ) ->
     wanted (
       cons (word secret, cons (word code, optional_word verifier))
-    ) (cons (lookup "code" 1, nil))
-  | read_user token -> wanted (cons (word token, nil)) (cons (lookup "token" 0, nil))
+    ) (cons (lookup "code" 1, cons (linked "session" 0 "session", nil)))
+  | read_user token ->
+    wanted (cons (word token, nil)) (
+      cons (lookup "token" 0, cons (linked "session" 0 "session", nil))
+    )
   | _               -> wanted nil nil
 
 let now_of : ref json -> option instant :=
@@ -412,6 +486,9 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
     answered (string.view id) (string.view binding) (
       ref cookie
     ) decision issuer now input
+  | (leave (pairs, cookie, posted)) issuer now input ->
+    logout.requested_leave (ref pairs) (ref cookie) posted issuer now input
+  | (confirm_leave given) _ now input -> logout.answered_leave (ref given) now input
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
   | (read_user _) _ now input              -> user_info now input
 
@@ -424,6 +501,7 @@ let discovery : str -> json / alloc, fail oom :=
     let token_at     := "${issuer}/token";
     let userinfo_at  := "${issuer}/userinfo";
     let keys_at      := "${issuer}/jwks";
+    let leave_at     := "${issuer}/logout";
     let endpoints    := cons (
       wire.field "issuer" issuer,
       cons (
@@ -432,7 +510,12 @@ let discovery : str -> json / alloc, fail oom :=
           wire.field "token_endpoint" (string.view token_at),
           cons (
             wire.field "userinfo_endpoint" (string.view userinfo_at),
-            cons (wire.field "jwks_uri" (string.view keys_at), supported ())
+            cons (
+              wire.field "jwks_uri" (string.view keys_at),
+              cons (
+                wire.field "end_session_endpoint" (string.view leave_at), supported ()
+              )
+            )
           )
         )
       )
@@ -488,7 +571,10 @@ let switches : () -> list (string, json) / alloc, fail oom :=
             text "aud",
             cons (
               text "exp",
-              cons (text "iat", cons (text "auth_time", cons (text "nonce", nil)))
+              cons (
+                text "iat",
+                cons (text "auth_time", cons (text "nonce", cons (text "sid", nil)))
+              )
             )
           )
         )
@@ -586,8 +672,8 @@ let exchange :
                       verifier_digest := verifier_of_digest (digest_at 2 input),
                     );
                     redeemed (ref held) (ref asked) (
-                      code_key_of "${code_digest}"
-                    ) issuer now input
+                      behind (ref held.session) (ref held.subject) input
+                    ) (code_key_of "${code_digest}") issuer now input
                   )
           )
           | _                -> broken ()
@@ -602,13 +688,20 @@ let verifier_of_digest : option string -> option verifier_digest :=
   | (some value) -> some (verifier_digest_of value)
   | none         -> none
 
+let behind :
+  ref (option session_key) -> ref subject -> ref json -> backing / alloc, fail oom :=
+  | from who input -> (
+    let row := held_session 1 input;
+    session.backs from (ref row) who
+  )
+
 let redeemed :
-  ref code -> ref presentation -> code_key -> str -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | held asked spent_key issuer now input ->
+  ref code -> ref presentation -> backing -> code_key -> str -> ref instant ->
+    ref json -> json / alloc, fail oom :=
+  | held asked standing spent_key issuer now input ->
     match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
       | (some token, some key) -> (
-        match grant.exchange held asked (token_key_of "${key}") now with
+        match grant.exchange held asked (token_key_of "${key}") standing now with
           | issued (spent, granted_access, end)     ->
             issuance (ref spent) (ref granted_access) (ref end) spent_key (
               token_key_of "${key}"
@@ -680,7 +773,11 @@ let held_subject : ref instant -> ref json -> option subject / alloc, fail oom :
     | none     -> none
     | some row -> match rows.access_from_row row with
       | none      -> none
-      | some held -> grant.holder (ref held) now
+      | some held -> grant.holder (ref held) (access_standing (ref held) input) now
+
+let access_standing : ref access -> ref json -> backing / alloc, fail oom :=
+  | revoked _ -> unbacked
+  | (active (_, who, _, _, from)) input -> behind from who input
 
 let user_info : ref instant -> ref json -> json / alloc, fail oom :=
   | now input -> match held_subject now input with
@@ -694,7 +791,7 @@ let user_info : ref instant -> ref json -> json / alloc, fail oom :=
     )
 
 let completed : ref json -> json / alloc, fail oom :=
-  | input -> match (json.member "pending" input, wire.string_of "signature" input) with
+  | input -> match (wire.member "pending" input, wire.string_of "signature" input) with
     | (some pending, some signature) -> (
       match (
         wire.string_of "access_token"  pending,
@@ -738,7 +835,7 @@ let planned_text : str -> string / alloc, fail oom :=
       | some asked -> wire.written (planned (interpret (ref asked)))
 
 let decided : ref json -> json / alloc, fail oom :=
-  | input -> match (json.member "request" input, now_of input) with
+  | input -> match (wire.member "request" input, now_of input) with
     | (some found, some now) -> (
       match (request_of found, env_part "issuer" input) with
         | (some asked, some issuer) ->

@@ -6,12 +6,18 @@ let env.core.(
   option.(none, option, some),
   text.(str, string),
 )
-let env.std.(encoding.base64, encoding.json.(json), text)
+let env.std.(encoding.base64, text)
 let env.form
-let env.ids.(issuer_of, key_id_of, signing_algorithm_of, subject, subject_of)
+let env.ids.(
+  client_id, client_id_of, copy_client, copy_subject, issuer_of, key_id_of,
+  signing_algorithm_of, subject, subject_of,
+)
 let env.session
+let env.signout
+let env.signout.(bearer, forged, named_client, nameless)
 let env.session.(hint_claims, signature_broken, signature_check, signature_sound)
 let env.wire
+let env.wire.(json)
 
 let {pub} reading := (
   | unhinted
@@ -21,18 +27,35 @@ let {pub} reading := (
 
 let {pub} longest : u32 := 16384
 
+let trusted :
+  str -> signature_check -> str -> str -> option hint_claims / alloc, fail oom :=
+  | token checked kid issuer -> (
+    let claimed := match checked with
+      | signature_sound  -> claims_of token
+      | signature_broken -> none;
+    let own_key    := key_id_of "${kid}";
+    let own_issuer := issuer_of "${issuer}";
+    session.trusted_claims checked claimed (ref own_key) (ref own_issuer)
+  )
+
 let {pub} read :
   option string -> signature_check -> str -> str -> reading / alloc, fail oom :=
   | none _ _ _ -> unhinted
   | (some token) checked kid issuer -> (
-    let claimed := match checked with
-      | signature_sound  -> claims_of (string.view token)
-      | signature_broken -> none;
-    let own_key    := key_id_of "${kid}";
-    let own_issuer := issuer_of "${issuer}";
-    match session.hinted_subject checked (ref claimed) (ref own_key) (ref own_issuer) with
-      | some who -> hinted who
-      | none     -> untrusted
+    match trusted (string.view token) checked kid issuer with
+      | some claimed -> hinted (copy_subject (ref claimed.subject))
+      | none         -> untrusted
+  )
+
+let {pub} issued_to :
+  option string -> signature_check -> str -> str -> bearer / alloc, fail oom :=
+  | none _ _ _ -> nameless
+  | (some token) checked kid issuer -> (
+    match trusted (string.view token) checked kid issuer with
+      | none         -> forged
+      | some claimed -> match claimed.audience with
+        | some audience -> named_client (copy_client (ref audience))
+        | none          -> forged
   )
 
 let claims_of : str -> option hint_claims / alloc, fail oom :=
@@ -61,8 +84,14 @@ let claims_from : ref json -> ref json -> option hint_claims / alloc, fail oom :
                 key       := key_id_of kid,
                 issuer    := issuer_of iss,
                 subject   := subject_of sub,
+                audience  := audience_of claimed,
               )
             )
           | _                    -> none
       )
       | _                          -> none
+
+let audience_of : ref json -> option client_id / alloc, fail oom :=
+  | claimed -> match wire.string_of "aud" claimed with
+    | some value -> some (client_id_of value)
+    | none       -> none

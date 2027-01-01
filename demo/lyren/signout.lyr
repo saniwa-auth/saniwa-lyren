@@ -1,0 +1,187 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+)
+let env.clock
+let env.locale
+let env.locale.(language)
+let env.session
+let env.session.(session)
+let env.ids.(
+  alike, browser_key, client_id, client_state, compare_browser, compare_client,
+  compare_redirect, compare_session, comparison, copy_browser, copy_instant,
+  copy_redirect, copy_session, copy_state, instant, lapsed, redirect_uri, session_key,
+  standing, standing_at, subject, unalike, unexpired,
+)
+
+let {pub} bearer := (
+  | nameless
+  | named_client client_id
+  | forged
+)
+
+let {pub} departure := (
+  | stays
+  | returns_to (redirect_uri, option client_state)
+)
+
+let {pub} signout_progress := (
+  | awaiting_answer
+  | signout_done
+  | kept_signed_in
+)
+
+let {pub} confirmation := (
+  browser    : browser_key,
+  target     : session_key,
+  leaving    : departure,
+  expires_at : instant,
+  progress   : signout_progress,
+  language   : language,
+)
+
+let {pub} signout_decision := (
+  | signout_confirmed
+  | signout_canceled
+)
+
+let {pub} signout_answer := (
+  | ending       (confirmation, session)
+  | nothing_left confirmation
+  | staying      confirmation
+  | asking_again (confirmation, subject)
+)
+
+let {pub} vet :
+  ref bearer -> ref (option client_id) -> option redirect_uri -> ref client_id ->
+    ref redirect_uri -> option client_state -> option departure :=
+  | forged _ _ _ _ _ -> none
+  | nameless asked wanted client registered _ -> (
+    match (same_client asked client, wanted) with
+      | (alike, none)     -> some stays
+      | (alike, some uri) -> (
+        match compare_redirect (ref uri) registered with
+          | alike   -> some stays
+          | unalike -> none
+      )
+      | _                 -> none
+  )
+  | (named_client audience) asked wanted client registered state -> (
+    match (same_client asked audience, wanted) with
+      | (alike, none)     -> some stays
+      | (alike, some uri) -> (
+        match (compare_client audience client, compare_redirect (ref uri) registered) with
+          | (alike, alike) -> some (returns_to (uri, state))
+          | _              -> none
+      )
+      | _                 -> none
+  )
+
+let same_client : ref (option client_id) -> ref client_id -> comparison :=
+  | none _             -> alike
+  | (some asked) known -> compare_client asked known
+
+let {pub} ask :
+  browser_key -> session_key -> departure -> language -> ref instant ->
+    option confirmation :=
+  | browser target leaving shown now ->
+    match clock.later (clock.request_lifetime ()) now with
+      | some end -> some (restore browser target leaving end awaiting_answer shown)
+      | none     -> none
+
+// current is the proven session of the cookie, named by current_key.
+let {pub} answer :
+  ref confirmation -> ref browser_key -> ref session_key -> option session ->
+    signout_decision -> ref instant -> option signout_answer / alloc, fail oom :=
+  | held browser current_key current decision now -> match usable held browser now with
+    | lapsed    -> none
+    | unexpired -> match held.progress with
+      | awaiting_answer -> (
+        match decision with
+          | signout_canceled  -> some (staying (left_as held kept_signed_in))
+          | signout_confirmed -> confirmed held current_key current now
+      )
+      | signout_done      -> (
+        match decision with
+          | signout_canceled  -> none
+          | signout_confirmed -> (
+            match session.signed_in_subject (ref current) now with
+              | none   -> some (nothing_left (left_as held signout_done))
+              | some _ -> none
+          )
+      )
+      | kept_signed_in  -> (
+        match decision with
+          | signout_canceled  -> some (staying (left_as held kept_signed_in))
+          | signout_confirmed -> none
+      )
+
+let left_as : ref confirmation -> signout_progress -> confirmation / alloc, fail oom :=
+  | held progress -> moved held progress (copy_session (ref held.target))
+
+let confirmed :
+  ref confirmation -> ref session_key -> option session -> ref instant ->
+    option signout_answer / alloc, fail oom :=
+  | held current_key current now -> (
+    match session.signed_in_subject (ref current) now with
+      | none     -> some (nothing_left (left_as held signout_done))
+      | some who -> (
+        match compare_session current_key (ref held.target) with
+          | unalike -> (
+            let next := moved held awaiting_answer (copy_session current_key);
+            some (asking_again (next, who))
+          )
+          | alike   -> match current with
+            | none       -> none
+            | some found -> match session.finish (ref found) now with
+              | none        -> none
+              | some gone -> some (ending (left_as held signout_done, gone))
+      )
+  )
+
+let usable : ref confirmation -> ref browser_key -> ref instant -> standing :=
+  | held browser now -> match compare_browser (ref held.browser) browser with
+    | alike   -> standing_at now (ref held.expires_at)
+    | unalike -> lapsed
+
+let moved :
+  ref confirmation -> signout_progress -> session_key ->
+    confirmation / alloc, fail oom :=
+  | held progress target ->
+    restore (copy_browser (ref held.browser)) target (departure_copy (ref held.leaving)) (
+      copy_instant (ref held.expires_at)
+    ) progress (locale.copy_language (ref held.language))
+
+let departure_copy : ref departure -> departure / alloc, fail oom :=
+  | stays                    -> stays
+  | (returns_to (uri, state)) -> returns_to (copy_redirect uri, copy_state state)
+
+let {pub} restore :
+  browser_key -> session_key -> departure -> instant -> signout_progress -> language ->
+    confirmation :=
+  | browser target leaving expires_at progress shown ->
+    confirmation (
+      browser    := browser,
+      target     := target,
+      leaving    := leaving,
+      expires_at := expires_at,
+      progress   := progress,
+      language   := shown,
+    )
+
+let {pub} restore_stays : () -> departure :=
+  | () -> stays
+
+let {pub} restore_returns_to : redirect_uri -> option client_state -> departure :=
+  | uri state -> returns_to (uri, state)
+
+let {pub} restore_awaiting_answer : () -> signout_progress :=
+  | () -> awaiting_answer
+
+let {pub} restore_signout_done : () -> signout_progress :=
+  | () -> signout_done
+
+let {pub} restore_kept_signed_in : () -> signout_progress :=
+  | () -> kept_signed_in

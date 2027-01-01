@@ -15,6 +15,9 @@ let {pub} redirect_uri : str -> string / alloc, fail oom :=
 let {pub} client : () -> client_id / alloc, fail oom :=
   | () -> client_id_of "${client_name}"
 
+let {pub} post_logout_redirect_uri : str -> string / alloc, fail oom :=
+  | issuer -> "${issuer}/client/signed-out"
+
 // The passwords of the demo users are public, and the sign-in screen shows them.
 let {pub} hanako_password : str := "lyren-hanako"
 

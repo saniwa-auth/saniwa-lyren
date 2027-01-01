@@ -16,13 +16,14 @@ export type Limits = {
   readonly token: number;
   readonly session: number;
   readonly throttle: number;
+  readonly logout: number;
 };
 
 // Each table has its own limit, so that requests before a sign-in cannot stop an exchange.
-export const maximumRows: Limits = { login: 10_000, code: 10_000, token: 10_000, session: 10_000, throttle: 10_000 };
+export const maximumRows: Limits = { login: 10_000, code: 10_000, token: 10_000, session: 10_000, throttle: 10_000, logout: 10_000 };
 
 // Rows that anyone can add before a sign-in. A full table makes room, so that no sender locks out the others.
-const shared: ReadonlySet<string> = new Set(["login", "session", "throttle"]);
+const shared: ReadonlySet<string> = new Set(["login", "session", "throttle", "logout"]);
 
 const limited = (limits: Limits, table: string): table is keyof Limits => Object.hasOwn(limits, table);
 

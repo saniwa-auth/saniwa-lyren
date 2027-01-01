@@ -7,12 +7,11 @@ let env.core.(
   text.(str, string),
 )
 let env.std.(
-  encoding.json,
-  encoding.json.(items, json, members, text, whole),
   list,
   list.(cons, list, nil),
 )
 let env.wire
+let env.wire.(items, json, members, text, whole)
 
 let pair : str -> str -> json / alloc, fail oom :=
   | name value -> items (cons (text "${name}", cons (text "${value}", nil)))

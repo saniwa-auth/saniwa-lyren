@@ -263,8 +263,18 @@ describe("the demo client", () => {
     const first = await browser.press(start, "Start the demo");
     const second = await browser.press(start, "Start the demo");
     const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
-    const secondResult = await browser.press(await signInWith(browser, second, "taro"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "hanako"), "Allow");
     assert.match((await browser.press(firstResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+    assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+  });
+
+  test("the sign-in of another user ends the session behind a code that was not exchanged", async () => {
+    const start = await browser.open("/");
+    const first = await browser.press(start, "Start the demo");
+    const second = await browser.press(start, "Start the demo");
+    const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "taro"), "Allow");
+    assert.match((await browser.press(firstResult, "Exchange the code")).body, /The code has expired or has already been used/);
     assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>taro<\/code>/);
   });
 
@@ -545,8 +555,9 @@ describe("the screen of an exchange", () => {
         ["iat", at(seconds)],
         ["auth_time", at(seconds)],
       ]);
-      assert.equal(claims.length, 7);
+      assert.equal(claims.length, 8);
       assert.equal(claims[6]?.[0], "nonce");
+      assert.equal(claims[7]?.[0], "sid");
 
       assert.match(
         page.body,

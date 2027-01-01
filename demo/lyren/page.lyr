@@ -1,16 +1,56 @@
-// The show templates of env.std.html do not compile to Wasm, so values are escaped here.
+// env.std.html does not compile to Wasm, and env.std.encoding.html costs much of the parser's limit on bytes.
 let env.core.(
-  effect.(fail),
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(fail, state),
   failure.(oom),
-  mem.(alloc, ref),
-  text.(str, string),
+  mem.(alloc, arena, mut, ref),
+  num.(u8, u32),
+  result.(err, ok),
+  text.(bytes, str, string),
 )
-let env.std.encoding.html.(encode_value)
+let env.std.(text.builder, text.builder.(builder))
 let env.locale
 let env.locale.(language)
 let env.registry
 let env.ui
 let env.words
+
+let encode_value : str -> string / alloc, fail oom :=
+  | value -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    escaped_from (str.len value) 0 0 (str.bytes value) value page;
+    builder.text page
+  )
+
+let escaped_from :
+  u32 -> u32 -> u32 -> bytes -> str -> mut {r} builder ->
+    () / alloc, fail oom, state r :=
+  | left from at data value page when 0 < left ∧ at < slice.len data -> (
+    let mark := entity data[at];
+    match decide_bool (str.len mark = 0) with
+      | true  -> escaped_from (left - 1) from (at + 1) data value page
+      | false -> (
+        builder.add (slice_of from at value) page;
+        builder.add mark page;
+        escaped_from (left - 1) (at + 1) (at + 1) data value page
+      )
+  )
+  | _ from _ _ value page -> builder.add (slice_of from (str.len value) value) page
+
+let entity : u8 -> str :=
+  | 34 -> "&quot;"
+  | 38 -> "&amp;"
+  | 39 -> "&#39;"
+  | 60 -> "&lt;"
+  | 62 -> "&gt;"
+  | _  -> ""
+
+let slice_of : u32 -> u32 -> str -> str :=
+  | from to value -> match str.slice from to value with
+    | ok part -> part
+    | err _   -> ""
 
 // The same frame as screen in demo/worker/src/html.ts.
 let document : ref language -> str -> str -> string / alloc, fail oom :=
@@ -110,6 +150,38 @@ let {pub} consent :
     ) "" (string.view buttons);
     let body := "<p>${signed}</p><p>${asks}</p>${answers}";
     document shown (words.consent_title shown) (string.view body)
+  )
+
+// name is one of the names in words.lyr, and not a value of the request.
+let {pub} signout_screen :
+  ref language -> str -> str -> str -> string / alloc, fail oom :=
+  | shown request binding name -> (
+    let safe_request := encode_value request;
+    let safe_binding := encode_value binding;
+    let asks         := words.asks_signout shown name;
+    let ends         := words.tokens_end shown;
+    let leave        := ui.button "decision" "signout" (words.signout_label shown);
+    let keep         := ui.quiet_button "decision" "cancel" (words.cancel shown);
+    let buttons      := "${leave}${keep}";
+    let answers      := form "/logout/confirm" (string.view safe_request) (
+      string.view safe_binding
+    ) "" (string.view buttons);
+    let body := "<p>${asks}</p><p>${ends}</p>${answers}";
+    document shown (words.signout_title shown) (string.view body)
+  )
+
+let {pub} signed_out_screen : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let text := words.signed_out_text shown;
+    let body := "<p>${text}</p>";
+    document shown (words.signed_out_title shown) (string.view body)
+  )
+
+let {pub} canceled_screen : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let text := words.still_signed_in shown;
+    let body := "<p>${text}</p>";
+    document shown (words.canceled_title shown) (string.view body)
   )
 
 let {pub} failure : ref language -> str -> str -> string / alloc, fail oom :=

@@ -8,10 +8,13 @@ let env.clock
 let env.ids.(
   alike, client_id, code_challenge, compare_client, compare_pkce, compare_redirect,
   copy_challenge, copy_client, copy_instant, copy_nonce, copy_redirect, copy_scope,
-  copy_subject, copy_token_key, instant, lapsed, nonce, openid, redirect_uri, scope,
-  standing_at, subject, token_key, unalike, unexpired, verifier_digest,
+  copy_session, copy_subject, copy_token_key, instant, lapsed, nonce, openid,
+  redirect_uri, scope, session_key, standing_at, subject, token_key, unalike,
+  unexpired, verifier_digest,
 )
 let env.login.(authorization)
+let env.session
+let env.session.(backed, backing, unbacked)
 let env.redemption.(
   client_accepted, client_check, client_match, client_rejected, code_redeemed,
   code_status, code_unused, decide, different_client, expired, in_time, redeem,
@@ -35,10 +38,11 @@ let {pub} code := (
   auth_time    : instant,
   expires_at   : instant,
   use          : code_use,
+  session      : option session_key,
 )
 
 let {pub} access := (
-  | active (client_id, subject, scope, instant)
+  | active (client_id, subject, scope, instant, option session_key)
   | revoked
 )
 
@@ -56,6 +60,7 @@ let {pub} claims := (
   expires_at : instant,
   issued_at  : instant,
   auth_time  : instant,
+  session    : option session_key,
 )
 
 let {pub} exchange_result := (
@@ -67,9 +72,9 @@ let {pub} exchange_result := (
 )
 
 let {pub} issue :
-  ref authorization -> subject -> instant -> ref instant ->
+  ref authorization -> subject -> instant -> option session_key -> ref instant ->
     option code / alloc, fail oom :=
-  | asked who auth_time now -> match clock.later (clock.code_lifetime ()) now with
+  | asked who auth_time from now -> match clock.later (clock.code_lifetime ()) now with
     | some expires_at ->
       some (
         restore_code
@@ -82,6 +87,7 @@ let {pub} issue :
           auth_time
           expires_at
           unused
+          from
       )
     | none            -> none
 
@@ -91,9 +97,9 @@ let {pub} unknown : client_check -> exchange_result :=
   | client_rejected -> client_refused
 
 let {pub} exchange :
-  ref code -> ref presentation -> token_key -> ref instant ->
+  ref code -> ref presentation -> token_key -> backing -> ref instant ->
     exchange_result / alloc, fail oom :=
-  | held input key now -> (
+  | held input key standing now -> (
     let result := decide (authentication_copy (ref input.authentication)) (
       match_client (ref held.client) (ref input.client)
     ) (status_of (ref held.use)) (
@@ -102,7 +108,11 @@ let {pub} exchange :
       match_verifier (ref held.challenge) (ref input.verifier_digest)
     ) (timeliness_of (ref held.expires_at) now);
     match result with
-      | redeem         -> redeemed held key now
+      | redeem         -> (
+        match standing with
+          | backed   -> redeemed held key now
+          | unbacked -> grant_refused
+      )
       | report_replay  -> replay held.use now
       | reject_client  -> client_refused
       | reject_grant   -> grant_refused
@@ -150,7 +160,8 @@ let redeemed :
         (copy_client (ref held.client))
         (copy_subject (ref held.subject))
         (copy_scope (ref held.scope))
-        (copy_instant (ref end));
+        (copy_instant (ref end))
+        (copy_origin (ref held.session));
       let spent := restore_code
         (copy_client (ref held.client))
         (copy_redirect (ref held.redirect_uri))
@@ -160,7 +171,8 @@ let redeemed :
         (copy_scope (ref held.scope))
         (copy_instant (ref held.auth_time))
         (copy_instant (ref held.expires_at))
-        (used (key, copy_instant (ref end)));
+        (used (key, copy_instant (ref end)))
+        (copy_origin (ref held.session));
       issued (spent, token, end)
     )
 
@@ -171,9 +183,15 @@ let replay : ref code_use -> ref instant -> exchange_result / alloc, fail oom :=
       replayed (some (copy_token_key key, revoked, copy_instant end))
     | lapsed    -> replayed none
 
-let {pub} holder : ref access -> ref instant -> option subject / alloc, fail oom :=
-  | revoked _ -> none
-  | (active (_, who, _, end)) now -> match standing_at now end with
+let copy_origin : ref (option session_key) -> option session_key / alloc, fail oom :=
+  | none       -> none
+  | (some key) -> some (copy_session key)
+
+let {pub} holder :
+  ref access -> backing -> ref instant -> option subject / alloc, fail oom :=
+  | revoked _ _ -> none
+  | _ unbacked _ -> none
+  | (active (_, who, _, end, _)) backed now -> match standing_at now end with
     | unexpired -> some (copy_subject who)
     | lapsed    -> none
 
@@ -189,13 +207,14 @@ let {pub} claims_of : ref code -> ref instant -> option claims / alloc, fail oom
           expires_at := end,
           issued_at  := copy_instant now,
           auth_time  := copy_instant (ref held.auth_time),
+          session    := copy_origin (ref held.session),
         )
       )
 
 let {pub} restore_code :
   client_id -> redirect_uri -> code_challenge -> subject -> option nonce -> scope ->
-    instant -> instant -> code_use -> code :=
-  | client redirect_uri challenge subject nonce scope auth_time expires_at use ->
+    instant -> instant -> code_use -> option session_key -> code :=
+  | client redirect_uri challenge subject nonce scope auth_time expires_at use from ->
     code (
       client       := client,
       redirect_uri := redirect_uri,
@@ -206,6 +225,7 @@ let {pub} restore_code :
       auth_time    := auth_time,
       expires_at   := expires_at,
       use          := use,
+      session      := from,
     )
 
 let {pub} restore_unused : () -> code_use :=
@@ -214,8 +234,9 @@ let {pub} restore_unused : () -> code_use :=
 let {pub} restore_used : token_key -> instant -> code_use :=
   | key end -> used (key, end)
 
-let {pub} restore_active : client_id -> subject -> scope -> instant -> access :=
-  | client who scope end -> active (client, who, scope, end)
+let {pub} restore_active :
+  client_id -> subject -> scope -> instant -> option session_key -> access :=
+  | client who scope end from -> active (client, who, scope, end, from)
 
 let {pub} restore_revoked : () -> access :=
   | () -> revoked

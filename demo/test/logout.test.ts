@@ -1,0 +1,610 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { beforeEach, describe, test } from "node:test";
+import { sessionCookiePrefix } from "../worker/src/cookies.ts";
+import { base64url, loadSetup, readClientSecret, sign, type Setup } from "../worker/src/crypto.ts";
+import { handle, type Host } from "../worker/src/provider.ts";
+import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/src/store.ts";
+import { Browser } from "./browser.ts";
+import * as client from "./client.ts";
+import { core, database, hashing } from "./harness.ts";
+
+const issuer = "https://op.example";
+const signedOutUri = `${issuer}/client/signed-out`;
+let sql: Sql;
+let setup: Setup;
+let host: Host;
+let now: number;
+let send: client.Send;
+
+beforeEach(async () => {
+  client.useIssuer(issuer);
+  sql = database();
+  createSchema(sql);
+  setup = await loadSetup(sql);
+  now = Date.now();
+  host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
+  send = (path, init) => handle(new Request(`${issuer}${path}`, init), host);
+});
+
+const second = (): number => Math.floor(now / 1000);
+
+const digest = (value: string): string => createHash("sha256").update(value).digest("base64url");
+
+type Row = { key: string; value: Record<string, unknown> };
+
+const stored = (table: string): Row[] =>
+  sql
+    .all("SELECT key, value FROM rows WHERE tbl = ? ORDER BY rowid", table)
+    .map((row) => ({ key: String(row["key"]), value: JSON.parse(String(row["value"])) as Record<string, unknown> }));
+
+const without = (table: string, field: string): void => {
+  sql.all(`UPDATE rows SET value = json_remove(value, '$.${field}') WHERE tbl = ?`, table);
+};
+
+const jar = (...cookies: (string | undefined)[]): string =>
+  cookies.filter((cookie) => cookie !== undefined && cookie !== "").join("; ");
+
+const parts = (session: string): { id: string; secret: string | undefined } => {
+  const [id = "", secret] = session.slice(sessionCookiePrefix.length).split(".");
+  return { id, secret };
+};
+
+const idOnly = (session: string): string => `${sessionCookiePrefix}${parts(session).id}`;
+
+const rowOf = (session: string): Record<string, unknown> | undefined =>
+  stored("session").find((row) => row.key === digest(parts(session).id))?.value;
+
+const sessionSet = (response: Response): string | undefined =>
+  response.headers.getSetCookie().find((cookie) => cookie.startsWith(sessionCookiePrefix));
+
+const title = async (response: Response): Promise<string> =>
+  /<h1>([^<]*)<\/h1>/.exec(await response.clone().text())?.[1] ?? "";
+
+const answered = async (cookies: string, extra: Record<string, string> = {}): Promise<string> => {
+  const { challenge } = client.pkce();
+  const response = await send(client.authorizePath({ ...client.authorizationRequest(challenge), ...extra }), {
+    headers: { cookie: cookies },
+  });
+  if (response.status !== 303) return title(response);
+  const target = client.location(response);
+  return target.searchParams.get("error") ?? "code";
+};
+
+const signIn = async (user = "hanako", previous?: string) => {
+  const started = await client.start(send, { prompt: "login" });
+  const response = await client.login(send, started, user, jar(started.cookie, previous));
+  assert.equal(response.status, 200);
+  return { started, session: client.sessionCookie(response) };
+};
+
+const establish = async (user = "hanako", previous?: string) => {
+  const { started, session } = await signIn(user, previous);
+  const consented = await client.consent(send, started, "allow", jar(started.cookie, session));
+  const target = client.location(consented);
+  return { session, code: target.searchParams.get("code") ?? "", verifier: started.verifier };
+};
+
+const reissued = async (session: string): Promise<{ code: string; verifier: string }> => {
+  const { verifier, challenge } = client.pkce();
+  const response = await send(client.authorizePath(client.authorizationRequest(challenge)), {
+    headers: { cookie: session },
+  });
+  return { code: client.location(response).searchParams.get("code") ?? "", verifier };
+};
+
+const exchanged = (code: string, verifier: string): Promise<Response> =>
+  client.exchange(send, readClientSecret(sql), client.tokenRequest(code, verifier));
+
+type Tokens = { access_token: string; id_token: string };
+
+const tokens = async (code: string, verifier: string): Promise<Tokens> => {
+  const response = await exchanged(code, verifier);
+  assert.equal(response.status, 200);
+  return (await response.json()) as Tokens;
+};
+
+const signedIn = async (user = "hanako") => {
+  const { session, code, verifier } = await establish(user);
+  return { session, ...(await tokens(code, verifier)) };
+};
+
+const claims = (token: string): Record<string, unknown> =>
+  JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString()) as Record<string, unknown>;
+
+const signedToken = async (changes: Record<string, unknown>, template: string): Promise<string> => {
+  const head = template.split(".")[0] ?? "";
+  const body = Buffer.from(JSON.stringify({ ...claims(template), ...changes })).toString("base64url");
+  return `${head}.${body}.${await sign(setup.signingKey, `${head}.${body}`)}`;
+};
+
+const userinfoStatus = async (token: string): Promise<number> => (await client.userinfo(send, token)).status;
+
+const leave = (parameters: client.Form = {}, cookies = "", method: "GET" | "POST" = "GET"): Promise<Response> => {
+  if (method === "POST") return client.post(send, "/logout", parameters, cookies === "" ? {} : { cookie: cookies });
+  const query = new URLSearchParams(parameters).toString();
+  return send(query === "" ? "/logout" : `/logout?${query}`, {
+    redirect: "manual",
+    headers: cookies === "" ? {} : { cookie: cookies },
+  });
+};
+
+type Confirmation = { response: Response; html: string; request: string; binding: string; cookie: string };
+
+const confirmation = async (response: Response): Promise<Confirmation> => {
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  const field = (name: string): string => new RegExp(`name="${name}" value="([\\w-]+)"`).exec(html)?.[1] ?? "";
+  const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  return { response, html, request: field("request"), binding: field("binding"), cookie };
+};
+
+const confirm = (asked: Confirmation, session: string, decision = "signout"): Promise<Response> =>
+  client.post(
+    send,
+    "/logout/confirm",
+    { request: asked.request, binding: asked.binding, decision },
+    { cookie: jar(asked.cookie, session) },
+  );
+
+const full = (hint: string): Record<string, string> => ({
+  id_token_hint: hint,
+  post_logout_redirect_uri: signedOutUri,
+  state: "out-1",
+});
+
+const assertRefused = async (response: Response, label: string): Promise<void> => {
+  assert.equal(response.status, 400, label);
+  assert.equal(response.headers.get("location"), null, label);
+  assert.equal(response.headers.get("set-cookie"), null, label);
+  assert.match(await response.text(), /The sign-out request is not valid\./, label);
+};
+
+describe("the secret of a session", () => {
+  test("a cookie of the version before gets a secret at its next use, and keeps its row", async () => {
+    const { session } = await establish();
+    without("session", "secret");
+    const old = idOnly(session);
+    const { challenge } = client.pkce();
+    const response = await send(client.authorizePath(client.authorizationRequest(challenge)), {
+      headers: { cookie: old },
+    });
+    assert.equal(response.status, 303);
+    assert.ok(client.location(response).searchParams.has("code"));
+    const renewed = client.sessionCookie(response);
+    assert.equal(parts(renewed).id, parts(session).id);
+    assert.equal(stored("session").length, 1);
+    assert.equal(rowOf(renewed)?.["secret"], digest(parts(renewed).secret ?? ""));
+    assert.deepEqual(rowOf(renewed)?.["clients"], ["demo-client"]);
+    assert.equal(await answered(old), "Sign in");
+    assert.equal(await answered(renewed), "code");
+  });
+
+  test("a cookie of the version before gets a secret when a consent is allowed", async () => {
+    const { started, session } = await signIn();
+    without("session", "secret");
+    const response = await client.consent(send, started, "allow", jar(started.cookie, idOnly(session)));
+    const renewed = client.sessionCookie(response);
+    assert.equal(parts(renewed).id, parts(session).id);
+    assert.equal(rowOf(renewed)?.["secret"], digest(parts(renewed).secret ?? ""));
+    const code = client.location(response).searchParams.get("code") ?? "";
+    assert.equal(await userinfoStatus((await tokens(code, started.verifier)).access_token), 200);
+    assert.equal(await answered(renewed), "code");
+  });
+
+  test("a cookie of the version before gets a secret from a consent screen", async () => {
+    const { session } = await establish();
+    without("session", "secret");
+    const response = await send(
+      client.authorizePath({ ...client.authorizationRequest(client.pkce().challenge), prompt: "consent" }),
+      { headers: { cookie: idOnly(session) } },
+    );
+    const renewed = client.sessionCookie(response);
+    assert.equal(parts(renewed).id, parts(session).id);
+    assert.equal(await title(response), "Allow access");
+    assert.equal(await answered(renewed), "code");
+  });
+
+  test("a cookie of the version before can sign out", async () => {
+    const { session } = await establish();
+    without("session", "secret");
+    const old = idOnly(session);
+    assert.equal(await title(await confirm(await confirmation(await leave({}, old)), old)), "Signed out");
+    assert.equal(rowOf(session)?.["status"], "ended");
+  });
+
+  test("a secret that does not fit is no session", async () => {
+    const { session } = await establish();
+    const other = `${idOnly(session)}.${"A".repeat(43)}`;
+    for (const wrong of [other, idOnly(session), `${idOnly(session)}.`]) {
+      assert.equal(await answered(wrong), "Sign in", wrong);
+    }
+    without("session", "secret");
+    assert.equal(await answered(session), "Sign in");
+    assert.equal(await answered(`${idOnly(session)}.`), "Sign in");
+    assert.equal(await answered(idOnly(session)), "code");
+  });
+
+  test("the same user signs in again in the same row, with another secret and no consent", async () => {
+    const { session } = await establish();
+    const [before] = stored("session");
+    now += 60_000;
+    const again = await signIn("hanako", session);
+    assert.equal(parts(again.session).id, parts(session).id);
+    assert.notEqual(parts(again.session).secret, parts(session).secret);
+    const [after, ...more] = stored("session");
+    assert.equal(more.length, 0);
+    assert.equal(after?.key, before?.key);
+    assert.equal(after?.value["auth_time"], second());
+    assert.deepEqual(after?.value["clients"], []);
+    assert.equal(await answered(session), "Sign in");
+    assert.equal(await answered(again.session), "Allow access");
+  });
+
+  test("another user ends the session and gets an ID of their own", async () => {
+    const first = await signedIn("hanako");
+    const taro = await signIn("taro", first.session);
+    assert.notEqual(parts(taro.session).id, parts(first.session).id);
+    assert.deepEqual(rowOf(first.session), { status: "ended", expires_at: second() + 660 });
+    assert.equal(rowOf(taro.session)?.["subject"], "taro");
+    assert.equal(await userinfoStatus(first.access_token), 401);
+  });
+
+  test("the ID Token names the session by the key of its row", async () => {
+    const { session, id_token } = await signedIn();
+    assert.equal(claims(id_token)["sid"], digest(parts(session).id));
+    const { id = "", secret = "" } = parts(session);
+    const written = JSON.stringify(claims(id_token));
+    assert.ok(!written.includes(id) && !written.includes(secret));
+  });
+});
+
+describe("the tokens of a session that was signed out", () => {
+  const signOut = async (session: string): Promise<void> => {
+    assert.equal((await confirm(await confirmation(await leave({}, session)), session)).status, 200);
+  };
+
+  test("a code is refused, is not used up, and gives no token", async () => {
+    const { session, code, verifier } = await establish();
+    const before = stored("code");
+    await signOut(session);
+    const response = await exchanged(code, verifier);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid_grant" });
+    assert.deepEqual(stored("code"), before);
+    assert.equal(before[0]?.value["token_key"], undefined);
+    assert.equal(stored("token").length, 0);
+  });
+
+  test("user info refuses the access token", async () => {
+    const { session, access_token } = await signedIn();
+    assert.equal(await userinfoStatus(access_token), 200);
+    await signOut(session);
+    const response = await client.userinfo(send, access_token);
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("www-authenticate"), 'Bearer error="invalid_token"');
+  });
+
+  test("a session row that is gone refuses the code and the token", async () => {
+    const { session, access_token } = await signedIn();
+    const pending = await reissued(session);
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    assert.equal(await userinfoStatus(access_token), 401);
+    assert.equal((await exchanged(pending.code, pending.verifier)).status, 400);
+  });
+
+  test("a session that has expired keeps its tokens until their own end", async () => {
+    const { session } = await establish();
+    for (let use = 0; use < 7; use++) {
+      now += 86_000_000;
+      assert.equal(await answered(session), "code");
+    }
+    now += 604_800_000 - 7 * 86_000_000 - 10_000;
+    const pending = await reissued(session);
+    now += 20_000;
+    assert.equal(await answered(session), "Sign in");
+    const { access_token } = await tokens(pending.code, pending.verifier);
+    assert.equal(await userinfoStatus(access_token), 200);
+    now += 599_000;
+    deleteExpired(sql, second());
+    assert.equal(await userinfoStatus(access_token), 200);
+    now += 1_000;
+    assert.equal(await userinfoStatus(access_token), 401);
+  });
+
+  test("a code and a token without the key of a session stay valid until they end", async () => {
+    const { session, access_token } = await signedIn();
+    const pending = await reissued(session);
+    without("code", "session");
+    without("token", "session");
+    await signOut(session);
+    assert.equal(await userinfoStatus(access_token), 200);
+    const later = await tokens(pending.code, pending.verifier);
+    assert.equal(claims(later.id_token)["sid"], undefined);
+    assert.equal(await userinfoStatus(later.access_token), 200);
+  });
+
+  test("the rows of the version before are read, and no one is signed out by them", async () => {
+    const { session, access_token } = await signedIn();
+    const pending = await reissued(session);
+    const waiting = await client.start(send, { prompt: "login" });
+    for (const [table, field] of [["session", "secret"], ["code", "session"], ["token", "session"], ["login", "session"]] as const) {
+      without(table, field);
+    }
+    sql.all("UPDATE rows SET expires_at = expires_at - 660 WHERE tbl = 'session'");
+    assert.equal(await userinfoStatus(access_token), 200);
+    assert.equal((await exchanged(pending.code, pending.verifier)).status, 200);
+    assert.equal(await answered(idOnly(session)), "code");
+    assert.equal((await client.login(send, waiting)).status, 200);
+  });
+});
+
+describe("the end session endpoint", () => {
+  test("discovery names it", async () => {
+    const metadata = (await (await send("/.well-known/openid-configuration")).json()) as Record<string, unknown>;
+    assert.equal(metadata["end_session_endpoint"], `${issuer}/logout`);
+    assert.ok((metadata["claims_supported"] as string[]).includes("sid"));
+  });
+
+  test("without a session it completes with no question, and redirects only with a hint", async () => {
+    const done = await leave();
+    assert.equal(done.status, 200);
+    assert.match(await done.text(), /<h1>Signed out<\/h1><p>You are signed out of the IdP\.<\/p>/);
+    assert.equal((await leave({ post_logout_redirect_uri: signedOutUri, state: "out-1" })).status, 200);
+    assert.equal((await leave({ client_id: client.clientId, logout_hint: "hanako", other: "x" })).status, 200);
+
+    const { session, id_token } = await signedIn();
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    const response = await leave(full(id_token), session);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), `${signedOutUri}?state=out-1`);
+    const { state: _, ...bare } = full(id_token);
+    assert.equal((await leave(bare)).headers.get("location"), signedOutUri);
+    assert.equal(stored("logout").length, 0);
+  });
+
+  test("a state is encoded into the redirect", async () => {
+    const { id_token } = await signedIn();
+    const state = 'a&b=c "é';
+    const response = await leave({ ...full(id_token), state });
+    assert.equal(client.location(response).searchParams.get("state"), state);
+    assert.equal(client.location(response).searchParams.size, 1);
+  });
+
+  test("a request that fails a check is shown as an error, and signs no one out", async () => {
+    const { session, id_token } = await signedIn();
+    const [head = "", body = "", signature = ""] = id_token.split(".");
+    const changed = `${head}.${body}.${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`;
+    const other = base64url(new TextEncoder().encode(JSON.stringify({ ...claims(id_token), sub: "taro" })));
+    const refused: [string, Record<string, string>][] = [
+      ["signature", full(changed)],
+      ["payload", full(`${head}.${other}.${signature}`)],
+      ["issuer", full(await signedToken({ iss: "https://other.example" }, id_token))],
+      ["not a token", full("abc")],
+      ["client_id of another", { ...full(id_token), client_id: "other" }],
+      ["audience of another", full(await signedToken({ aud: "other" }, id_token))],
+      ["other uri", { ...full(id_token), post_logout_redirect_uri: `${signedOutUri}/` }],
+      ["uri with a query", { ...full(id_token), post_logout_redirect_uri: `${signedOutUri}?a=1` }],
+      ["other uri, no hint", { post_logout_redirect_uri: "https://evil.example/" }],
+      ["client_id of another, no hint", { client_id: "other" }],
+    ];
+    for (const [label, parameters] of refused) {
+      await assertRefused(await leave(parameters, session), label);
+      await assertRefused(await leave(parameters), `${label}, no session`);
+    }
+    for (const name of ["id_token_hint", "client_id", "state", "post_logout_redirect_uri", "ui_locales", "logout_hint", "other"]) {
+      const twice: [string, string][] = [[name, "a"], [name, "a"]];
+      await assertRefused(await leave(twice, session), name);
+      await assertRefused(await leave(twice, session, "POST"), `POST ${name}`);
+    }
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(stored("logout").length, 0);
+  });
+
+  test("an expired hint is accepted, with client_id", async () => {
+    const { session, id_token } = await signedIn();
+    const expired = await signedToken({ exp: second() - 3600 }, id_token);
+    const asked = await confirmation(await leave({ ...full(expired), client_id: client.clientId }, session));
+    assert.equal((await confirm(asked, session)).headers.get("location"), `${signedOutUri}?state=out-1`);
+  });
+
+  for (const method of ["GET", "POST"] as const) {
+    test(`a session is asked about, with and without a hint, by ${method}`, async () => {
+      const { session, id_token } = await signedIn();
+      const hints: Record<string, string>[] = [{}, full(id_token), full(await signedToken({ sub: "taro", sid: "x" }, id_token))];
+      for (const parameters of hints) {
+        const asked = await confirmation(await leave(parameters, session, method));
+        assert.ok(asked.html.includes("<h1>Sign out</h1>"), asked.html);
+        assert.ok(asked.html.includes("You are signed in as Hanako. Do you want to sign out of the IdP?"), asked.html);
+        assert.ok(asked.html.includes("Signing out also ends the access tokens that were issued."), asked.html);
+        assert.match(asked.cookie, /^__Host-lyren_login_[\w-]{16}=[\w-]{43}$/);
+        assert.equal(sessionSet(asked.response), undefined);
+      }
+      assert.equal(rowOf(session)?.["status"], "ongoing");
+    });
+  }
+
+  test("signing out ends the session, removes the cookies and redirects with the state", async () => {
+    const { session, id_token } = await signedIn();
+    const asked = await confirmation(await leave(full(id_token), session));
+    const response = await confirm(asked, session);
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("location"), `${signedOutUri}?state=out-1`);
+    const removed = response.headers.getSetCookie();
+    assert.ok(removed.includes(`${sessionCookiePrefix}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`), removed.join());
+    assert.ok(removed.some((cookie) => cookie.startsWith(asked.cookie.split("=")[0] ?? "-") && cookie.includes("Max-Age=0")));
+    assert.deepEqual(rowOf(session), { status: "ended", expires_at: second() + 660 });
+    assert.equal(await answered(session), "Sign in");
+
+    const again = await confirm(asked, session);
+    assert.equal(again.headers.get("location"), `${signedOutUri}?state=out-1`);
+    await assertRefused(await confirm(asked, session, "cancel"), "cancel after the sign-out");
+  });
+
+  test("the buttons of the confirmation send its two answers", async () => {
+    const { session } = await signedIn();
+    const browser = new Browser((request) => handle(request, host), issuer);
+    const [name = "", value = ""] = session.split("=");
+    browser.jar.set(name, value);
+    const canceled = await browser.press(await browser.open("/logout"), "Cancel");
+    assert.match(canceled.body, /<h1>Sign-out canceled<\/h1>/);
+    const done = await browser.press(await browser.open("/logout"), "Sign out");
+    assert.match(done.body, /<h1>Signed out<\/h1>/);
+    assert.ok(!browser.jar.has(name));
+  });
+
+  test("without a hint the provider shows the completion itself", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({ post_logout_redirect_uri: signedOutUri, state: "out-1" }, session));
+    const response = await confirm(asked, session);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("location"), null);
+    assert.match(await response.text(), /<h1>Signed out<\/h1><p>You are signed out of the IdP\.<\/p>/);
+    assert.equal(rowOf(session)?.["status"], "ended");
+  });
+
+  test("canceling changes nothing and does not redirect", async () => {
+    const { session, id_token, access_token } = await signedIn();
+    const before = stored("session");
+    const asked = await confirmation(await leave(full(id_token), session));
+    const response = await confirm(asked, session, "cancel");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(sessionSet(response), undefined);
+    assert.match(await response.text(), /<h1>Sign-out canceled<\/h1><p>You are still signed in to the IdP\.<\/p>/);
+    assert.deepEqual(stored("session"), before);
+    assert.equal(await userinfoStatus(access_token), 200);
+    await assertRefused(await confirm(asked, session), "a sign-out after the cancel");
+  });
+
+  test("a user who changed meanwhile is asked about before anything ends", async () => {
+    const hanako = await signedIn("hanako");
+    const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signIn("taro", hanako.session);
+    const response = await confirm(asked, taro.session);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("location"), null);
+    const html = await response.text();
+    assert.ok(html.includes("You are signed in as Taro."), html);
+    assert.equal(rowOf(taro.session)?.["status"], "ongoing");
+    const done = await confirm(asked, taro.session);
+    assert.equal(done.headers.get("location"), `${signedOutUri}?state=out-1`);
+    assert.equal(rowOf(taro.session)?.["status"], "ended");
+  });
+
+  test("a session that ended meanwhile completes", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    assert.equal(await title(await confirm(asked, session)), "Signed out");
+  });
+
+  test("the answer needs the cookie and the binding of its request, and comes in time", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
+    const other = await confirmation(await leave({}, session));
+    await assertRefused(await confirm({ ...asked, cookie: other.cookie }, session), "another cookie");
+    await assertRefused(await confirm({ ...asked, cookie: "" }, session), "no cookie");
+    await assertRefused(await confirm({ ...asked, binding: other.binding }, session), "another binding");
+    await assertRefused(await confirm({ ...asked, request: "unknown" }, session), "unknown request");
+    await assertRefused(await confirm(asked, session, "other"), "unknown decision");
+    assert.equal((await send("/logout/confirm", { headers: { cookie: session } })).status, 405);
+    now += 600_000;
+    await assertRefused(await confirm(asked, session), "late");
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+  });
+
+  test("a POST without the session cookie is asked for again by GET", async () => {
+    const { id_token } = await signedIn();
+    const response = await leave(full(id_token), "", "POST");
+    assert.equal(response.status, 303);
+    const target = client.location(response);
+    assert.equal(`${target.origin}${target.pathname}`, `${issuer}/logout`);
+    assert.deepEqual(Object.fromEntries(target.searchParams), full(id_token));
+  });
+
+  test("both languages, by ui_locales and by the browser", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({ ui_locales: "ja" }, session));
+    for (const text of [
+      "<h1>ログアウトの確認</h1>",
+      "花子 (Hanako) としてログインしています。IdP からログアウトしますか？",
+      "ログアウトすると、発行済みのアクセストークンも使用できなくなります。",
+      ">ログアウト</button>",
+      ">キャンセル</button>",
+    ]) {
+      assert.ok(asked.html.includes(text), `${text}\n${asked.html}`);
+    }
+    const kept = await (await confirm(asked, session, "cancel")).text();
+    assert.ok(kept.includes("<h1>ログアウトのキャンセル</h1><p>IdP にログインしたままです。</p>"), kept);
+    const next = await confirmation(await leave({}, session));
+    assert.equal(await title(await confirm(next, session)), "Signed out");
+    const done = await (await send("/logout", { headers: { "accept-language": "ja" } })).text();
+    assert.ok(done.includes("<h1>ログアウトの完了</h1><p>IdP からログアウトしました。</p>"), done);
+    const refused = await (await leave({ client_id: "other", ui_locales: "ja" })).text();
+    assert.ok(refused.includes("ログアウトの要求が正しくありません。"), refused);
+  });
+});
+
+describe("a sign-in that was sent twice", () => {
+  const twice = async (previous?: string) => {
+    const started = await client.start(send, { prompt: "login" });
+    const cookies = jar(started.cookie, previous);
+    const first = await client.login(send, started, "hanako", cookies);
+    const repeated = await client.login(send, started, "hanako", cookies);
+    assert.equal(first.status, 200);
+    assert.equal(repeated.status, 200);
+    assert.equal(await title(repeated), "Allow access");
+    return { started, first: client.sessionCookie(first), repeated: client.sessionCookie(repeated) };
+  };
+
+  const ongoing = (): Row[] => stored("session").filter((row) => row.value["status"] === "ongoing");
+
+  const assertOne = async (first: string, repeated: string, started: client.Started): Promise<void> => {
+    assert.equal(ongoing().length, 1);
+    assert.equal(parts(repeated).id, parts(first).id);
+    assert.notEqual(parts(repeated).secret, parts(first).secret);
+    assert.equal(await answered(first), "Sign in");
+    assert.equal(await answered(repeated), "Allow access");
+    assert.equal((await client.consent(send, started, "allow", jar(started.cookie, repeated))).status, 303);
+  };
+
+  test("with no session before", async () => {
+    const { started, first, repeated } = await twice();
+    await assertOne(first, repeated, started);
+  });
+
+  test("with a session of the same user before", async () => {
+    const before = await establish("hanako");
+    const { started, first, repeated } = await twice(before.session);
+    assert.equal(parts(first).id, parts(before.session).id);
+    await assertOne(first, repeated, started);
+  });
+
+  test("with a session of another user before", async () => {
+    const before = await establish("taro");
+    const { started, first, repeated } = await twice(before.session);
+    await assertOne(first, repeated, started);
+    assert.equal(rowOf(before.session)?.["status"], "ended");
+  });
+
+  test("with the cookie of the first answer", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, started));
+    const repeated = client.sessionCookie(await client.login(send, started, "hanako", jar(started.cookie, first)));
+    await assertOne(first, repeated, started);
+  });
+
+  test("needs the same user and the right password, and is counted", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    await client.login(send, started);
+    const before = stored("session");
+    assert.equal((await client.login(send, started, "taro")).status, 400);
+    assert.equal((await client.login(send, started, "hanako", started.cookie, "wrong")).status, 400);
+    assert.deepEqual(stored("session"), before);
+    const counted = sql
+      .all("SELECT value FROM rows WHERE tbl = 'throttle' ORDER BY rowid")
+      .map((row) => JSON.parse(String(row["value"])).attempts as number);
+    assert.equal(counted[0], 3);
+  });
+});
