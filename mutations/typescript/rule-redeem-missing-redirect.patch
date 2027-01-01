@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -504,7 +504,7 @@
+                   case "redirect_mismatch":
+                     return "reject_grant";
+                   case "redirect_missing":
+-                    return "reject_request";
++                    return "redeem";
+                   default:
+                     return unexpected(redirectCheck, "RedirectCheck");
+                 }

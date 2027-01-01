@@ -1,0 +1,178 @@
+# Plugin verification
+
+English | [日本語](ja/plugin-verification.md)
+
+## Overview
+
+The modules in `plugins/lyren/` define the requirements of a plugin that stores authorization codes as Lyren types. A theorem proves the following property of every storage method that meets the requirements. In every order in which the operations of multiple requests interleave, at most one request succeeds in exchanging the same authorization code.
+
+The Lyren checker checks a model of a storage method. The Lyren checker does not check implementations in languages such as Rust or TypeScript.
+
+For plugin verification, the repository contains only the following:
+
+- the model of storage methods
+- the requirements
+- the theorem
+- example storage methods and a check script
+
+The repository does not yet have a contract that plugin implementations follow.
+
+## Requirements
+
+A storage method is a value of the type `plugin l`, where `l` is the type of the state of one request. A value of `plugin l` has four fields:
+
+- `begin`: the first state of a request
+- `next`: a function that takes the number and the state of a request and returns the next operation
+- `resume`: a function that takes a state and the response to an operation and returns the next state
+- `answer_of`: a function that takes a state and returns an answer
+
+An answer is `pending`, `granted` or `refused`. The answer `granted` means that the exchange succeeded.
+
+The requirements are the type `disciplined`, which has three conditions:
+
+- `fresh`: the answer in the first state is not `granted`.
+- `no_write`: the storage method never makes an unconditional write.
+- `earned`: the answer after `resume` is `granted` only if the answer before `resume` was already `granted` or the response is `claimed`. The response `claimed` means that a conditional update succeeded.
+
+`plugins/lyren/safety.lyr` defines the requirements as follows:
+
+```
+let {pub} disciplined : forall {l : type 0} -> plugin l -> type 0 :=
+  | p -> (
+    fresh : p.answer_of p.begin = granted -> 1 <= 0,
+    no_write : forall (i : nat) (x : l) (v : row) -> p.next i x = write v -> 1 <= 0,
+    earned : forall (x : l) (r : response) -> p.answer_of (p.resume x r) = granted ->
+      either (p.answer_of x = granted) (r = claimed)
+  )
+```
+
+`1 <= 0` is a false proposition, so `A -> 1 <= 0` states that `A` does not hold. `either A B` states that at least one of `A` and `B` holds.
+
+None of the three conditions mentions concurrent execution. The conditions refer only to the fields of one storage method. The author of a storage method therefore does not need to write a proof about concurrency. The proofs in `safety.lyr` cover every execution order.
+
+## Model
+
+`plugins/lyren/interleaving.lyr` defines the model.
+
+### Row and operations
+
+The only shared storage in the model is `stored`, which is the row of one authorization code. The row has one of the following values:
+
+- `unused`: no request has used the code.
+- `used i`: request `i` has used the code.
+
+The function `next` returns one of four operations. In the following list, `i` is the number of the request that runs the operation.
+
+- `read`: reads the row. The response is `saw v`, which holds the current value `v` of the row.
+- `write v`: writes `v` regardless of the current value of the row. The response is `wrote`.
+- `claim`: changes the row to `used i` only if the row is `unused`, and then returns `claimed`. If the row is already used, `claim` does not change the row and returns `missed`.
+- `rest`: does not access the row. The response is `quiet`.
+
+`claim` corresponds to an SQL `UPDATE` that updates only an unused row.
+
+### Execution order
+
+The model numbers the requests with natural numbers. Every request starts in the state `begin`, and the row starts as `unused`.
+
+The function `schedule : nat -> nat` determines which request runs each step. In one step, the request that `schedule` selects runs one operation. The model passes the response to `resume` and updates the state of the request. `run p schedule n` returns the row and the request states after `n` steps of the storage method `p`.
+
+## Theorem
+
+The theorem `at_most_one_winner` in `plugins/lyren/safety.lyr` proves that a storage method `p` has the property `at_most_one_ever` if `p` meets `disciplined`.
+
+```
+let {pub} at_most_one_ever : forall {l : type 0} -> plugin l -> type 0 :=
+  | p ->
+    forall (schedule : nat -> nat) (n delay i j : nat) ->
+      p.answer_of ((run p schedule n).requests i) = granted ->
+      p.answer_of ((run p schedule (later n delay)).requests j) = granted -> i = j
+```
+
+`later n delay` is the sum of `n` and `delay`. The property states that `i` and `j` are the same request if both of the following hold:
+
+- The answer of request `i` is `granted` after `n` steps.
+- The answer of request `j` is `granted` after `n + delay` steps.
+
+`delay` is any natural number. The theorem therefore also excludes a different request that succeeds at a later time. `schedule` is any function, so the theorem applies to every execution order.
+
+## Examples
+
+### Conditional update
+
+The storage method `conditional_update` in `plugins/lyren/conditional_update.lyr` meets the requirements.
+
+A request of `conditional_update` first runs `claim`. The answer becomes `granted` if the response is `claimed`, and `refused` otherwise. After the request has an answer, the request runs only `rest`.
+
+The module proves the following:
+
+- `conditional_update_disciplined`: `conditional_update` meets `disciplined`.
+- `conditional_update_wins_once`: at most one request of `conditional_update` succeeds.
+- `conditional_update_grants`: request `0` succeeds after request `0` runs one step.
+
+`conditional_update_grants` shows that an execution with a successful request exists.
+
+### Read, then write
+
+The storage method `read_then_write` in `plugins/lyren/read_then_write.lyr` does not meet the requirements. A request first reads the row. If the row is `unused`, the request runs `write (used i)` and succeeds after the request receives `wrote`. If the row is already used, the storage method refuses the request.
+
+`write` is an unconditional write, so `read_then_write` does not meet `no_write`.
+
+Two requests both succeed in the following order:
+
+1. Request `0` reads the row.
+2. Request `1` reads the row.
+3. Request `0` writes the row.
+4. Request `1` writes the row.
+
+Both requests read `unused`, so both requests proceed to the write.
+
+The module proves the following:
+
+- `first_is_granted` and `second_is_granted`: requests `0` and `1` both succeed in the order above.
+- `read_then_write_wins_twice`: `read_then_write` does not have the property `at_most_one_ever`.
+- `read_then_write_not_disciplined`: `read_then_write` does not meet `disciplined`.
+
+## Checks
+
+`scripts/check-plugins.sh` checks the following:
+
+1. Every module directly under `plugins/lyren/` passes the Lyren checker.
+2. The Lyren checker rejects `plugins/lyren/rejected/read_then_write_disciplined.lyr`, which tries to prove that `read_then_write` meets `disciplined`. The checker must report only the one expected error.
+3. The proof of the lemma `keeps_used` in `safety.lyr` fails after `plugins/mutations/claim-used-row.patch` changes the meaning of `claim`. With the patch, `claim` also overwrites a used row and returns `claimed`.
+
+The script also checks the counterexample `plugins/mutations/claim-used-row.lyr` against the patched model. The counterexample shows that two requests of `conditional_update` both succeed in the patched model.
+
+### Commands
+
+You need the following tools:
+
+- Lyren, which you install with `toolchain/install.sh`. The script runs the `lyr` command, so `lyr` must be on `PATH`.
+- `git`
+- Docker on macOS
+
+Run the following commands from the repository root. Install Lyren first:
+
+```sh
+sh toolchain/install.sh "$HOME/lyren"
+```
+
+Run the checks on Linux x86_64:
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-plugins.sh
+```
+
+Run the checks on macOS with Docker:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-plugins.sh
+```
+
+## Limitations
+
+- The model assumes that no other operation interrupts a single operation. This assumption includes the conditional update `claim`.
+- The checks do not confirm that the model corresponds to a database or an implementation.
+- The model has only one authorization code.
+- The requirements forbid every unconditional write. The theorem therefore does not cover a storage method that writes correctly in another way.
+- The model does not include the expiry of authorization codes or the records of tokens.
+- The theorem does not prove that some request eventually succeeds.

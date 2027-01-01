@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -330,7 +330,7 @@
+                         },
+                         CodeStatus::CodeRedeemed => Redemption::ReportReplay,
+                     },
+-                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
++                    VerifierMatch::VerifierDiffers => Redemption::ReportReplay,
+                 },
+                 RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,

@@ -1,0 +1,29 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.interleaving.(
+  answer, claim, granted, operation, pending, plugin, refused, response, rest, row, run,
+)
+
+let verdict_of : response -> answer :=
+  | r ->
+    elim (| (y : response) -> answer) (| (v : row) -> refused) refused granted refused refused r
+
+let conditional_update : plugin answer := (
+  begin := pending,
+  next := | (i : nat) (a : answer) -> elim (| (y : answer) -> operation) claim rest rest a,
+  resume := | (a : answer) (r : response) ->
+    elim (| (y : answer) -> answer) (verdict_of r) granted refused a,
+  answer_of := | (a : answer) -> a
+)
+
+let in_turn : nat -> nat := | t -> t
+
+let two : nat := 2
+
+let {pub} first_is_granted :
+  conditional_update.answer_of ((run conditional_update in_turn two).requests 0) = granted :=
+  opaque refl
+
+let {pub} second_is_granted :
+  conditional_update.answer_of ((run conditional_update in_turn two).requests 1) = granted :=
+  opaque refl

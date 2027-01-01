@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -486,7 +486,7 @@
+ pub fn reply_for(redemption: &Redemption, outcome: &Outcome) -> Reply {
+     match redemption {
+         Redemption::Redeem => numbered_reply(outcome),
+-        Redemption::ReportReplay => Reply::InvalidGrant,
++        Redemption::ReportReplay => Reply::InvalidClient,
+         Redemption::RejectClient => Reply::InvalidClient,
+         Redemption::RejectGrant => Reply::InvalidGrant,
+         Redemption::RejectRequest => Reply::InvalidRequest,

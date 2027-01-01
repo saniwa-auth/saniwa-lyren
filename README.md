@@ -6,14 +6,17 @@ The purpose of this project is to make it possible to build an OpenID Provider t
 
 saniwa-lyren is an experimental project that writes the rules of an OAuth 2.0 / OpenID Connect authorization server directly in [Lyren](https://github.com/lyren-lang/lyren). The project also keeps the proofs of these rules in Lyren. The Lyren rules are authoritative.
 
-The project aims to generate implementations in several languages from these rules. The project plans the target languages in this order: Rust, Blood and TypeScript. The project leaves Go and Java for later work. So far, the repository generates only TypeScript.
+The project aims to generate implementations in several languages from these rules. The project plans the target languages in this order: Rust, Blood and TypeScript. The project leaves Go and Java for later work. So far, the repository generates Rust and TypeScript. The repository does not generate Blood yet.
 
 The generated file `generated/typescript/exchange.ts` contains the types of the rules and the following definitions:
 
 - `decide`: the decision function
+- `check_redirect`: the function that checks `redirect_uri` for the OAuth version of the code
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
+
+The generated file `generated/rust/src/exchange.rs` contains the Rust version of these types and definitions, which [Rust code generation](docs/code-generation-rust.md) describes.
 
 The rules currently cover only the authorization code exchange. You cannot use saniwa-lyren as an authorization server.
 
@@ -85,16 +88,18 @@ OAuth 2.1 is an Internet-Draft, not a published standard. The project refers to 
 
 ### Code generation
 
-The Lyren checker checks the modules in `spec/` and exports the checked terms through `lyr check --dependent --export`. The generator `codegen/main.ts` takes the rules from these terms and writes TypeScript. From the Lyren source, the generator reads only the names of public declarations and imports.
+The Lyren checker checks the modules in `spec/` and exports the checked terms through `lyr check --dependent --export`. The generator `codegen/main.ts` takes the rules from these terms and writes TypeScript and Rust. From the Lyren source, the generator reads only the names of public declarations and imports.
 
-`scripts/check-codegen.sh` checks the generator in two stages:
+The checks of the generator have two stages:
 
 1. Reading: The generator translates the rules that it has read back into Lyren. The Lyren checker verifies a proof that these rules equal the authoritative rules on all inputs.
-2. Output: The check runs the generated TypeScript on representative inputs, and the Lyren checker compares each result with `spec/`. For `decide`, the check compares all inputs.
+2. Output: The check runs the generated TypeScript on representative inputs, and the Lyren checker compares each result with `spec/`. For `decide` and `check_redirect`, the check compares all inputs.
+
+`scripts/check-codegen.sh` runs the reading check and compares `decide` and `check_redirect`. `scripts/check-codegen-rules.sh` runs the comparison on representative inputs.
 
 The output check fails if the comparison omits a function or constant of `spec/`. A test in `pnpm test` confirms that the representative inputs run every branch of the functions generated from the rules. The test excludes the branches that throw on unexpected values.
 
-`scripts/check-codegen.sh` also confirms the following:
+The two scripts also confirm the following:
 
 - The committed TypeScript in `generated/` is identical to the generator output.
 - Each patch in `mutations/readback/` breaks the rules that the generator wrote back. The Lyren checker must reject the result.
@@ -144,16 +149,16 @@ The generator handles sum types whose constructors take no argument or one argum
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
 - `runtime/`: hand-written decision and the program that prints its table
-- `codegen/`: TypeScript generator, its comparison programs, its tests and unsupported examples
-- `generated/`: generated TypeScript
+- `codegen/`: generator for TypeScript and Rust, its comparison programs, its tests, unsupported examples and misuse examples
+- `generated/`: generated TypeScript and Rust
 - `conformance/`: proofs of agreement between the tables and `spec/`
-- `mutations/`: patches that break the rules, the runtime decision, the rules written back by the generator or the generated TypeScript, and counterexamples for the broken rules
+- `mutations/`: patches that break the rules, the runtime decision, the rules written back by the generator, the generated TypeScript or the generated Rust, and counterexamples for the broken rules
 - `scripts/`: check scripts and generation script
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 
 ## Checks
 
-The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it. GitHub Actions runs `scripts/check.sh` on every pull request and every push to `main`. GitHub Actions also runs `scripts/check-codegen.sh`, the type check and the generator tests.
+The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it. GitHub Actions runs `scripts/check.sh` on every pull request and every push to `main`. GitHub Actions also runs `scripts/check-codegen.sh`, `scripts/check-codegen-rules.sh`, the type check and the generator tests.
 
 Run the following commands from the repository root.
 
@@ -193,12 +198,15 @@ Check the generated TypeScript on Linux x86_64:
 
 ```sh
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen.sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen-rules.sh
 ```
 
 Check the generated TypeScript on macOS with Docker:
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
 To regenerate the TypeScript, write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.

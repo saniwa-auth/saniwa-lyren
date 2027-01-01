@@ -1,0 +1,28 @@
+let env.core.(
+  mem.(alloc),
+  effect.(fail),
+  failure.(oom),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.ids.(client_id, client_id_of, subject, subject_of)
+
+let {pub} client_name : str := "demo-client"
+
+let {pub} redirect_uri : str := "https://client.example/callback"
+
+// A browser applies form-action to the redirect that follows the consent form.
+let {pub} redirect_origin : str := "https://client.example"
+
+let {pub} client : () -> client_id / alloc, fail oom :=
+  | () -> client_id_of "${client_name}"
+
+let {pub} user : str -> option subject / alloc, fail oom :=
+  | "hanako" -> some (subject_of "hanako")
+  | "taro"   -> some (subject_of "taro")
+  | _        -> none
+
+let {pub} display_name : str -> str :=
+  | "hanako" -> "Hanako"
+  | "taro"   -> "Taro"
+  | _        -> "Unknown user"

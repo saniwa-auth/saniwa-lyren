@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -534,7 +534,7 @@
+ #[must_use]
+ pub fn issue_at(issuance: &Issuance, code_state: &CodeState) -> Outcome {
+     match code_state {
+-        CodeState::Absent => Outcome::Happened(Event::CodeIssued(issuance.clone())),
++        CodeState::Absent => Outcome::NoEvent,
+         CodeState::Unused(_) => Outcome::NoEvent,
+         CodeState::Used(_) => Outcome::NoEvent,
+     }

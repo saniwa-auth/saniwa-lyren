@@ -1,0 +1,15 @@
+--- a/plugins/lyren/interleaving.lyr
++++ b/plugins/lyren/interleaving.lyr
+@@ -50,10 +50,10 @@
+   | f k v -> (| (i : nat) -> choose (nat_decided k i) v (f i))
+ 
+ let claim_row : nat -> row -> row :=
+-  | k v -> elim (| (y : row) -> row) (used k) (| (j : nat) -> used j) v
++  | k v -> elim (| (y : row) -> row) (used k) (| (j : nat) -> used k) v
+ 
+ let claim_response : row -> response :=
+-  | v -> elim (| (y : row) -> response) claimed (| (j : nat) -> missed) v
++  | v -> elim (| (y : row) -> response) claimed (| (j : nat) -> claimed) v
+ 
+ // Assumption: no other request interrupts a single operation.
+ let {pub} after : nat -> operation -> row -> row :=
