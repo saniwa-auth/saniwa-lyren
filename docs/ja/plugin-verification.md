@@ -1,0 +1,178 @@
+# プラグインの検証
+
+[English](../plugin-verification.md) | 日本語
+
+## 概要
+
+`plugins/lyren/` のモジュールは、認可コードを保存するプラグインの要件を Lyren の型として定義します。定理は、要件を満たす保存方式が次の性質を持つことを証明しています。複数のリクエストの操作がどの順に割り込んでも、同じ認可コードの交換に成功するリクエストは1つ以下です。
+
+Lyren の型検査器が検査する対象は、保存方式のモデルです。Lyren の型検査器は、Rust や TypeScript などで書いた実装を検査しません。
+
+プラグインの検証についてリポジトリにあるものは、次のとおりです。
+
+- 保存方式のモデル
+- 要件
+- 定理
+- 保存方式の例と検査スクリプト
+
+プラグインの実装が従う契約は、まだリポジトリにありません。
+
+## 要件
+
+保存方式は型 `plugin l` の値です。`l` は1つのリクエストが持つ状態の型です。`plugin l` の値は4つの項目を持ちます。
+
+- `begin`: リクエストの最初の状態
+- `next`: リクエストの番号と状態から次の操作を決める関数
+- `resume`: 状態と操作の応答から次の状態を決める関数
+- `answer_of`: 状態から回答を決める関数
+
+回答は `pending`・`granted`・`refused` のいずれかです。回答の `granted` は交換の成功を表します。
+
+要件は型 `disciplined` で、次の3つの条件を持ちます。
+
+- `fresh`: 最初の状態の回答は `granted` ではない。
+- `no_write`: 保存方式は無条件の書き込みをしない。
+- `earned`: `resume` の後の回答が `granted` になるのは、`resume` の前の回答が既に `granted` の場合か応答が `claimed` の場合だけである。応答の `claimed` は条件付き更新の成功を表す。
+
+`plugins/lyren/safety.lyr` は、要件を次のように定義します。
+
+```
+let {pub} disciplined : forall {l : type 0} -> plugin l -> type 0 :=
+  | p -> (
+    fresh : p.answer_of p.begin = granted -> 1 <= 0,
+    no_write : forall (i : nat) (x : l) (v : row) -> p.next i x = write v -> 1 <= 0,
+    earned : forall (x : l) (r : response) -> p.answer_of (p.resume x r) = granted ->
+      either (p.answer_of x = granted) (r = claimed)
+  )
+```
+
+`1 <= 0` は偽の命題なので、`A -> 1 <= 0` は `A` が成り立たないことを表します。`either A B` は、`A` と `B` の少なくとも一方が成り立つことを表します。
+
+3つの条件は、どれも同時実行に触れません。各条件が参照するのは、1つの保存方式の項目だけです。そのため保存方式の作者は、並行処理の証明を書かずに済みます。すべての実行順についての証明は `safety.lyr` にあります。
+
+## モデル
+
+`plugins/lyren/interleaving.lyr` がモデルを定義します。
+
+### 行と操作
+
+モデルの共有の保存領域は `stored` だけです。`stored` は認可コード1つ分の行です。行の値は次のいずれかです。
+
+- `unused`: どのリクエストも認可コードを使用していない。
+- `used i`: リクエスト `i` が認可コードを使用した。
+
+関数 `next` は4つの操作のいずれかを返します。以下の `i` は、操作を実行するリクエストの番号です。
+
+- `read`: 行を読み取る。応答は、行の現在の値 `v` を持つ `saw v` である。
+- `write v`: 行の現在の値にかかわらず `v` を書き込む。応答は `wrote` である。
+- `claim`: 行が `unused` の場合だけ行を `used i` に変更し、`claimed` を返す。行が使用済みの場合、`claim` は行を変更せずに `missed` を返す。
+- `rest`: 行にアクセスしない。応答は `quiet` である。
+
+`claim` は、未使用の行だけを更新する SQL の `UPDATE` に相当します。
+
+### 実行順
+
+モデルは、リクエストに自然数の番号を付けます。すべてのリクエストは状態 `begin` から始まり、行は `unused` から始まります。
+
+関数 `schedule : nat -> nat` は、各ステップを実行するリクエストを決めます。1つのステップでは、`schedule` が選んだリクエストが操作を1つ実行します。モデルは応答を `resume` に渡し、リクエストの状態を更新します。`run p schedule n` は、保存方式 `p` を `n` ステップ実行した後の行と各リクエストの状態を返します。
+
+## 定理
+
+`plugins/lyren/safety.lyr` の定理 `at_most_one_winner` は、`disciplined` を満たす保存方式 `p` が性質 `at_most_one_ever` を持つことを証明します。
+
+```
+let {pub} at_most_one_ever : forall {l : type 0} -> plugin l -> type 0 :=
+  | p ->
+    forall (schedule : nat -> nat) (n delay i j : nat) ->
+      p.answer_of ((run p schedule n).requests i) = granted ->
+      p.answer_of ((run p schedule (later n delay)).requests j) = granted -> i = j
+```
+
+`later n delay` は `n` と `delay` の和です。性質 `at_most_one_ever` によると、次の2つがともに成り立つ場合の `i` と `j` は同じリクエストです。
+
+- `n` ステップ後のリクエスト `i` の回答が `granted` である。
+- `n + delay` ステップ後のリクエスト `j` の回答が `granted` である。
+
+`delay` は任意の自然数です。そのため定理は、後の時点で別のリクエストが成功する場合も否定します。`schedule` は任意の関数なので、定理はすべての実行順に当てはまります。
+
+## 例
+
+### 条件付き更新
+
+`plugins/lyren/conditional_update.lyr` の保存方式 `conditional_update` は、要件を満たします。
+
+`conditional_update` のリクエストは、最初に `claim` を実行します。応答が `claimed` の場合の回答は `granted` で、それ以外の場合の回答は `refused` です。回答が決まったリクエストは、`rest` だけを実行します。
+
+モジュールは次のことを証明します。
+
+- `conditional_update_disciplined`: `conditional_update` は `disciplined` を満たす。
+- `conditional_update_wins_once`: `conditional_update` で成功するリクエストは1つ以下である。
+- `conditional_update_grants`: リクエスト `0` が1ステップ実行すると、リクエスト `0` は成功する。
+
+`conditional_update_grants` は、リクエストが成功する実行の存在を示します。
+
+### 読んでから書く方式
+
+`plugins/lyren/read_then_write.lyr` の保存方式 `read_then_write` は、要件を満たしません。リクエストは最初に行を読み取ります。行が `unused` の場合、リクエストは `write (used i)` を実行します。リクエストは `wrote` を受け取ると成功します。行が使用済みの場合、保存方式はリクエストを拒否します。
+
+`write` は無条件の書き込みなので、`read_then_write` は `no_write` を満たしません。
+
+次の順序では、2つのリクエストがともに成功します。
+
+1. リクエスト `0` が行を読み取る。
+2. リクエスト `1` が行を読み取る。
+3. リクエスト `0` が行を書き込む。
+4. リクエスト `1` が行を書き込む。
+
+両方のリクエストは `unused` を読み取るので、両方とも書き込みに進みます。
+
+モジュールは次のことを証明します。
+
+- `first_is_granted` と `second_is_granted`: 上の順序では、リクエスト `0` と `1` がともに成功する。
+- `read_then_write_wins_twice`: `read_then_write` は性質 `at_most_one_ever` を持たない。
+- `read_then_write_not_disciplined`: `read_then_write` は `disciplined` を満たさない。
+
+## 検査
+
+`scripts/check-plugins.sh` は次のことを検査します。
+
+1. `plugins/lyren/` の直下にあるすべてのモジュールが、Lyren の型検査器の検査に通ること。
+2. Lyren の型検査器が `plugins/lyren/rejected/read_then_write_disciplined.lyr` を拒否すること。このモジュールは、`read_then_write` が `disciplined` を満たすことの証明を試みます。型検査器が報告するエラーは、想定した1件だけである必要があります。
+3. `plugins/mutations/claim-used-row.patch` で `claim` の意味を変えると、`safety.lyr` の補題 `keeps_used` の証明が失敗すること。パッチを適用した `claim` は、使用済みの行も上書きして `claimed` を返します。
+
+検査スクリプトは、パッチを適用したモデルで反例 `plugins/mutations/claim-used-row.lyr` も検査します。反例は、パッチを適用したモデルで `conditional_update` の2つのリクエストがともに成功することを示します。
+
+### 手順
+
+次のツールが必要です。
+
+- `toolchain/install.sh` でインストールする Lyren。検査スクリプトは `lyr` コマンドを実行するので、`lyr` が `PATH` にある必要があります。
+- `git`
+- macOS の場合は Docker
+
+以下のコマンドは、リポジトリのルートディレクトリで実行してください。最初に Lyren をインストールします。
+
+```sh
+sh toolchain/install.sh "$HOME/lyren"
+```
+
+Linux x86_64 で検査を実行します。
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-plugins.sh
+```
+
+macOS では Docker を使って検査を実行します。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-plugins.sh
+```
+
+## 制限事項
+
+- モデルは、1つの操作の途中にほかの操作が割り込まないことを前提とします。条件付き更新の `claim` も前提の対象です。
+- 検査は、モデルがデータベースや実装と対応することを確認しません。
+- モデルが扱う認可コードは1つだけです。
+- 要件は、すべての無条件の書き込みを禁止します。そのため定理は、別の方法で正しく書き込む保存方式を扱えません。
+- モデルは、認可コードの有効期限とトークンの記録を扱いません。
+- 定理は、いずれかのリクエストがいつか必ず成功することを証明しません。
