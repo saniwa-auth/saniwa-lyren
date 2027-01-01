@@ -1,11 +1,11 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
-@@ -25,7 +25,7 @@
-             case "in_time":
-               return "redeem";
-             case "expired":
--              return "reject";
-+              return "redeem";
-             default:
-               return unexpected(timeliness);
-           }
+@@ -60,7 +60,7 @@
+                         case "in_time":
+                           return "redeem";
+                         case "expired":
+-                          return "reject_grant";
++                          return "redeem";
+                         default:
+                           return unexpected(timeliness);
+                       }

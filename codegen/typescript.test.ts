@@ -1,17 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide } from "../generated/typescript/redemption.ts";
+import { decide, defaultSettings } from "../generated/typescript/redemption.ts";
 import type { Declaration, Expression } from "./ir.ts";
+import { fallback, flip, openFlipped, pick, wrap } from "./testdata/mixed.ts";
+import type { Choice, Nested, Side } from "./testdata/mixed.ts";
 import { emitTypeScript } from "./typescript.ts";
 
 const enumeration = (name: string): Declaration => ({
-  kind: "enumeration",
+  kind: "type",
   name,
-  constructors: [`${name}_value`],
+  constructors: [{ name: `${name}_value`, argument: null }],
 });
 
-const identity = (name: string, parameters: readonly string[]): Declaration => {
-  const body: Expression = { kind: "argument", index: 0 };
+const argument = (index: number): Expression => ({ kind: "argument", index });
+
+const matching = (target: Expression, matched: string, body: Expression): Expression => ({
+  kind: "match",
+  target,
+  matched,
+  branches: [{ constructorName: `${matched}_value`, binding: null, body }],
+});
+
+const pickFirst = (name: string, parameters: readonly string[]): Declaration => {
+  const body = parameters
+    .slice(1)
+    .reduce<Expression>(
+      (rest, type, index) => matching(argument(index + 1), type, rest),
+      argument(0),
+    );
   return { kind: "function", name, parameters, result: parameters[0] ?? "", body };
 };
 
@@ -19,9 +35,15 @@ const rejects = (declarations: readonly Declaration[], message: RegExp): void =>
   assert.throws(() => emitTypeScript(declarations, "source.lyr"), message);
 };
 
+const holder: Declaration = {
+  kind: "type",
+  name: "holder",
+  constructors: [{ name: "hold", argument: "side" }],
+};
+
 test("numbers all parameters that share a type", () => {
   const output = emitTypeScript(
-    [enumeration("side"), enumeration("other"), identity("pick", ["side", "other", "side"])],
+    [enumeration("side"), enumeration("other"), pickFirst("pick", ["side", "other", "side"])],
     "source.lyr",
   );
   assert.match(output, /\n  side1: Side,\n  other: Other,\n  side2: Side,\n/);
@@ -29,10 +51,67 @@ test("numbers all parameters that share a type", () => {
 
 test("omits the unexpected helper when nothing matches", () => {
   const output = emitTypeScript(
-    [enumeration("side"), identity("pick", ["side"])],
+    [enumeration("side"), pickFirst("pick", ["side"])],
     "source.lyr",
   );
   assert.doesNotMatch(output, /unexpected/);
+});
+
+test("rejects an unused parameter", () => {
+  rejects(
+    [
+      enumeration("side"),
+      {
+        kind: "function",
+        name: "pick",
+        parameters: ["side", "side"],
+        result: "side",
+        body: argument(0),
+      },
+    ],
+    /function "pick" has an unused parameter "side2"/,
+  );
+});
+
+test("rejects a parameter matched twice", () => {
+  const body = matching(argument(0), "side", matching(argument(0), "side", argument(0)));
+  rejects(
+    [enumeration("side"), { kind: "function", name: "pick", parameters: ["side"], result: "side", body }],
+    /matched twice/,
+  );
+});
+
+test("rejects a parameter matched again inside a computed value", () => {
+  const computed = matching(argument(0), "side", argument(0));
+  const body = matching(argument(0), "side", matching(computed, "side", argument(0)));
+  rejects(
+    [enumeration("side"), { kind: "function", name: "pick", parameters: ["side"], result: "side", body }],
+    /matched twice/,
+  );
+});
+
+test("rejects a bound value matched twice", () => {
+  const bound: Expression = { kind: "binding", binding: 1 };
+  const body: Expression = {
+    kind: "match",
+    target: argument(0),
+    matched: "holder",
+    branches: [
+      {
+        constructorName: "hold",
+        binding: 1,
+        body: matching(bound, "side", matching(bound, "side", bound)),
+      },
+    ],
+  };
+  rejects(
+    [
+      enumeration("side"),
+      holder,
+      { kind: "function", name: "pick", parameters: ["holder"], result: "side", body },
+    ],
+    /matched twice/,
+  );
 });
 
 test("rejects types that convert to the same name", () => {
@@ -44,49 +123,117 @@ test("rejects types that convert to the same name", () => {
 
 test("rejects functions that convert to the same name", () => {
   rejects(
-    [enumeration("side"), identity("pick_1", ["side"]), identity("pick1", ["side"])],
-    /functions "pick_1" and "pick1" both become "pick1"/,
+    [enumeration("side"), pickFirst("pick_1", ["side"]), pickFirst("pick1", ["side"])],
+    /values "pick_1" and "pick1" both become "pick1"/,
+  );
+});
+
+test("rejects a constant and a function that convert to the same name", () => {
+  rejects(
+    [
+      enumeration("side"),
+      {
+        kind: "constant",
+        name: "pick_1",
+        type: "side",
+        value: { kind: "constructor", name: "side_value" },
+      },
+      pickFirst("pick1", ["side"]),
+    ],
+    /values "pick_1" and "pick1" both become "pick1"/,
   );
 });
 
 test("rejects parameters that convert to the same name", () => {
   rejects(
-    [enumeration("a"), enumeration("a1"), identity("pick", ["a", "a", "a1"])],
+    [enumeration("a"), enumeration("a1"), pickFirst("pick", ["a", "a", "a1"])],
     /both become "a1"/,
   );
 });
 
 test("rejects a function named with a reserved word", () => {
   rejects(
-    [enumeration("side"), identity("delete", ["side"])],
-    /function "delete" becomes "delete", which is reserved/,
+    [enumeration("side"), pickFirst("delete", ["side"])],
+    /value "delete" becomes "delete", which is reserved/,
   );
 });
 
 test("rejects a function named unexpected", () => {
   rejects(
-    [enumeration("side"), identity("unexpected", ["side"])],
+    [enumeration("side"), pickFirst("unexpected", ["side"])],
     /becomes "unexpected", which is reserved/,
   );
 });
 
 test("rejects a parameter that becomes a reserved word", () => {
   rejects(
-    [enumeration("default"), identity("pick", ["default"])],
+    [enumeration("default"), pickFirst("pick", ["default"])],
     /becomes "default", which is reserved/,
   );
 });
 
 test("rejects a parameter that becomes unexpected", () => {
   rejects(
-    [enumeration("unexpected"), identity("pick", ["unexpected"])],
+    [enumeration("unexpected"), pickFirst("pick", ["unexpected"])],
     /becomes "unexpected", which is reserved/,
   );
 });
 
-test("generated decide throws on an unknown value instead of deciding", () => {
+const sides: readonly Side[] = ["left", "right"];
+const choices: readonly Choice[] = [
+  { kind: "nothing" },
+  ...sides.map((value): Choice => ({ kind: "some_side", value })),
+];
+const nestedValues: readonly Nested[] = [
+  { kind: "empty" },
+  ...choices.map((value): Nested => ({ kind: "wrapped", value })),
+];
+const other = (side: Side): Side => (side === "left" ? "right" : "left");
+const chosen = (choice: Choice, side: Side): Side =>
+  choice.kind === "some_side" ? choice.value : side;
+
+test("generated code builds nested values", () => {
+  assert.deepEqual(fallback, { kind: "wrapped", value: { kind: "some_side", value: "right" } });
+  for (const side of sides) {
+    assert.equal(flip(side), other(side));
+    assert.deepEqual(wrap(side), {
+      kind: "wrapped",
+      value: { kind: "some_side", value: other(side) },
+    });
+  }
+});
+
+test("generated code reads the argument of a constructor", () => {
+  for (const choice of choices) {
+    for (const side of sides) assert.equal(pick(choice, side), chosen(choice, side));
+  }
+});
+
+test("generated code matches on a computed value", () => {
+  for (const nested of nestedValues) {
+    for (const side of sides) {
+      const inner = nested.kind === "wrapped" ? chosen(nested.value, side) : side;
+      assert.equal(openFlipped(nested, side), other(inner));
+    }
+  }
+});
+
+test("generated code names the unknown value of an object", () => {
   assert.throws(
-    () => Reflect.apply(decide, undefined, ["code_unused", "other_client", "in_time"]),
-    TypeError,
+    () => Reflect.apply(pick, undefined, [{ kind: "surprise" }, "left"]),
+    /TypeError: unexpected value: {"kind":"surprise"}/,
   );
+});
+
+test("generated decide throws on an unknown value instead of deciding", () => {
+  const facts = [
+    defaultSettings,
+    "authenticated",
+    "other_client",
+    "code_unused",
+    "same_redirect_uri",
+    "verifier_matches",
+    "in_time",
+  ];
+  assert.throws(() => Reflect.apply(decide, undefined, facts), TypeError);
 });

@@ -1,0 +1,11 @@
+--- a/generated/typescript/redemption.ts
++++ b/generated/typescript/redemption.ts
+@@ -58,7 +58,7 @@
+                     case "verifier_matches":
+                       switch (timeliness) {
+                         case "in_time":
+-                          return "redeem";
++                          return "reject_grant";
+                         case "expired":
+                           return "reject_grant";
+                         default:

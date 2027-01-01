@@ -1,20 +1,32 @@
-export type Enumeration = {
+export type Constructor = {
   readonly name: string;
-  readonly constructors: readonly string[];
+  readonly argument: string | null;
+};
+
+export type SumType = {
+  readonly name: string;
+  readonly constructors: readonly Constructor[];
 };
 
 export type Branch = {
   readonly constructorName: string;
+  readonly binding: number | null;
   readonly body: Expression;
 };
 
 export type Expression =
   | { readonly kind: "argument"; readonly index: number }
+  | { readonly kind: "binding"; readonly binding: number }
   | { readonly kind: "constructor"; readonly name: string }
   | {
+      readonly kind: "application";
+      readonly constructorName: string;
+      readonly argument: Expression;
+    }
+  | {
       readonly kind: "match";
-      readonly argument: number;
-      readonly enumeration: string;
+      readonly target: Expression;
+      readonly matched: string;
       readonly branches: readonly Branch[];
     };
 
@@ -25,8 +37,15 @@ export type FunctionDefinition = {
   readonly body: Expression;
 };
 
+export type Constant = {
+  readonly name: string;
+  readonly type: string;
+  readonly value: Expression;
+};
+
 export type Declaration =
-  | ({ readonly kind: "enumeration" } & Enumeration)
-  | ({ readonly kind: "function" } & FunctionDefinition);
+  | ({ readonly kind: "type" } & SumType)
+  | ({ readonly kind: "function" } & FunctionDefinition)
+  | ({ readonly kind: "constant" } & Constant);
 
 export type Program = readonly Declaration[];

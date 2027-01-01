@@ -12,9 +12,20 @@ fail() {
 
 observe() {
   mkdir "$2/proof"
-  cp "$root"/spec/*.lyr "$root/conformance/agrees.lyr" "$2/proof/"
-  node "$root/codegen/table.ts" "$work/spec/redemption.exp" "$1" decide redemption \
+  cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$2/proof/"
+  node "$root/codegen/table.ts" "$1" \
+    --spec "settings=$work/spec/settings.exp" \
+    --spec "redemption=$work/spec/redemption.exp" \
+    decide=observed \
+    default_settings=observed_default \
+    on_other_client_replay=observed_choice \
     >"$2/proof/observed.lyr"
+}
+
+# A capacity error, or a failure without a message, does not count as a detection.
+only_error() {
+  grep -q "error\[$1\]" "$2" || return 1
+  ! grep 'error\[' "$2" | grep -qv "error\[$1\]"
 }
 
 echo "== generate"
@@ -25,14 +36,18 @@ cmp "$root/generated/typescript/redemption.ts" "$work/redemption.ts" ||
 echo "== agreement"
 mkdir "$work/spec" "$work/base"
 cp "$root"/spec/*.lyr "$work/spec/"
-(cd "$work/spec" && lyr check --dependent --export redemption.exp redemption.lyr)
+for module in settings redemption; do
+  (cd "$work/spec" && lyr check --dependent --export "$module.exp" "$module.lyr")
+done
 observe "$root/generated/typescript/redemption.ts" "$work/base"
-(cd "$work/base/proof" && lyr check --dependent agrees.lyr)
+for module in agrees agrees_default agrees_choice; do
+  (cd "$work/base/proof" && lyr check --dependent "$module.lyr")
+done
 
 for patch in "$root"/mutations/typescript/*.patch; do
   name=$(basename "$patch" .patch)
   dir="$work/$name"
-  log="$dir/agrees.log"
+  log="$dir/agreement.log"
   echo "== mutation $name"
   mkdir -p "$dir/generated"
   cp -R "$root/generated/typescript" "$dir/generated/typescript"
@@ -43,16 +58,27 @@ for patch in "$root"/mutations/typescript/*.patch; do
   fi
   observe "$dir/generated/typescript/redemption.ts" "$dir"
 
+  case $name in
+    revoke-by-default)
+      module=agrees_default code=E38
+      value='settings_of (reject_only|revoke_tokens)'
+      ;;
+    swap-setting-choice)
+      module=agrees_choice code=E37
+      value='(reject_only|revoke_tokens)'
+      ;;
+    *)
+      module=agrees code=E37
+      value='(redeem|report_replay|reject_client|reject_grant)'
+      ;;
+  esac
   status=0
-  (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
+  (cd "$dir/proof" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
-  value='(redeem|report_replay|reject)'
-  grep -Eq "^agrees\.lyr:.*error\[E37\] Argument type mismatch\. Expected \($value = $value\)" "$log" ||
+  grep -Eq "^$module\.lyr:.*error\[$code\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
-  if grep 'error\[' "$log" | grep -qv 'error\[E37\]'; then
-    fail "$name: the agreement check reported another error"
-  fi
+  only_error "$code" "$log" || fail "$name: the agreement check reported another error"
   echo "rejected: $name"
 done
 

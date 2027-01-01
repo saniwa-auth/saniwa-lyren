@@ -2,100 +2,215 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseExport } from "./export.ts";
-import type { Enumeration, FunctionDefinition, Program } from "./ir.ts";
+import type { Declaration, Program, SumType } from "./ir.ts";
 import { lower } from "./lower.ts";
-import { valueName } from "./typescript.ts";
+import { isEnumeration, valueName } from "./typescript.ts";
 
-const enumerationOf = (program: Program, name: string): Enumeration => {
-  for (const declaration of program) {
-    if (declaration.kind === "enumeration" && declaration.name === name) return declaration;
-  }
-  throw new Error(`enumeration "${name}" is not in the export`);
+const USAGE = "usage: node codegen/table.ts MODULE [--spec NAME=EXPORT]... [FUNCTION=OBSERVED]...";
+const NAME = /^[a-z][a-z0-9_]*$/;
+
+type Spec = { readonly module: string; readonly program: Program };
+type Target = { readonly name: string; readonly observed: string };
+type Value = string | { readonly kind: string; readonly value?: Value };
+type Definition = Exclude<Declaration, { readonly kind: "type" }>;
+
+const parsePair = (text: string): readonly [string, string] => {
+  const at = text.indexOf("=");
+  if (at < 1 || at === text.length - 1) throw new Error(USAGE);
+  return [text.slice(0, at), text.slice(at + 1)];
 };
+
+const parseArguments = (args: readonly string[]) => {
+  const [modulePath, ...rest] = args;
+  const specs: Spec[] = [];
+  const targets: Target[] = [];
+  const tokens = rest[Symbol.iterator]();
+  for (const token of tokens) {
+    if (token === "--spec") {
+      const [module, path] = parsePair(tokens.next().value ?? "");
+      specs.push({ module, program: lower(parseExport(readFileSync(path, "utf8"))) });
+    } else {
+      const [name, observed] = parsePair(token);
+      targets.push({ name, observed });
+    }
+  }
+  const whole = specs.at(-1);
+  if (modulePath === undefined || whole === undefined || targets.length === 0) {
+    throw new Error(USAGE);
+  }
+  return { modulePath, specs, targets, program: whole.program };
+};
+
+const definitionsToObserve = (
+  program: Program,
+  targets: readonly Target[],
+): readonly (readonly [Definition, string])[] => {
+  const definitions = program.filter((declaration) => declaration.kind !== "type");
+  const missing = definitions.find(({ name }) => !targets.some((target) => target.name === name));
+  if (missing !== undefined) {
+    throw new Error(`"${missing.name}" is not compared with the specification`);
+  }
+  const seen = new Set<string>();
+  return targets.map(({ name, observed }) => {
+    const definition = definitions.find((declaration) => declaration.name === name);
+    if (definition === undefined) {
+      throw new Error(`"${name}" is not a function or constant in the export`);
+    }
+    if (!NAME.test(observed) || seen.has(observed)) {
+      throw new Error(`"${observed}" is not a usable observed name`);
+    }
+    seen.add(observed);
+    return [definition, observed];
+  });
+};
+
+const atom = (term: string): string => (term.includes(" ") ? `(${term})` : term);
 
 const renderTable = (
   program: Program,
-  definition: FunctionDefinition,
-  call: (args: readonly string[]) => unknown,
-  specModule: string,
+  specs: readonly Spec[],
+  observations: readonly (readonly [Definition, string])[],
+  implementationOf: (definition: Definition) => unknown,
 ): string => {
-  const result = enumerationOf(program, definition.result);
-  const parameters = definition.parameters.map((name) => enumerationOf(program, name));
-  const imports = [
-    ...new Set([...definition.parameters, result.name, ...result.constructors]),
-  ].sort();
-  const binders = parameters.map((_, index) => `x${index + 1}`);
-  const motiveBinders = parameters.map((_, index) => `y${index + 1}`);
-  const tableNames = new Set(["elim", "observed", ...binders, ...motiveBinders]);
-  const collision = imports.find((name) => tableNames.has(name));
+  const types = new Map(
+    program
+      .filter((declaration) => declaration.kind === "type")
+      .map((type) => [type.name, type]),
+  );
+  const imported = new Set<string>();
+  const binders = new Set<string>();
+  let eliminates = false;
+
+  const use = (name: string): string => {
+    imported.add(name);
+    return name;
+  };
+  const binder = (prefix: string, index: number): string => {
+    const name = `${prefix}${index}`;
+    binders.add(name);
+    return name;
+  };
+  const typeAt = (name: string): SumType => {
+    const type = types.get(name);
+    if (type === undefined) throw new Error(`type "${name}" is not in the export`);
+    return type;
+  };
+
+  const term = (typeName: string, value: unknown, context: string): string => {
+    const type = typeAt(typeName);
+    const reject = (reason: string): Error =>
+      new Error(`${context} gave ${JSON.stringify(value)}, ${reason} "${typeName}"`);
+    if (isEnumeration(type)) {
+      const found = type.constructors.find(({ name }) => name === value);
+      if (found === undefined) throw reject("which is not a constructor of");
+      return use(found.name);
+    }
+    if (typeof value !== "object" || value === null) throw reject("which is not a value of");
+    const kind: unknown = Reflect.get(value, "kind");
+    const constructor = type.constructors.find(({ name }) => name === kind);
+    if (constructor === undefined) throw reject("whose kind is not a constructor of");
+    const { argument } = constructor;
+    const expected = argument === null ? ["kind"] : ["kind", "value"];
+    const keys = Reflect.ownKeys(value);
+    if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) {
+      throw reject("whose properties do not match");
+    }
+    if (argument === null) return use(constructor.name);
+    const inner = term(argument, Reflect.get(value, "value"), context);
+    return `${use(constructor.name)} ${atom(inner)}`;
+  };
+
+  const split = (
+    typeName: string,
+    variable: string,
+    result: string,
+    depth: number,
+    rest: (value: Value, depth: number) => string,
+  ): string => {
+    const type = typeAt(typeName);
+    const methods = type.constructors.map(({ name, argument }) => {
+      if (argument === null) {
+        return atom(rest(isEnumeration(type) ? name : { kind: name }, depth + 1));
+      }
+      const bound = binder("z", depth);
+      const inner = split(argument, bound, result, depth + 1, (value, next) =>
+        rest({ kind: name, value }, next),
+      );
+      return `(| (${bound} : ${use(argument)}) -> ${inner})`;
+    });
+    eliminates = true;
+    const motive = `(| (${binder("y", depth)} : ${use(typeName)}) -> ${use(result)})`;
+    return `elim ${motive} ${methods.join(" ")} ${variable}`;
+  };
+
+  const functionBlock = (
+    definition: Extract<Definition, { readonly kind: "function" }>,
+    observed: string,
+  ): string => {
+    const implementation = implementationOf(definition);
+    if (typeof implementation !== "function") {
+      throw new Error(`function "${valueName(definition.name)}" is not exported by the module`);
+    }
+    const parameters = definition.parameters.map((_, index) => binder("x", index + 1));
+    const rows = (values: readonly Value[], depth: number): string => {
+      const type = definition.parameters[values.length];
+      const variable = parameters[values.length];
+      if (type === undefined || variable === undefined) {
+        const context = `"${definition.name}" for ${JSON.stringify(values)}`;
+        const output: unknown = Reflect.apply(implementation, undefined, values);
+        return term(definition.result, output, context);
+      }
+      return split(type, variable, definition.result, depth, (value, next) =>
+        rows([...values, value], next),
+      );
+    };
+    const signature = [...definition.parameters, definition.result].map(use).join(" -> ");
+    return [
+      `let {pub} ${observed} : ${signature} :=`,
+      `  | ${parameters.join(" ")} ->`,
+      `    ${rows([], 1)}`,
+    ].join("\n");
+  };
+
+  const blocks = observations.map(([definition, observed]) => {
+    if (definition.kind === "function") return functionBlock(definition, observed);
+    const value = term(definition.type, implementationOf(definition), `"${definition.name}"`);
+    return `let {pub} ${observed} : ${use(definition.type)} := ${value}`;
+  });
+
+  const reserved = new Set(["elim", ...binders]);
+  const collision =
+    [...imported].find(
+      (name) => reserved.has(name) || observations.some(([, observed]) => observed === name),
+    ) ?? observations.find(([, observed]) => reserved.has(observed))?.[1];
   if (collision !== undefined) {
     throw new Error(`name "${collision}" collides with a name used by the table module`);
   }
 
-  const rows = (args: readonly string[]): string => {
-    const parameter = parameters[args.length];
-    if (parameter === undefined) {
-      const value = call(args);
-      if (typeof value !== "string" || !result.constructors.includes(value)) {
-        throw new Error(
-          `"${definition.name}" returned ${JSON.stringify(value)} for (${args.join(", ")}), ` +
-            `which is not a constructor of "${result.name}"`,
-        );
-      }
-      return value;
-    }
-    const methods = parameter.constructors.map((constructor) => {
-      const method = rows([...args, constructor]);
-      return args.length + 1 === parameters.length ? method : `(${method})`;
-    });
-    const motive = `(| (${motiveBinders[args.length]} : ${parameter.name}) -> ${result.name})`;
-    return `elim ${motive} ${methods.join(" ")} ${binders[args.length]}`;
-  };
+  const declaredBy = (spec: Spec): readonly string[] =>
+    spec.program.flatMap((declaration) =>
+      declaration.kind === "type"
+        ? [declaration.name, ...declaration.constructors.map(({ name }) => name)]
+        : [declaration.name],
+    );
+  const remaining = new Set(imported);
+  const imports = specs.flatMap((spec) => {
+    const names = declaredBy(spec)
+      .filter((name) => remaining.delete(name))
+      .sort();
+    return names.length === 0 ? [] : [`let env.${spec.module}.(\n  ${names.join(", ")},\n)`];
+  });
+  const header = [...(eliminates ? ["let env.core.proof.(elim)"] : []), ...imports].join("\n");
 
-  return [
-    "let env.core.proof.(elim)",
-    `let env.${specModule}.(`,
-    `  ${imports.join(", ")},`,
-    ")",
-    "",
-    `let {pub} observed : ${[...definition.parameters, result.name].join(" -> ")} :=`,
-    `  | ${binders.join(" ")} ->`,
-    `    ${rows([])}`,
-    "",
-  ].join("\n");
+  return `${[header, ...blocks].join("\n\n")}\n`;
 };
 
 const table = async (args: readonly string[]): Promise<string> => {
-  const [exportPath, modulePath, functionName, specModule, ...rest] = args;
-  if (
-    exportPath === undefined ||
-    modulePath === undefined ||
-    functionName === undefined ||
-    specModule === undefined ||
-    rest.length > 0
-  ) {
-    throw new Error("usage: node codegen/table.ts EXPORT MODULE FUNCTION SPEC_MODULE");
-  }
-
-  const program = lower(parseExport(readFileSync(exportPath, "utf8")));
-  const definition = program
-    .filter((declaration) => declaration.kind === "function")
-    .find((declaration) => declaration.name === functionName);
-  if (definition === undefined) {
-    throw new Error(`function "${functionName}" is not in the export`);
-  }
-
+  const { modulePath, specs, targets, program } = parseArguments(args);
+  const observations = definitionsToObserve(program, targets);
   const loaded: object = await import(pathToFileURL(resolve(modulePath)).href);
-  const implementation: unknown = Reflect.get(loaded, valueName(functionName));
-  if (typeof implementation !== "function") {
-    throw new Error(`function "${valueName(functionName)}" is not exported by ${modulePath}`);
-  }
-
-  return renderTable(
-    program,
-    definition,
-    (values) => Reflect.apply(implementation, undefined, values),
-    specModule,
+  return renderTable(program, specs, observations, (definition) =>
+    Reflect.get(loaded, valueName(definition.name)),
   );
 };
 

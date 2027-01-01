@@ -15,6 +15,7 @@ export type ExportNode = {
   | { readonly kind: "key"; readonly flags: 0 | 2 }
   | { readonly kind: "pi"; readonly key: number; readonly domain: number; readonly codomain: number }
   | { readonly kind: "var"; readonly key: number }
+  | { readonly kind: "app"; readonly function: number; readonly argument: number }
   | { readonly kind: "lam"; readonly key: number; readonly domain: number; readonly body: number }
   | {
       readonly kind: "elim_sum";
@@ -27,6 +28,18 @@ export type ExportNode = {
 
 const HEADER = "lyren export 1";
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
+
+const NATURALS = "natural numbers are not supported";
+const RECORDS = "records and pairs are not supported";
+
+const HINTS: ReadonlyMap<string, string> = new Map([
+  ["nat", NATURALS],
+  ["num_nat", NATURALS],
+  ["elim_nat", NATURALS],
+  ["sigma", RECORDS],
+  ["pair", RECORDS],
+  ["proj", RECORDS],
+]);
 
 export const lineError = (
   located: { readonly line: number; readonly text: string },
@@ -78,7 +91,9 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
       case "key": {
         const flags = integer();
         if ((flags !== 0 && flags !== 2) || used !== args.length) {
-          throw error("unsupported binder key");
+          throw error(
+            "unsupported binder key, implicit arguments and type parameters are not supported",
+          );
         }
         return { ...base, kind, flags };
       }
@@ -86,6 +101,8 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
         return { ...base, kind, key: reference(), domain: reference(), codomain: reference() };
       case "var":
         return { ...base, kind, key: reference() };
+      case "app":
+        return { ...base, kind, function: reference(), argument: reference() };
       case "lam":
         return { ...base, kind, key: reference(), domain: reference(), body: reference() };
       case "elim_sum":
@@ -98,8 +115,10 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
         };
       case "def":
         return { ...base, kind, type: reference(), value: reference(), name: token() };
-      default:
-        throw error(`unsupported node "${kind}"`);
+      default: {
+        const hint = HINTS.get(kind);
+        throw error(`unsupported node "${kind}"${hint === undefined ? "" : `, ${hint}`}`);
+      }
     }
   };
 
