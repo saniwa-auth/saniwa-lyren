@@ -1,14 +1,10 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -45,11 +45,7 @@
-   | g a m s u v t -> match a with
+@@ -41,7 +41,7 @@
+   | a m s u v t -> match a with
      | unauthenticated -> reject_client
      | authenticated -> match m with
--      | different_client -> (match s with
--        | code_unused -> reject_grant
--        | code_redeemed -> match on_other_client_replay g with
--          | reject_only -> reject_grant
--          | revoke_tokens -> report_replay)
+-      | different_client -> reject_grant
 +      | different_client -> redeem
        | same_client -> match u with
          | different_redirect_uri -> reject_grant

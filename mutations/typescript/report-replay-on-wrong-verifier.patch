@@ -1,6 +1,6 @@
 --- a/generated/typescript/redemption.ts
 +++ b/generated/typescript/redemption.ts
-@@ -70,7 +70,7 @@
+@@ -50,7 +50,7 @@
                        return unexpected(codeStatus);
                    }
                  case "verifier_differs":

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide, defaultSettings } from "../generated/typescript/redemption.ts";
+import { decide } from "../generated/typescript/redemption.ts";
 import type { Declaration, Expression } from "./ir.ts";
-import { fallback, flip, openFlipped, pick, wrap } from "./testdata/mixed.ts";
+import { defaultBox, fallback, flip, openFlipped, pick, unbox, wrap } from "./testdata/mixed.ts";
 import type { Choice, Nested, Side } from "./testdata/mixed.ts";
 import { emitTypeScript } from "./typescript.ts";
 
@@ -207,6 +207,8 @@ test("generated code reads the argument of a constructor", () => {
   for (const choice of choices) {
     for (const side of sides) assert.equal(pick(choice, side), chosen(choice, side));
   }
+  assert.equal(unbox(defaultBox), "left");
+  for (const side of sides) assert.equal(unbox({ kind: "boxed", value: side }), side);
 });
 
 test("generated code matches on a computed value", () => {
@@ -227,7 +229,6 @@ test("generated code names the unknown value of an object", () => {
 
 test("generated decide throws on an unknown value instead of deciding", () => {
   const facts = [
-    defaultSettings,
     "authenticated",
     "other_client",
     "code_unused",

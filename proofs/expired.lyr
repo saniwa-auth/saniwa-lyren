@@ -1,7 +1,6 @@
 let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.std.proof.path.(cong, symm, trans)
-let env.settings.(settings)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_unused, decide,
   different_client, different_redirect_uri, expired, redeem, redemption, redirect_match,
@@ -20,42 +19,42 @@ let redeem_rank : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 1 0 0 0 d
 
 let {pub} expired_never_redeems :
-  forall (g : settings) (a : client_authentication) (m : client_match) (u : redirect_match)
-    (v : verifier_match) -> decide g a m code_unused u v expired = redeem -> 1 <= 0 :=
+  forall (a : client_authentication) (m : client_match) (u : redirect_match)
+    (v : verifier_match) -> decide a m code_unused u v expired = redeem -> 1 <= 0 :=
   opaque
-    | g a m u v ->
+    | a m u v ->
       elim (
-        | (a0 : client_authentication) -> decide g a0 m code_unused u v expired = redeem -> 1 <= 0
+        | (a0 : client_authentication) -> decide a0 m code_unused u v expired = redeem -> 1 <= 0
       ) (
         elim (
           | (m0 : client_match) ->
-            decide g authenticated m0 code_unused u v expired = redeem -> 1 <= 0
+            decide authenticated m0 code_unused u v expired = redeem -> 1 <= 0
         ) (
           elim (
             | (u0 : redirect_match) ->
-              decide g authenticated same_client code_unused u0 v expired = redeem -> 1 <= 0
+              decide authenticated same_client code_unused u0 v expired = redeem -> 1 <= 0
           ) (
             elim (
               | (v0 : verifier_match) ->
-                decide g authenticated same_client code_unused same_redirect_uri v0 expired
+                decide authenticated same_client code_unused same_redirect_uri v0 expired
                   = redeem -> 1 <= 0
             ) (
-              | (p : decide g authenticated same_client code_unused same_redirect_uri
+              | (p : decide authenticated same_client code_unused same_redirect_uri
                   verifier_matches expired = redeem) -> one_not_zero (symm (cong redeem_rank p))
             ) (
-              | (p : decide g authenticated same_client code_unused same_redirect_uri
+              | (p : decide authenticated same_client code_unused same_redirect_uri
                   verifier_differs expired = redeem) -> one_not_zero (symm (cong redeem_rank p))
             ) v
           ) (
-            | (p : decide g authenticated same_client code_unused different_redirect_uri v expired
+            | (p : decide authenticated same_client code_unused different_redirect_uri v expired
                 = redeem) -> one_not_zero (symm (cong redeem_rank p))
           ) u
         ) (
-          | (p : decide g authenticated different_client code_unused u v expired = redeem) ->
+          | (p : decide authenticated different_client code_unused u v expired = redeem) ->
             one_not_zero (symm (cong redeem_rank p))
         ) m
       ) (
-        | (p : decide g unauthenticated m code_unused u v expired = redeem) ->
+        | (p : decide unauthenticated m code_unused u v expired = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
       ) a
 
@@ -92,27 +91,27 @@ let grant_in : code_state -> grant :=
     ) (| (s : spent) -> s.granted) x
 
 let expired_rule :
-  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+  forall (w : world) (p : presentation) (g : grant) ->
     w.current.codes p.code = unused g -> g.expires_at <= w.current.clock ->
-    (rule cfg w.current (exchange_code p)).outcome = no_event :=
+    (rule w.current (exchange_code p)).outcome = no_event :=
   opaque
-    | cfg w p g open late ->
-      present_cases cfg w.current p (| (x : verdict) -> x.outcome = no_event) (
+    | w p g open late ->
+      present_cases w.current p (| (x : verdict) -> x.outcome = no_event) (
         | (q : absent = w.current.codes p.code) -> refl
       ) (
         | (held : grant) (q : unused held = w.current.codes p.code) ->
-          answer_cases (judge cfg w.current.clock p held code_unused) w.current p held (unused held)
+          answer_cases (judge w.current.clock p held code_unused) w.current p held (unused held)
             (| (o : outcome) -> o = no_event)
             (
-              | (d : judge cfg w.current.clock p held code_unused = redeem) ->
+              | (d : judge w.current.clock p held code_unused = redeem) ->
                 absurd (exchange_with w.current p held = no_event) (
-                  expired_never_redeems cfg p.authentication (match_client p.client held.client)
+                  expired_never_redeems p.authentication (match_client p.client held.client)
                     p.redirect p.verifier (
                     trans (
                       symm (
                         cong (
                           | (l : timeliness) ->
-                            decide cfg p.authentication (
+                            decide p.authentication (
                               match_client p.client held.client
                             ) code_unused p.redirect p.verifier l
                         ) (
@@ -128,20 +127,20 @@ let expired_rule :
                   )
                 )
             )
-            (| (d : judge cfg w.current.clock p held code_unused = report_replay) -> refl)
+            (| (d : judge w.current.clock p held code_unused = report_replay) -> refl)
             refl
       ) (
         | (s : spent) (q : used s = w.current.codes p.code) ->
           absurd (
-            answer (judge cfg w.current.clock p s.granted code_redeemed)
+            answer (judge w.current.clock p s.granted code_redeemed)
               w.current p s.granted (used s) = no_event
           ) (one_not_zero (cong weight (trans q open)))
       )
 
 let {pub} expired_unused_changes_nothing :
-  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+  forall (w : world) (p : presentation) (g : grant) ->
     w.current.codes p.code = unused g -> g.expires_at <= w.current.clock ->
-    run cfg w (exchange_code p) = w :=
+    run w (exchange_code p) = w :=
   opaque
-    | cfg w p g open late ->
-      cong (| (o : outcome) -> advance w o) (expired_rule cfg w p g open late)
+    | w p g open late ->
+      cong (| (o : outcome) -> advance w o) (expired_rule w p g open late)
