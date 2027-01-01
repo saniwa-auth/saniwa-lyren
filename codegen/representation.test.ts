@@ -57,7 +57,11 @@ test("lowers the exchange export with its representation", () => {
     declarations.flatMap(({ kind, name }) => (kind === "function" ? [name] : [])),
     [
       "check_redirect",
+      "check_client",
+      "check_absent_pair",
+      "check_verifier",
       "decide",
+      "check_issue",
       "revoke",
       "apply",
       "exchange_with",
@@ -70,6 +74,7 @@ test("lowers the exchange export with its representation", () => {
       "unknown_code_reply",
       "present_at",
       "issue_at",
+      "issue_checked",
       "rule",
     ],
   );
@@ -97,7 +102,7 @@ test("rejects a record with a missing field", () => {
 
 test("rejects a field that the representation adds", () => {
   const changed = withFields("grant", (field) =>
-    field.name === "client" ? [field, { ...field, name: "owner" }] : [field],
+    field.name === "challenge" ? [field, { ...field, name: "owner" }] : [field],
   );
   rejects(changed, /of record "grant" (is not at the declared position|has no accessor)/);
 });

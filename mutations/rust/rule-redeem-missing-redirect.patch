@@ -1,9 +1,9 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -541,7 +541,7 @@
-                                     VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-                                 },
-                                 RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+@@ -692,7 +692,7 @@
+                                         VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                     }
+                                 }
 -                                RedirectCheck::RedirectMissing => Redemption::RejectRequest,
 +                                RedirectCheck::RedirectMissing => Redemption::Redeem,
                              }

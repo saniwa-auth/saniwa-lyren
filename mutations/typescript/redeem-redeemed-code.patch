@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -193,7 +193,7 @@
+@@ -325,7 +325,7 @@
                            return unexpected(timeliness, "Timeliness");
                        }
                      case "code_redeemed":

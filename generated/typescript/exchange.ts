@@ -38,9 +38,13 @@ const isTime = (value: number): value is Time =>
 export const time = (value: number): Parsed<Time> =>
   isTime(value) ? { kind: "ok", value } : { kind: "rejected" };
 
-export type ClientAuthentication = "authenticated" | "unauthenticated";
+export type ClientKind = "confidential" | "public";
+
+export type ClientAuthentication = "authenticated" | "no_credentials" | "unauthenticated";
 
 export type ClientMatch = "same_client" | "different_client";
+
+export type ClientCheck = "client_accepted" | "client_rejected";
 
 export type CodeStatus = "code_unused" | "code_redeemed";
 
@@ -50,16 +54,26 @@ export type RedirectMatch = "same_redirect_uri" | "different_redirect_uri" | "no
 
 export type RedirectCheck = "redirect_allowed" | "redirect_mismatch" | "redirect_missing";
 
-export type VerifierMatch = "verifier_matches" | "verifier_differs";
+export type CodeChallenge = "with_challenge" | "without_challenge";
+
+export type VerifierMatch = "verifier_matches" | "verifier_differs" | "no_verifier";
+
+export type VerifierCheck = "verifier_allowed" | "verifier_mismatch" | "verifier_unpaired";
 
 export type Timeliness = "in_time" | "expired";
 
 export type Redemption = "redeem" | "report_replay" | "reject_client" | "reject_grant" | "reject_request";
 
+export type NoncePresence = "with_nonce" | "without_nonce";
+
+export type IssueCheck = "issue_allowed" | "challenge_missing";
+
 export type Grant = {
   readonly client: ClientId;
   readonly expiresAt: Time;
   readonly version: OauthVersion;
+  readonly challenge: CodeChallenge;
+  readonly kind: ClientKind;
 };
 
 export type Spent = {
@@ -95,6 +109,9 @@ export type Issuance = {
   readonly client: ClientId;
   readonly expiresAt: Time;
   readonly version: OauthVersion;
+  readonly challenge: CodeChallenge;
+  readonly kind: ClientKind;
+  readonly nonce: NoncePresence;
 };
 
 export type Presentation = {
@@ -195,22 +212,108 @@ export const checkRedirect = (
   }
 };
 
-export const decide = (
+export const checkClient = (
+  clientMatch: ClientMatch,
+  clientKind: ClientKind,
   clientAuthentication: ClientAuthentication,
+): ClientCheck => {
+  switch (clientAuthentication) {
+    case "authenticated":
+      return "client_accepted";
+    case "no_credentials":
+      switch (clientMatch) {
+        case "same_client":
+          switch (clientKind) {
+            case "confidential":
+              return "client_rejected";
+            case "public":
+              return "client_accepted";
+            default:
+              return unexpected(clientKind, "ClientKind");
+          }
+        case "different_client":
+          return "client_accepted";
+        default:
+          return unexpected(clientMatch, "ClientMatch");
+      }
+    case "unauthenticated":
+      return "client_rejected";
+    default:
+      return unexpected(clientAuthentication, "ClientAuthentication");
+  }
+};
+
+export const checkAbsentPair = (
+  oauthVersion: OauthVersion,
+  clientKind: ClientKind,
+): VerifierCheck => {
+  switch (oauthVersion) {
+    case "oauth_2_0":
+      switch (clientKind) {
+        case "confidential":
+          return "verifier_allowed";
+        case "public":
+          return "verifier_unpaired";
+        default:
+          return unexpected(clientKind, "ClientKind");
+      }
+    case "oauth_2_1":
+      return "verifier_unpaired";
+    default:
+      return unexpected(oauthVersion, "OauthVersion");
+  }
+};
+
+export const checkVerifier = (
+  oauthVersion: OauthVersion,
+  clientKind: ClientKind,
+  codeChallenge: CodeChallenge,
+  verifierMatch: VerifierMatch,
+): VerifierCheck => {
+  switch (codeChallenge) {
+    case "with_challenge":
+      switch (verifierMatch) {
+        case "verifier_matches":
+          return "verifier_allowed";
+        case "verifier_differs":
+          return "verifier_mismatch";
+        case "no_verifier":
+          return "verifier_mismatch";
+        default:
+          return unexpected(verifierMatch, "VerifierMatch");
+      }
+    case "without_challenge":
+      switch (verifierMatch) {
+        case "verifier_matches":
+          return "verifier_unpaired";
+        case "verifier_differs":
+          return "verifier_unpaired";
+        case "no_verifier":
+          return checkAbsentPair(oauthVersion, clientKind);
+        default:
+          return unexpected(verifierMatch, "VerifierMatch");
+      }
+    default:
+      return unexpected(codeChallenge, "CodeChallenge");
+  }
+};
+
+export const decide = (
+  clientCheck: ClientCheck,
   clientMatch: ClientMatch,
   codeStatus: CodeStatus,
   redirectCheck: RedirectCheck,
-  verifierMatch: VerifierMatch,
+  verifierCheck: VerifierCheck,
   timeliness: Timeliness,
 ): Redemption => {
-  switch (clientAuthentication) {
-    case "authenticated":
+  switch (clientCheck) {
+    case "client_accepted":
       switch (clientMatch) {
         case "same_client":
           switch (redirectCheck) {
             case "redirect_allowed":
-              switch (verifierMatch) {
-                case "verifier_matches":
+              switch (verifierCheck) {
+                case "verifier_allowed":
                   switch (codeStatus) {
                     case "code_unused":
                       switch (timeliness) {
@@ -226,13 +329,24 @@ export const decide = (
                     default:
                       return unexpected(codeStatus, "CodeStatus");
                   }
-                case "verifier_differs":
+                case "verifier_mismatch":
                   return "reject_grant";
+                case "verifier_unpaired":
+                  return "reject_request";
                 default:
-                  return unexpected(verifierMatch, "VerifierMatch");
+                  return unexpected(verifierCheck, "VerifierCheck");
               }
             case "redirect_mismatch":
-              return "reject_grant";
+              switch (verifierCheck) {
+                case "verifier_allowed":
+                  return "reject_grant";
+                case "verifier_mismatch":
+                  return "reject_grant";
+                case "verifier_unpaired":
+                  return "reject_request";
+                default:
+                  return unexpected(verifierCheck, "VerifierCheck");
+              }
             case "redirect_missing":
               return "reject_request";
             default:
@@ -243,10 +357,47 @@ export const decide = (
         default:
           return unexpected(clientMatch, "ClientMatch");
       }
-    case "unauthenticated":
+    case "client_rejected":
       return "reject_client";
     default:
-      return unexpected(clientAuthentication, "ClientAuthentication");
+      return unexpected(clientCheck, "ClientCheck");
+  }
+};
+
+export const checkIssue = (
+  oauthVersion: OauthVersion,
+  clientKind: ClientKind,
+  codeChallenge: CodeChallenge,
+  noncePresence: NoncePresence,
+): IssueCheck => {
+  switch (codeChallenge) {
+    case "with_challenge":
+      return "issue_allowed";
+    case "without_challenge":
+      switch (oauthVersion) {
+        case "oauth_2_0":
+          switch (clientKind) {
+            case "confidential":
+              switch (noncePresence) {
+                case "with_nonce":
+                  return "issue_allowed";
+                case "without_nonce":
+                  return "challenge_missing";
+                default:
+                  return unexpected(noncePresence, "NoncePresence");
+              }
+            case "public":
+              return "challenge_missing";
+            default:
+              return unexpected(clientKind, "ClientKind");
+          }
+        case "oauth_2_1":
+          return "challenge_missing";
+        default:
+          return unexpected(oauthVersion, "OauthVersion");
+      }
+    default:
+      return unexpected(codeChallenge, "CodeChallenge");
   }
 };
 
@@ -284,7 +435,13 @@ export const apply = (
           issuance.code,
           {
             kind: "unused",
-            value: { client: issuance.client, expiresAt: issuance.expiresAt, version: issuance.version },
+            value: {
+              client: issuance.client,
+              expiresAt: issuance.expiresAt,
+              version: issuance.version,
+              challenge: issuance.challenge,
+              kind: issuance.kind,
+            },
           },
         ),
         tokens: state.tokens,
@@ -458,6 +615,8 @@ export const unknownCodeReply = (
   switch (clientAuthentication) {
     case "authenticated":
       return "invalid_grant";
+    case "no_credentials":
+      return "invalid_grant";
     case "unauthenticated":
       return "invalid_client";
     default:
@@ -476,16 +635,22 @@ export const presentAt = (
     case "unused": {
       const grant = codeState.value;
       const redemption = ((): Redemption => {
-        switch (presentation.authentication) {
-          case "authenticated": {
+        const clientCheck = checkClient(
+          matchClient(presentation.client, grant.client),
+          grant.kind,
+          presentation.authentication,
+        );
+        switch (clientCheck) {
+          case "client_accepted": {
             const clientMatch = matchClient(presentation.client, grant.client);
             switch (clientMatch) {
               case "same_client": {
                 const redirectCheck = checkRedirect(grant.version, presentation.redirect);
                 switch (redirectCheck) {
-                  case "redirect_allowed":
-                    switch (presentation.verifier) {
-                      case "verifier_matches": {
+                  case "redirect_allowed": {
+                    const verifierCheck = checkVerifier(grant.version, grant.kind, grant.challenge, presentation.verifier);
+                    switch (verifierCheck) {
+                      case "verifier_allowed": {
                         const timeliness = timelinessAt(state.clock, grant.expiresAt);
                         switch (timeliness) {
                           case "in_time":
@@ -496,13 +661,27 @@ export const presentAt = (
                             return unexpected(timeliness, "Timeliness");
                         }
                       }
-                      case "verifier_differs":
+                      case "verifier_mismatch":
                         return "reject_grant";
+                      case "verifier_unpaired":
+                        return "reject_request";
                       default:
-                        return unexpected(presentation.verifier, "VerifierMatch");
+                        return unexpected(verifierCheck, "VerifierCheck");
                     }
-                  case "redirect_mismatch":
-                    return "reject_grant";
+                  }
+                  case "redirect_mismatch": {
+                    const verifierCheck2 = checkVerifier(grant.version, grant.kind, grant.challenge, presentation.verifier);
+                    switch (verifierCheck2) {
+                      case "verifier_allowed":
+                        return "reject_grant";
+                      case "verifier_mismatch":
+                        return "reject_grant";
+                      case "verifier_unpaired":
+                        return "reject_request";
+                      default:
+                        return unexpected(verifierCheck2, "VerifierCheck");
+                    }
+                  }
                   case "redirect_missing":
                     return "reject_request";
                   default:
@@ -515,10 +694,10 @@ export const presentAt = (
                 return unexpected(clientMatch, "ClientMatch");
             }
           }
-          case "unauthenticated":
+          case "client_rejected":
             return "reject_client";
           default:
-            return unexpected(presentation.authentication, "ClientAuthentication");
+            return unexpected(clientCheck, "ClientCheck");
         }
       })();
       return ruled(redemption, state, presentation, grant, codeState);
@@ -526,24 +705,54 @@ export const presentAt = (
     case "used": {
       const spent = codeState.value;
       const redemption2 = ((): Redemption => {
-        switch (presentation.authentication) {
-          case "authenticated": {
+        const clientCheck2 = checkClient(
+          matchClient(presentation.client, spent.granted.client),
+          spent.granted.kind,
+          presentation.authentication,
+        );
+        switch (clientCheck2) {
+          case "client_accepted": {
             const clientMatch2 = matchClient(presentation.client, spent.granted.client);
             switch (clientMatch2) {
               case "same_client": {
                 const redirectCheck2 = checkRedirect(spent.granted.version, presentation.redirect);
                 switch (redirectCheck2) {
-                  case "redirect_allowed":
-                    switch (presentation.verifier) {
-                      case "verifier_matches":
+                  case "redirect_allowed": {
+                    const verifierCheck3 = checkVerifier(
+                      spent.granted.version,
+                      spent.granted.kind,
+                      spent.granted.challenge,
+                      presentation.verifier,
+                    );
+                    switch (verifierCheck3) {
+                      case "verifier_allowed":
                         return "report_replay";
-                      case "verifier_differs":
+                      case "verifier_mismatch":
                         return "reject_grant";
+                      case "verifier_unpaired":
+                        return "reject_request";
                       default:
-                        return unexpected(presentation.verifier, "VerifierMatch");
+                        return unexpected(verifierCheck3, "VerifierCheck");
                     }
-                  case "redirect_mismatch":
-                    return "reject_grant";
+                  }
+                  case "redirect_mismatch": {
+                    const verifierCheck4 = checkVerifier(
+                      spent.granted.version,
+                      spent.granted.kind,
+                      spent.granted.challenge,
+                      presentation.verifier,
+                    );
+                    switch (verifierCheck4) {
+                      case "verifier_allowed":
+                        return "reject_grant";
+                      case "verifier_mismatch":
+                        return "reject_grant";
+                      case "verifier_unpaired":
+                        return "reject_request";
+                      default:
+                        return unexpected(verifierCheck4, "VerifierCheck");
+                    }
+                  }
                   case "redirect_missing":
                     return "reject_request";
                   default:
@@ -556,10 +765,10 @@ export const presentAt = (
                 return unexpected(clientMatch2, "ClientMatch");
             }
           }
-          case "unauthenticated":
+          case "client_rejected":
             return "reject_client";
           default:
-            return unexpected(presentation.authentication, "ClientAuthentication");
+            return unexpected(clientCheck2, "ClientCheck");
         }
       })();
       return ruled(redemption2, state, presentation, spent.granted, codeState);
@@ -585,6 +794,20 @@ export const issueAt = (
   }
 };
 
+export const issueChecked = (
+  issueCheck: IssueCheck,
+  verdict: Verdict,
+): Verdict => {
+  switch (issueCheck) {
+    case "issue_allowed":
+      return verdict;
+    case "challenge_missing":
+      return { reply: "invalid_request", outcome: { kind: "no_event" } };
+    default:
+      return unexpected(issueCheck, "IssueCheck");
+  }
+};
+
 export const rule = (
   state: State,
   command: Command,
@@ -592,7 +815,10 @@ export const rule = (
   switch (command.kind) {
     case "issue_code": {
       const issuance = command.value;
-      return numbered(issueAt(issuance, stateCodesAt(state.codes, issuance.code)));
+      return issueChecked(
+        checkIssue(issuance.version, issuance.kind, issuance.challenge, issuance.nonce),
+        numbered(issueAt(issuance, stateCodesAt(state.codes, issuance.code))),
+      );
     }
     case "exchange_code": {
       const presentation = command.value;

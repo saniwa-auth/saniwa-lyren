@@ -10,6 +10,9 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 
 - `decide`: the decision function
 - `checkRedirect`: the function that checks `redirect_uri` for the OAuth version of the code. The rules name this function `check_redirect`
+- `checkClient`: the function that checks client authentication for the kind of the client of the code. The rules name this function `check_client`
+- `checkVerifier`: the function that checks `code_verifier` against the `code_challenge` of the code. The rules name this function `check_verifier`
+- `checkIssue`: the function that checks whether an authorization code can be issued without `code_challenge`. The rules name this function `check_issue`
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
@@ -38,7 +41,7 @@ A creation function validates a value and returns a result of type `Parsed`. The
 
 Two scripts run the generated TypeScript, and the Lyren checker compares the results with `spec/`:
 
-- `scripts/check-codegen.sh`: compares `decide` and `checkRedirect` on all inputs
+- `scripts/check-codegen.sh`: compares `checkRedirect`, `checkClient`, `checkVerifier`, `checkIssue` and `decide` on all inputs
 - `scripts/check-codegen-rules.sh`: compares the results on representative inputs
 
 The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
@@ -57,6 +60,9 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. The check
 
 - Patches whose names start with `rule-` or `apply-`: `scripts/check-codegen-rules.sh` uses the comparison on representative inputs
 - `accept-omitted-redirect.patch`: `scripts/check-codegen.sh` uses the comparison of `checkRedirect` on all inputs
+- `accept-confidential-client-without-credentials.patch`: `scripts/check-codegen.sh` uses the comparison of `checkClient` on all inputs
+- `accept-public-client-without-pkce.patch` and `accept-missing-verifier.patch`: `scripts/check-codegen.sh` uses the comparison of `checkVerifier` on all inputs
+- `accept-issue-without-challenge.patch`: `scripts/check-codegen.sh` uses the comparison of `checkIssue` on all inputs
 - Other patches: `scripts/check-codegen.sh` uses the comparison of `decide` on all inputs
 
 ## Regeneration

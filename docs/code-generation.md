@@ -32,7 +32,7 @@ flowchart TD
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `decide` and `check_redirect` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
@@ -117,7 +117,7 @@ Each patch in `mutations/readback/` breaks the rules that were written back. `sc
 
 The Lyren checker compares the run results of the generated code with `spec/`. The inputs of the comparison depend on the target:
 
-- `decide` and `check_redirect`: all inputs
+- `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide`: all inputs
 - other functions and constants derived from `spec/`: representative inputs
 
 `codegen/cases.ts` defines the representative inputs, which all languages share.

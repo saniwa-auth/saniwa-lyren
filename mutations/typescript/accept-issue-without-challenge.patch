@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -387,7 +387,7 @@
+                   return unexpected(noncePresence, "NoncePresence");
+               }
+             case "public":
+-              return "challenge_missing";
++              return "issue_allowed";
+             default:
+               return unexpected(clientKind, "ClientKind");
+           }
