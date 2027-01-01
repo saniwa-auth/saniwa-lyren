@@ -19,8 +19,3 @@ let {pub} user : str -> option subject / alloc, fail oom :=
   | "hanako" -> some (subject_of "hanako")
   | "taro"   -> some (subject_of "taro")
   | _        -> none
-
-let {pub} display_name : str -> str :=
-  | "hanako" -> "Hanako"
-  | "taro"   -> "Taro"
-  | _        -> "Unknown user"

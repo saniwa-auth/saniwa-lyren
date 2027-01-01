@@ -8,10 +8,16 @@ export class Browser {
   readonly jar = new Map<string, string>();
   readonly #send: (request: Request) => Promise<Response>;
   readonly #origin: string;
+  readonly #preferences: Readonly<Record<string, string>>;
 
-  constructor(send: (request: Request) => Promise<Response>, origin: string) {
+  constructor(
+    send: (request: Request) => Promise<Response>,
+    origin: string,
+    preferences: Readonly<Record<string, string>> = {},
+  ) {
     this.#send = send;
     this.#origin = origin;
+    this.#preferences = preferences;
   }
 
   async open(path: string, init: RequestInit = {}): Promise<Page> {
@@ -19,6 +25,7 @@ export class Browser {
     let next = init;
     for (;;) {
       const headers = new Headers(next.headers);
+      for (const [name, value] of Object.entries(this.#preferences)) headers.set(name, value);
       const cookie = [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
       if (cookie !== "") headers.set("cookie", cookie);
       const response = await this.#send(new Request(url, { ...next, headers, redirect: "manual" }));

@@ -2,44 +2,79 @@
 let env.core.(
   effect.(fail),
   failure.(oom),
-  mem.(alloc),
+  mem.(alloc, ref),
   text.(str, string),
 )
 let env.std.encoding.html.(encode_value)
+let env.locale
+let env.locale.(language)
+let env.words
 
-// The same words as in demo/worker/src/html.ts.
-let notice :
-  str :=
-  "This is a demo for evaluation. It cannot be used for real authentication. Do not enter real information."
+// The same frame as screen in demo/worker/src/html.ts.
+let document : ref language -> str -> str -> string / alloc, fail oom :=
+  | shown title body -> (
+    let tag    := locale.tag shown;
+    let role   := words.role   shown;
+    let notice := words.notice shown;
+    let head   :=
+      "<!doctype html><html lang=\"${tag}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"icon\" href=\"/logo.svg\" type=\"image/svg+xml\"><link rel=\"stylesheet\" href=\"/style.css\"></head>";
+    let banner :=
+      "<body><header class=\"site-header\"><a class=\"brand\" href=\"/?lang=${tag}\"><span class=\"wordmark\" aria-hidden=\"true\"></span><span class=\"visually-hidden\">saniwa-lyren</span></a><span class=\"role\">${role}</span></header><p class=\"notice\">${notice}</p>";
+    "${head}${banner}<main><h1>${title}</h1>${body}</main></body></html>"
+  )
 
-let document : str -> str -> string / alloc, fail oom :=
-  | title body ->
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><p class=\"notice\">${notice}</p><main><h1>${title}</h1>${body}</main></body></html>"
+// The parts are apart from the words, so that one can be replaced alone.
+let primary : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button type=\"submit\" class=\"primary\" name=\"${name}\" value=\"${value}\">${label}</button>"
 
-let {pub} sign_in : str -> str -> str -> string / alloc, fail oom :=
-  | request binding client -> (
+let secondary : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
+
+// request and binding have to be escaped by the caller.
+let form : str -> str -> str -> str -> string / alloc, fail oom :=
+  | action request binding buttons ->
+    "<form method=\"post\" action=\"${action}\"><input type=\"hidden\" name=\"request\" value=\"${request}\"><input type=\"hidden\" name=\"binding\" value=\"${binding}\"><div class=\"actions\">${buttons}</div></form>"
+
+let {pub} sign_in : ref language -> str -> str -> str -> string / alloc, fail oom :=
+  | shown request binding client -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
-    let body         :=
-      "<p>Choose a demo user to continue to ${safe_client}.</p><form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"user\" value=\"hanako\">Hanako</button> <button type=\"submit\" name=\"user\" value=\"taro\">Taro</button></form>";
-    document "Sign in" (string.view body)
+    let intro        := words.choose_user shown (string.view safe_client);
+    let first        := primary "user" "hanako" (words.hanako shown);
+    let second       := secondary "user" "taro" (words.taro shown);
+    let buttons      := "${first}${second}";
+    let chooser      := form "/login" (string.view safe_request) (
+      string.view safe_binding
+    ) (string.view buttons);
+    let body := "<p>${intro}</p>${chooser}";
+    document shown (words.sign_in_title shown) (string.view body)
   )
 
-let {pub} consent : str -> str -> str -> str -> string / alloc, fail oom :=
-  | request binding client name -> (
+// name is one of the names in words.lyr, and not a value of the request.
+let {pub} consent :
+  ref language -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | shown request binding client name -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
-    let safe_name    := encode_value name;
-    let body         :=
-      "<p>Signed in as ${safe_name}.</p><p>${safe_client} asks to know who you are (openid).</p><form method=\"post\" action=\"/consent\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button> <button type=\"submit\" name=\"decision\" value=\"deny\">Deny</button></form>";
-    document "Allow access" (string.view body)
+    let signed       := words.signed_in_as shown name;
+    let asks         := words.asks_for shown (string.view safe_client);
+    let allow        := primary "decision" "allow" (words.allow shown);
+    let deny         := secondary "decision" "deny" (words.deny shown);
+    let buttons      := "${allow}${deny}";
+    let answers      := form "/consent" (string.view safe_request) (
+      string.view safe_binding
+    ) (string.view buttons);
+    let body := "<p>${signed}</p><p>${asks}</p>${answers}";
+    document shown (words.consent_title shown) (string.view body)
   )
 
-let {pub} failure : str -> str -> string / alloc, fail oom :=
-  | title message -> (
+let {pub} failure : ref language -> str -> str -> string / alloc, fail oom :=
+  | shown title message -> (
     let safe := encode_value message;
     let body := "<p>${safe}</p>";
-    document title (string.view body)
+    document shown title (string.view body)
   )

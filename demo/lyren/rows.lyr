@@ -12,12 +12,14 @@ let env.std.(
 )
 let env.clock
 let env.grant
+let env.locale
+let env.locale.(language)
 let env.grant.(access, active, claims, code, code_use, revoked, unused, used)
 let env.ids.(
   browser_key_of, browser_text, challenge_text, client_id_of, client_state,
-  client_state_of, client_text, code_challenge_of, instant, nonce, nonce_of,
-  nonce_text, redirect_text, redirect_uri_of, scope_of, scope_text, seconds,
-  state_text, subject_of, subject_text, token_key_of, token_text,
+  client_state_of, client_text, code_challenge_of, instant, nonce, nonce_of, nonce_text,
+  redirect_text, redirect_uri_of, scope_of, scope_text, seconds, state_text, subject_of,
+  subject_text, token_key_of, token_text,
 )
 let env.login
 let env.login.(
@@ -44,7 +46,7 @@ let {pub} login_row : ref login -> json / alloc, fail oom :=
                   wire.field "challenge" (challenge_text (ref asked.challenge)),
                   cons (
                     wire.number_field "expires_at" (seconds (ref held.expires_at)),
-                    rest
+                    cons (wire.field "language" (locale.tag (ref held.language)), rest)
                   )
                 )
               )
@@ -75,15 +77,27 @@ let progress_fields : ref progress -> list (string, json) / alloc, fail oom :=
     )
   | finished -> cons (wire.field "progress" "finished", nil)
 
+// A row without a language was written before screens had one, and counts as expired.
 let {pub} login_from_row : ref json -> option login / alloc, fail oom :=
   | row -> match (wire.string_of "browser" row, asked_of row) with
     | (some browser, some asked) -> (
       match (instant_in "expires_at" row, progress_of row) with
-        | (some expires_at, some progress) ->
-          some (login.restore (browser_key_of browser) asked expires_at progress)
+        | (some expires_at, some progress) -> (
+          match language_in row with
+            | none -> none
+            | some shown ->
+              some (
+                login.restore (browser_key_of browser) asked expires_at progress shown
+              )
+        )
         | _                                -> none
     )
     | _                          -> none
+
+let language_in : ref json -> option language / alloc, fail oom :=
+  | row -> match wire.string_of "language" row with
+    | some value -> locale.stored (string.view value)
+    | none       -> none
 
 let asked_of : ref json -> option authorization / alloc, fail oom :=
   | row -> match (wire.string_of "client" row, wire.string_of "redirect_uri" row) with
@@ -91,12 +105,9 @@ let asked_of : ref json -> option authorization / alloc, fail oom :=
       match wire.string_of "challenge" row with
         | some challenge ->
           some (
-            login.requested
-              (client_id_of client)
-              (redirect_uri_of redirect)
-              (state_in row)
-              (nonce_in row)
-              (code_challenge_of challenge)
+            login.requested (client_id_of client) (
+              redirect_uri_of redirect
+            ) (state_in row) (nonce_in row) (code_challenge_of challenge)
           )
         | none -> none
     )
@@ -176,16 +187,13 @@ let {pub} code_from_row : ref json -> option code / alloc, fail oom :=
               match (instant_in "auth_time" row, instant_in "expires_at" row) with
                 | (some auth_time, some expires_at) ->
                   some (
-                    grant.restore_code
-                      (client_id_of client)
-                      (redirect_uri_of redirect)
-                      (code_challenge_of challenge)
-                      (subject_of who)
-                      (nonce_in row)
-                      (scope_of scope)
-                      auth_time
-                      expires_at
-                      use
+                    grant.restore_code (client_id_of client) (
+                      redirect_uri_of redirect
+                    ) (
+                      code_challenge_of challenge
+                    ) (subject_of who) (nonce_in row) (
+                      scope_of scope
+                    ) auth_time expires_at use
                   )
                 | _                                 -> none
             )
@@ -232,11 +240,9 @@ let {pub} access_from_row : ref json -> option access / alloc, fail oom :=
             match (wire.string_of "scope" row, instant_in "expires_at" row) with
               | (some scope, some end) ->
                 some (
-                  grant.restore_active
-                    (client_id_of client)
-                    (subject_of who)
-                    (scope_of scope)
-                    end
+                  grant.restore_active (
+                    client_id_of client
+                  ) (subject_of who) (scope_of scope) end
                 )
               | _                      -> none
           )

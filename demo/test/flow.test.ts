@@ -134,7 +134,7 @@ describe("the authorization code flow", () => {
     assert.equal(started.page.headers.get("cache-control"), "no-store");
     assert.equal(
       started.page.headers.get("content-security-policy"),
-      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
     assert.match(
       started.page.headers.get("set-cookie") ?? "",
@@ -688,6 +688,7 @@ describe("hostile input", () => {
           challenge: "x",
           expires_at: 200,
           progress: "awaiting_user",
+          language: "en",
         },
       ],
       "unused",

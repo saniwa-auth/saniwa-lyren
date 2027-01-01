@@ -1,4 +1,5 @@
 import * as oauth from "oauth4webapi";
+import type { Language } from "../language.ts";
 import type { CodeReceived, Exchanged } from "./domain/attempt.ts";
 import type { AccessToken, AuthorizationState, CodeVerifier, Nonce } from "./domain/brand.ts";
 
@@ -33,6 +34,7 @@ export const discover = async (provider: Provider): Promise<oauth.AuthorizationS
 
 export const authorizationUrl = async (
   provider: Provider,
+  language: Language,
   state: AuthorizationState,
   nonce: Nonce,
   verifier: CodeVerifier,
@@ -48,6 +50,7 @@ export const authorizationUrl = async (
     nonce,
     code_challenge: await oauth.calculatePKCECodeChallenge(verifier),
     code_challenge_method: "S256",
+    ui_locales: language,
   }).toString();
   return url.href;
 };

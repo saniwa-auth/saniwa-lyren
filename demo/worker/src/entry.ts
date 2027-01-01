@@ -1,6 +1,7 @@
 import { isClientPath } from "./client/app.ts";
 import { ownCookies } from "./cookies.ts";
 import { failure } from "./html.ts";
+import { headerLanguage } from "./language.ts";
 import { rateKey } from "./rate.ts";
 
 export type Limiter = { readonly limit: (options: { key: string }) => Promise<{ success: boolean }> };
@@ -23,10 +24,10 @@ export const enter = async (request: Request, routes: Routes): Promise<Response>
   try {
     // The address goes to the limiter alone, and is neither stored nor logged.
     const { success } = await routes.limiter.limit({ key: rateKey(request.headers.get("cf-connecting-ip")) });
-    if (!success) return failure(429, { "Retry-After": "60" });
+    if (!success) return failure(429, headerLanguage(request), { "Retry-After": "60" });
     const handler = isClientPath(new URL(request.url).pathname) ? routes.client : routes.provider;
     return await handler(withOwnCookies(request));
   } catch {
-    return failure(500);
+    return failure(500, headerLanguage(request));
   }
 };
