@@ -1,0 +1,6 @@
+// expect: adding 1 to "authorization_code" is not supported
+let env.core.num.(nat)
+let env.model.(replay_record)
+
+let {pub} next_code : replay_record -> replay_record :=
+  | r -> (code := r.code + 1, token := r.token)

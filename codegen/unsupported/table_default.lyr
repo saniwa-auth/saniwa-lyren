@@ -1,0 +1,10 @@
+// expect: a constant table of "state.tokens" must give "no_token" for every key
+let env.core.num.(nat)
+let env.model.(issued_token, state, token_of, revoked)
+
+let {pub} all_revoked : state -> state :=
+  | w -> (
+    clock := w.clock,
+    codes := w.codes,
+    tokens := | (t : nat) -> token_of (code := 0, client := 0, status := revoked)
+  )

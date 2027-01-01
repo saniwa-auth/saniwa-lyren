@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseExport } from "./export.ts";
-import { lower } from "./lower.ts";
+import { lowerStandalone } from "./lower.ts";
 import { exportText, mixed, redemption, replaceLine, sideNodes } from "./testdata/exports.ts";
 
 const rejects = (source: string, message: RegExp): void => {
   const nodes = parseExport(source);
-  assert.throws(() => lower(nodes), message);
+  assert.throws(() => lowerStandalone(nodes), message);
 };
 
 const rejectsLine = (line: number, from: string, to: string, message: RegExp): void => {
@@ -21,9 +21,10 @@ const lastMethod = "elim_sum 78 1 33 80 2 40 43";
 const boxMatch = "elim_sum 19 1 9 21 1 24";
 
 test("lowers the redemption export in declaration order", () => {
-  const program = lower(parseExport(redemption));
+  const { declarations, tables } = lowerStandalone(parseExport(redemption));
+  assert.deepEqual(tables, []);
   assert.deepEqual(
-    program.map(({ kind, name }) => `${kind} ${name}`),
+    declarations.map(({ kind, name }) => `${kind} ${name}`),
     [
       "type client_authentication",
       "type client_match",
@@ -38,9 +39,9 @@ test("lowers the redemption export in declaration order", () => {
 });
 
 test("lowers the mixed export in declaration order", () => {
-  const program = lower(parseExport(mixed));
+  const { declarations } = lowerStandalone(parseExport(mixed));
   assert.deepEqual(
-    program.map(({ kind, name }) => `${kind} ${name}`),
+    declarations.map(({ kind, name }) => `${kind} ${name}`),
     [
       "type side",
       "type box",
@@ -58,29 +59,37 @@ test("lowers the mixed export in declaration order", () => {
 });
 
 test("lowers an applied constructor and the binder of its method", () => {
-  const program = lower(parseExport(mixed));
-  assert.deepEqual(program[2], {
+  const { declarations } = lowerStandalone(parseExport(mixed));
+  const box = { kind: "sum", name: "box" };
+  const side = { kind: "sum", name: "side" };
+  assert.deepEqual(declarations[2], {
     kind: "constant",
     name: "default_box",
-    type: "box",
+    type: box,
     value: {
       kind: "application",
       constructorName: "boxed",
       argument: { kind: "constructor", name: "left" },
     },
   });
-  assert.deepEqual(program[3], {
+  assert.deepEqual(declarations[3], {
     kind: "function",
     name: "unbox",
-    parameters: ["box"],
-    result: "side",
+    parameters: [box],
+    result: side,
     body: {
       kind: "match",
       target: { kind: "argument", index: 0 },
       matched: "box",
-      branches: [{ constructorName: "boxed", binding: 22, body: { kind: "binding", binding: 22 } }],
+      result: side,
+      branches: [{ constructorName: "boxed", binding: 1, body: { kind: "binding", binding: 1 } }],
     },
   });
+});
+
+test("restores a call to an earlier function", () => {
+  const wrap = lowerStandalone(parseExport(mixed)).declarations.find(({ name }) => name === "wrap");
+  assert.match(JSON.stringify(wrap), /"kind":"call","callee":"flip"/);
 });
 
 test("rejects a sum with parameters", () => {
@@ -142,7 +151,7 @@ test("rejects a recursive constructor", () => {
 });
 
 test("rejects a constructor argument that is not a sum type", () => {
-  rejectsMixedLine(12, "pi 10 3 9", "pi 10 1 9", /not a supported sum type declared earlier/);
+  rejectsMixedLine(12, "pi 10 3 9", "pi 10 1 9", /not a supported sum or record type declared earlier/);
 });
 
 test("rejects a constructor that takes a function", () => {
@@ -178,7 +187,7 @@ test("rejects a constructor with two arguments", () => {
 });
 
 test("rejects an application of something that is not a constructor", () => {
-  rejectsMixedLine(15, "app 12 4", "app 3 4", /only a constructor can be applied/);
+  rejectsMixedLine(15, "app 12 4", "app 3 4", /only a constructor or a table can be applied/);
 });
 
 test("rejects an application of a constructor without an argument", () => {
@@ -187,7 +196,7 @@ test("rejects an application of a constructor without an argument", () => {
 });
 
 test("rejects an application argument of another type", () => {
-  rejectsMixedLine(15, "app 12 4", "app 12 12", /"boxed" is not of type "side"/);
+  rejectsMixedLine(15, "app 12 4", "app 12 12", /"boxed" is used without its argument/);
 });
 
 test("rejects a constructor with an argument that is not applied", () => {
@@ -204,7 +213,7 @@ test("rejects a constant whose value has another type", () => {
     16,
     "def 9 14 default_box",
     "def 3 14 default_box",
-    /"boxed" is not of type "side"/,
+    /expected "side" but found "box"/,
   );
 });
 
@@ -221,8 +230,8 @@ test("rejects a method that binds another type", () => {
   rejectsMixedLine(25, "lam 22 3 23", "lam 22 9 23", /binds another type/);
 });
 
-test("rejects a method binder with non-zero flags", () => {
-  rejectsMixedLine(23, "key 0", "key 2", /line 23: a value binder must have flags 0/);
+test("rejects an implicit method binder", () => {
+  rejectsMixedLine(23, "key 0", "key 1", /line 23: a value binder must not be implicit/);
 });
 
 test("rejects a method binder that is bound twice", () => {
@@ -238,12 +247,12 @@ test("rejects a computed value of another type", () => {
     100,
     "elim_sum 96 1 3 98 2 5 4",
     "elim_sum 31 1 3 98 2 5 4",
-    /"nothing" is not of type "side"/,
+    /expected "side" but found "choice"/,
   );
 });
 
-test("rejects a parameter binder with non-zero flags", () => {
-  rejectsLine(58, "key 0", "key 2", /line 58: a value binder must have flags 0/);
+test("rejects an implicit parameter binder", () => {
+  rejectsLine(58, "key 0", "key 1", /line 58: a value binder must not be implicit/);
 });
 
 test("rejects a lambda that differs from the parameter type", () => {
@@ -263,7 +272,7 @@ test("rejects a variable of another type", () => {
     82,
     lastMethod,
     "elim_sum 78 1 33 80 2 40 63",
-    /type mismatch, expected "redemption"/,
+    /expected "redemption" but found "[a-z_]+"/,
   );
 });
 
@@ -272,7 +281,7 @@ test("rejects a branch with a constructor of another type", () => {
     82,
     lastMethod,
     "elim_sum 78 1 33 80 2 40 34",
-    /constructor "in_time" is not of type "redemption"/,
+    /expected "redemption" but found "timeliness"/,
   );
 });
 

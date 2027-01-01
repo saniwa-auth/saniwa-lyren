@@ -1,4 +1,4 @@
-// expect: unsupported node "opaque"
+// expect: "keep" is an opaque definition, which is not supported
 let env.core.universe.(type)
 
 let {pub} side : type 0 := (

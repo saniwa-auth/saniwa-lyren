@@ -1,0 +1,6 @@
+// expect: multiplication of natural numbers is not supported
+let env.core.num.(nat)
+let env.model.(state)
+
+let {pub} doubled : state -> state :=
+  | w -> (clock := w.clock * 2, codes := w.codes, tokens := w.tokens)

@@ -25,3 +25,7 @@ export const sideNodes: readonly string[] = [
   "ctor 3 3 right",
   "sumgroup 1 3 2 4 5",
 ];
+
+export const exchange = read("exchange.exp");
+
+export const standard = read("standard.exp");

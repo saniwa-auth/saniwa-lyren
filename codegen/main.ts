@@ -1,18 +1,47 @@
-import { readFileSync } from "node:fs";
-import { parseExport } from "./export.ts";
-import { lower } from "./lower.ts";
+import { copyFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  BASE,
+  baseModule,
+  FIELDS,
+  fieldModule,
+  loadProgram,
+  READBACK,
+  scanSpec,
+} from "./modules.ts";
+import { readbackModule } from "./readback.ts";
+import { representation } from "./representation.ts";
 import { emitTypeScript } from "./typescript.ts";
 
-const generate = (args: readonly string[]): string => {
-  const [exportPath, source, ...rest] = args;
-  if (exportPath === undefined || source === undefined || rest.length > 0) {
-    throw new Error("usage: node codegen/main.ts EXPORT SOURCE");
+const USAGE = "usage: node codegen/main.ts modules|typescript|readback SPEC WORK";
+
+const run = (args: readonly string[]): string => {
+  const [command, spec, work, ...rest] = args;
+  if (spec === undefined || work === undefined || rest.length > 0) throw new Error(USAGE);
+  switch (command) {
+    case "modules": {
+      const modules = scanSpec(spec);
+      for (const { name } of modules) {
+        copyFileSync(join(spec, `${name}.lyr`), join(work, `${name}.lyr`));
+      }
+      writeFileSync(join(work, `${FIELDS}.lyr`), fieldModule(modules, representation));
+      writeFileSync(join(work, `${BASE}.lyr`), baseModule(modules));
+      return "";
+    }
+    case "typescript":
+      return emitTypeScript(loadProgram(work, representation), "spec/");
+    case "readback": {
+      const program = loadProgram(work, representation);
+      writeFileSync(join(work, `${READBACK}.lyr`), readbackModule(program, scanSpec(spec)));
+      return "";
+    }
+    default:
+      throw new Error(USAGE);
   }
-  return emitTypeScript(lower(parseExport(readFileSync(exportPath, "utf8"))), source);
 };
 
 try {
-  process.stdout.write(generate(process.argv.slice(2)));
+  process.stdout.write(run(process.argv.slice(2)));
 } catch (error) {
   process.stderr.write(`codegen: ${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;

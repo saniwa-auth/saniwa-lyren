@@ -1,40 +1,92 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mixed, redemption, replaceLine } from "./testdata/exports.ts";
+import { parseExport } from "./export.ts";
+import { lowerStandalone } from "./lower.ts";
+import { BASE, FIELDS, READBACK } from "./modules.ts";
+import { exchange, mixed, replaceLine } from "./testdata/exports.ts";
+import { emitTypeScript } from "./typescript.ts";
 
-const work = mkdtempSync(join(tmpdir(), "codegen-main-"));
-after(() => rmSync(work, { recursive: true, force: true }));
+const root = mkdtempSync(join(tmpdir(), "codegen-main-"));
+after(() => rmSync(root, { recursive: true, force: true }));
 
-const generate = (name: string, source: string, header: string) => {
-  const path = join(work, name);
-  writeFileSync(path, source);
-  const main = fileURLToPath(new URL("main.ts", import.meta.url));
-  return spawnSync(process.execPath, [main, path, header], { encoding: "utf8" });
+const file = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const committed = (path: string): string => readFileSync(file(path), "utf8");
+
+const directory = (name: string): string => {
+  const path = join(root, name);
+  mkdirSync(path);
+  copyFileSync(file("testdata/exchange.exp"), join(path, `${FIELDS}.exp`));
+  copyFileSync(file("testdata/standard.exp"), join(path, `${BASE}.exp`));
+  return path;
 };
 
-const committed = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
+const main = (command: string, work: string) =>
+  spawnSync(process.execPath, [file("main.ts"), command, file("../spec"), work], {
+    encoding: "utf8",
+  });
 
-test("generates the committed TypeScript from the redemption export", () => {
-  const result = generate("redemption.exp", redemption, "spec/redemption.lyr");
+test("writes the modules that the checker exports", () => {
+  const work = join(root, "modules");
+  mkdirSync(work);
+  const result = main("modules", work);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, committed("../generated/typescript/redemption.ts"));
+  assert.match(
+    readFileSync(join(work, `${FIELDS}.lyr`), "utf8"),
+    /\nlet \{pub\} representation_field_0_0 : grant -> nat := \| r -> r\.client\n/,
+  );
+  assert.match(
+    readFileSync(join(work, `${BASE}.lyr`), "utf8"),
+    /^let env\.core\.num\.\(\n  nat,\n\)\n/,
+  );
+  assert.equal(readFileSync(join(work, "rules.lyr"), "utf8"), committed("../spec/rules.lyr"));
+});
+
+test("generates the committed TypeScript from the exchange export", () => {
+  const result = main("typescript", directory("typescript"));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, committed("../generated/typescript/exchange.ts"));
+});
+
+test("writes a proof for every generated function and constant", () => {
+  const work = directory("readback");
+  const result = main("readback", work);
+  assert.equal(result.status, 0, result.stderr);
+  const readback = readFileSync(join(work, `${READBACK}.lyr`), "utf8");
+  const proofs = [...readback.matchAll(/^let \{pub\} same_([a-z_]+)/gm)].map(([, name]) => name);
+  const generated = [...readback.matchAll(/^let \{pub\} gen_([a-z_]+)/gm)].map(([, name]) => name);
+  assert.deepEqual(proofs, generated);
+  assert.equal(proofs.length, 15);
 });
 
 test("generates the committed TypeScript from the mixed export", () => {
-  const result = generate("mixed.exp", mixed, "codegen/testdata/mixed.lyr");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, committed("testdata/mixed.ts"));
+  const program = lowerStandalone(parseExport(mixed));
+  assert.equal(
+    emitTypeScript(program, "codegen/testdata/mixed.lyr"),
+    committed("testdata/mixed.ts"),
+  );
 });
 
 test("reports an error on standard error and writes no output", () => {
-  const broken = replaceLine(redemption, 95, "end 93 8", "end 93 7");
-  const result = generate("broken.exp", broken, "spec/redemption.lyr");
+  const work = directory("broken");
+  const lines = exchange.split("\n").length;
+  const end = exchange.split("\n")[lines - 2] ?? "";
+  writeFileSync(
+    join(work, `${FIELDS}.exp`),
+    replaceLine(exchange, lines - 1, end, "end 1 1"),
+  );
+  const result = main("typescript", work);
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /^codegen: line 95: expected "end 93 8"/m);
+  assert.match(result.stderr, /^codegen: line [0-9]+: expected "end [0-9]+ [0-9]+"/m);
+});
+
+test("rejects an unknown command", () => {
+  const result = main("redemption", directory("command"));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /usage: node codegen\/main\.ts/);
 });

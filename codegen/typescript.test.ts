@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decide } from "../generated/typescript/redemption.ts";
-import type { Declaration, Expression } from "./ir.ts";
+import { decide } from "../generated/typescript/exchange.ts";
+import type { Declaration, Expression, Type } from "./ir.ts";
 import { defaultBox, fallback, flip, openFlipped, pick, unbox, wrap } from "./testdata/mixed.ts";
 import type { Choice, Nested, Side } from "./testdata/mixed.ts";
 import { emitTypeScript } from "./typescript.ts";
+
+const sum = (name: string): Type => ({ kind: "sum", name });
 
 const enumeration = (name: string): Declaration => ({
   kind: "type",
@@ -18,74 +20,85 @@ const matching = (target: Expression, matched: string, body: Expression): Expres
   kind: "match",
   target,
   matched,
+  result: sum("side"),
   branches: [{ constructorName: `${matched}_value`, binding: null, body }],
 });
 
-const pickFirst = (name: string, parameters: readonly string[]): Declaration => {
-  const body = parameters
-    .slice(1)
-    .reduce<Expression>(
-      (rest, type, index) => matching(argument(index + 1), type, rest),
-      argument(0),
-    );
-  return { kind: "function", name, parameters, result: parameters[0] ?? "", body };
-};
+const defining = (name: string, parameters: readonly string[], body: Expression): Declaration => ({
+  kind: "function",
+  name,
+  parameters: parameters.map(sum),
+  result: sum(parameters[0] ?? ""),
+  body,
+});
+
+const pickFirst = (name: string, parameters: readonly string[]): Declaration =>
+  defining(
+    name,
+    parameters,
+    parameters
+      .slice(1)
+      .reduce<Expression>(
+        (rest, type, index) => matching(argument(index + 1), type, rest),
+        argument(0),
+      ),
+  );
+
+const emit = (declarations: readonly Declaration[]): string =>
+  emitTypeScript({ declarations, tables: [] }, "source.lyr");
 
 const rejects = (declarations: readonly Declaration[], message: RegExp): void => {
-  assert.throws(() => emitTypeScript(declarations, "source.lyr"), message);
+  assert.throws(() => emit(declarations), message);
 };
 
 const holder: Declaration = {
   kind: "type",
   name: "holder",
-  constructors: [{ name: "hold", argument: "side" }],
+  constructors: [{ name: "hold", argument: sum("side") }],
 };
 
 test("numbers all parameters that share a type", () => {
-  const output = emitTypeScript(
-    [enumeration("side"), enumeration("other"), pickFirst("pick", ["side", "other", "side"])],
-    "source.lyr",
-  );
+  const output = emit([
+    enumeration("side"),
+    enumeration("other"),
+    pickFirst("pick", ["side", "other", "side"]),
+  ]);
   assert.match(output, /\n  side1: Side,\n  other: Other,\n  side2: Side,\n/);
 });
 
 test("omits the unexpected helper when nothing matches", () => {
-  const output = emitTypeScript(
-    [enumeration("side"), pickFirst("pick", ["side"])],
-    "source.lyr",
-  );
+  const output = emit([enumeration("side"), pickFirst("pick", ["side"])]);
   assert.doesNotMatch(output, /unexpected/);
+});
+
+test("omits identifier and time types that nothing uses", () => {
+  const output = emit([enumeration("side"), pickFirst("pick", ["side"])]);
+  assert.doesNotMatch(output, /brand|Parsed|requireTime/);
 });
 
 test("rejects an unused parameter", () => {
   rejects(
-    [
-      enumeration("side"),
-      {
-        kind: "function",
-        name: "pick",
-        parameters: ["side", "side"],
-        result: "side",
-        body: argument(0),
-      },
-    ],
+    [enumeration("side"), defining("pick", ["side", "side"], argument(0))],
     /function "pick" has an unused parameter "side2"/,
   );
 });
 
 test("rejects a parameter matched twice", () => {
   const body = matching(argument(0), "side", matching(argument(0), "side", argument(0)));
-  rejects(
-    [enumeration("side"), { kind: "function", name: "pick", parameters: ["side"], result: "side", body }],
-    /matched twice/,
-  );
+  rejects([enumeration("side"), defining("pick", ["side"], body)], /matched twice/);
 });
 
 test("rejects a parameter matched again inside a computed value", () => {
   const computed = matching(argument(0), "side", argument(0));
   const body = matching(argument(0), "side", matching(computed, "side", argument(0)));
+  rejects([enumeration("side"), defining("pick", ["side"], body)], /matched twice/);
+});
+
+test("rejects a field of a parameter matched twice", () => {
+  const field: Expression = { kind: "field", target: argument(0), record: "pair", field: "one" };
+  const body = matching(field, "side", matching(field, "side", argument(0)));
   rejects(
-    [enumeration("side"), { kind: "function", name: "pick", parameters: ["side"], result: "side", body }],
+    [enumeration("side"), { ...defining("pick", ["side"], body), name: "pick" }],
     /matched twice/,
   );
 });
@@ -96,6 +109,7 @@ test("rejects a bound value matched twice", () => {
     kind: "match",
     target: argument(0),
     matched: "holder",
+    result: sum("side"),
     branches: [
       {
         constructorName: "hold",
@@ -105,11 +119,7 @@ test("rejects a bound value matched twice", () => {
     ],
   };
   rejects(
-    [
-      enumeration("side"),
-      holder,
-      { kind: "function", name: "pick", parameters: ["holder"], result: "side", body },
-    ],
+    [enumeration("side"), holder, { ...defining("pick", ["holder"], body), name: "pick" }],
     /matched twice/,
   );
 });
@@ -135,7 +145,7 @@ test("rejects a constant and a function that convert to the same name", () => {
       {
         kind: "constant",
         name: "pick_1",
-        type: "side",
+        type: sum("side"),
         value: { kind: "constructor", name: "side_value" },
       },
       pickFirst("pick1", ["side"]),
@@ -223,7 +233,7 @@ test("generated code matches on a computed value", () => {
 test("generated code names the unknown value of an object", () => {
   assert.throws(
     () => Reflect.apply(pick, undefined, [{ kind: "surprise" }, "left"]),
-    /TypeError: unexpected value: {"kind":"surprise"}/,
+    { name: "TypeError", message: "unexpected Choice" },
   );
 });
 
