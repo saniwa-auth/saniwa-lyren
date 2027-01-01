@@ -71,7 +71,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 - [性質](docs/ja/properties.md): モデルと証明済みの定理
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
-- [検証](docs/ja/verification.md): 規則との照合と変異テスト
+- [検証](docs/ja/verification.md): 規則の検査と変異テスト
 - [プラグインの検証](docs/ja/plugin-verification.md): 保存方式のモデル・要件・定理
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成

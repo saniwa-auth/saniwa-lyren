@@ -8,14 +8,12 @@ This document explains the directory layout and how to run the checks. It also l
 
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
-- `runtime/`: hand-written decision and the program that prints its table
 - `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
-- `conformance/`: proofs of agreement between the tables and `spec/`
+- `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. The patches break the following:
   - the rules
-  - the runtime decision
   - the rules written back by the generator
   - the generated TypeScript
   - the generated Rust

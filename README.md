@@ -71,7 +71,7 @@ The mutation tests print errors on purpose. The check passes if the last line is
 
 - [Properties](docs/properties.md): the model and the proven theorems
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
-- [Verification](docs/verification.md): the agreement check and the mutation tests
+- [Verification](docs/verification.md): the checks of the rules and the mutation tests
 - [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration

@@ -38,7 +38,6 @@
 
 保証しない事柄は次のとおりです。
 
-- 手書きの実行用コードに含まれるのは判定だけです。そのため、規則との照合は状態・イベント・応答を対象にしていません。照合の対象は `decide` だけであり、`check_client`・`check_redirect`・`check_verifier`・`check_issue` は対象外です。
 - 検査は、生成した `rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 生成したコードは、識別子の一致判定と時刻の比較とテーブルの更新を行います。この処理の正しさを示す根拠は、小さい数値の組み合わせでの比較だけです。
 - 検査は、`codegen/representation.ts` が各フィールドと各引数に正しい種類の識別子を割り当てていることを確認できません。`codegen/representation.ts` の宣言は、人がレビューする必要があります。
@@ -48,7 +47,6 @@ Rust に固有の制限は [Rust のコード生成](code-generation-rust.md#制
 
 ## 検証が前提とするもの
 
-- `scripts/check.sh` は、表を出力する `runtime/main.lyr` が正しいことを前提とします。このプログラムの入力値は、手作業で列挙しています。
 - `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` は、`codegen/` の次のプログラムが正しいことを前提とします。
   - エクスポートを読み込むプログラム
   - 出力を書き出すプログラム

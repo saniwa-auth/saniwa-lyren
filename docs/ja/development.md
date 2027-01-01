@@ -8,14 +8,12 @@
 
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
-- `runtime/`: 手書きの判定と、その表を出力するプログラム
 - `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
-- `conformance/`: 表と `spec/` の一致を示す証明
+- `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
 - `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。パッチの対象は次のとおり
   - 規則
-  - 実行用の判定
   - 生成器が逆変換した規則
   - 生成した TypeScript
   - 生成した Rust
