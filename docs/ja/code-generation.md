@@ -32,7 +32,7 @@ flowchart TD
     spec --> comparison
 ```
 
-2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は、読み取りの検査と TypeScript の出力の検査を実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。コマンドは [開発](development.md) で説明します。
+2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `decide` と `check_redirect` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。コマンドは [開発](development.md) で説明します。
 
 ## 生成器の入力と出力
 
@@ -117,16 +117,18 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 
 Lyren の型検査器は、生成したコードの実行結果を `spec/` と比較します。比較に使う入力は対象によって異なります。
 
-- `decide`: 全入力
+- `decide` と `check_redirect`: 全入力
 - `spec/` に由来するその他の関数と定数: 代表的な入力
 
 代表的な入力は `codegen/cases.ts` で定義しており、すべての言語で共通です。
 
 生成器が `spec/` から生成する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
 
-検査は、コミットした `generated/` のコードが生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
+検査は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
 
-- TypeScript: `scripts/check-codegen.sh`
+- TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
+
+`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

@@ -19,7 +19,7 @@ Lyren has a `dependent` dialect for proofs and a `full` dialect for executable p
 
 ## Agreement check
 
-The agreement check confirms that the hand-written `decide` returns the same result as the `decide` of `spec/`. It compares the two versions on all 64 inputs:
+The agreement check confirms that the hand-written `decide` returns the same result as the `decide` of `spec/`. It compares the two versions on all 96 inputs. The check covers only `decide`: the hand-written runtime code does not contain `check_redirect`. The check takes the following steps:
 
 1. The program [`runtime/main.lyr`](../runtime/main.lyr) evaluates the runtime decision for every input.
 2. The program prints the results as a table in the `dependent` dialect.

@@ -9,6 +9,7 @@
 生成ファイル `generated/typescript/exchange.ts` は、規則の型と次の定義を含みます。
 
 - `decide`: 判定関数
+- `checkRedirect`: コードの OAuth の区分に応じて `redirect_uri` を確認する関数。規則での名前は `check_redirect`
 - `rule`: 応答と最大1つのイベントを返す関数
 - `apply`: イベントを状態に適用する関数
 - `initial`: 初期状態
@@ -35,7 +36,14 @@
 
 ## 出力の検査
 
-`scripts/check-codegen.sh` は生成した TypeScript を実行し、Lyren の型検査器が結果を `spec/` と比較します。比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
+次の2つのスクリプトが生成した TypeScript を実行し、Lyren の型検査器が結果を `spec/` と比較します。
+
+- `scripts/check-codegen.sh`: `decide` と `checkRedirect` を全入力で比較
+- `scripts/check-codegen-rules.sh`: 代表的な入力で結果を比較
+
+比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
+
+`scripts/check-codegen-rules.sh` は引数を1つ受け取ります。この引数は省略できます。引数 `correct` は生成した TypeScript を検査し、引数 `mutations` は誤りを加えた TypeScript を検査します。省略した場合は両方を実行します。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。
 
@@ -45,10 +53,11 @@
 
 ## 誤りを加えた TypeScript の拒否
 
-`mutations/typescript/` の各パッチは、生成した TypeScript に誤りを加えます。`scripts/check-codegen.sh` は、変更後の TypeScript を Lyren の型検査器が拒否することを確認します。
+`mutations/typescript/` の各パッチは、生成した TypeScript に誤りを加えます。検査は、変更後の TypeScript を Lyren の型検査器が拒否することを確認します。
 
-- 名前が `rule-` か `apply-` で始まるパッチ: 代表的な入力の比較で確認
-- そのほかのパッチ: `decide` の全入力の比較で確認
+- 名前が `rule-` か `apply-` で始まるパッチ: `scripts/check-codegen-rules.sh` が代表的な入力の比較で確認
+- `accept-omitted-redirect.patch`: `scripts/check-codegen.sh` が `checkRedirect` の全入力の比較で確認
+- そのほかのパッチ: `scripts/check-codegen.sh` が `decide` の全入力の比較で確認
 
 ## 再生成
 

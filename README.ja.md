@@ -8,7 +8,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ## 現在の対応範囲
 
-規則の対象は、OAuth 2.0 のうち認可コードをトークンと交換する処理だけです。
+規則の対象は、OAuth のうち認可コードをトークンと交換する処理だけです。`redirect_uri` は、認可コードの発行時に記録した区分に従って確認します。区分は OAuth 2.0 と、草案段階の OAuth 2.1 の2つです。
 
 現在提供しているもの:
 
@@ -64,6 +64,8 @@ Linux x86_64 で必要なものは `curl`・`git`・`sha256sum`・`tar` です�
 sh toolchain/install.sh "$HOME/lyren"
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 ```
+
+変異テストは、意図的に加えた誤りのエラーを出力します。最後の行が `OK` であれば検査は合格です。
 
 ## ドキュメント
 

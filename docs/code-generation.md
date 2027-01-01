@@ -32,7 +32,7 @@ flowchart TD
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and the output check of TypeScript. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `decide` and `check_redirect` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
@@ -117,16 +117,18 @@ Each patch in `mutations/readback/` breaks the rules that were written back. `sc
 
 The Lyren checker compares the run results of the generated code with `spec/`. The inputs of the comparison depend on the target:
 
-- `decide`: all inputs
+- `decide` and `check_redirect`: all inputs
 - other functions and constants derived from `spec/`: representative inputs
 
 `codegen/cases.ts` defines the representative inputs, which all languages share.
 
 The check fails if the comparison omits any function, constant or primitive that the generator derives from `spec/`. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
 
-The checks also confirm that the committed code in `generated/` is identical to the generator output. The following scripts confirm this:
+The checks also confirm that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. The following scripts confirm this:
 
-- TypeScript: `scripts/check-codegen.sh`
+- TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
+
+Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.

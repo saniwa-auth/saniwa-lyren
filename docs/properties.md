@@ -34,7 +34,7 @@ Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely 
   - Proof: [`proofs/properties.lyr`](../proofs/properties.lyr)
 - `never_overwritten`: A later command never removes an issued token or changes its code or client.
   - Proof: [`proofs/overwrite.lyr`](../proofs/overwrite.lyr)
-- `owner_replay_is_detected`: The rules record a replay when the authenticated original client presents a used code with the matching `redirect_uri` and `code_verifier`.
+- `owner_replay_is_detected`: The rules record a replay when the authenticated original client presents a used code, the `redirect_uri` check passes and the `code_verifier` matches. For a code issued under OAuth 2.1, an omitted `redirect_uri` also passes the check.
   - Proof: [`proofs/replies.lyr`](../proofs/replies.lyr)
 
 ### Requests that change nothing
@@ -44,6 +44,8 @@ Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely 
 - `stranger_changes_nothing`: A request from a client other than the original one changes nothing, even for a used code.
   - Proof: [`proofs/stranger_properties.lyr`](../proofs/stranger_properties.lyr)
 - `owner_wrong_redirect_changes_nothing` and `owner_wrong_verifier_changes_nothing`: A request from the original client with a mismatched `redirect_uri` or `code_verifier` changes nothing, even for a used code.
+  - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
+- `owner_omitted_redirect_is_invalid_request` and `owner_omitted_redirect_changes_nothing`: These theorems cover a request in which the original client presents a code issued under OAuth 2.0 without `redirect_uri`. If the client is authenticated, the rules return `invalid_request`. The request changes nothing, whether or not the client is authenticated.
   - Proof: [`proofs/owner_mismatch.lyr`](../proofs/owner_mismatch.lyr)
 
 ### Replies

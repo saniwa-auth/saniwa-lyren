@@ -75,20 +75,25 @@ Linux x86_64 で検査します。
 
 ```sh
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen.sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen-rules.sh
 ```
 
 macOS で Docker を使って検査します。
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
+
+`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため Docker では `scripts/check-codegen-rules.sh` の検査を2つに分けて実行します。
 
 ### 生成した Rust の検査
 
 `scripts/check-codegen.sh` は次の点も確認します。
 
 - `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること
-- `codegen/testdata/` のエクスポートが型検査器の出力と一致すること
+- `codegen/testdata/exchange.exp` と `codegen/testdata/standard.exp` が型検査器の出力と一致すること
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
@@ -101,7 +106,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の5つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` を実行
-- `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` を実行
+- `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
@@ -114,10 +119,22 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 2. `codegen/representation.ts`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
 3. `generated/typescript/exchange.ts`: [再生成](code-generation-typescript.md#再生成) します。
 4. `generated/rust/src/exchange.rs`: `sh scripts/generate.sh rust` の出力で [再生成](code-generation-rust.md#再生成) します。
-5. `codegen/testdata/`: エクスポートを更新します。
-6. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。
-7. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
-8. `codegen/representation.test.ts`: テストが期待する関数名の一覧に、追加した関数を加えます。
+5. `mutations/typescript/`・`mutations/rust/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。
+6. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
+7. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。
+8. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
+9. `codegen/representation.test.ts`: テストが期待する関数名の一覧に、追加した関数を加えます。
+
+手順7から9は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
+
+`spec/redemption.lyr` に関数を追加する場合は、次の内容も更新します。
+
+- `scripts/check-codegen.sh` の照合の指定
+- 照合の証明。例は `codegen/agrees_check_redirect.lyr`
+- `codegen/testdata/redemption.exp`
+- `codegen/table.test.ts` と `codegen/export.test.ts` の期待値
+
+`redemption.exp` を型検査器の出力と比較する検査はありません。そのため、古いファイルが残っても検出されません。
 
 変更後は、規則の検査とコード生成の検査を実行してください。コード生成の検査には、Rust の [照合の実行](code-generation-rust.md#照合の実行) も含まれます。
 
@@ -126,11 +143,20 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `typescript` か `rust`: 生成する言語。省略した場合は `typescript`
 - 作業用のディレクトリ: エクスポートの出力先。省略した場合は一時ディレクトリを使用し、終了時に削除
 
-このリポジトリのスクリプトでエクスポートを取得できるのは、Linux x86_64 だけです。`toolchain/docker.sh` はリポジトリを読み取り専用でマウントし、コマンドの終了後にコンテナを削除します。そのため macOS ではエクスポートが手元に残りません。
+### エクスポートの更新
 
-エクスポートを取得するには、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。エクスポートはそのディレクトリに残ります。次の対応でコピーしてください。
+`codegen/testdata/` には次の3つのエクスポートがあります。
 
-- `representation_fields.exp`: `codegen/testdata/exchange.exp`
-- `representation_base.exp`: `codegen/testdata/standard.exp`
+- `exchange.exp`: `representation_fields.exp` のコピー
+- `standard.exp`: `representation_base.exp` のコピー
+- `redemption.exp`: `spec/redemption.lyr` のエクスポート
 
-`scripts/check-codegen.sh` は、コミットしたエクスポートが型検査器の出力と一致することを確認します。
+Linux x86_64 では、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。最初の2つのエクスポートは、そのディレクトリに残ります。`redemption.exp` を取得するには、`spec/*.lyr` を一時ディレクトリにコピーします。そのディレクトリで `lyr check --dependent --export r.exp redemption.lyr` を実行してください。
+
+macOS では次のコマンドを実行します。コンテナはリポジトリを読み取り専用でマウントするため、各コマンドはエクスポートを標準出力に出力します。
+
+```sh
+mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_fields.exp"' > .work/export/exchange.exp && mv .work/export/exchange.exp codegen/testdata/exchange.exp
+mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_base.exp"' > .work/export/standard.exp && mv .work/export/standard.exp codegen/testdata/standard.exp
+mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && cp spec/*.lyr "$d" && cd "$d" && lyr check --dependent --export r.exp redemption.lyr >&2 && cat r.exp' > .work/export/redemption.exp && mv .work/export/redemption.exp codegen/testdata/redemption.exp
+```

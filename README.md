@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover one part of OAuth 2.0: the exchange of an authorization code for a token.
+The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` follows either OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
 
 Available now:
 
@@ -64,6 +64,8 @@ On Linux x86_64, you need `curl`, `git`, `sha256sum` and `tar`:
 sh toolchain/install.sh "$HOME/lyren"
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 ```
+
+The mutation tests print errors on purpose. The check passes if the last line is `OK`.
 
 ## Documentation
 

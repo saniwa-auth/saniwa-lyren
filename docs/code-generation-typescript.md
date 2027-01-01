@@ -9,6 +9,7 @@ This document explains what the generated TypeScript contains, how it is checked
 The generated file `generated/typescript/exchange.ts` contains the types of the rules and the following definitions:
 
 - `decide`: the decision function
+- `checkRedirect`: the function that checks `redirect_uri` for the OAuth version of the code. The rules name this function `check_redirect`
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
@@ -35,7 +36,14 @@ A creation function validates a value and returns a result of type `Parsed`. The
 
 ## Output check
 
-`scripts/check-codegen.sh` runs the generated TypeScript, and the Lyren checker compares the results with `spec/`. The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
+Two scripts run the generated TypeScript, and the Lyren checker compares the results with `spec/`:
+
+- `scripts/check-codegen.sh`: compares `decide` and `checkRedirect` on all inputs
+- `scripts/check-codegen-rules.sh`: compares the results on representative inputs
+
+The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
+
+`scripts/check-codegen-rules.sh` takes an optional argument. The argument `correct` checks the generated TypeScript, and the argument `mutations` checks the broken versions. Without an argument, the script runs both checks.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.
 
@@ -45,10 +53,11 @@ A test in `pnpm test` confirms that the representative inputs run every branch o
 
 ## Rejection of broken TypeScript
 
-Each patch in `mutations/typescript/` breaks the generated TypeScript. `scripts/check-codegen.sh` confirms that the Lyren checker rejects the result.
+Each patch in `mutations/typescript/` breaks the generated TypeScript. The checks confirm that the Lyren checker rejects the result.
 
-- Patches whose names start with `rule-` or `apply-`: checked by the comparison on representative inputs
-- Other patches: checked by the comparison of `decide` on all inputs
+- Patches whose names start with `rule-` or `apply-`: `scripts/check-codegen-rules.sh` uses the comparison on representative inputs
+- `accept-omitted-redirect.patch`: `scripts/check-codegen.sh` uses the comparison of `checkRedirect` on all inputs
+- Other patches: `scripts/check-codegen.sh` uses the comparison of `decide` on all inputs
 
 ## Regeneration
 

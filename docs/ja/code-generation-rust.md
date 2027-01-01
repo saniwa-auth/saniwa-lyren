@@ -89,7 +89,7 @@ fn main() {
 - クレートを正しく使用する `codegen/misuse/accepted.rs` がコンパイルできること。
 - `codegen/misuse/` のほかの各ファイルを、`rustc` が想定どおりのエラーで拒否すること。各ファイルは、`ClientId` を `AuthorizationCode` として渡すといった誤用を含みます。
 
-`scripts/observe-rust.sh` は、`codegen/testdata/` にコミットした Lyren のエクスポートから Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
+`scripts/observe-rust.sh` は、`codegen/testdata/` の `exchange.exp` と `standard.exp` から Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
 
 ## 手順
 
@@ -153,7 +153,7 @@ sh scripts/observe-rust.sh .work/rust
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust
 ```
 
-コンテナがマウントするのはリポジトリだけです。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
+コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 
 `toolchain/docker.sh` は、170秒を超えるとコマンドを停止します。実行が遅い環境では、検査を2つに分けて実行してください。引数 `correct` は生成した Rust を検査し、引数 `mutations` は誤りを加えた Rust を検査します。
 
@@ -166,6 +166,6 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 - 検査は、`rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 検査は、代表的な入力が Rust の全分岐を実行するかを測定していません。TypeScript の分岐は `codegen/coverage.test.ts` が測定します。
-- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` が正しいことを前提とします。代表的な入力と `rustc` が正しいことも前提とします。
+- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` と `codegen/proofs.ts` が正しいことを前提とします。代表的な入力と `rustc` が正しいことも前提とします。
 - 識別子の比較は定数時間ではありません。
 - `apply` は、イベントのたびに2つのテーブル全体を複製します。

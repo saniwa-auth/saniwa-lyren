@@ -34,7 +34,7 @@
   - 証明: [`proofs/properties.lyr`](../../proofs/properties.lyr)
 - `never_overwritten`: 後のコマンドは、発行済みのトークンを削除しません。トークンに対応するコードとクライアントも変更しません。
   - 証明: [`proofs/overwrite.lyr`](../../proofs/overwrite.lyr)
-- `owner_replay_is_detected`: 発行先のクライアントが使用済みのコードを提示すると、規則は再提示を記録します。条件はクライアントが認証済みで、`redirect_uri` と `code_verifier` が一致することです。
+- `owner_replay_is_detected`: 発行先のクライアントが使用済みのコードを提示すると、規則は再提示を記録します。条件はクライアントが認証済みであり、`redirect_uri` の確認に合格して `code_verifier` が一致することです。OAuth 2.1 の区分で発行したコードでは、`redirect_uri` の省略も確認に合格します。
   - 証明: [`proofs/replies.lyr`](../../proofs/replies.lyr)
 
 ### 何も変更しないリクエスト
@@ -44,6 +44,8 @@
 - `stranger_changes_nothing`: 発行先以外のクライアントからのリクエストは、何も変更しません。使用済みのコードを指定した場合も同じです。
   - 証明: [`proofs/stranger_properties.lyr`](../../proofs/stranger_properties.lyr)
 - `owner_wrong_redirect_changes_nothing` と `owner_wrong_verifier_changes_nothing`: 発行先のクライアントからのリクエストでも `redirect_uri` か `code_verifier` が一致しなければ、規則は何も変更しません。使用済みのコードを指定した場合も同じです。
+  - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
+- `owner_omitted_redirect_is_invalid_request` と `owner_omitted_redirect_changes_nothing`: これらの定理の対象は、OAuth 2.0 の区分で発行されたコードを発行先のクライアントが `redirect_uri` なしで提示するリクエストです。クライアントが認証済みであれば、規則は `invalid_request` を返します。このリクエストは認証の結果にかかわらず何も変更しません。
   - 証明: [`proofs/owner_mismatch.lyr`](../../proofs/owner_mismatch.lyr)
 
 ### 応答
