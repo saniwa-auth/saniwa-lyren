@@ -16,19 +16,24 @@ let env.std.(
 )
 let env.clock
 let env.form
-let env.grant
 let env.locale
 let env.locale.(english, language)
 let env.login.(authorization, login)
 let env.ids.(
   username,
+  challenge_text,
   client_state,
+  client_text,
   instant,
   length,
+  openid,
+  redirect_text,
+  scope_text,
   seconds,
   secret_digest,
   secret_digest_of,
   session_key,
+  session_text,
   state_text,
   subject,
   subject_text,
@@ -309,20 +314,50 @@ let {pub} cleared : str -> list json / alloc, fail oom :=
 
 let {pub} code_issued :
   ref authorization -> subject -> instant -> session_key -> str -> list json ->
-    list json -> ref instant -> ref json -> json / alloc, fail oom :=
-  | asked who auth_time from issuer writes headers now input ->
-    match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
-      | (some value, some key) -> (
-        match grant.issue asked who auth_time (some from) now with
-          | none -> broken ()
-          | some issued_code -> (
-            let kept := stored "code" (string.view key) (
-              rows.code_row (ref issued_code)
-            ) (ref issued_code.expires_at);
-            let response := returned "code" (string.view value) (
-              ref asked.state
-            ) issuer headers;
-            outcome (cons (kept, writes)) response
+    list json -> ref json -> json / alloc, fail oom :=
+  | asked who auth_time from issuer writes headers input ->
+    match fresh_part "value" 0 input with
+      | some value -> (
+        let wanted   := issue_request asked (ref who) (ref auth_time) (ref from);
+        let response := returned "code" (string.view value) (
+          ref asked.state
+        ) issuer headers;
+        members (
+          cons (
+            ("issue", wanted),
+            cons (("writes", items writes), cons (("result", response), nil))
           )
+        )
       )
-      | _                      -> broken ()
+      | none       -> broken ()
+
+let issue_request :
+  ref authorization -> ref subject -> ref instant -> ref session_key ->
+    json / alloc, fail oom :=
+  | asked who auth_time from -> (
+    let scope := openid ();
+    members (
+      cons (
+        wire.field "client" (client_text (ref asked.client)),
+        cons (
+          wire.field "redirect_uri" (redirect_text (ref asked.redirect_uri)),
+          cons (
+            wire.field "challenge" (challenge_text (ref asked.challenge)),
+            cons (
+              wire.field "subject" (subject_text who),
+              cons (
+                rows.nonce_field (ref asked.nonce),
+                cons (
+                  wire.field "scope" (scope_text (ref scope)),
+                  cons (
+                    wire.number_field "auth_time" (seconds auth_time),
+                    cons (wire.field "session" (session_text from), nil)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )

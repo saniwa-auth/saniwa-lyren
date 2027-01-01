@@ -8,11 +8,10 @@ let env.clock
 let env.ids.(
   alike, client_id, code_challenge, compare_client, compare_pkce, compare_redirect,
   copy_challenge, copy_client, copy_instant, copy_nonce, copy_redirect, copy_scope,
-  copy_session, copy_subject, copy_token_key, instant, lapsed, nonce, openid,
+  copy_session, copy_subject, copy_token_key, instant, lapsed, nonce,
   redirect_uri, scope, session_key, standing_at, subject, token_key, unalike,
   unexpired, verifier_digest,
 )
-let env.login.(authorization)
 let env.session
 let env.session.(backed, backing, unbacked)
 let env.redemption.(
@@ -70,26 +69,6 @@ let {pub} exchange_result := (
   | grant_refused
   | request_refused
 )
-
-let {pub} issue :
-  ref authorization -> subject -> instant -> option session_key -> ref instant ->
-    option code / alloc, fail oom :=
-  | asked who auth_time from now -> match clock.later (clock.code_lifetime ()) now with
-    | some expires_at ->
-      some (
-        restore_code
-          (copy_client (ref asked.client))
-          (copy_redirect (ref asked.redirect_uri))
-          (copy_challenge (ref asked.challenge))
-          who
-          (copy_nonce (ref asked.nonce))
-          (openid ())
-          auth_time
-          expires_at
-          unused
-          from
-      )
-    | none            -> none
 
 // decide judges the state of a stored code, which an unknown code does not have.
 let {pub} unknown : client_check -> exchange_result :=

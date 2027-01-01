@@ -11,7 +11,10 @@ if grep -nwE 'string|str|i64|u32|u8|bool' "$dir/login.lyr" "$dir/grant.lyr" "$di
 fi
 
 domain=$(cd "$(dirname "$0")" && pwd)/worker/app/client/domain
-for states in "${2:-$domain/attempt.ts}" "${3:-$domain/session.ts}"; do
+provider=${4:-$(cd "$(dirname "$0")" && pwd)/worker/app/provider/domain}
+[ -f "$provider/code.ts" ] || { echo "FAIL: $provider/code.ts is missing" >&2; exit 1; }
+for states in "${2:-$domain/attempt.ts}" "${3:-$domain/session.ts}" "$provider"/*.ts; do
+  [ "$states" != "$provider/brand.ts" ] || continue
   [ -f "$states" ] || { echo "FAIL: $states is missing" >&2; exit 1; }
   if grep -nwE 'string|number|boolean' "$states"; then
     echo "FAIL: the modules with states name only the types of their own values, see brand.ts" >&2

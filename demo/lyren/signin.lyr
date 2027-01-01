@@ -454,7 +454,7 @@ let {pub} answered :
                     | (consents, jars) ->
                       code_issued (ref next.asked) who auth_time from issuer (
                         cons (row, consents)
-                      ) (cons (cleared_cookie binding, jars)) now input
+                      ) (cons (cleared_cookie binding, jars)) input
                 )
           )
       )

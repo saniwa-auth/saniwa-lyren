@@ -45,7 +45,7 @@ export type CodeCommand = Readonly<{ operation: "exchange" | "wrong_verifier"; a
 
 export type Command = CodeCommand | Readonly<{ operation: "replay"; attempt: Exchanged }>;
 
-// The same as code_lifetime in demo/lyren/clock.lyr.
+// The same as codeLifetime in demo/worker/app/provider/domain/registration.ts.
 const codeLifetime = Seconds(60);
 
 const start = (language: Language, state: AuthorizationState, nonce: Nonce, verifier: CodeVerifier): Started => ({
