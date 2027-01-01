@@ -49,6 +49,8 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 ### macOS with Docker
 
+You need Docker, `curl`, `tar` and either `sha256sum` or `shasum`.
+
 ```sh
 sh toolchain/install.sh "$HOME/lyren"
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh
