@@ -1,0 +1,4855 @@
+lyren export 1
+key 1
+lvar 1 0
+univ 2
+key 1
+key 1
+var 4
+var 5
+path 3 6 7
+key 0
+key 0
+pi 10 6 7
+pi 9 8 11
+pi 5 3 12
+pi 4 3 13
+schema 1 14
+level
+key 1
+lvar 17 0
+univ 18
+key 1
+univ 18
+key 1
+univ 18
+var 20
+var 22
+path 23 24 25
+key 0
+key 0
+univ 18
+key 0
+var 30
+path 19 24 31
+key 2
+lam 33 32 31
+lam 30 29 34
+var 28
+var 27
+elim_path 35 36 37
+lam 28 24 38
+lam 27 26 39
+lam 22 21 40
+lam 20 19 41
+lam 17 16 42
+def 15 43 transport
+key 1
+lvar 45 0
+univ 46
+key 1
+var 48
+key 1
+key 1
+var 50
+var 51
+path 49 52 53
+key 0
+path 49 53 52
+pi 55 54 56
+pi 51 49 57
+pi 50 49 58
+pi 48 47 59
+schema 45 60
+level
+key 1
+lvar 63 0
+univ 64
+key 1
+var 66
+key 1
+key 1
+var 68
+var 69
+path 67 70 71
+key 0
+key 0
+var 74
+path 67 70 75
+key 2
+path 67 75 70
+lam 77 76 78
+lam 74 67 79
+refl 70
+var 73
+elim_path 80 81 82
+lam 73 72 83
+lam 69 67 84
+lam 68 67 85
+lam 66 65 86
+lam 63 62 87
+def 61 88 symm
+key 1
+lvar 90 0
+univ 91
+key 1
+var 93
+key 1
+key 1
+var 95
+var 96
+path 94 97 98
+key 0
+key 1
+var 101
+path 94 98 102
+key 0
+path 94 97 102
+pi 104 103 105
+pi 101 94 106
+pi 100 99 107
+pi 96 94 108
+pi 95 94 109
+pi 93 92 110
+schema 90 111
+level
+key 1
+lvar 114 0
+univ 115
+key 1
+var 117
+key 1
+key 1
+var 119
+var 120
+path 118 121 122
+key 0
+key 1
+var 125
+path 118 122 126
+key 0
+key 0
+var 129
+path 118 122 130
+key 2
+path 118 121 130
+lam 132 131 133
+lam 129 118 134
+var 124
+var 128
+elim_path 135 136 137
+lam 128 127 138
+lam 125 118 139
+lam 124 123 140
+lam 120 118 141
+lam 119 118 142
+lam 117 116 143
+lam 114 113 144
+def 112 145 trans
+key 1
+key 1
+lvar 147 0
+univ 149
+key 1
+lvar 148 0
+univ 152
+key 1
+var 151
+key 0
+var 154
+pi 156 155 157
+key 0
+key 1
+key 1
+var 160
+var 161
+path 155 162 163
+key 0
+var 159
+app 166 162
+app 166 163
+path 157 167 168
+pi 165 164 169
+pi 161 155 170
+pi 160 155 171
+pi 159 158 172
+pi 154 153 173
+pi 151 150 174
+schema 148 175
+schema 147 176
+level
+key 1
+key 1
+lvar 179 0
+univ 181
+key 1
+lvar 180 0
+univ 184
+key 1
+var 183
+key 0
+var 186
+pi 188 187 189
+key 0
+key 1
+key 1
+var 192
+var 193
+path 187 194 195
+key 0
+key 0
+var 198
+path 187 194 199
+key 2
+var 191
+app 202 194
+app 202 199
+path 189 203 204
+lam 201 200 205
+lam 198 187 206
+refl 203
+var 197
+elim_path 207 208 209
+lam 197 196 210
+lam 193 187 211
+lam 192 187 212
+lam 191 190 213
+lam 186 185 214
+lam 183 182 215
+lam 180 178 216
+lam 179 178 217
+def 177 218 cong
+key 1
+lvar 220 0
+univ 221
+key 1
+var 223
+key 0
+var 225
+path 224 226 226
+pi 225 224 227
+pi 223 222 228
+schema 220 229
+level
+key 1
+lvar 232 0
+univ 233
+key 1
+var 235
+key 2
+var 237
+refl 238
+lam 237 236 239
+lam 235 234 240
+lam 232 231 241
+def 230 242 start
+key 1
+lvar 244 0
+univ 245
+key 1
+var 247
+key 0
+key 1
+var 250
+var 249
+path 248 251 252
+key 0
+key 1
+var 255
+path 248 256 251
+key 0
+path 248 256 252
+pi 258 257 259
+pi 255 248 260
+pi 254 253 261
+pi 250 248 262
+pi 249 248 263
+pi 247 246 264
+schema 244 265
+level
+key 1
+lvar 268 0
+univ 269
+key 1
+var 271
+key 2
+key 1
+var 274
+var 273
+path 272 275 276
+key 0
+key 1
+var 279
+path 272 280 275
+key 0
+key 0
+var 283
+path 272 275 284
+key 2
+path 272 280 284
+lam 286 285 287
+lam 283 272 288
+var 282
+var 278
+elim_path 289 290 291
+lam 282 281 292
+lam 279 272 293
+lam 278 277 294
+lam 274 272 295
+lam 273 272 296
+lam 271 270 297
+lam 268 267 298
+def 266 299 to
+key 1
+lvar 301 0
+univ 302
+key 1
+var 304
+key 0
+key 0
+var 306
+var 307
+path 305 308 309
+key 0
+path 305 308 309
+pi 311 310 312
+pi 307 305 313
+key 0
+path 305 308 308
+pi 315 314 316
+pi 306 305 317
+pi 304 303 318
+schema 301 319
+level
+key 1
+lvar 322 0
+univ 323
+key 1
+var 325
+key 0
+key 0
+var 327
+var 328
+path 326 329 330
+key 0
+pi 332 331 331
+pi 328 326 333
+key 0
+key 0
+var 336
+path 326 329 337
+key 2
+path 326 337 329
+lam 339 338 340
+lam 336 326 341
+refl 329
+var 335
+app 344 329
+refl 329
+app 345 346
+elim_path 342 343 347
+lam 335 334 348
+lam 327 326 349
+lam 325 324 350
+lam 322 321 351
+def 320 352 first
+key 1
+lvar 354 0
+univ 355
+key 1
+var 357
+key 1
+key 1
+var 359
+var 360
+path 358 361 362
+key 0
+path 358 362 362
+key 0
+var 366
+path 358 361 367
+key 2
+path 358 362 367
+lam 369 368 370
+lam 366 358 371
+key 0
+var 373
+path 358 361 374
+key 2
+path 358 374 361
+lam 376 375 377
+lam 373 358 378
+refl 361
+var 364
+elim_path 379 380 381
+elim_path 372 382 381
+refl 362
+path 365 383 384
+pi 364 363 385
+pi 360 358 386
+pi 359 358 387
+pi 357 356 388
+schema 354 389
+level
+key 1
+lvar 392 0
+univ 393
+key 1
+var 395
+key 1
+key 1
+var 397
+var 398
+path 396 399 400
+key 0
+key 0
+var 403
+path 396 399 404
+key 0
+path 396 404 404
+key 0
+var 408
+path 396 399 409
+key 2
+path 396 404 409
+lam 411 410 412
+lam 408 396 413
+key 0
+var 415
+path 396 399 416
+key 2
+path 396 416 399
+lam 418 417 419
+lam 415 396 420
+refl 399
+var 406
+elim_path 421 422 423
+elim_path 414 424 423
+refl 404
+path 407 425 426
+lam 406 405 427
+lam 403 396 428
+refl 422
+var 402
+elim_path 429 430 431
+lam 402 401 432
+lam 398 396 433
+lam 397 396 434
+lam 395 394 435
+lam 392 391 436
+opaque 390 437 undone
+key 1
+lvar 439 0
+univ 440
+key 1
+var 442
+key 0
+key 0
+var 444
+var 445
+path 443 446 447
+key 0
+path 443 446 447
+pi 449 448 450
+pi 445 443 451
+key 0
+key 1
+var 454
+path 443 446 455
+key 0
+path 443 446 455
+key 0
+var 459
+path 443 446 460
+key 2
+lam 462 461 461
+lam 459 443 463
+key 0
+var 465
+path 443 446 466
+key 2
+path 443 466 446
+lam 468 467 469
+lam 465 443 470
+refl 446
+var 453
+app 473 446
+app 474 472
+elim_path 471 472 475
+app 473 455
+var 457
+app 477 478
+elim_path 464 476 479
+path 458 480 478
+pi 457 456 481
+pi 454 443 482
+pi 453 452 483
+pi 444 443 484
+pi 442 441 485
+schema 439 486
+level
+key 1
+lvar 489 0
+univ 490
+key 1
+var 492
+key 0
+key 0
+var 494
+var 495
+path 493 496 497
+key 0
+pi 499 498 498
+pi 495 493 500
+key 0
+key 1
+var 503
+path 493 496 504
+key 0
+key 0
+var 507
+path 493 496 508
+key 0
+path 493 496 508
+key 0
+var 512
+path 493 496 513
+key 2
+lam 515 514 514
+lam 512 493 516
+key 0
+var 518
+path 493 496 519
+key 2
+path 493 519 496
+lam 521 520 522
+lam 518 493 523
+refl 496
+var 502
+app 526 496
+app 527 525
+elim_path 524 525 528
+app 526 508
+var 510
+app 530 531
+elim_path 517 529 532
+path 511 533 531
+lam 510 509 534
+lam 507 493 535
+app 438 490
+app 537 493
+app 538 496
+app 539 496
+refl 496
+app 527 541
+app 540 542
+var 506
+elim_path 536 543 544
+lam 506 505 545
+lam 503 493 546
+lam 502 501 547
+lam 494 493 548
+lam 492 491 549
+lam 489 488 550
+opaque 487 551 detour
+key 1
+lvar 553 0
+univ 554
+key 1
+var 556
+key 1
+var 558
+path 557 559 559
+key 0
+key 1
+var 562
+path 557 559 563
+key 1
+key 1
+var 565
+var 566
+path 564 567 568
+key 0
+path 557 559 563
+key 0
+var 572
+path 557 559 573
+key 2
+lam 575 574 574
+lam 572 557 576
+var 561
+elim_path 577 578 567
+key 0
+var 580
+path 557 559 581
+key 2
+lam 583 582 582
+lam 580 557 584
+elim_path 585 578 568
+path 571 579 586
+pi 570 569 587
+pi 566 564 588
+pi 565 564 589
+pi 562 557 590
+pi 561 560 591
+pi 558 557 592
+pi 556 555 593
+schema 553 594
+level
+key 1
+lvar 597 0
+univ 598
+key 1
+var 600
+key 1
+var 602
+path 601 603 603
+key 0
+key 1
+var 606
+path 601 603 607
+key 1
+key 1
+var 609
+var 610
+path 608 611 612
+key 0
+key 0
+key 0
+var 616
+path 601 603 617
+key 2
+lam 619 618 618
+lam 616 601 620
+var 605
+var 614
+atom 615 1 0
+face 624 0
+papp 623 611 612 625
+elim_path 621 622 626
+pline 615 0 627
+lam 614 613 628
+lam 610 608 629
+lam 609 608 630
+lam 606 601 631
+lam 605 604 632
+lam 602 601 633
+lam 600 599 634
+lam 597 596 635
+opaque 595 636 behind
+key 1
+lvar 638 0
+univ 639
+key 0
+univ 639
+pi 641 640 642
+schema 638 643
+level
+key 1
+lvar 646 0
+univ 647
+key 0
+var 649
+key 0
+key 0
+var 651
+var 652
+path 650 653 654
+pi 652 650 655
+pi 651 650 656
+lam 649 648 657
+lam 646 645 658
+def 644 659 is_prop
+key 1
+lvar 661 0
+univ 662
+key 1
+var 664
+key 0
+key 0
+var 666
+var 667
+path 665 668 669
+key 0
+path 665 668 669
+pi 671 670 672
+pi 667 665 673
+key 0
+key 0
+var 676
+path 665 668 677
+key 0
+key 0
+path 665 668 677
+var 675
+app 682 677
+var 679
+app 683 684
+var 680
+app 683 686
+path 681 685 687
+pi 680 678 688
+pi 679 678 689
+pi 676 665 690
+key 0
+key 0
+var 693
+path 665 668 694
+key 0
+key 0
+var 696
+var 697
+path 695 698 699
+pi 697 695 700
+pi 696 695 701
+pi 693 665 702
+pi 692 691 703
+pi 675 674 704
+pi 666 665 705
+pi 664 663 706
+schema 661 707
+level
+key 1
+lvar 710 0
+univ 711
+key 1
+var 713
+key 0
+key 0
+var 715
+var 716
+path 714 717 718
+key 0
+pi 720 719 719
+pi 716 714 721
+key 0
+key 0
+var 724
+path 714 717 725
+key 0
+key 0
+var 723
+app 729 725
+var 727
+app 730 731
+var 728
+app 730 733
+path 726 732 734
+pi 728 726 735
+pi 727 726 736
+pi 724 714 737
+key 0
+key 0
+var 740
+path 714 717 741
+key 0
+key 0
+key 0
+key 0
+var 746
+path 714 717 747
+key 2
+lam 749 748 748
+lam 746 714 750
+key 0
+var 752
+path 714 717 753
+key 2
+path 714 753 717
+lam 755 754 756
+lam 752 714 757
+refl 717
+app 729 717
+app 760 759
+elim_path 758 759 761
+app 729 741
+var 743
+app 763 764
+elim_path 751 762 765
+var 745
+path 742 766 767
+key 2
+path 742 764 767
+lam 769 768 770
+lam 745 742 771
+key 0
+var 773
+path 742 766 774
+key 2
+path 742 774 766
+lam 776 775 777
+lam 773 742 778
+refl 766
+app 552 711
+app 781 714
+app 782 717
+app 783 729
+app 784 741
+app 785 764
+elim_path 779 780 786
+key 0
+key 0
+var 789
+path 714 717 790
+key 2
+lam 792 791 791
+lam 789 714 793
+key 0
+var 795
+path 714 717 796
+key 2
+path 714 796 717
+lam 798 797 799
+lam 795 714 800
+elim_path 801 759 761
+app 729 741
+var 744
+app 803 804
+elim_path 794 802 805
+var 788
+path 742 806 807
+key 2
+key 0
+var 810
+path 714 717 811
+key 2
+lam 813 812 812
+lam 810 714 814
+app 803 764
+elim_path 815 802 816
+path 742 817 807
+lam 809 808 818
+lam 788 742 819
+app 637 711
+app 821 714
+app 822 717
+app 823 802
+app 824 741
+app 825 816
+app 826 805
+var 739
+app 828 741
+app 829 764
+app 830 804
+app 827 831
+app 785 804
+elim_path 820 832 833
+elim_path 772 787 834
+lam 744 742 835
+lam 743 742 836
+lam 740 714 837
+lam 739 738 838
+lam 723 722 839
+lam 715 714 840
+lam 713 712 841
+lam 710 709 842
+opaque 708 843 by_constant
+key 1
+lvar 845 0
+univ 846
+key 0
+univ 846
+pi 848 847 849
+schema 845 850
+level
+key 1
+lvar 853 0
+univ 854
+key 0
+var 856
+key 0
+key 0
+var 858
+var 859
+path 857 860 861
+key 0
+key 0
+var 863
+var 864
+path 862 865 866
+pi 864 862 867
+pi 863 862 868
+pi 859 857 869
+pi 858 857 870
+lam 856 855 871
+lam 853 852 872
+def 851 873 is_set
+key 1
+lvar 875 0
+univ 876
+key 1
+var 878
+key 0
+key 0
+var 880
+var 881
+path 879 882 883
+pi 881 879 884
+pi 880 879 885
+key 0
+key 0
+key 0
+var 888
+var 889
+path 879 890 891
+key 0
+key 0
+var 893
+var 894
+path 892 895 896
+pi 894 892 897
+pi 893 892 898
+pi 889 879 899
+pi 888 879 900
+pi 887 886 901
+pi 878 877 902
+schema 875 903
+level
+key 1
+lvar 906 0
+univ 907
+key 1
+var 909
+key 0
+key 0
+var 911
+var 912
+path 910 913 914
+pi 912 910 915
+pi 911 910 916
+key 0
+key 0
+app 844 907
+app 920 910
+var 919
+app 921 922
+key 0
+var 924
+path 910 922 925
+key 2
+var 918
+app 928 922
+app 929 925
+lam 927 926 930
+lam 924 910 931
+app 923 932
+key 2
+var 934
+path 910 922 935
+key 2
+key 2
+app 929 935
+refl 939
+lam 938 936 940
+lam 937 936 941
+lam 934 910 942
+app 933 943
+lam 919 910 944
+lam 918 917 945
+lam 909 908 946
+lam 906 905 947
+opaque 904 948 set_of_prop
+key 1
+lvar 950 0
+univ 951
+key 0
+var 953
+key 0
+key 0
+var 955
+var 956
+path 954 957 958
+pi 956 954 959
+pi 955 954 960
+key 0
+key 0
+var 962
+var 963
+path 961 964 965
+pi 963 961 966
+pi 962 961 967
+pi 953 952 968
+schema 950 969
+level
+key 1
+lvar 972 0
+univ 973
+key 0
+var 975
+key 0
+key 0
+var 977
+var 978
+path 976 979 980
+pi 978 976 981
+pi 977 976 982
+key 0
+key 0
+key 0
+var 985
+var 986
+path 976 987 988
+pi 986 976 989
+pi 985 976 990
+key 0
+key 0
+key 0
+key 0
+app 949 973
+app 996 976
+var 984
+app 997 998
+var 994
+app 999 1000
+var 995
+app 1001 1002
+app 998 1000
+app 1004 1002
+app 1003 1005
+var 992
+app 1007 1000
+app 1008 1002
+app 1006 1009
+atom 993 1 0
+face 1011 0
+papp 1010 1005 1009 1012
+lam 995 976 1013
+lam 994 976 1014
+pline 993 0 1015
+lam 992 991 1016
+lam 984 983 1017
+lam 975 974 1018
+lam 972 971 1019
+opaque 970 1020 unique
+key 1
+lvar 1022 0
+univ 1023
+key 1
+var 1025
+key 0
+key 0
+var 1027
+var 1028
+path 1026 1029 1030
+pi 1028 1026 1031
+pi 1027 1026 1032
+key 0
+key 0
+var 1034
+var 1035
+path 1033 1036 1037
+pi 1035 1033 1038
+pi 1034 1033 1039
+pi 1025 1024 1040
+schema 1022 1041
+level
+key 1
+lvar 1044 0
+univ 1045
+key 1
+app 1021 1045
+var 1047
+app 1048 1049
+lam 1047 1046 1050
+lam 1044 1043 1051
+def 1042 1052 prop_unique
+key 1
+lvar 1054 0
+univ 1055
+key 1
+var 1057
+key 0
+key 0
+var 1059
+var 1060
+path 1058 1061 1062
+pi 1060 1058 1063
+pi 1059 1058 1064
+key 1
+key 0
+key 0
+var 1067
+var 1068
+path 1058 1069 1070
+key 0
+key 0
+var 1072
+var 1073
+path 1071 1074 1075
+pi 1073 1071 1076
+pi 1072 1071 1077
+pi 1068 1058 1078
+pi 1067 1058 1079
+pi 1066 1065 1080
+pi 1057 1056 1081
+schema 1054 1082
+level
+key 1
+lvar 1085 0
+univ 1086
+key 1
+var 1088
+key 0
+key 0
+var 1090
+var 1091
+path 1089 1092 1093
+pi 1091 1089 1094
+pi 1090 1089 1095
+key 1
+app 949 1086
+app 1098 1089
+var 1097
+app 1099 1100
+lam 1097 1096 1101
+lam 1088 1087 1102
+lam 1085 1084 1103
+def 1083 1104 prop_set
+key 1
+lvar 1106 0
+univ 1107
+key 0
+univ 1107
+pi 1109 1108 1110
+schema 1106 1111
+level
+key 1
+lvar 1114 0
+univ 1115
+key 0
+var 1117
+key 0
+key 0
+var 1119
+var 1120
+path 1118 1121 1122
+pi 1120 1118 1123
+sigma 1119 1118 1124
+lam 1117 1116 1125
+lam 1114 1113 1126
+def 1112 1127 is_contr
+key 0
+lvar 1129 1
+univ 1130
+schema 1129 1131
+level
+key 0
+lvar 1134 0
+univ 1135
+key 0
+var 1137
+key 0
+key 0
+var 1139
+var 1140
+path 1138 1141 1142
+pi 1140 1138 1143
+pi 1139 1138 1144
+sigma 1137 1136 1145
+lam 1134 1133 1146
+def 1132 1147 hprop
+key 1
+lvar 1149 0
+univ 1150
+key 1
+var 1152
+key 0
+key 0
+var 1154
+var 1155
+path 1153 1156 1157
+pi 1155 1153 1158
+sigma 1154 1153 1159
+key 0
+key 0
+key 0
+var 1162
+var 1163
+path 1153 1164 1165
+pi 1163 1153 1166
+pi 1162 1153 1167
+pi 1161 1160 1168
+pi 1152 1151 1169
+schema 1149 1170
+level
+key 1
+lvar 1173 0
+univ 1174
+key 1
+var 1176
+key 0
+key 0
+var 1178
+var 1179
+path 1177 1180 1181
+pi 1179 1177 1182
+sigma 1178 1177 1183
+key 0
+key 0
+key 0
+key 0
+var 1185
+proj 1189 0
+var 1188
+path 1177 1190 1191
+key 2
+var 1186
+path 1177 1194 1191
+lam 1193 1192 1195
+lam 1188 1177 1196
+key 0
+var 1198
+path 1177 1190 1199
+key 2
+path 1177 1199 1190
+lam 1201 1200 1202
+lam 1198 1177 1203
+refl 1190
+proj 1189 1
+app 1206 1194
+elim_path 1204 1205 1207
+var 1187
+app 1206 1209
+elim_path 1197 1208 1210
+lam 1187 1177 1211
+lam 1186 1177 1212
+lam 1185 1184 1213
+lam 1176 1175 1214
+lam 1173 1172 1215
+def 1171 1216 of_contr
+key 1
+key 1
+lvar 1218 0
+univ 1220
+key 1
+var 1222
+key 0
+lvar 1219 0
+univ 1225
+pi 1224 1223 1226
+key 1
+key 0
+var 1228
+var 1229
+app 1230 1231
+key 0
+key 0
+var 1233
+var 1234
+path 1232 1235 1236
+pi 1234 1232 1237
+pi 1233 1232 1238
+pi 1229 1223 1239
+key 0
+key 1
+key 1
+var 1242
+var 1243
+path 1223 1244 1245
+key 0
+app 1230 1244
+key 0
+app 1230 1245
+key 0
+key 0
+var 1247
+atom 1252 1 0
+face 1254 0
+papp 1253 1244 1245 1255
+app 1230 1256
+pline 1252 0 1257
+var 1249
+var 1251
+path 1258 1259 1260
+pi 1251 1250 1261
+pi 1249 1248 1262
+pi 1247 1246 1263
+pi 1243 1223 1264
+pi 1242 1223 1265
+pi 1241 1240 1266
+pi 1228 1227 1267
+pi 1222 1221 1268
+schema 1219 1269
+schema 1218 1270
+level
+key 1
+key 1
+lvar 1273 0
+univ 1275
+key 1
+var 1277
+key 0
+lvar 1274 0
+univ 1280
+pi 1279 1278 1281
+key 1
+key 0
+var 1283
+var 1284
+app 1285 1286
+key 0
+key 0
+var 1288
+var 1289
+path 1287 1290 1291
+pi 1289 1287 1292
+pi 1288 1287 1293
+pi 1284 1278 1294
+key 0
+key 1
+key 1
+var 1297
+var 1298
+path 1278 1299 1300
+key 0
+app 1285 1299
+key 0
+key 0
+var 1305
+path 1278 1299 1306
+key 0
+app 1285 1306
+key 0
+key 0
+var 1308
+atom 1311 1 0
+face 1313 0
+papp 1312 1299 1306 1314
+app 1285 1315
+pline 1311 0 1316
+var 1304
+var 1310
+path 1317 1318 1319
+pi 1310 1309 1320
+lam 1308 1307 1321
+lam 1305 1278 1322
+key 0
+var 1296
+app 1325 1299
+app 1326 1318
+var 1324
+app 1327 1328
+lam 1324 1303 1329
+var 1302
+elim_path 1323 1330 1331
+lam 1304 1303 1332
+lam 1302 1301 1333
+lam 1298 1278 1334
+lam 1297 1278 1335
+lam 1296 1295 1336
+lam 1283 1282 1337
+lam 1277 1276 1338
+lam 1274 1272 1339
+lam 1273 1272 1340
+def 1271 1341 over
+key 1
+key 1
+lvar 1343 0
+univ 1345
+key 1
+var 1347
+key 0
+lvar 1344 0
+univ 1350
+pi 1349 1348 1351
+key 1
+key 0
+var 1353
+var 1354
+app 1355 1356
+key 0
+key 0
+var 1358
+var 1359
+path 1357 1360 1361
+pi 1359 1357 1362
+pi 1358 1357 1363
+pi 1354 1348 1364
+key 0
+key 0
+var 1367
+app 1355 1368
+pi 1367 1348 1369
+key 0
+key 0
+var 1371
+var 1372
+path 1370 1373 1374
+pi 1372 1370 1375
+pi 1371 1370 1376
+pi 1366 1365 1377
+pi 1353 1352 1378
+pi 1347 1346 1379
+schema 1344 1380
+schema 1343 1381
+level
+key 1
+key 1
+lvar 1384 0
+univ 1386
+key 1
+var 1388
+key 0
+lvar 1385 0
+univ 1391
+pi 1390 1389 1392
+key 1
+key 0
+var 1394
+var 1395
+app 1396 1397
+key 0
+key 0
+var 1399
+var 1400
+path 1398 1401 1402
+pi 1400 1398 1403
+pi 1399 1398 1404
+pi 1395 1389 1405
+key 0
+key 0
+var 1408
+app 1396 1409
+pi 1408 1389 1410
+key 0
+key 0
+var 1413
+app 1396 1414
+pi 1413 1389 1415
+key 0
+key 0
+key 0
+var 1407
+var 1419
+app 1420 1421
+var 1412
+app 1423 1421
+app 1422 1424
+var 1417
+app 1426 1421
+app 1425 1427
+atom 1418 1 0
+face 1429 0
+papp 1428 1424 1427 1430
+lam 1419 1389 1431
+pline 1418 0 1432
+lam 1417 1416 1433
+lam 1412 1411 1434
+lam 1407 1406 1435
+lam 1394 1393 1436
+lam 1388 1387 1437
+lam 1385 1383 1438
+lam 1384 1383 1439
+def 1382 1440 functions
+key 1
+key 1
+lvar 1442 0
+univ 1444
+key 1
+var 1446
+key 0
+lvar 1443 0
+univ 1449
+pi 1448 1447 1450
+key 1
+key 0
+key 0
+var 1453
+var 1454
+path 1447 1455 1456
+pi 1454 1447 1457
+pi 1453 1447 1458
+key 0
+key 0
+var 1452
+var 1461
+app 1462 1463
+key 0
+key 0
+var 1465
+var 1466
+path 1464 1467 1468
+pi 1466 1464 1469
+pi 1465 1464 1470
+pi 1461 1447 1471
+key 0
+key 0
+var 1474
+app 1462 1475
+sigma 1474 1447 1476
+key 0
+key 0
+var 1478
+var 1479
+path 1477 1480 1481
+pi 1479 1477 1482
+pi 1478 1477 1483
+pi 1473 1472 1484
+pi 1460 1459 1485
+pi 1452 1451 1486
+pi 1446 1445 1487
+schema 1443 1488
+schema 1442 1489
+level
+key 1
+key 1
+lvar 1492 0
+univ 1494
+key 1
+var 1496
+key 0
+lvar 1493 0
+univ 1499
+pi 1498 1497 1500
+key 1
+key 0
+key 0
+var 1503
+var 1504
+path 1497 1505 1506
+pi 1504 1497 1507
+pi 1503 1497 1508
+key 0
+key 0
+var 1502
+var 1511
+app 1512 1513
+key 0
+key 0
+var 1515
+var 1516
+path 1514 1517 1518
+pi 1516 1514 1519
+pi 1515 1514 1520
+pi 1511 1497 1521
+key 0
+key 0
+var 1524
+app 1512 1525
+sigma 1524 1497 1526
+key 0
+key 0
+var 1529
+app 1512 1530
+sigma 1529 1497 1531
+key 0
+key 0
+var 1510
+var 1528
+proj 1536 0
+app 1535 1537
+var 1533
+proj 1539 0
+app 1538 1540
+atom 1534 1 0
+face 1542 0
+papp 1541 1537 1540 1543
+key 0
+var 1545
+path 1497 1537 1546
+key 0
+app 1512 1546
+key 0
+key 0
+var 1548
+atom 1551 1 0
+face 1553 0
+papp 1552 1537 1546 1554
+app 1512 1555
+pline 1551 0 1556
+proj 1536 1
+var 1550
+path 1557 1558 1559
+pi 1550 1549 1560
+lam 1548 1547 1561
+lam 1545 1497 1562
+app 1512 1537
+key 0
+var 1523
+app 1566 1537
+app 1567 1558
+var 1565
+app 1568 1569
+lam 1565 1564 1570
+elim_path 1563 1571 1541
+proj 1539 1
+app 1572 1573
+papp 1574 1558 1573 1543
+key 0
+var 1576
+app 1512 1577
+sigma 1576 1497 1578
+pair 1544 1575 1579
+pline 1534 0 1580
+lam 1533 1532 1581
+lam 1528 1527 1582
+lam 1523 1522 1583
+lam 1510 1509 1584
+lam 1502 1501 1585
+lam 1496 1495 1586
+lam 1493 1491 1587
+lam 1492 1491 1588
+def 1490 1589 pairs
+key 1
+lvar 1591 0
+univ 1592
+key 1
+var 1594
+key 0
+key 0
+var 1596
+var 1597
+path 1595 1598 1599
+pi 1597 1595 1600
+pi 1596 1595 1601
+key 0
+univ 1592
+key 1
+var 1605
+key 0
+pi 1607 1606 1595
+key 0
+key 0
+pi 1610 1595 1606
+key 0
+key 0
+key 0
+var 1613
+var 1609
+var 1614
+app 1616 1617
+path 1595 1615 1618
+key 0
+var 1612
+app 1621 1615
+path 1606 1622 1617
+key 0
+key 0
+var 1624
+atom 1625 1 0
+face 1627 0
+papp 1626 1622 1617 1628
+app 1616 1629
+path 1595 1615 1630
+pline 1625 0 1631
+var 1603
+app 1633 1615
+app 1616 1622
+app 1634 1635
+var 1620
+path 1632 1636 1637
+pi 1624 1623 1638
+pi 1620 1619 1639
+pi 1614 1606 1640
+pi 1613 1595 1641
+pi 1612 1611 1642
+pi 1609 1608 1643
+pi 1605 1604 1644
+pi 1603 1602 1645
+pi 1594 1593 1646
+schema 1591 1647
+level
+key 1
+lvar 1650 0
+univ 1651
+key 1
+var 1653
+key 0
+key 0
+var 1655
+var 1656
+path 1654 1657 1658
+pi 1656 1654 1659
+pi 1655 1654 1660
+key 0
+univ 1651
+key 1
+var 1664
+key 0
+pi 1666 1665 1654
+key 0
+key 0
+pi 1669 1654 1665
+key 0
+key 0
+key 0
+var 1672
+var 1668
+var 1673
+app 1675 1676
+path 1654 1674 1677
+key 0
+var 1671
+app 1680 1674
+path 1665 1681 1676
+key 0
+key 0
+var 1684
+path 1665 1681 1685
+key 0
+app 1675 1685
+path 1654 1674 1688
+key 0
+key 0
+var 1687
+atom 1691 1 0
+face 1693 0
+papp 1692 1681 1685 1694
+app 1675 1695
+path 1654 1674 1696
+pline 1691 0 1697
+var 1662
+app 1699 1674
+app 1675 1681
+app 1700 1701
+var 1690
+path 1698 1702 1703
+pi 1690 1689 1704
+lam 1687 1686 1705
+lam 1684 1665 1706
+path 1654 1674 1701
+key 0
+app 949 1651
+app 1710 1654
+app 1711 1699
+app 1712 1674
+app 1713 1701
+app 1714 1702
+var 1709
+app 1715 1716
+lam 1709 1708 1717
+var 1683
+elim_path 1707 1718 1719
+var 1679
+app 1720 1721
+lam 1683 1682 1722
+lam 1679 1678 1723
+lam 1673 1665 1724
+lam 1672 1654 1725
+lam 1671 1670 1726
+lam 1668 1667 1727
+lam 1664 1663 1728
+lam 1662 1661 1729
+lam 1653 1652 1730
+lam 1650 1649 1731
+opaque 1648 1732 fits
+key 1
+lvar 1734 0
+univ 1735
+key 1
+var 1737
+key 0
+key 0
+var 1739
+var 1740
+path 1738 1741 1742
+pi 1740 1738 1743
+pi 1739 1738 1744
+key 0
+univ 1735
+key 1
+var 1748
+key 0
+key 0
+var 1750
+var 1751
+path 1749 1752 1753
+pi 1751 1749 1754
+pi 1750 1749 1755
+key 0
+key 0
+pi 1758 1738 1749
+key 0
+key 0
+pi 1761 1749 1738
+key 0
+path 1736 1738 1749
+pi 1763 1762 1764
+pi 1760 1759 1765
+pi 1757 1756 1766
+pi 1748 1747 1767
+pi 1746 1745 1768
+pi 1737 1736 1769
+schema 1734 1770
+level
+key 1
+lvar 1773 0
+univ 1774
+key 1
+var 1776
+key 0
+key 0
+var 1778
+var 1779
+path 1777 1780 1781
+pi 1779 1777 1782
+pi 1778 1777 1783
+key 0
+univ 1774
+key 1
+var 1787
+key 0
+key 0
+var 1789
+var 1790
+path 1788 1791 1792
+pi 1790 1788 1793
+pi 1789 1788 1794
+key 0
+key 0
+pi 1797 1777 1788
+key 0
+key 0
+pi 1800 1788 1777
+key 0
+key 0
+atom 1803 0 0
+face 1804 0
+var 1799
+var 1802
+key 0
+var 1796
+var 1808
+app 1809 1810
+app 1807 1810
+app 1806 1812
+app 1811 1813
+lam 1808 1788 1814
+key 0
+key 0
+var 1816
+var 1817
+app 1806 1819
+path 1788 1818 1820
+key 2
+var 1785
+app 1807 1818
+app 1823 1824
+app 1825 1819
+lam 1822 1821 1826
+lam 1817 1777 1827
+lam 1816 1788 1828
+key 0
+key 0
+var 1830
+var 1831
+app 1806 1833
+path 1788 1832 1834
+key 0
+app 1733 1774
+app 1837 1788
+app 1838 1809
+app 1839 1777
+app 1840 1806
+app 1841 1807
+app 1842 1832
+app 1843 1833
+var 1836
+app 1844 1845
+app 1807 1832
+app 1823 1847
+app 1848 1833
+app 1846 1849
+lam 1836 1835 1850
+lam 1831 1777 1851
+lam 1830 1788 1852
+equiv 1777 1806 1807 1815 1829 1853
+atom 1803 1 0
+face 1855 0
+equiv_line 1788 0
+side 1856 1857 0
+side 1805 1854 1858
+glue 1788 1859
+pline 1803 0 1860
+lam 1802 1801 1861
+lam 1799 1798 1862
+lam 1796 1795 1863
+lam 1787 1786 1864
+lam 1785 1784 1865
+lam 1776 1775 1866
+lam 1773 1772 1867
+def 1771 1868 equal_types
+key 1
+lvar 1870 0
+univ 1871
+key 0
+var 1873
+key 0
+key 0
+var 1875
+var 1876
+path 1874 1877 1878
+pi 1876 1874 1879
+pi 1875 1874 1880
+sigma 1873 1872 1881
+key 0
+key 0
+var 1883
+proj 1885 0
+var 1884
+proj 1887 0
+path 1872 1886 1888
+key 0
+key 0
+var 1890
+atom 1891 1 0
+face 1893 0
+papp 1892 1886 1888 1894
+key 0
+key 0
+var 1896
+var 1897
+path 1895 1898 1899
+pi 1897 1895 1900
+pi 1896 1895 1901
+pline 1891 0 1902
+proj 1885 1
+proj 1887 1
+path 1903 1904 1905
+pi 1890 1889 1906
+pi 1884 1882 1907
+pi 1883 1882 1908
+schema 1870 1909
+level
+key 1
+lvar 1912 0
+univ 1913
+key 0
+var 1915
+key 0
+key 0
+var 1917
+var 1918
+path 1916 1919 1920
+pi 1918 1916 1921
+pi 1917 1916 1922
+sigma 1915 1914 1923
+key 0
+univ 1913
+key 0
+var 1927
+key 0
+key 0
+var 1929
+var 1930
+path 1928 1931 1932
+pi 1930 1928 1933
+pi 1929 1928 1934
+sigma 1927 1926 1935
+key 0
+univ 1913
+var 1925
+proj 1939 0
+var 1937
+proj 1941 0
+path 1938 1940 1942
+key 0
+univ 1913
+key 0
+var 1946
+path 1945 1940 1947
+key 0
+key 0
+key 0
+var 1950
+var 1951
+path 1947 1952 1953
+pi 1951 1947 1954
+pi 1950 1947 1955
+key 0
+key 0
+var 1949
+atom 1958 1 0
+face 1960 0
+papp 1959 1940 1947 1961
+key 0
+key 0
+var 1963
+var 1964
+path 1962 1965 1966
+pi 1964 1962 1967
+pi 1963 1962 1968
+pline 1958 0 1969
+proj 1939 1
+var 1957
+path 1970 1971 1972
+pi 1957 1956 1973
+lam 1949 1948 1974
+lam 1946 1945 1975
+key 0
+key 0
+var 1977
+var 1978
+path 1940 1979 1980
+pi 1978 1940 1981
+pi 1977 1940 1982
+key 0
+app 1021 1913
+app 1985 1940
+app 1986 1971
+var 1984
+app 1987 1988
+lam 1984 1983 1989
+var 1944
+elim_path 1976 1990 1991
+proj 1941 1
+app 1992 1993
+lam 1944 1943 1994
+lam 1937 1936 1995
+lam 1925 1924 1996
+lam 1912 1911 1997
+opaque 1910 1998 over_types
+key 1
+lvar 2000 0
+univ 2001
+key 0
+var 2003
+key 0
+key 0
+var 2005
+var 2006
+path 2004 2007 2008
+pi 2006 2004 2009
+pi 2005 2004 2010
+sigma 2003 2002 2011
+key 0
+key 0
+var 2013
+proj 2015 0
+key 0
+var 2014
+proj 2018 0
+pi 2017 2016 2019
+key 0
+key 0
+pi 2022 2019 2016
+key 0
+path 2012 2015 2018
+pi 2024 2023 2025
+pi 2021 2020 2026
+pi 2014 2012 2027
+pi 2013 2012 2028
+schema 2000 2029
+level
+key 1
+lvar 2032 0
+univ 2033
+key 0
+var 2035
+key 0
+key 0
+var 2037
+var 2038
+path 2036 2039 2040
+pi 2038 2036 2041
+pi 2037 2036 2042
+sigma 2035 2034 2043
+key 0
+univ 2033
+key 0
+var 2047
+key 0
+key 0
+var 2049
+var 2050
+path 2048 2051 2052
+pi 2050 2048 2053
+pi 2049 2048 2054
+sigma 2047 2046 2055
+key 0
+var 2045
+proj 2058 0
+key 0
+var 2057
+proj 2061 0
+pi 2060 2059 2062
+key 0
+key 0
+pi 2065 2062 2059
+key 0
+key 0
+atom 2068 0 0
+face 2069 0
+var 2064
+var 2067
+key 0
+proj 2061 1
+var 2073
+app 2074 2075
+app 2072 2075
+app 2071 2077
+app 2076 2078
+lam 2073 2062 2079
+key 0
+key 0
+var 2081
+var 2082
+app 2071 2084
+path 2062 2083 2085
+key 2
+proj 2058 1
+app 2072 2083
+app 2088 2089
+app 2090 2084
+lam 2087 2086 2091
+lam 2082 2059 2092
+lam 2081 2062 2093
+key 0
+key 0
+var 2095
+var 2096
+app 2071 2098
+path 2062 2097 2099
+key 0
+app 1733 2033
+app 2102 2062
+app 2103 2074
+app 2104 2059
+app 2105 2071
+app 2106 2072
+app 2107 2097
+app 2108 2098
+var 2101
+app 2109 2110
+app 2072 2097
+app 2088 2112
+app 2113 2098
+app 2111 2114
+lam 2101 2100 2115
+lam 2096 2059 2116
+lam 2095 2062 2117
+equiv 2059 2071 2072 2080 2094 2118
+atom 2068 1 0
+face 2120 0
+equiv_line 2062 0
+side 2121 2122 0
+side 2070 2119 2123
+glue 2062 2124
+app 1999 2033
+app 2126 2058
+app 2127 2061
+key 0
+atom 2129 0 0
+face 2130 0
+key 0
+var 2132
+app 2074 2133
+app 2072 2133
+app 2071 2135
+app 2134 2136
+lam 2132 2062 2137
+key 0
+key 0
+var 2139
+var 2140
+app 2071 2142
+path 2062 2141 2143
+key 2
+app 2072 2141
+app 2088 2146
+app 2147 2142
+lam 2145 2144 2148
+lam 2140 2059 2149
+lam 2139 2062 2150
+key 0
+key 0
+var 2152
+var 2153
+app 2071 2155
+path 2062 2154 2156
+key 0
+app 2107 2154
+app 2159 2155
+var 2158
+app 2160 2161
+app 2072 2154
+app 2088 2163
+app 2164 2155
+app 2162 2165
+lam 2158 2157 2166
+lam 2153 2059 2167
+lam 2152 2062 2168
+equiv 2059 2071 2072 2138 2151 2169
+atom 2129 1 0
+face 2171 0
+side 2172 2122 0
+side 2131 2170 2173
+glue 2062 2174
+pline 2129 0 2175
+app 2128 2176
+papp 2177 2088 2074 2121
+univ 2033
+key 0
+var 2180
+key 0
+key 0
+var 2182
+var 2183
+path 2181 2184 2185
+pi 2183 2181 2186
+pi 2182 2181 2187
+sigma 2180 2179 2188
+pair 2125 2178 2189
+pline 2068 0 2190
+lam 2067 2066 2191
+lam 2064 2063 2192
+lam 2057 2056 2193
+lam 2045 2044 2194
+lam 2032 2031 2195
+def 2030 2196 equal
+key 1
+lvar 2198 0
+univ 2199
+key 0
+lvar 2198 0
+univ 2202
+pi 2201 2200 2203
+schema 2198 2204
+sum 2 2205 decision
+key 3
+lvar 2207 0
+univ 2208
+key 3
+var 2210
+key 0
+app 2206 2208
+app 2213 2211
+pi 2212 2211 2214
+pi 2210 2209 2215
+schema 2207 2216
+ctor 2206 2217 yes
+key 3
+lvar 2219 0
+univ 2220
+key 3
+var 2222
+key 0
+num_nat 1
+num_nat 0
+le 2225 2226
+pi 2224 2223 2227
+key 0
+app 2206 2220
+app 2230 2223
+pi 2229 2228 2231
+pi 2222 2221 2232
+schema 2219 2233
+ctor 2206 2234 no
+sumgroup 1 2206 2 2218 2235
+key 1
+lvar 2237 0
+univ 2238
+key 0
+univ 2238
+pi 2240 2239 2241
+schema 2237 2242
+level
+key 1
+lvar 2245 0
+univ 2246
+key 0
+var 2248
+key 0
+key 0
+app 2206 2246
+var 2250
+var 2251
+path 2249 2253 2254
+app 2252 2255
+pi 2251 2249 2256
+pi 2250 2249 2257
+lam 2248 2247 2258
+lam 2245 2244 2259
+def 2243 2260 decides
+key 1
+lvar 2262 0
+univ 2263
+key 0
+num_nat 1
+num_nat 0
+le 2266 2267
+key 0
+var 2265
+pi 2269 2268 2270
+pi 2265 2264 2271
+schema 2262 2272
+level
+key 1
+lvar 2275 0
+univ 2276
+key 2
+le 2266 2267
+key 2
+num_nat 1
+num_nat 0
+le 2281 2282
+key 2
+var 2278
+lam 2284 2283 2285
+var 2280
+bound 2283 2287
+bound 2283 2288
+refuted 2286 2289
+lam 2280 2279 2290
+lam 2278 2277 2291
+lam 2275 2274 2292
+def 2273 2293 absurd
+key 1
+lvar 2295 0
+univ 2296
+key 1
+app 2206 2296
+var 2298
+app 2299 2300
+key 0
+key 0
+pi 2303 2300 2300
+pi 2302 2301 2304
+pi 2298 2297 2305
+schema 2295 2306
+level
+key 1
+lvar 2309 0
+univ 2310
+key 1
+app 2206 2310
+var 2312
+app 2313 2314
+key 0
+key 2
+var 2316
+key 2
+lam 2319 2315 2314
+key 0
+var 2321
+lam 2321 2314 2322
+key 0
+num_nat 1
+num_nat 0
+le 2325 2326
+pi 2324 2314 2327
+key 2
+le 2281 2282
+key 2
+lam 2331 2330 2314
+var 2329
+var 2317
+app 2333 2334
+bound 2279 2335
+bound 2330 2336
+bound 2330 2337
+refuted 2332 2338
+lam 2329 2328 2339
+elim_sum 2318 1 2206 2320 2 2323 2340
+lam 2317 2314 2341
+lam 2316 2315 2342
+lam 2312 2311 2343
+lam 2309 2308 2344
+def 2307 2345 chosen
+key 1
+lvar 2347 0
+univ 2348
+key 1
+app 2206 2348
+var 2350
+app 2351 2352
+key 0
+key 0
+key 0
+var 2354
+key 2
+lam 2358 2353 2352
+key 0
+var 2360
+lam 2360 2352 2361
+key 0
+le 2325 2326
+pi 2363 2352 2364
+key 2
+key 2
+lam 2367 2330 2352
+var 2366
+var 2355
+app 2369 2370
+bound 2279 2371
+bound 2330 2372
+bound 2330 2373
+refuted 2368 2374
+lam 2366 2365 2375
+elim_sum 2357 1 2206 2359 2 2362 2376
+key 2
+lam 2378 2353 2352
+key 0
+var 2380
+lam 2380 2352 2381
+key 0
+pi 2383 2352 2364
+key 2
+key 2
+lam 2386 2330 2352
+var 2385
+var 2356
+app 2388 2389
+bound 2279 2390
+bound 2330 2391
+bound 2330 2392
+refuted 2387 2393
+lam 2385 2384 2394
+elim_sum 2357 1 2206 2379 2 2382 2395
+path 2352 2377 2396
+pi 2356 2352 2397
+pi 2355 2352 2398
+pi 2354 2353 2399
+pi 2350 2349 2400
+schema 2347 2401
+level
+key 1
+lvar 2404 0
+univ 2405
+key 1
+app 2206 2405
+var 2407
+app 2408 2409
+key 0
+key 0
+key 0
+var 2411
+key 0
+var 2415
+key 2
+lam 2417 2410 2409
+key 0
+var 2419
+lam 2419 2409 2420
+key 0
+pi 2422 2409 2364
+key 2
+key 2
+lam 2425 2330 2409
+var 2424
+var 2412
+app 2427 2428
+bound 2279 2429
+bound 2330 2430
+bound 2330 2431
+refuted 2426 2432
+lam 2424 2423 2433
+elim_sum 2416 1 2206 2418 2 2421 2434
+key 2
+lam 2436 2410 2409
+key 0
+var 2438
+lam 2438 2409 2439
+key 0
+pi 2441 2409 2364
+key 2
+key 2
+lam 2444 2330 2409
+var 2443
+var 2413
+app 2446 2447
+bound 2279 2448
+bound 2330 2449
+bound 2330 2450
+refuted 2445 2451
+lam 2443 2442 2452
+elim_sum 2416 1 2206 2437 2 2440 2453
+path 2409 2435 2454
+lam 2415 2410 2455
+key 2
+var 2457
+refl 2458
+lam 2457 2409 2459
+key 0
+num_nat 1
+num_nat 0
+le 2462 2463
+pi 2461 2409 2464
+key 0
+key 2
+key 2
+lam 2468 2330 2409
+var 2466
+app 2470 2428
+bound 2279 2471
+bound 2330 2472
+bound 2330 2473
+refuted 2469 2474
+key 2
+lam 2476 2330 2409
+app 2470 2447
+bound 2279 2478
+bound 2330 2479
+bound 2330 2480
+refuted 2477 2481
+path 2409 2475 2482
+lam 2467 2330 2483
+bound 2279 2471
+bound 2330 2485
+bound 2330 2486
+refuted 2484 2487
+lam 2466 2465 2488
+elim_sum 2414 1 2206 2456 2 2460 2489
+lam 2413 2409 2490
+lam 2412 2409 2491
+lam 2411 2410 2492
+lam 2407 2406 2493
+lam 2404 2403 2494
+opaque 2402 2495 chosen_same
+key 1
+lvar 2497 0
+univ 2498
+key 1
+var 2500
+key 0
+key 0
+app 2206 2498
+var 2502
+var 2503
+path 2501 2505 2506
+app 2504 2507
+pi 2503 2501 2508
+pi 2502 2501 2509
+key 0
+key 0
+key 0
+var 2512
+var 2513
+path 2501 2514 2515
+key 0
+key 0
+var 2517
+var 2518
+path 2516 2519 2520
+pi 2518 2516 2521
+pi 2517 2516 2522
+pi 2513 2501 2523
+pi 2512 2501 2524
+pi 2511 2510 2525
+pi 2500 2499 2526
+schema 2497 2527
+level
+key 1
+lvar 2530 0
+univ 2531
+key 1
+var 2533
+key 0
+key 0
+app 2206 2531
+var 2535
+var 2536
+path 2534 2538 2539
+app 2537 2540
+pi 2536 2534 2541
+pi 2535 2534 2542
+key 0
+key 0
+app 844 2531
+app 2546 2534
+var 2545
+app 2547 2548
+key 0
+var 2550
+path 2534 2548 2551
+key 0
+var 2544
+app 2554 2548
+app 2555 2551
+path 2534 2548 2551
+app 2537 2557
+key 2
+lam 2559 2558 2557
+key 0
+var 2561
+lam 2561 2557 2562
+key 0
+pi 2564 2557 2364
+key 2
+key 2
+lam 2567 2330 2557
+var 2566
+var 2553
+app 2569 2570
+bound 2279 2571
+bound 2330 2572
+bound 2330 2573
+refuted 2568 2574
+lam 2566 2565 2575
+elim_sum 2556 1 2206 2560 2 2563 2576
+lam 2553 2552 2577
+lam 2550 2534 2578
+app 2549 2579
+key 0
+var 2581
+path 2534 2548 2582
+key 0
+key 0
+app 2496 2531
+path 2534 2548 2582
+app 2586 2587
+app 2555 2582
+app 2588 2589
+var 2584
+app 2590 2591
+var 2585
+app 2592 2593
+lam 2585 2583 2594
+lam 2584 2583 2595
+lam 2581 2534 2596
+app 2580 2597
+lam 2545 2534 2598
+lam 2544 2543 2599
+lam 2533 2532 2600
+lam 2530 2529 2601
+opaque 2528 2602 of_decision
+nat
+key 0
+num_nat 0
+var 2605
+num_nat 1
+add 2607 2608
+path 2604 2606 2609
+key 0
+num_nat 1
+num_nat 0
+le 2612 2613
+pi 2611 2610 2614
+pi 2605 2604 2615
+key 2
+var 2617
+add 2618 2608
+path 2604 2606 2619
+key 2
+le 2612 2613
+nat
+key 2
+num_nat 0
+var 2624
+path 2623 2625 2626
+key 2
+num_nat 0
+le 2626 2629
+lam 2628 2627 2630
+lam 2624 2623 2631
+le 2625 2629
+bound 2633 0
+var 2621
+elim_path 2632 2634 2635
+bound 2622 2636
+lam 2621 2620 2637
+lam 2617 2604 2638
+opaque 2616 2639 below_nothing
+nat
+key 0
+nat
+pi 2642 2641 2643
+nat
+key 0
+nat
+key 2
+nat
+lam 2648 2647 2649
+num_nat 0
+nat
+key 0
+key 2
+var 2653
+lam 2654 2652 2655
+lam 2653 2652 2656
+var 2646
+elim_nat 2650 2651 2657 2658
+lam 2646 2645 2659
+def 2644 2660 before
+nat
+key 0
+nat
+pi 2663 2662 2664
+key 0
+var 2666
+add 2667 2608
+lam 2666 2662 2668
+def 2665 2669 next
+nat
+key 0
+key 0
+lconst 0
+app 2206 2674
+var 2672
+var 2673
+path 2671 2676 2677
+app 2675 2678
+key 0
+lconst 0
+app 2206 2681
+add 2676 2608
+add 2677 2608
+path 2671 2683 2684
+app 2682 2685
+pi 2680 2679 2686
+pi 2673 2671 2687
+pi 2672 2671 2688
+key 0
+key 0
+lconst 0
+app 2206 2692
+var 2690
+var 2691
+path 2671 2694 2695
+app 2693 2696
+key 0
+var 2698
+key 2
+lconst 0
+app 2206 2701
+add 2694 2608
+add 2695 2608
+path 2664 2703 2704
+app 2702 2705
+lam 2700 2697 2706
+path 2671 2694 2695
+key 0
+lconst 0
+app 2218 2710
+path 2664 2703 2704
+app 2711 2712
+key 0
+var 2714
+path 2662 2694 2715
+key 2
+add 2715 2608
+path 2664 2703 2718
+lam 2717 2716 2719
+lam 2714 2662 2720
+refl 2703
+var 2709
+elim_path 2721 2722 2723
+app 2713 2724
+lam 2709 2708 2725
+path 2671 2694 2695
+key 0
+num_nat 1
+num_nat 0
+le 2729 2730
+pi 2728 2727 2731
+key 2
+lconst 0
+app 2235 2734
+app 2735 2712
+path 2664 2703 2704
+key 2
+le 2225 2226
+var 2733
+key 0
+var 2741
+path 2641 2703 2742
+key 2
+elim_nat 2650 2651 2657 2742
+path 2643 2694 2745
+lam 2744 2743 2746
+lam 2741 2641 2747
+refl 2694
+var 2738
+elim_path 2748 2749 2750
+app 2740 2751
+bound 2739 2752
+lam 2738 2737 2753
+app 2736 2754
+lam 2733 2732 2755
+elim_sum 2699 1 2206 2707 2 2726 2756
+lam 2698 2697 2757
+lam 2691 2671 2758
+lam 2690 2671 2759
+def 2689 2760 next_decided
+nat
+key 0
+lconst 0
+app 2206 2764
+num_nat 0
+var 2763
+path 2762 2766 2767
+app 2765 2768
+pi 2763 2762 2769
+key 0
+nat
+key 0
+lconst 0
+app 2206 2774
+num_nat 0
+var 2773
+path 2772 2776 2777
+app 2775 2778
+lam 2773 2772 2779
+lconst 0
+app 2218 2781
+num_nat 0
+path 2772 2776 2783
+app 2782 2784
+refl 2776
+app 2785 2786
+nat
+key 0
+lconst 0
+app 2206 2790
+num_nat 0
+var 2789
+path 2788 2792 2793
+app 2791 2794
+key 2
+lconst 0
+app 2235 2797
+add 2793 2608
+path 2772 2776 2799
+app 2798 2800
+app 2640 2793
+app 2801 2802
+lam 2796 2795 2803
+lam 2789 2788 2804
+var 2771
+elim_nat 2780 2787 2805 2806
+lam 2771 2645 2807
+def 2770 2808 zero_decided
+nat
+key 0
+lconst 0
+app 2206 2812
+var 2811
+add 2814 2608
+num_nat 0
+path 2810 2815 2816
+app 2813 2817
+pi 2811 2810 2818
+key 2
+lconst 0
+app 2235 2821
+var 2820
+add 2823 2608
+path 2810 2824 2816
+app 2822 2825
+num_nat 0
+path 2810 2824 2827
+key 2
+app 2640 2823
+key 0
+var 2831
+path 2810 2824 2832
+key 2
+path 2810 2832 2824
+lam 2834 2833 2835
+lam 2831 2810 2836
+refl 2824
+var 2829
+elim_path 2837 2838 2839
+app 2830 2840
+bound 2739 2841
+lam 2829 2828 2842
+app 2826 2843
+lam 2820 2810 2844
+def 2819 2845 not_zero
+nat
+key 0
+nat
+key 0
+lconst 0
+app 2206 2851
+var 2848
+var 2850
+path 2847 2853 2854
+app 2852 2855
+pi 2850 2849 2856
+key 0
+nat
+key 0
+lconst 0
+app 2206 2861
+add 2853 2608
+var 2860
+path 2847 2863 2864
+app 2862 2865
+pi 2860 2859 2866
+pi 2858 2857 2867
+pi 2848 2847 2868
+key 0
+key 0
+var 2870
+var 2871
+path 2847 2872 2873
+app 2852 2874
+pi 2871 2849 2875
+key 0
+key 0
+nat
+key 0
+lconst 0
+app 2206 2881
+add 2872 2608
+var 2880
+path 2847 2883 2884
+app 2882 2885
+lam 2880 2879 2886
+path 2810 2883 2816
+app 2822 2888
+path 2810 2883 2827
+key 2
+app 2640 2872
+key 0
+var 2893
+path 2810 2883 2894
+key 2
+path 2810 2894 2883
+lam 2896 2895 2897
+lam 2893 2810 2898
+refl 2883
+var 2891
+elim_path 2899 2900 2901
+app 2892 2902
+bound 2739 2903
+lam 2891 2890 2904
+app 2889 2905
+nat
+key 0
+lconst 0
+app 2206 2909
+var 2908
+path 2847 2883 2911
+app 2910 2912
+key 2
+var 2877
+app 2915 2911
+path 2671 2872 2911
+app 2693 2917
+key 2
+add 2911 2608
+path 2664 2883 2920
+app 2702 2921
+lam 2919 2918 2922
+key 0
+app 2711 2921
+key 0
+var 2926
+path 2662 2872 2927
+key 2
+add 2927 2608
+path 2664 2883 2930
+lam 2929 2928 2931
+lam 2926 2662 2932
+var 2924
+elim_path 2933 2900 2934
+app 2925 2935
+lam 2924 2917 2936
+key 0
+le 2729 2730
+pi 2938 2917 2939
+key 2
+app 2735 2921
+key 2
+var 2941
+key 0
+var 2945
+path 2641 2883 2946
+key 2
+elim_nat 2650 2651 2657 2946
+path 2643 2872 2949
+lam 2948 2947 2950
+lam 2945 2641 2951
+refl 2872
+var 2943
+elim_path 2952 2953 2954
+app 2944 2955
+bound 2739 2956
+lam 2943 2921 2957
+app 2942 2958
+lam 2941 2940 2959
+elim_sum 2916 1 2206 2923 2 2937 2960
+lam 2914 2913 2961
+lam 2908 2907 2962
+var 2878
+elim_nat 2887 2906 2963 2964
+lam 2878 2645 2965
+lam 2877 2876 2966
+lam 2870 2847 2967
+def 2869 2968 after
+nat
+key 0
+key 0
+lconst 0
+app 2206 2973
+var 2971
+var 2972
+path 2970 2975 2976
+app 2974 2977
+pi 2972 2970 2978
+pi 2971 2970 2979
+key 0
+nat
+key 0
+nat
+key 0
+lconst 0
+app 2206 2986
+var 2983
+var 2985
+path 2982 2988 2989
+app 2987 2990
+pi 2985 2984 2991
+lam 2983 2982 2992
+var 2981
+elim_nat 2993 2808 2968 2994
+lam 2981 2645 2995
+def 2980 2996 nat_decided
+nat
+key 0
+key 0
+var 2999
+var 3000
+path 2998 3001 3002
+key 0
+key 0
+var 3004
+var 3005
+path 3003 3006 3007
+pi 3005 3003 3008
+pi 3004 3003 3009
+pi 3000 2998 3010
+pi 2999 2998 3011
+lconst 0
+app 2603 3013
+app 3014 2970
+app 3015 2996
+opaque 3012 3016 nat_set
+key 1
+lvar 3018 0
+univ 3019
+key 1
+var 3021
+key 0
+nat
+pi 3023 3022 3024
+key 0
+nat
+key 0
+pi 3028 3027 3022
+key 0
+key 0
+var 3030
+var 3026
+var 3031
+app 3033 3034
+app 3032 3035
+path 3022 3036 3034
+pi 3031 3022 3037
+key 0
+key 0
+key 0
+app 2206 3019
+var 3040
+var 3041
+path 3022 3043 3044
+app 3042 3045
+pi 3041 3022 3046
+pi 3040 3022 3047
+pi 3039 3038 3048
+pi 3030 3029 3049
+pi 3026 3025 3050
+pi 3021 3020 3051
+schema 3018 3052
+level
+key 1
+lvar 3055 0
+univ 3056
+key 1
+var 3058
+key 0
+pi 3060 3059 3024
+key 0
+key 0
+pi 3063 3027 3059
+key 0
+key 0
+var 3065
+var 3062
+var 3066
+app 3068 3069
+app 3067 3070
+path 3059 3071 3069
+pi 3066 3059 3072
+key 0
+key 0
+key 0
+var 3075
+app 3068 3077
+elim_nat 2993 2808 2968 3078
+var 3076
+app 3068 3080
+app 3079 3081
+lconst 0
+app 2206 3083
+path 3024 3078 3081
+app 3084 3085
+key 2
+app 2206 3056
+path 3059 3077 3080
+app 3088 3089
+lam 3087 3086 3090
+path 3024 3078 3081
+key 0
+app 2218 3056
+path 3059 3077 3080
+app 3094 3095
+key 0
+app 3067 3078
+var 3097
+path 3059 3098 3099
+key 2
+path 3059 3077 3099
+lam 3101 3100 3102
+lam 3097 3059 3103
+key 0
+var 3105
+path 3059 3098 3106
+key 2
+path 3059 3106 3098
+lam 3108 3107 3109
+lam 3105 3059 3110
+refl 3098
+var 3074
+app 3113 3077
+elim_path 3111 3112 3114
+key 0
+app 3067 3081
+var 3116
+path 3059 3117 3118
+key 2
+path 3059 3098 3118
+lam 3120 3119 3121
+lam 3116 3059 3122
+key 0
+var 3124
+path 3027 3078 3125
+key 2
+app 3067 3125
+path 3059 3098 3128
+lam 3127 3126 3129
+lam 3124 3027 3130
+var 3093
+elim_path 3131 3112 3132
+app 3113 3080
+elim_path 3123 3133 3134
+elim_path 3104 3115 3135
+app 3096 3136
+lam 3093 3092 3137
+path 3024 3078 3081
+key 0
+num_nat 1
+num_nat 0
+le 3141 3142
+pi 3140 3139 3143
+key 2
+app 2235 3056
+app 3146 3095
+path 3059 3077 3080
+key 2
+var 3145
+key 0
+var 3151
+path 3059 3077 3152
+key 2
+app 3068 3152
+path 3024 3078 3155
+lam 3154 3153 3156
+lam 3151 3059 3157
+refl 3078
+var 3149
+elim_path 3158 3159 3160
+app 3150 3161
+bound 2739 3162
+lam 3149 3148 3163
+app 3147 3164
+lam 3145 3144 3165
+elim_sum 3082 1 2206 3091 2 3138 3166
+lam 3076 3059 3167
+lam 3075 3059 3168
+lam 3074 3073 3169
+lam 3065 3064 3170
+lam 3062 3061 3171
+lam 3058 3057 3172
+lam 3055 3054 3173
+def 3053 3174 by_codes
+bool
+key 0
+nat
+pi 3177 3176 3178
+bool
+key 0
+bool
+key 2
+nat
+lam 3183 3182 3184
+num_nat 0
+num_nat 1
+var 3181
+elim_bool 3185 3186 3187 3188
+lam 3181 3180 3189
+def 3179 3190 bit
+nat
+key 0
+bool
+pi 3193 3192 3194
+key 0
+nat
+key 2
+bool
+lam 3198 3197 3199
+false
+nat
+key 2
+bool
+key 2
+true
+lam 3205 3204 3206
+lam 3203 3202 3207
+var 3196
+elim_nat 3200 3201 3208 3209
+lam 3196 2645 3210
+def 3195 3211 nonzero
+bool
+key 0
+var 3214
+elim_bool 3185 3186 3187 3215
+elim_nat 3200 3201 3208 3216
+path 3194 3217 3215
+pi 3214 3213 3218
+bool
+key 0
+bool
+key 0
+var 3223
+elim_bool 3185 3186 3187 3224
+elim_nat 3200 3201 3208 3225
+path 3194 3226 3224
+lam 3223 3222 3227
+refl 3201
+refl 3206
+var 3221
+elim_bool 3228 3229 3230 3231
+lam 3221 3220 3232
+def 3219 3233 bit_back
+bool
+key 0
+key 0
+lconst 0
+app 2206 3238
+var 3236
+var 3237
+path 3235 3240 3241
+app 3239 3242
+pi 3237 3235 3243
+pi 3236 3235 3244
+key 0
+key 0
+var 3246
+elim_bool 3185 3186 3187 3248
+elim_nat 2993 2808 2968 3249
+var 3247
+elim_bool 3185 3186 3187 3251
+app 3250 3252
+path 3024 3249 3252
+app 3084 3254
+key 2
+lconst 0
+app 2206 3257
+path 3176 3248 3251
+app 3258 3259
+lam 3256 3255 3260
+key 0
+app 2218 3257
+app 3263 3259
+key 0
+elim_nat 3200 3201 3208 3249
+var 3265
+path 3176 3266 3267
+key 2
+path 3176 3248 3267
+lam 3269 3268 3270
+lam 3265 3176 3271
+key 0
+var 3273
+path 3176 3266 3274
+key 2
+path 3176 3274 3266
+lam 3276 3275 3277
+lam 3273 3176 3278
+refl 3266
+elim_bool 3228 3229 3230 3248
+elim_path 3279 3280 3281
+key 0
+elim_nat 3200 3201 3208 3252
+var 3283
+path 3176 3284 3285
+key 2
+path 3176 3266 3285
+lam 3287 3286 3288
+lam 3283 3176 3289
+key 0
+var 3291
+path 3027 3249 3292
+key 2
+elim_nat 3200 3201 3208 3292
+path 3176 3266 3295
+lam 3294 3293 3296
+lam 3291 3027 3297
+var 3262
+elim_path 3298 3280 3299
+elim_bool 3228 3229 3230 3251
+elim_path 3290 3300 3301
+elim_path 3272 3282 3302
+app 3264 3303
+lam 3262 3254 3304
+key 0
+le 3141 3142
+pi 3306 3254 3307
+key 2
+app 2235 3257
+app 3310 3259
+key 2
+var 3309
+key 0
+var 3314
+path 3176 3248 3315
+key 2
+elim_bool 3185 3186 3187 3315
+path 3024 3249 3318
+lam 3317 3316 3319
+lam 3314 3176 3320
+refl 3249
+var 3312
+elim_path 3321 3322 3323
+app 3313 3324
+bound 2739 3325
+lam 3312 3259 3326
+app 3311 3327
+lam 3309 3308 3328
+elim_sum 3253 1 2206 3261 2 3305 3329
+lam 3247 3176 3330
+lam 3246 3176 3331
+def 3245 3332 bool_decided
+bool
+key 0
+key 0
+var 3335
+var 3336
+path 3334 3337 3338
+key 0
+key 0
+var 3340
+var 3341
+path 3339 3342 3343
+pi 3341 3339 3344
+pi 3340 3339 3345
+pi 3336 3334 3346
+pi 3335 3334 3347
+lconst 0
+app 2603 3349
+app 3350 3235
+app 3351 3332
+opaque 3348 3352 bool_set
+lconst 0
+univ 3354
+key 1
+nat
+key 1
+key 1
+lconst 0
+app 2206 3360
+var 3358
+var 3359
+path 3357 3362 3363
+app 3361 3364
+key 0
+var 3356
+key 0
+key 0
+pi 3369 3367 3367
+pi 3368 3367 3370
+pi 3366 3365 3371
+pi 3359 3357 3372
+pi 3358 3357 3373
+pi 3356 3355 3374
+key 1
+key 1
+key 1
+var 3377
+var 3378
+path 3357 3379 3380
+app 3361 3381
+key 0
+var 3376
+key 0
+key 0
+var 3383
+lconst 0
+app 2206 3388
+path 3357 3379 3380
+app 3389 3390
+key 2
+lam 3392 3391 3384
+path 3357 3379 3380
+key 2
+var 3385
+lam 3395 3394 3396
+path 3357 3379 3380
+key 0
+num_nat 1
+num_nat 0
+le 3400 3401
+pi 3399 3398 3402
+key 2
+var 3386
+lam 3404 3403 3405
+elim_sum 3387 1 2206 3393 2 3397 3406
+lam 3386 3384 3407
+lam 3385 3384 3408
+lam 3383 3382 3409
+lam 3378 3357 3410
+lam 3377 3357 3411
+lam 3376 3355 3412
+def 3375 3413 choose
+lconst 0
+univ 3415
+key 1
+nat
+key 0
+var 3417
+pi 3419 3418 3420
+key 0
+nat
+key 0
+key 0
+nat
+key 0
+pi 3427 3426 3420
+pi 3425 3420 3428
+pi 3424 3423 3429
+pi 3422 3421 3430
+pi 3417 3416 3431
+key 1
+key 0
+var 3433
+pi 3434 3418 3435
+key 0
+key 0
+key 0
+nat
+key 0
+var 3438
+elim_nat 2993 2808 2968 3442
+var 3441
+app 3443 3444
+path 3357 3442 3444
+app 3389 3446
+key 2
+lam 3448 3447 3435
+key 2
+var 3439
+lam 3450 3446 3451
+key 0
+le 3400 3401
+pi 3453 3446 3454
+key 2
+var 3437
+app 3457 3444
+lam 3456 3455 3458
+elim_sum 3445 1 2206 3449 2 3452 3459
+lam 3441 3440 3460
+lam 3439 3435 3461
+lam 3438 3423 3462
+lam 3437 3436 3463
+lam 3433 3416 3464
+def 3432 3465 put
+lconst 0
+univ 3467
+sum 0 3468 replay_by_other_client
+ctor 3469 3469 reject_only
+ctor 3469 3469 revoke_tokens
+sumgroup 1 3469 2 3470 3471
+lconst 0
+univ 3473
+sum 0 3474 settings
+key 0
+pi 3476 3469 3475
+ctor 3475 3477 settings_of
+sumgroup 1 3475 1 3478
+app 3478 3470
+def 3475 3480 default_settings
+key 0
+pi 3482 3475 3469
+key 0
+var 3484
+key 2
+lam 3486 3475 3469
+key 0
+var 3488
+lam 3488 3469 3489
+elim_sum 3485 1 3475 3487 1 3490
+lam 3484 3475 3491
+def 3483 3492 on_other_client_replay
+lconst 0
+univ 3494
+sum 0 3495 client_authentication
+ctor 3496 3496 authenticated
+ctor 3496 3496 unauthenticated
+sumgroup 1 3496 2 3497 3498
+lconst 0
+univ 3500
+sum 0 3501 client_match
+ctor 3502 3502 same_client
+ctor 3502 3502 different_client
+sumgroup 1 3502 2 3503 3504
+lconst 0
+univ 3506
+sum 0 3507 code_status
+ctor 3508 3508 code_unused
+ctor 3508 3508 code_redeemed
+sumgroup 1 3508 2 3509 3510
+lconst 0
+univ 3512
+sum 0 3513 redirect_match
+ctor 3514 3514 same_redirect_uri
+ctor 3514 3514 different_redirect_uri
+sumgroup 1 3514 2 3515 3516
+lconst 0
+univ 3518
+sum 0 3519 verifier_match
+ctor 3520 3520 verifier_matches
+ctor 3520 3520 verifier_differs
+sumgroup 1 3520 2 3521 3522
+lconst 0
+univ 3524
+sum 0 3525 timeliness
+ctor 3526 3526 in_time
+ctor 3526 3526 expired
+sumgroup 1 3526 2 3527 3528
+lconst 0
+univ 3530
+sum 0 3531 redemption
+ctor 3532 3532 redeem
+ctor 3532 3532 report_replay
+ctor 3532 3532 reject_client
+ctor 3532 3532 reject_grant
+sumgroup 1 3532 4 3533 3534 3535 3536
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+pi 3544 3526 3532
+pi 3543 3520 3545
+pi 3542 3514 3546
+pi 3541 3508 3547
+pi 3540 3502 3548
+pi 3539 3496 3549
+pi 3538 3475 3550
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+key 0
+var 3553
+key 2
+lam 3560 3496 3532
+var 3554
+key 2
+lam 3563 3502 3532
+var 3555
+key 2
+lam 3566 3508 3532
+var 3556
+key 2
+lam 3569 3514 3532
+var 3557
+key 2
+lam 3572 3520 3532
+var 3558
+key 2
+lam 3575 3526 3532
+elim_sum 3574 1 3526 3576 2 3533 3536
+elim_sum 3571 1 3520 3573 2 3577 3536
+elim_sum 3568 1 3514 3570 2 3578 3536
+elim_sum 3565 1 3508 3567 2 3579 3534
+key 2
+lam 3581 3508 3532
+var 3552
+elim_sum 3583 1 3475 3487 1 3490
+key 2
+lam 3585 3469 3532
+elim_sum 3584 1 3469 3586 2 3536 3534
+elim_sum 3565 1 3508 3582 2 3536 3587
+elim_sum 3562 1 3502 3564 2 3580 3588
+elim_sum 3559 1 3496 3561 2 3589 3535
+lam 3558 3526 3590
+lam 3557 3520 3591
+lam 3556 3514 3592
+lam 3555 3508 3593
+lam 3554 3502 3594
+lam 3553 3496 3595
+lam 3552 3475 3596
+def 3551 3597 decide
+lconst 0
+univ 3599
+nat
+key 0
+nat
+sigma 3602 3601 3603
+def 3600 3604 grant
+lconst 0
+univ 3606
+key 0
+nat
+sigma 3608 3604 3609
+def 3607 3610 spent
+lconst 0
+univ 3612
+sum 0 3613 code_state
+ctor 3614 3614 absent
+key 0
+pi 3616 3604 3614
+ctor 3614 3617 unused
+key 0
+pi 3619 3610 3614
+ctor 3614 3620 used
+sumgroup 1 3614 3 3615 3618 3621
+lconst 0
+univ 3623
+sum 0 3624 token_status
+ctor 3625 3625 active
+ctor 3625 3625 revoked
+sumgroup 1 3625 2 3626 3627
+lconst 0
+univ 3629
+nat
+key 0
+nat
+key 0
+sigma 3634 3633 3625
+sigma 3632 3631 3635
+def 3630 3636 issued_token
+lconst 0
+univ 3638
+sum 0 3639 token_slot
+ctor 3640 3640 no_token
+key 0
+pi 3642 3636 3640
+ctor 3640 3643 token_of
+sumgroup 1 3640 2 3641 3644
+lconst 0
+univ 3646
+nat
+key 0
+nat
+key 0
+pi 3651 3650 3614
+key 0
+nat
+key 0
+pi 3655 3654 3640
+sigma 3653 3652 3656
+sigma 3649 3648 3657
+def 3647 3658 state
+num_nat 0
+nat
+key 2
+lam 3662 3661 3615
+nat
+key 2
+lam 3665 3664 3641
+pair 3663 3666 3657
+pair 3660 3667 3658
+def 3658 3668 initial
+lconst 0
+univ 3670
+nat
+key 0
+nat
+key 0
+nat
+sigma 3675 3674 3676
+sigma 3673 3672 3677
+def 3671 3678 issuance
+lconst 0
+univ 3680
+nat
+key 0
+nat
+key 0
+nat
+key 0
+key 0
+key 0
+sigma 3689 3514 3520
+sigma 3688 3496 3690
+sigma 3687 3686 3691
+sigma 3685 3684 3692
+sigma 3683 3682 3693
+def 3681 3694 presentation
+lconst 0
+univ 3696
+sum 0 3697 command
+key 0
+pi 3699 3678 3698
+ctor 3698 3700 issue_code
+key 0
+pi 3702 3694 3698
+ctor 3698 3703 exchange_code
+ctor 3698 3698 pass_time
+sumgroup 1 3698 3 3701 3704 3705
+lconst 0
+univ 3707
+nat
+key 0
+key 0
+nat
+sigma 3711 3604 3712
+sigma 3710 3709 3713
+def 3708 3714 exchange_record
+lconst 0
+univ 3716
+nat
+key 0
+nat
+sigma 3719 3718 3720
+def 3717 3721 replay_record
+lconst 0
+univ 3723
+sum 0 3724 event
+key 0
+pi 3726 3678 3725
+ctor 3725 3727 code_issued
+key 0
+pi 3729 3714 3725
+ctor 3725 3730 code_exchanged
+key 0
+pi 3732 3721 3725
+ctor 3725 3733 replay_detected
+ctor 3725 3725 time_passed
+sumgroup 1 3725 4 3728 3731 3734 3735
+lconst 0
+univ 3737
+sum 0 3738 outcome
+ctor 3739 3739 no_event
+key 0
+pi 3741 3725 3739
+ctor 3739 3742 happened
+sumgroup 1 3739 2 3740 3743
+lconst 0
+univ 3745
+sum 0 3746 reply
+ctor 3747 3747 accepted
+ctor 3747 3747 invalid_client
+ctor 3747 3747 invalid_grant
+ctor 3747 3747 host_reused_number
+sumgroup 1 3747 4 3748 3749 3750 3751
+lconst 0
+univ 3753
+key 0
+sigma 3755 3747 3739
+def 3754 3756 verdict
+key 0
+pi 3758 3640 3640
+key 0
+var 3760
+key 2
+lam 3762 3640 3640
+key 0
+var 3764
+proj 3765 0
+proj 3765 1
+proj 3767 0
+pair 3768 3627 3635
+pair 3766 3769 3636
+app 3644 3770
+lam 3764 3636 3771
+elim_sum 3761 1 3640 3763 2 3641 3772
+lam 3760 3640 3773
+def 3759 3774 revoke
+key 0
+key 0
+pi 3777 3725 3658
+pi 3776 3658 3778
+key 0
+key 0
+var 3781
+key 2
+lam 3783 3725 3658
+key 0
+var 3780
+proj 3786 0
+key 0
+var 3785
+proj 3789 0
+elim_nat 2993 2808 2968 3790
+var 3788
+app 3791 3792
+path 3357 3790 3792
+app 3389 3794
+key 2
+lam 3796 3795 3614
+key 2
+proj 3789 1
+proj 3799 0
+proj 3799 1
+pair 3800 3801 3604
+app 3618 3802
+lam 3798 3794 3803
+key 0
+pi 3805 3794 3454
+key 2
+proj 3786 1
+proj 3808 0
+app 3809 3792
+lam 3807 3806 3810
+elim_sum 3793 1 2206 3797 2 3804 3811
+lam 3788 3440 3812
+proj 3808 1
+pair 3813 3814 3657
+pair 3787 3815 3658
+lam 3785 3678 3816
+key 0
+key 0
+var 3818
+proj 3820 0
+elim_nat 2993 2808 2968 3821
+var 3819
+app 3822 3823
+path 3357 3821 3823
+app 3389 3825
+key 2
+lam 3827 3826 3614
+key 2
+proj 3820 1
+proj 3830 0
+proj 3830 1
+pair 3831 3832 3610
+app 3621 3833
+lam 3829 3825 3834
+key 0
+pi 3836 3825 3454
+key 2
+app 3809 3823
+lam 3838 3837 3839
+elim_sum 3824 1 2206 3828 2 3835 3840
+lam 3819 3440 3841
+key 0
+elim_nat 2993 2808 2968 3832
+var 3843
+app 3844 3845
+path 3357 3832 3845
+app 3389 3847
+key 2
+lam 3849 3848 3640
+key 2
+proj 3831 0
+pair 3852 3626 3635
+pair 3821 3853 3636
+app 3644 3854
+lam 3851 3847 3855
+key 0
+pi 3857 3847 3454
+key 2
+app 3814 3845
+lam 3859 3858 3860
+elim_sum 3846 1 2206 3850 2 3856 3861
+lam 3843 3440 3862
+pair 3842 3863 3657
+pair 3787 3864 3658
+lam 3818 3714 3865
+key 0
+key 0
+var 3867
+proj 3869 1
+elim_nat 2993 2808 2968 3870
+var 3868
+app 3871 3872
+path 3357 3870 3872
+app 3389 3874
+key 2
+lam 3876 3875 3640
+key 2
+app 3814 3870
+key 0
+var 3880
+proj 3881 0
+proj 3881 1
+proj 3883 0
+pair 3884 3627 3635
+pair 3882 3885 3636
+app 3644 3886
+lam 3880 3636 3887
+elim_sum 3879 1 3640 3763 2 3641 3888
+lam 3878 3874 3889
+key 0
+pi 3891 3874 3454
+key 2
+app 3814 3872
+lam 3893 3892 3894
+elim_sum 3873 1 2206 3877 2 3890 3895
+lam 3868 3440 3896
+pair 3809 3897 3657
+pair 3787 3898 3658
+lam 3867 3721 3899
+add 3787 2608
+pair 3809 3814 3657
+pair 3901 3902 3658
+elim_sum 3782 1 3725 3784 4 3817 3866 3900 3903
+lam 3781 3725 3904
+lam 3780 3658 3905
+def 3779 3906 apply
+nat
+key 0
+nat
+key 0
+pi 3911 3910 3502
+pi 3909 3908 3912
+key 0
+key 0
+var 3914
+elim_nat 2993 2808 2968 3916
+var 3915
+app 3917 3918
+lconst 0
+app 2206 3920
+path 3908 3916 3918
+app 3921 3922
+key 2
+lam 3924 3923 3502
+path 3908 3916 3918
+key 2
+lam 3927 3926 3503
+path 3908 3916 3918
+key 0
+num_nat 1
+num_nat 0
+le 3931 3932
+pi 3930 3929 3933
+key 2
+lam 3935 3934 3504
+elim_sum 3919 1 2206 3925 2 3928 3936
+lam 3915 3910 3937
+lam 3914 3908 3938
+def 3913 3939 match_client
+nat
+key 0
+nat
+key 0
+pi 3944 3943 3526
+pi 3942 3941 3945
+key 0
+nat
+key 2
+nat
+key 0
+pi 3951 3950 3526
+lam 3949 3948 3952
+nat
+key 0
+nat
+key 2
+lam 3957 3956 3526
+nat
+key 2
+key 2
+lam 3961 3526 3527
+lam 3960 3959 3962
+var 3955
+elim_nat 3958 3528 3963 3964
+lam 3955 3954 3965
+nat
+key 2
+nat
+key 0
+pi 3970 3969 3526
+key 0
+nat
+key 0
+nat
+key 2
+lam 3976 3975 3526
+nat
+key 0
+key 2
+var 3972
+var 3979
+app 3981 3982
+lam 3980 3526 3983
+lam 3979 3978 3984
+var 3974
+elim_nat 3977 3528 3985 3986
+lam 3974 3973 3987
+lam 3972 3971 3988
+lam 3968 3967 3989
+var 3947
+elim_nat 3953 3966 3990 3991
+lam 3947 3941 3992
+def 3946 3993 timeliness_at
+key 0
+nat
+key 0
+key 0
+key 0
+key 0
+pi 4000 3508 3532
+pi 3999 3604 4001
+pi 3998 3694 4002
+pi 3997 3996 4003
+pi 3995 3475 4004
+key 0
+key 0
+key 0
+key 0
+key 0
+var 4008
+proj 4011 1
+proj 4012 1
+proj 4013 1
+proj 4014 0
+proj 4012 0
+elim_nat 2993 2808 2968 4016
+var 4009
+proj 4018 0
+app 4017 4019
+path 3908 4016 4019
+app 3921 4021
+key 2
+lam 4023 4022 3502
+key 2
+lam 4025 4021 3503
+key 0
+le 3931 3932
+pi 4027 4021 4028
+key 2
+lam 4030 4029 3504
+elim_sum 4020 1 2206 4024 2 4026 4031
+var 4010
+proj 4014 1
+proj 4034 0
+proj 4034 1
+key 2
+lam 4037 3948 3952
+key 0
+var 4039
+elim_nat 3958 3528 3963 4040
+lam 4039 3954 4041
+key 2
+lam 4043 3967 3989
+var 4007
+elim_nat 4038 4042 4044 4045
+proj 4018 1
+app 4046 4047
+elim_sum 4048 1 3526 3576 2 3533 3536
+elim_sum 4036 1 3520 3573 2 4049 3536
+elim_sum 4035 1 3514 3570 2 4050 3536
+elim_sum 4033 1 3508 3567 2 4051 3534
+var 4006
+elim_sum 4053 1 3475 3487 1 3490
+elim_sum 4054 1 3469 3586 2 3536 3534
+elim_sum 4033 1 3508 3582 2 3536 4055
+elim_sum 4032 1 3502 3564 2 4052 4056
+elim_sum 4015 1 3496 3561 2 4057 3535
+lam 4010 3508 4058
+lam 4009 3604 4059
+lam 4008 3694 4060
+lam 4007 3996 4061
+lam 4006 3475 4062
+def 4005 4063 judge
+key 0
+key 0
+key 0
+pi 4067 3604 3739
+pi 4066 3694 4068
+pi 4065 3658 4069
+key 0
+key 0
+key 0
+var 4071
+proj 4074 1
+proj 4075 1
+var 4072
+proj 4077 1
+proj 4078 1
+proj 4079 0
+app 4076 4080
+key 2
+lam 4082 3640 3739
+proj 4077 0
+var 4073
+pair 4085 4080 3713
+pair 4084 4086 3714
+app 3731 4087
+app 3743 4088
+key 2
+lam 4090 3636 3740
+elim_sum 4081 1 3640 4083 2 4089 4091
+lam 4073 3604 4092
+lam 4072 3694 4093
+lam 4071 3658 4094
+def 4070 4095 exchange_with
+key 0
+key 0
+pi 4098 3614 3739
+pi 4097 3694 4099
+key 0
+key 0
+var 4102
+key 2
+lam 4104 3614 3739
+key 2
+lam 4106 3604 3740
+key 0
+var 4101
+proj 4109 0
+var 4108
+proj 4111 1
+pair 4110 4112 3721
+app 3734 4113
+app 3743 4114
+lam 4108 3610 4115
+elim_sum 4103 1 3614 4105 3 3740 4107 4116
+lam 4102 3614 4117
+lam 4101 3694 4118
+def 4100 4119 replay_of
+key 0
+key 0
+key 0
+key 0
+key 0
+pi 4125 3614 3739
+pi 4124 3604 4126
+pi 4123 3694 4127
+pi 4122 3658 4128
+pi 4121 3532 4129
+key 0
+key 0
+key 0
+key 0
+key 0
+var 4131
+key 2
+lam 4137 3532 3739
+var 4132
+proj 4139 1
+proj 4140 1
+var 4133
+proj 4142 1
+proj 4143 1
+proj 4144 0
+app 4141 4145
+proj 4142 0
+var 4134
+pair 4148 4145 3713
+pair 4147 4149 3714
+app 3731 4150
+app 3743 4151
+elim_sum 4146 1 3640 4083 2 4152 4091
+var 4135
+key 0
+var 4155
+proj 4156 1
+pair 4147 4157 3721
+app 3734 4158
+app 3743 4159
+lam 4155 3610 4160
+elim_sum 4154 1 3614 4105 3 3740 4107 4161
+elim_sum 4136 1 3532 4138 4 4153 4162 3740 3740
+lam 4135 3614 4163
+lam 4134 3604 4164
+lam 4133 3694 4165
+lam 4132 3658 4166
+lam 4131 3532 4167
+def 4130 4168 answer
+key 0
+pi 4170 3739 3747
+key 0
+var 4172
+key 2
+lam 4174 3739 3747
+key 2
+lam 4176 3725 3748
+elim_sum 4173 1 3739 4175 2 3751 4177
+lam 4172 3739 4178
+def 4171 4179 numbered_reply
+key 0
+pi 4181 3739 3756
+key 0
+var 4183
+elim_sum 4184 1 3739 4175 2 3751 4177
+pair 4185 4184 3756
+lam 4183 3739 4186
+def 4182 4187 numbered
+key 0
+key 0
+pi 4190 3739 3747
+pi 4189 3532 4191
+key 0
+key 0
+var 4193
+key 2
+lam 4196 3532 3747
+var 4194
+elim_sum 4198 1 3739 4175 2 3751 4177
+elim_sum 4195 1 3532 4197 4 4199 3750 3749 3750
+lam 4194 3739 4200
+lam 4193 3532 4201
+def 4192 4202 reply_for
+key 0
+key 0
+key 0
+key 0
+key 0
+pi 4208 3614 3756
+pi 4207 3604 4209
+pi 4206 3694 4210
+pi 4205 3658 4211
+pi 4204 3532 4212
+key 0
+key 0
+key 0
+key 0
+key 0
+var 4214
+var 4215
+proj 4220 1
+proj 4221 1
+var 4216
+proj 4223 1
+proj 4224 1
+proj 4225 0
+app 4222 4226
+proj 4223 0
+var 4217
+pair 4229 4226 3713
+pair 4228 4230 3714
+app 3731 4231
+app 3743 4232
+elim_sum 4227 1 3640 4083 2 4233 4091
+var 4218
+key 0
+var 4236
+proj 4237 1
+pair 4228 4238 3721
+app 3734 4239
+app 3743 4240
+lam 4236 3610 4241
+elim_sum 4235 1 3614 4105 3 3740 4107 4242
+elim_sum 4219 1 3532 4138 4 4234 4243 3740 3740
+elim_sum 4244 1 3739 4175 2 3751 4177
+elim_sum 4219 1 3532 4197 4 4245 3750 3749 3750
+key 0
+var 4247
+proj 4248 1
+pair 4228 4249 3721
+app 3734 4250
+app 3743 4251
+lam 4247 3610 4252
+elim_sum 4235 1 3614 4105 3 3740 4107 4253
+elim_sum 4219 1 3532 4138 4 4234 4254 3740 3740
+pair 4246 4255 3756
+lam 4218 3614 4256
+lam 4217 3604 4257
+lam 4216 3694 4258
+lam 4215 3658 4259
+lam 4214 3532 4260
+def 4213 4261 ruled
+key 0
+pi 4263 3496 3747
+key 0
+var 4265
+key 2
+lam 4267 3496 3747
+elim_sum 4266 1 3496 4268 2 3750 3749
+lam 4265 3496 4269
+def 4264 4270 unknown_code_reply
+key 0
+key 0
+key 0
+key 0
+pi 4275 3614 3756
+pi 4274 3694 4276
+pi 4273 3658 4277
+pi 4272 3475 4278
+key 0
+key 0
+key 0
+key 0
+var 4283
+key 2
+lam 4285 3614 3756
+var 4282
+proj 4287 1
+proj 4288 1
+proj 4289 1
+proj 4290 0
+elim_sum 4291 1 3496 4268 2 3750 3749
+pair 4292 3740 3756
+key 0
+proj 4288 0
+elim_nat 2993 2808 2968 4295
+var 4294
+proj 4297 0
+app 4296 4298
+path 3908 4295 4298
+app 3921 4300
+key 2
+lam 4302 4301 3502
+key 2
+lam 4304 4300 3503
+key 0
+pi 4306 4300 4028
+key 2
+lam 4308 4307 3504
+elim_sum 4299 1 2206 4303 2 4305 4309
+proj 4290 1
+proj 4311 0
+proj 4311 1
+var 4281
+proj 4314 0
+elim_nat 4038 4042 4044 4315
+proj 4297 1
+app 4316 4317
+elim_sum 4318 1 3526 3576 2 3533 3536
+elim_sum 4313 1 3520 3573 2 4319 3536
+elim_sum 4312 1 3514 3570 2 4320 3536
+elim_sum 4310 1 3502 3564 2 4321 3536
+elim_sum 4291 1 3496 3561 2 4322 3535
+proj 4314 1
+proj 4324 1
+proj 4289 0
+app 4325 4326
+proj 4287 0
+pair 4297 4326 3713
+pair 4328 4329 3714
+app 3731 4330
+app 3743 4331
+elim_sum 4327 1 3640 4083 2 4332 4091
+key 0
+var 4334
+proj 4335 1
+pair 4328 4336 3721
+app 3734 4337
+app 3743 4338
+lam 4334 3610 4339
+elim_sum 4284 1 3614 4105 3 3740 4107 4340
+elim_sum 4323 1 3532 4138 4 4333 4341 3740 3740
+elim_sum 4342 1 3739 4175 2 3751 4177
+elim_sum 4323 1 3532 4197 4 4343 3750 3749 3750
+key 0
+var 4345
+proj 4346 1
+pair 4328 4347 3721
+app 3734 4348
+app 3743 4349
+lam 4345 3610 4350
+elim_sum 4284 1 3614 4105 3 3740 4107 4351
+elim_sum 4323 1 3532 4138 4 4333 4352 3740 3740
+pair 4344 4353 3756
+lam 4294 3604 4354
+key 0
+var 4356
+proj 4357 0
+proj 4358 0
+app 4296 4359
+path 3908 4295 4359
+app 3921 4361
+key 2
+lam 4363 4362 3502
+key 2
+lam 4365 4361 3503
+key 0
+pi 4367 4361 4028
+key 2
+lam 4369 4368 3504
+elim_sum 4360 1 2206 4364 2 4366 4370
+var 4280
+elim_sum 4372 1 3475 3487 1 3490
+elim_sum 4373 1 3469 3586 2 3536 3534
+elim_sum 4371 1 3502 3564 2 3534 4374
+elim_sum 4291 1 3496 3561 2 4375 3535
+pair 4358 4326 3713
+pair 4328 4377 3714
+app 3731 4378
+app 3743 4379
+elim_sum 4327 1 3640 4083 2 4380 4091
+key 0
+var 4382
+proj 4383 1
+pair 4328 4384 3721
+app 3734 4385
+app 3743 4386
+lam 4382 3610 4387
+elim_sum 4284 1 3614 4105 3 3740 4107 4388
+elim_sum 4376 1 3532 4138 4 4381 4389 3740 3740
+elim_sum 4390 1 3739 4175 2 3751 4177
+elim_sum 4376 1 3532 4197 4 4391 3750 3749 3750
+key 0
+var 4393
+proj 4394 1
+pair 4328 4395 3721
+app 3734 4396
+app 3743 4397
+lam 4393 3610 4398
+elim_sum 4284 1 3614 4105 3 3740 4107 4399
+elim_sum 4376 1 3532 4138 4 4381 4400 3740 3740
+pair 4392 4401 3756
+lam 4356 3610 4402
+elim_sum 4284 1 3614 4286 3 4293 4355 4403
+lam 4283 3614 4404
+lam 4282 3694 4405
+lam 4281 3658 4406
+lam 4280 3475 4407
+def 4279 4408 present_at
+key 0
+key 0
+pi 4411 3614 3739
+pi 4410 3678 4412
+key 0
+key 0
+var 4415
+key 2
+lam 4417 3614 3739
+var 4414
+app 3728 4419
+app 3743 4420
+key 2
+lam 4422 3604 3740
+key 2
+lam 4424 3610 3740
+elim_sum 4416 1 3614 4418 3 4421 4423 4425
+lam 4415 3614 4426
+lam 4414 3678 4427
+def 4413 4428 issue_at
+key 0
+key 0
+key 0
+pi 4432 3698 3756
+pi 4431 3658 4433
+pi 4430 3475 4434
+key 0
+key 0
+key 0
+var 4438
+key 2
+lam 4440 3698 3756
+key 0
+var 4437
+proj 4443 1
+proj 4444 0
+var 4442
+proj 4446 0
+app 4445 4447
+app 3728 4446
+app 3743 4449
+elim_sum 4448 1 3614 4418 3 4450 4423 4425
+elim_sum 4451 1 3739 4175 2 3751 4177
+pair 4452 4451 3756
+lam 4442 3678 4453
+key 0
+var 4455
+proj 4456 0
+app 4445 4457
+proj 4456 1
+proj 4459 1
+proj 4460 1
+proj 4461 0
+elim_sum 4462 1 3496 4268 2 3750 3749
+pair 4463 3740 3756
+key 0
+proj 4459 0
+elim_nat 2993 2808 2968 4466
+var 4465
+proj 4468 0
+app 4467 4469
+path 3908 4466 4469
+app 3921 4471
+key 2
+lam 4473 4472 3502
+key 2
+lam 4475 4471 3503
+key 0
+pi 4477 4471 4028
+key 2
+lam 4479 4478 3504
+elim_sum 4470 1 2206 4474 2 4476 4480
+proj 4461 1
+proj 4482 0
+proj 4482 1
+proj 4443 0
+elim_nat 4038 4042 4044 4485
+proj 4468 1
+app 4486 4487
+elim_sum 4488 1 3526 3576 2 3533 3536
+elim_sum 4484 1 3520 3573 2 4489 3536
+elim_sum 4483 1 3514 3570 2 4490 3536
+elim_sum 4481 1 3502 3564 2 4491 3536
+elim_sum 4462 1 3496 3561 2 4492 3535
+key 2
+lam 4494 4472 3502
+key 2
+lam 4496 4471 3503
+key 0
+pi 4498 4471 4028
+key 2
+lam 4500 4499 3504
+elim_sum 4470 1 2206 4495 2 4497 4501
+elim_sum 4502 1 3502 3564 2 4491 3536
+elim_sum 4462 1 3496 3561 2 4503 3535
+proj 4444 1
+proj 4460 0
+app 4505 4506
+pair 4468 4506 3713
+pair 4457 4508 3714
+app 3731 4509
+app 3743 4510
+elim_sum 4507 1 3640 4083 2 4511 4091
+key 0
+var 4513
+proj 4514 1
+pair 4457 4515 3721
+app 3734 4516
+app 3743 4517
+lam 4513 3610 4518
+elim_sum 4458 1 3614 4105 3 3740 4107 4519
+elim_sum 4504 1 3532 4138 4 4512 4520 3740 3740
+elim_sum 4521 1 3739 4175 2 3751 4177
+elim_sum 4493 1 3532 4197 4 4522 3750 3749 3750
+key 2
+lam 4524 4472 3502
+key 2
+lam 4526 4471 3503
+key 0
+pi 4528 4471 4028
+key 2
+lam 4530 4529 3504
+elim_sum 4470 1 2206 4525 2 4527 4531
+elim_sum 4532 1 3502 3564 2 4491 3536
+elim_sum 4462 1 3496 3561 2 4533 3535
+key 0
+var 4535
+proj 4536 1
+pair 4457 4537 3721
+app 3734 4538
+app 3743 4539
+lam 4535 3610 4540
+elim_sum 4458 1 3614 4105 3 3740 4107 4541
+elim_sum 4534 1 3532 4138 4 4512 4542 3740 3740
+pair 4523 4543 3756
+lam 4465 3604 4544
+key 0
+proj 4459 1
+proj 4547 1
+proj 4548 0
+var 4546
+proj 4550 0
+proj 4551 0
+app 4467 4552
+path 3908 4466 4552
+app 3921 4554
+key 2
+lam 4556 4555 3502
+key 2
+lam 4558 4554 3503
+key 0
+pi 4560 4554 4028
+key 2
+lam 4562 4561 3504
+elim_sum 4553 1 2206 4557 2 4559 4563
+var 4436
+elim_sum 4565 1 3475 3487 1 3490
+elim_sum 4566 1 3469 3586 2 3536 3534
+elim_sum 4564 1 3502 3564 2 3534 4567
+elim_sum 4549 1 3496 3561 2 4568 3535
+key 2
+lam 4570 4555 3502
+key 2
+lam 4572 4554 3503
+key 0
+pi 4574 4554 4028
+key 2
+lam 4576 4575 3504
+elim_sum 4553 1 2206 4571 2 4573 4577
+elim_sum 4578 1 3502 3564 2 3534 4567
+elim_sum 4549 1 3496 3561 2 4579 3535
+pair 4551 4506 3713
+pair 4457 4581 3714
+app 3731 4582
+app 3743 4583
+elim_sum 4507 1 3640 4083 2 4584 4091
+key 0
+var 4586
+proj 4587 1
+pair 4457 4588 3721
+app 3734 4589
+app 3743 4590
+lam 4586 3610 4591
+elim_sum 4458 1 3614 4105 3 3740 4107 4592
+elim_sum 4580 1 3532 4138 4 4585 4593 3740 3740
+elim_sum 4594 1 3739 4175 2 3751 4177
+elim_sum 4569 1 3532 4197 4 4595 3750 3749 3750
+key 2
+lam 4597 4555 3502
+key 2
+lam 4599 4554 3503
+key 0
+pi 4601 4554 4028
+key 2
+lam 4603 4602 3504
+elim_sum 4553 1 2206 4598 2 4600 4604
+elim_sum 4605 1 3502 3564 2 3534 4567
+elim_sum 4549 1 3496 3561 2 4606 3535
+key 0
+var 4608
+proj 4609 1
+pair 4457 4610 3721
+app 3734 4611
+app 3743 4612
+lam 4608 3610 4613
+elim_sum 4458 1 3614 4105 3 3740 4107 4614
+elim_sum 4607 1 3532 4138 4 4585 4615 3740 3740
+pair 4596 4616 3756
+lam 4546 3610 4617
+elim_sum 4458 1 3614 4286 3 4464 4545 4618
+lam 4455 3694 4619
+app 3743 3735
+pair 3748 4621 3756
+elim_sum 4439 1 3698 4441 3 4454 4620 4622
+lam 4438 3698 4623
+lam 4437 3658 4624
+lam 4436 3475 4625
+def 4435 4626 rule
+key 0
+nat
+pi 4628 3604 4629
+key 0
+var 4631
+proj 4632 0
+lam 4631 3604 4633
+def 4630 4634 representation_field_0_0
+key 0
+nat
+pi 4636 3604 4637
+key 0
+var 4639
+proj 4640 1
+lam 4639 3604 4641
+def 4638 4642 representation_field_0_1
+key 0
+pi 4644 3610 3604
+key 0
+var 4646
+proj 4647 0
+lam 4646 3610 4648
+def 4645 4649 representation_field_1_0
+key 0
+nat
+pi 4651 3610 4652
+key 0
+var 4654
+proj 4655 1
+lam 4654 3610 4656
+def 4653 4657 representation_field_1_1
+key 0
+nat
+pi 4659 3636 4660
+key 0
+var 4662
+proj 4663 0
+lam 4662 3636 4664
+def 4661 4665 representation_field_2_0
+key 0
+nat
+pi 4667 3636 4668
+key 0
+var 4670
+proj 4671 1
+proj 4672 0
+lam 4670 3636 4673
+def 4669 4674 representation_field_2_1
+key 0
+pi 4676 3636 3625
+key 0
+var 4678
+proj 4679 1
+proj 4680 1
+lam 4678 3636 4681
+def 4677 4682 representation_field_2_2
+key 0
+nat
+pi 4684 3658 4685
+key 0
+var 4687
+proj 4688 0
+lam 4687 3658 4689
+def 4686 4690 representation_field_3_0
+key 0
+nat
+key 0
+pi 4694 4693 3614
+pi 4692 3658 4695
+key 0
+var 4697
+proj 4698 1
+proj 4699 0
+lam 4697 3658 4700
+def 4696 4701 representation_field_3_1
+key 0
+nat
+key 0
+pi 4705 4704 3640
+pi 4703 3658 4706
+key 0
+var 4708
+proj 4709 1
+proj 4710 1
+lam 4708 3658 4711
+def 4707 4712 representation_field_3_2
+key 0
+nat
+pi 4714 3678 4715
+key 0
+var 4717
+proj 4718 0
+lam 4717 3678 4719
+def 4716 4720 representation_field_4_0
+key 0
+nat
+pi 4722 3678 4723
+key 0
+var 4725
+proj 4726 1
+proj 4727 0
+lam 4725 3678 4728
+def 4724 4729 representation_field_4_1
+key 0
+nat
+pi 4731 3678 4732
+key 0
+var 4734
+proj 4735 1
+proj 4736 1
+lam 4734 3678 4737
+def 4733 4738 representation_field_4_2
+key 0
+nat
+pi 4740 3694 4741
+key 0
+var 4743
+proj 4744 0
+lam 4743 3694 4745
+def 4742 4746 representation_field_5_0
+key 0
+nat
+pi 4748 3694 4749
+key 0
+var 4751
+proj 4752 1
+proj 4753 0
+lam 4751 3694 4754
+def 4750 4755 representation_field_5_1
+key 0
+nat
+pi 4757 3694 4758
+key 0
+var 4760
+proj 4761 1
+proj 4762 1
+proj 4763 0
+lam 4760 3694 4764
+def 4759 4765 representation_field_5_2
+key 0
+pi 4767 3694 3496
+key 0
+var 4769
+proj 4770 1
+proj 4771 1
+proj 4772 1
+proj 4773 0
+lam 4769 3694 4774
+def 4768 4775 representation_field_5_3
+key 0
+pi 4777 3694 3514
+key 0
+var 4779
+proj 4780 1
+proj 4781 1
+proj 4782 1
+proj 4783 1
+proj 4784 0
+lam 4779 3694 4785
+def 4778 4786 representation_field_5_4
+key 0
+pi 4788 3694 3520
+key 0
+var 4790
+proj 4791 1
+proj 4792 1
+proj 4793 1
+proj 4794 1
+proj 4795 1
+lam 4790 3694 4796
+def 4789 4797 representation_field_5_5
+key 0
+nat
+pi 4799 3714 4800
+key 0
+var 4802
+proj 4803 0
+lam 4802 3714 4804
+def 4801 4805 representation_field_6_0
+key 0
+pi 4807 3714 3604
+key 0
+var 4809
+proj 4810 1
+proj 4811 0
+lam 4809 3714 4812
+def 4808 4813 representation_field_6_1
+key 0
+nat
+pi 4815 3714 4816
+key 0
+var 4818
+proj 4819 1
+proj 4820 1
+lam 4818 3714 4821
+def 4817 4822 representation_field_6_2
+key 0
+nat
+pi 4824 3721 4825
+key 0
+var 4827
+proj 4828 0
+lam 4827 3721 4829
+def 4826 4830 representation_field_7_0
+key 0
+nat
+pi 4832 3721 4833
+key 0
+var 4835
+proj 4836 1
+lam 4835 3721 4837
+def 4834 4838 representation_field_7_1
+key 0
+pi 4840 3756 3747
+key 0
+var 4842
+proj 4843 0
+lam 4842 3756 4844
+def 4841 4845 representation_field_8_0
+key 0
+pi 4847 3756 3739
+key 0
+var 4849
+proj 4850 1
+lam 4849 3756 4851
+def 4848 4852 representation_field_8_1
+end 4853 121

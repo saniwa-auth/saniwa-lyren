@@ -1,6 +1,6 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -75,7 +75,7 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -217,7 +217,7 @@
                    return unexpected(redirectMatch);
                }
              case "code_redeemed":

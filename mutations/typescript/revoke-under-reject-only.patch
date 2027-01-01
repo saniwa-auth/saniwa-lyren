@@ -1,7 +1,7 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -96,7 +96,7 @@
-               })();
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -229,7 +229,7 @@
+               const replayByOtherClient = onOtherClientReplay(settings);
                switch (replayByOtherClient) {
                  case "reject_only":
 -                  return "reject_grant";

@@ -1,0 +1,11 @@
+--- a/readback.lyr
++++ b/readback.lyr
+@@ -172,7 +172,7 @@
+       (| (y : redemption) -> reply)
+       (gen_numbered_reply x2)
+       invalid_grant
+-      invalid_client
++      accepted
+       invalid_grant
+       x1)
+ 

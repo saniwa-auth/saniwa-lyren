@@ -10,7 +10,7 @@ const work = mkdtempSync(join(tmpdir(), "codegen-table-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const file = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
-const generated = file("../generated/typescript/redemption.ts");
+const generated = file("../generated/typescript/exchange.ts");
 const mixedModule = file("testdata/mixed.ts");
 
 const specs = [

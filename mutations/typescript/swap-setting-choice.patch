@@ -1,6 +1,6 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -16,7 +16,7 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -172,7 +172,7 @@
    switch (settings.kind) {
      case "settings_of": {
        const replayByOtherClient = settings.value;

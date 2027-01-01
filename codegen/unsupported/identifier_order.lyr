@@ -1,0 +1,7 @@
+// expect: expected "time" but found "authorization_code"
+let env.model.(presentation)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+
+let {pub} older_code : presentation -> presentation -> timeliness :=
+  | p q -> timeliness_at p.code q.code

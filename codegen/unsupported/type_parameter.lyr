@@ -1,4 +1,4 @@
-// expect: implicit arguments and type parameters are not supported
+// expect: sum "box" has parameters
 let env.core.universe.(type)
 
 let {pub} side : type 0 := (
@@ -8,7 +8,7 @@ let {pub} side : type 0 := (
 
 let {pub} box : type 0 -> type 0 :=
   | a -> (
-    | put a
+    | boxed a
   )
 
 let {pub} keep : box side -> box side :=

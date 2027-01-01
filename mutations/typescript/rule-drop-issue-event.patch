@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -555,7 +555,7 @@
+ ): Outcome => {
+   switch (codeState.kind) {
+     case "absent":
+-      return { kind: "happened", value: { kind: "code_issued", value: issuance } };
++      return { kind: "no_event" };
+     case "unused":
+       return { kind: "no_event" };
+     case "used":

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseExport } from "./export.ts";
-import { lower } from "./lower.ts";
+import { lowerStandalone } from "./lower.ts";
 import { exportText, redemption, replaceLine, sideNodes } from "./testdata/exports.ts";
 
 const rejects = (source: string, message: RegExp): void => {
   const nodes = parseExport(source);
-  assert.throws(() => lower(nodes), message);
+  assert.throws(() => lowerStandalone(nodes), message);
 };
 
 const rejectsLine = (line: number, from: string, to: string, message: RegExp): void => {
@@ -17,9 +17,10 @@ const lastMethod = "elim_sum 108 1 60 110 2 67 70";
 const settingsMatch = "elim_sum 19 1 9 21 1 24";
 
 test("lowers the redemption export in declaration order", () => {
-  const program = lower(parseExport(redemption));
+  const { declarations, tables } = lowerStandalone(parseExport(redemption));
+  assert.deepEqual(tables, []);
   assert.deepEqual(
-    program.map(({ kind, name }) => `${kind} ${name}`),
+    declarations.map(({ kind, name }) => `${kind} ${name}`),
     [
       "type replay_by_other_client",
       "type settings",
@@ -38,31 +39,37 @@ test("lowers the redemption export in declaration order", () => {
 });
 
 test("lowers an applied constructor and the binder of its method", () => {
-  const program = lower(parseExport(redemption));
-  assert.deepEqual(program[2], {
+  const { declarations } = lowerStandalone(parseExport(redemption));
+  const settings = { kind: "sum", name: "settings" };
+  const choice = { kind: "sum", name: "replay_by_other_client" };
+  assert.deepEqual(declarations[2], {
     kind: "constant",
     name: "default_settings",
-    type: "settings",
+    type: settings,
     value: {
       kind: "application",
       constructorName: "settings_of",
       argument: { kind: "constructor", name: "reject_only" },
     },
   });
-  assert.deepEqual(program[3], {
+  assert.deepEqual(declarations[3], {
     kind: "function",
     name: "on_other_client_replay",
-    parameters: ["settings"],
-    result: "replay_by_other_client",
+    parameters: [settings],
+    result: choice,
     body: {
       kind: "match",
       target: { kind: "argument", index: 0 },
       matched: "settings",
-      branches: [
-        { constructorName: "settings_of", binding: 22, body: { kind: "binding", binding: 22 } },
-      ],
+      result: choice,
+      branches: [{ constructorName: "settings_of", binding: 1, body: { kind: "binding", binding: 1 } }],
     },
   });
+});
+
+test("restores a call to an earlier function", () => {
+  const decide = lowerStandalone(parseExport(redemption)).declarations.at(-1);
+  assert.match(JSON.stringify(decide), /"kind":"call","callee":"on_other_client_replay"/);
 });
 
 test("rejects a sum with parameters", () => {
@@ -142,7 +149,7 @@ test("rejects a recursive constructor", () => {
 });
 
 test("rejects a constructor argument that is not a sum type", () => {
-  rejectsLine(12, "pi 10 3 9", "pi 10 1 9", /not a supported sum type declared earlier/);
+  rejectsLine(12, "pi 10 3 9", "pi 10 1 9", /not a supported sum or record type declared earlier/);
 });
 
 test("rejects a constructor that takes a function", () => {
@@ -178,7 +185,7 @@ test("rejects a constructor with two arguments", () => {
 });
 
 test("rejects an application of something that is not a constructor", () => {
-  rejectsLine(15, "app 12 4", "app 3 4", /only a constructor can be applied/);
+  rejectsLine(15, "app 12 4", "app 3 4", /only a constructor or a table can be applied/);
 });
 
 test("rejects an application of a constructor without an argument", () => {
@@ -191,7 +198,7 @@ test("rejects an application argument of another type", () => {
     15,
     "app 12 4",
     "app 12 12",
-    /"settings_of" is not of type "replay_by_other_client"/,
+    /"settings_of" is used without its argument/,
   );
 });
 
@@ -209,7 +216,7 @@ test("rejects a constant whose value has another type", () => {
     16,
     "def 9 14 default_settings",
     "def 3 14 default_settings",
-    /"settings_of" is not of type "replay_by_other_client"/,
+    /expected "replay_by_other_client" but found "settings"/,
   );
 });
 
@@ -231,8 +238,8 @@ test("rejects a method that binds another type", () => {
   rejectsLine(25, "lam 22 3 23", "lam 22 9 23", /binds another type/);
 });
 
-test("rejects a method binder with non-zero flags", () => {
-  rejectsLine(23, "key 0", "key 2", /line 23: a value binder must have flags 0/);
+test("rejects an implicit method binder", () => {
+  rejectsLine(23, "key 0", "key 1", /line 23: a value binder must not be implicit/);
 });
 
 test("rejects a method binder that is bound twice", () => {
@@ -248,12 +255,12 @@ test("rejects a computed value of another type", () => {
     122,
     "elim_sum 118 1 3 120 2 70 68",
     "elim_sum 67 1 3 120 2 70 68",
-    /"redeem" is not of type "replay_by_other_client"/,
+    /expected "replay_by_other_client" but found "redemption"/,
   );
 });
 
-test("rejects a parameter binder with non-zero flags", () => {
-  rejectsLine(87, "key 0", "key 2", /line 87: a value binder must have flags 0/);
+test("rejects an implicit parameter binder", () => {
+  rejectsLine(87, "key 0", "key 1", /line 87: a value binder must not be implicit/);
 });
 
 test("rejects a lambda that differs from the parameter type", () => {
@@ -273,7 +280,7 @@ test("rejects a variable of another type", () => {
     112,
     lastMethod,
     "elim_sum 108 1 60 110 2 67 93",
-    /type mismatch, expected "redemption"/,
+    /expected "redemption" but found "client_authentication"/,
   );
 });
 
@@ -282,7 +289,7 @@ test("rejects a branch with a constructor of another type", () => {
     112,
     lastMethod,
     "elim_sum 108 1 60 110 2 67 61",
-    /constructor "in_time" is not of type "redemption"/,
+    /expected "redemption" but found "timeliness"/,
   );
 });
 

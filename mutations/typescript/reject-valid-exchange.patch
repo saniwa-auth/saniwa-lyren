@@ -1,6 +1,6 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -58,7 +58,7 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -200,7 +200,7 @@
                      case "verifier_matches":
                        switch (timeliness) {
                          case "in_time":

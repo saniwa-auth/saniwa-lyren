@@ -1,11 +1,11 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -4,7 +4,7 @@
- 
- export type Settings = { readonly kind: "settings_of"; readonly value: ReplayByOtherClient };
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -164,7 +164,7 @@
+   value: NoInfer<Value>,
+ ): ReadonlyMap<Key, Value> => new Map(table).set(key, value);
  
 -export const defaultSettings: Settings = { kind: "settings_of", value: "reject_only" };
 +export const defaultSettings: Settings = { kind: "settings_of", value: "revoke_tokens" };
  
- const unexpected = (value: never): never => {
-   throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
+ export const onOtherClientReplay = (
+   settings: Settings,

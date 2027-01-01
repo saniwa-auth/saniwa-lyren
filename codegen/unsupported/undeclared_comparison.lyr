@@ -1,0 +1,11 @@
+// expect: a comparison of natural numbers is not a declared operation
+let env.core.proof.(elim)
+let env.std.proof.set.(decision, nat_decided)
+let env.model.(presentation)
+let env.redemption.(client_match, different_client, same_client)
+
+let {pub} token_is_code : presentation -> client_match :=
+  | p ->
+    elim (| (d : decision (p.token = p.code)) -> client_match) (
+      | (same : p.token = p.code) -> different_client
+    ) (| (other : p.token = p.code -> 1 <= 0) -> same_client) (nat_decided p.token p.code)

@@ -66,16 +66,12 @@ test("rejects an unknown node kind", () => {
   rejects(broken(2, "lconst 0", "effrow"), /line 2: unsupported node "effrow" in "effrow"/);
 });
 
-test("says that natural numbers are not supported", () => {
-  rejects(broken(2, "lconst 0", "nat"), /unsupported node "nat", natural numbers/);
+test("rejects a projection other than the first or the second", () => {
+  rejects(broken(15, "app 12 4", "proj 12 2"), /line 15: projection 2 is not 0 or 1/);
 });
 
-test("says that records are not supported", () => {
-  rejects(broken(12, "pi 10 3 9", "sigma 10 3 9"), /unsupported node "sigma", records and pairs/);
-});
-
-test("rejects an implicit binder key", () => {
-  rejects(broken(11, "key 0", "key 1"), /line 11: unsupported binder key/);
+test("rejects a binder key with unknown flags", () => {
+  rejects(broken(11, "key 0", "key 4"), /line 11: unsupported binder key/);
 });
 
 test("rejects a binder key with a usage", () => {
