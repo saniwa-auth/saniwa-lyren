@@ -22,7 +22,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `scripts/`: check scripts and generation script
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 - `docs/`: detailed documentation
-- `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers
+- `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers. See [Demo](demo.md) for its layout
 
 ## Pinned Lyren version
 

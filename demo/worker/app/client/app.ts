@@ -1,9 +1,9 @@
 import * as oauth from "oauth4webapi";
 import { clientCookiePrefix as prefix, clientSessionCookiePrefix, signOutCookiePrefix } from "../cookies.ts";
-import { randomValue, sha256 } from "../crypto.ts";
+import { randomValue, sha256 } from "../../plugins/crypto.ts";
 import { failure, redirect } from "../html.ts";
 import { headerLanguage, parseLanguage, type Language } from "../language.ts";
-import { limits, readBody } from "../provider.ts";
+import { limits, readBody } from "../http.ts";
 import { siteKey } from "../rate.ts";
 import { Attempt, type Command } from "./domain/attempt.ts";
 import {

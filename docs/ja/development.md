@@ -22,7 +22,7 @@
 - `scripts/`: 検査スクリプトと生成スクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 - `docs/`: 詳しい説明の文書
-- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ
+- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。構成は [デモ](demo.md) で説明します
 
 ## 使用する Lyren
 

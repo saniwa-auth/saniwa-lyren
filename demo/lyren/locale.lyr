@@ -1,4 +1,4 @@
-// demo/worker/src/language.ts follows the same rules, and demo/test/language.test.ts compares them.
+// demo/worker/app/language.ts follows the same rules, and demo/test/language.test.ts compares them.
 let env.core.(
   array.(slice),
   bool.(false, true),

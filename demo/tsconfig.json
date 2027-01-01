@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["worker/src", "test"]
+  "include": ["worker/cloudflare.d.ts", "worker/app", "worker/plugins", "test"]
 }

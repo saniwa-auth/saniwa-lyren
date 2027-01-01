@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
-import { CoreFailure } from "../worker/src/core.ts";
-import { loadSetup, type Setup } from "../worker/src/crypto.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
+import { CoreFailure } from "../worker/app/provider/core.ts";
+import { loadSetup, type Setup } from "../worker/plugins/keys.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
 import {
   createSchema,
   deleteExpired,
@@ -12,7 +12,7 @@ import {
   applyWrites,
   sweepTime,
   type Sql,
-} from "../worker/src/store.ts";
+} from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
 import { core, database, hashing } from "./harness.ts";
 

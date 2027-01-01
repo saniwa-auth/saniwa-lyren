@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
-import { handleClient, type Context } from "../worker/src/client/app.ts";
-import { Attempt } from "../worker/src/client/domain/attempt.ts";
+import { handleClient, type Context } from "../worker/app/client/app.ts";
+import { Attempt } from "../worker/app/client/domain/attempt.ts";
 import {
   AccessToken,
   AuthorizationCode,
@@ -9,13 +9,13 @@ import {
   CodeVerifier,
   Instant,
   Nonce,
-} from "../worker/src/client/domain/brand.ts";
-import { clientCookiePrefix, loginCookiePrefix, longestCookie, sessionCookiePrefix } from "../worker/src/cookies.ts";
-import { loadSetup, readClientSecret, type Setup } from "../worker/src/crypto.ts";
-import { enter } from "../worker/src/entry.ts";
-import { messages } from "../worker/src/messages.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
+} from "../worker/app/client/domain/brand.ts";
+import { clientCookiePrefix, loginCookiePrefix, longestCookie, sessionCookiePrefix } from "../worker/app/cookies.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { enter } from "../worker/app/entry.ts";
+import { messages } from "../worker/app/messages.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import { Browser, fillCookies, forgetSession, signInWith, type Page } from "./browser.ts";
 import * as relying from "./client.ts";
 import { clientStore, core, database, hashing } from "./harness.ts";

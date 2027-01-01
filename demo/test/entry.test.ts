@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { clientCookiePrefix, keptPerPrefix, loginCookiePrefix, longestCookie, ownCookies } from "../worker/src/cookies.ts";
-import { enter, type Routes } from "../worker/src/entry.ts";
-import { rateKey } from "../worker/src/rate.ts";
+import { clientCookiePrefix, keptPerPrefix, loginCookiePrefix, longestCookie, ownCookies } from "../worker/app/cookies.ts";
+import { enter, type Routes } from "../worker/app/entry.ts";
+import { rateKey } from "../worker/app/rate.ts";
 
 describe("the entry of the Worker", () => {
   const counting = (limit: number): { routes: Routes; keys: string[]; forwarded: () => number } => {

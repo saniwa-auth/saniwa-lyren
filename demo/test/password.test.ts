@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { loadSetup } from "../worker/src/crypto.ts";
-import { derive } from "../worker/src/password.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, maximumRows } from "../worker/src/store.ts";
+import { loadSetup } from "../worker/plugins/keys.ts";
+import { derive } from "../worker/plugins/password.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, maximumRows } from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
 import { core, database } from "./harness.ts";
 

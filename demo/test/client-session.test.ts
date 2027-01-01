@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
-import { handleClient, type Context } from "../worker/src/client/app.ts";
-import { ClientSessionId, IdToken, Instant, LogoutState, Sid, Subject } from "../worker/src/client/domain/brand.ts";
-import { ClientSession, SignOut } from "../worker/src/client/domain/session.ts";
-import { loadSetup, readClientSecret, type Setup } from "../worker/src/crypto.ts";
-import { enter } from "../worker/src/entry.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
+import { handleClient, type Context } from "../worker/app/client/app.ts";
+import { ClientSessionId, IdToken, Instant, LogoutState, Sid, Subject } from "../worker/app/client/domain/brand.ts";
+import { ClientSession, SignOut } from "../worker/app/client/domain/session.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { enter } from "../worker/app/entry.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import { Browser, signInWith, type Page } from "./browser.ts";
 import { clientStore, core, database, hashing } from "./harness.ts";
 

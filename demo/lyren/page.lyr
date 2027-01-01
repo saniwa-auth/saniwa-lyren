@@ -52,7 +52,7 @@ let slice_of : u32 -> u32 -> str -> str :=
     | ok part -> part
     | err _   -> ""
 
-// The same frame as screen in demo/worker/src/html.ts.
+// The same frame as screen in demo/worker/app/html.ts.
 let document : ref language -> str -> str -> string / alloc, fail oom :=
   | shown title body -> (
     let tag    := locale.tag shown;

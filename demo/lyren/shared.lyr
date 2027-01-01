@@ -66,7 +66,7 @@ let {pub} failure_page : i64 -> language -> str -> list json -> json / alloc, fa
 // Each request has a cookie of its own, so one sign-in never replaces that of another tab.
 let {pub} cookie_prefix : str := "__Host-lyren_login_"
 
-// The same as sessionCookiePrefix in demo/worker/src/cookies.ts.
+// The same as sessionCookiePrefix in demo/worker/app/cookies.ts.
 let {pub} session_cookie : str := "__Host-lyren_session"
 
 let {pub} lookup : str -> i64 -> json / alloc, fail oom :=

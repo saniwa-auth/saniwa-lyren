@@ -1,6 +1,6 @@
 {
   "name": "saniwa-lyren-demo",
-  "main": "src/index.ts",
+  "main": "app/index.ts",
   "compatibility_date": "2026-12-01",
   // The password hash is scrypt of node:crypto.
   "compatibility_flags": ["nodejs_compat"],
