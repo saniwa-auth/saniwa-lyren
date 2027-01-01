@@ -22,6 +22,8 @@ fn exchanged() -> Event {
             client: client(),
             expires_at: Time::new(1),
             version: OauthVersion::Oauth21,
+            challenge: CodeChallenge::WithChallenge,
+            kind: ClientKind::Confidential,
         },
         token: token(),
     })
@@ -33,6 +35,9 @@ fn issuance() -> Issuance {
         client: client(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth21,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
+        nonce: NoncePresence::WithoutNonce,
     }
 }
 

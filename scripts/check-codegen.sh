@@ -20,11 +20,17 @@ export_representation() {
 observe() {
   mkdir "$2/proof"
   cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$root/codegen/agrees_check_redirect.lyr" \
-    "$2/proof/"
+    "$root/codegen/agrees_check_client.lyr" "$root/codegen/agrees_check_verifier.lyr" \
+    "$root/codegen/agrees_check_issue.lyr" "$2/proof/"
   node "$root/codegen/table.ts" "$1" \
     --spec "redemption=$work/spec/redemption.exp" \
+    --spec "issue=$work/spec/issue.exp" \
     decide=observed \
     check_redirect=observed_check_redirect \
+    check_client=observed_check_client \
+    check_absent_pair=observed_check_absent_pair \
+    check_verifier=observed_check_verifier \
+    check_issue=observed_check_issue \
     >"$2/proof/observed.lyr"
 }
 
@@ -82,10 +88,15 @@ done
 echo "== agreement"
 mkdir "$work/spec" "$work/table"
 cp "$root"/spec/*.lyr "$work/spec/"
-(cd "$work/spec" && lyr check --dependent --export redemption.exp redemption.lyr)
+for module in redemption issue; do
+  (cd "$work/spec" && lyr check --dependent --export "$module.exp" "$module.lyr")
+done
 observe "$root/generated/typescript/exchange.ts" "$work/table"
 (cd "$work/table/proof" && lyr check --dependent agrees.lyr)
 (cd "$work/table/proof" && lyr check --dependent agrees_check_redirect.lyr)
+(cd "$work/table/proof" && lyr check --dependent agrees_check_client.lyr)
+(cd "$work/table/proof" && lyr check --dependent agrees_check_verifier.lyr)
+(cd "$work/table/proof" && lyr check --dependent agrees_check_issue.lyr)
 
 for patch in "$root"/mutations/typescript/*.patch; do
   name=$(basename "$patch" .patch)
@@ -108,6 +119,18 @@ for patch in "$root"/mutations/typescript/*.patch; do
     accept-omitted-redirect)
       proof=agrees_check_redirect
       value='(redirect_allowed|redirect_mismatch|redirect_missing)'
+      ;;
+    accept-confidential-client-without-credentials)
+      proof=agrees_check_client
+      value='(client_accepted|client_rejected)'
+      ;;
+    accept-public-client-without-pkce | accept-missing-verifier)
+      proof=agrees_check_verifier
+      value='(verifier_allowed|verifier_mismatch|verifier_unpaired)'
+      ;;
+    accept-issue-without-challenge)
+      proof=agrees_check_issue
+      value='(issue_allowed|challenge_missing)'
       ;;
     *)
       proof=agrees

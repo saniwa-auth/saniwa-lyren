@@ -1,0 +1,23 @@
+let env.core.proof.(refl)
+let env.redemption.(
+  authenticated, confidential, no_verifier, oauth_2_1, same_redirect_uri, with_challenge,
+)
+let env.issue.(without_nonce)
+let env.model.(accepted, command, exchange_code, issue_code)
+let env.rules.(rule)
+let env.history.(run, start)
+
+let issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
+
+let without_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let {pub} missing_verifier_is_accepted :
+  (rule (run start issue).current without_verifier).reply = accepted := opaque refl

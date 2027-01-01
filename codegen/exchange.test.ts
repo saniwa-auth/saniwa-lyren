@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   apply,
   authorizationCode,
+  checkClient,
   checkRedirect,
   clientId,
   decide,
@@ -27,7 +28,13 @@ const accept = <Value>(parsed: Parsed<Value>): Value => {
 const code = accept(authorizationCode("code"));
 const unused: CodeState = {
   kind: "unused",
-  value: { client: accept(clientId("client")), expiresAt: accept(time(2)), version: "oauth_2_1" },
+  value: {
+    client: accept(clientId("client")),
+    expiresAt: accept(time(2)),
+    version: "oauth_2_1",
+    challenge: "with_challenge",
+    kind: "confidential",
+  },
 };
 
 test("identifiers reject an empty string", () => {
@@ -63,7 +70,15 @@ test("an update writes a copy and keeps the original", () => {
 
   const issued = apply(initial, {
     kind: "code_issued",
-    value: { code, client: accept(clientId("client")), expiresAt: accept(time(2)), version: "oauth_2_1" },
+    value: {
+      code,
+      client: accept(clientId("client")),
+      expiresAt: accept(time(2)),
+      version: "oauth_2_1",
+      challenge: "with_challenge",
+      kind: "confidential",
+      nonce: "without_nonce",
+    },
   });
   assert.deepEqual([...issued.codes], [[code, unused]]);
   assert.equal(initial.codes.size, 0);
@@ -114,12 +129,13 @@ test("a string that is not in a union is not named in the error", () => {
   throwsWithout(forged(rule, initial, command), "unexpected ClientAuthentication");
   throwsWithout(
     forged(decide, SECRET, SECRET, SECRET, SECRET, SECRET, SECRET),
-    "unexpected ClientAuthentication",
+    "unexpected ClientCheck",
   );
   throwsWithout(
-    forged(decide, "authenticated", SECRET, SECRET, SECRET, SECRET, SECRET),
+    forged(decide, "client_accepted", SECRET, SECRET, SECRET, SECRET, SECRET),
     "unexpected ClientMatch",
   );
+  throwsWithout(forged(checkClient, SECRET, SECRET, SECRET), "unexpected ClientAuthentication");
   throwsWithout(forged(checkRedirect, SECRET, "no_redirect_uri"), "unexpected OauthVersion");
   throwsWithout(forged(checkRedirect, SECRET, SECRET), "unexpected RedirectMatch");
 });

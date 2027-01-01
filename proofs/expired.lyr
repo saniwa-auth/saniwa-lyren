@@ -2,10 +2,11 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.std.proof.path.(cong, symm, trans)
 let env.redemption.(
-  authenticated, check_redirect, client_authentication, client_match, code_redeemed, code_unused, decide,
-  different_client, expired, oauth_2_1, redeem, redemption, redirect_allowed, redirect_check,
-  redirect_mismatch, redirect_missing, report_replay, same_client, timeliness, unauthenticated, verifier_differs,
-  verifier_match, verifier_matches,
+  check_redirect, client_accepted, client_check, client_match, client_rejected, code_redeemed,
+  code_unused, confidential, decide, different_client, expired, oauth_2_1, redeem, redemption,
+  redirect_allowed, redirect_check, redirect_mismatch, redirect_missing, report_replay,
+  same_client, timeliness, verifier_allowed, verifier_check, verifier_mismatch, verifier_unpaired,
+  with_challenge,
 )
 let env.model.(
   absent, code_state, exchange_code, grant, no_event, outcome, presentation, spent, unused, used,
@@ -13,53 +14,71 @@ let env.model.(
 )
 let env.rules.(answer, exchange_with, judge, match_client, rule, timeliness_at)
 let env.history.(advance, run, world)
-let env.reachable.(absurd, answer_cases, one_not_zero, present_cases, weight)
+let env.reachable.(absurd, answer_cases, one_not_zero, client_for, present_cases, verifier_for, weight)
 
 let redeem_rank : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 1 0 0 0 0 d
 
-let {pub} expired_never_redeems :
-  forall (a : client_authentication) (m : client_match) (u : redirect_check)
-    (v : verifier_match) -> decide a m code_unused u v expired = redeem -> 1 <= 0 :=
+let expired_never_redeems_accepted :
+  forall (m : client_match) (u : redirect_check) (v : verifier_check) ->
+    decide client_accepted m code_unused u v expired = redeem -> 1 <= 0 :=
   opaque
-    | a m u v ->
+    | m u v ->
       elim (
-        | (a0 : client_authentication) -> decide a0 m code_unused u v expired = redeem -> 1 <= 0
+        | (m0 : client_match) -> decide client_accepted m0 code_unused u v expired = redeem -> 1 <= 0
       ) (
         elim (
-          | (m0 : client_match) ->
-            decide authenticated m0 code_unused u v expired = redeem -> 1 <= 0
+          | (u0 : redirect_check) ->
+            decide client_accepted same_client code_unused u0 v expired = redeem -> 1 <= 0
         ) (
           elim (
-            | (u0 : redirect_check) ->
-              decide authenticated same_client code_unused u0 v expired = redeem -> 1 <= 0
+            | (v0 : verifier_check) ->
+              decide client_accepted same_client code_unused redirect_allowed v0 expired = redeem -> 1 <= 0
           ) (
-            elim (
-              | (v0 : verifier_match) ->
-                decide authenticated same_client code_unused redirect_allowed v0 expired
-                  = redeem -> 1 <= 0
-            ) (
-              | (p : decide authenticated same_client code_unused redirect_allowed
-                  verifier_matches expired = redeem) -> one_not_zero (symm (cong redeem_rank p))
-            ) (
-              | (p : decide authenticated same_client code_unused redirect_allowed
-                  verifier_differs expired = redeem) -> one_not_zero (symm (cong redeem_rank p))
-            ) v
+            | (p : decide client_accepted same_client code_unused redirect_allowed verifier_allowed expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide authenticated same_client code_unused redirect_mismatch v expired
-                = redeem) -> one_not_zero (symm (cong redeem_rank p))
+            | (p : decide client_accepted same_client code_unused redirect_allowed verifier_mismatch expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide authenticated same_client code_unused redirect_missing v expired
-                = redeem) -> one_not_zero (symm (cong redeem_rank p))
-          ) u
+            | (p : decide client_accepted same_client code_unused redirect_allowed verifier_unpaired expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
+          ) v
         ) (
-          | (p : decide authenticated different_client code_unused u v expired = redeem) ->
+          elim (
+            | (v0 : verifier_check) ->
+              decide client_accepted same_client code_unused redirect_mismatch v0 expired = redeem -> 1 <= 0
+          ) (
+            | (p : decide client_accepted same_client code_unused redirect_mismatch verifier_allowed expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
+          ) (
+            | (p : decide client_accepted same_client code_unused redirect_mismatch verifier_mismatch expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
+          ) (
+            | (p : decide client_accepted same_client code_unused redirect_mismatch verifier_unpaired expired = redeem) ->
+              one_not_zero (symm (cong redeem_rank p))
+          ) v
+        ) (
+          | (p : decide client_accepted same_client code_unused redirect_missing v expired = redeem) ->
             one_not_zero (symm (cong redeem_rank p))
-        ) m
+        ) u
       ) (
-        | (p : decide unauthenticated m code_unused u v expired = redeem) ->
+        | (p : decide client_accepted different_client code_unused u v expired = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
-      ) a
+      ) m
+
+let {pub} expired_never_redeems :
+  forall (c : client_check) (m : client_match) (u : redirect_check)
+    (v : verifier_check) ->
+    decide c m code_unused u v expired = redeem -> 1 <= 0 :=
+  opaque
+    | c m u v ->
+      elim (
+        | (c0 : client_check) -> decide c0 m code_unused u v expired = redeem -> 1 <= 0
+      ) (expired_never_redeems_accepted m u v) (
+        | (p : decide client_rejected m code_unused u v expired = redeem) ->
+          one_not_zero (symm (cong redeem_rank p))
+      ) c
 
 let {pub} timeliness_past :
   forall (now limit : nat) -> limit <= now -> timeliness_at now limit = expired :=
@@ -90,7 +109,8 @@ let {pub} timeliness_past :
 let grant_in : code_state -> grant :=
   | x ->
     elim (| (y : code_state) -> grant) (
-      client := 0, expires_at := 0, version := oauth_2_1
+      client := 0, expires_at := 0, version := oauth_2_1, challenge := with_challenge,
+      kind := confidential
     ) (
       | (g : grant) -> g
     ) (| (s : spent) -> s.granted) x
@@ -110,15 +130,17 @@ let expired_rule :
             (
               | (d : judge w.current.clock p held code_unused = redeem) ->
                 absurd (exchange_with w.current p held = no_event) (
-                  expired_never_redeems p.authentication (match_client p.client held.client)
-                    (check_redirect held.version p.redirect) p.verifier (
+                  expired_never_redeems (client_for held p) (match_client p.client held.client)
+                    (check_redirect held.version p.redirect) (verifier_for held p) (
                     trans (
                       symm (
                         cong (
                           | (l : timeliness) ->
-                            decide p.authentication (
+                            decide (client_for held p) (
                               match_client p.client held.client
-                            ) code_unused (check_redirect held.version p.redirect) p.verifier l
+                            ) code_unused (check_redirect held.version p.redirect) (
+                              verifier_for held p
+                            ) l
                         ) (
                           timeliness_past w.current.clock held.expires_at (
                             elim (

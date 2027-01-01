@@ -17,7 +17,7 @@ const rejectsMixedLine = (line: number, from: string, to: string, message: RegEx
   rejects(replaceLine(mixed, line, from, to), message);
 };
 
-const lastMethod = "elim_sum 110 1 47 112 2 54 57";
+const lastMethod = "elim_sum 211 1 74 213 2 81 84";
 const boxMatch = "elim_sum 19 1 9 21 1 24";
 
 test("lowers the redemption export in declaration order", () => {
@@ -26,16 +26,23 @@ test("lowers the redemption export in declaration order", () => {
   assert.deepEqual(
     declarations.map(({ kind, name }) => `${kind} ${name}`),
     [
+      "type client_kind",
       "type client_authentication",
       "type client_match",
+      "type client_check",
       "type code_status",
       "type oauth_version",
       "type redirect_match",
       "type redirect_check",
+      "type code_challenge",
       "type verifier_match",
+      "type verifier_check",
       "type timeliness",
       "type redemption",
       "function check_redirect",
+      "function check_client",
+      "function check_absent_pair",
+      "function check_verifier",
       "function decide",
     ],
   );
@@ -129,14 +136,14 @@ test("rejects a constructor listed twice", () => {
 });
 
 test("rejects a constructor of another sum", () => {
-  rejectsLine(58, "ctor 53 53 reject_grant", "ctor 3 53 reject_grant", /belongs to another sum/);
+  rejectsLine(85, "ctor 80 80 reject_grant", "ctor 3 80 reject_grant", /belongs to another sum/);
 });
 
 test("rejects a constructor whose type is not its sum", () => {
   rejectsLine(
-    58,
-    "ctor 53 53 reject_grant",
-    "ctor 53 3 reject_grant",
+    85,
+    "ctor 80 80 reject_grant",
+    "ctor 80 3 reject_grant",
     /does not have its sum as type/,
   );
 });
@@ -255,41 +262,41 @@ test("rejects a computed value of another type", () => {
 });
 
 test("rejects an implicit parameter binder", () => {
-  rejectsLine(90, "key 0", "key 1", /line 90: a value binder must not be implicit/);
+  rejectsLine(191, "key 0", "key 1", /line 191: a value binder must not be implicit/);
 });
 
 test("rejects a lambda that differs from the parameter type", () => {
-  rejectsLine(125, "lam 89 3 123", "lam 89 9 123", /binds another type/);
+  rejectsLine(229, "lam 190 22 227", "lam 190 9 227", /binds another type/);
 });
 
 test("rejects a value with fewer lambdas than parameters", () => {
-  rejectsLine(126, "def 88 124 decide", "def 88 118 decide", /one lambda per parameter/);
+  rejectsLine(230, "def 189 228 decide", "def 189 222 decide", /one lambda per parameter/);
 });
 
 test("rejects an unbound variable", () => {
-  rejectsLine(96, "var 89", "var 77", /line 96: variable is not bound/);
+  rejectsLine(197, "var 190", "var 178", /line 197: variable is not bound/);
 });
 
 test("rejects a variable of another type", () => {
   rejectsLine(
-    114,
+    215,
     lastMethod,
-    "elim_sum 110 1 47 112 2 54 95",
+    "elim_sum 211 1 74 213 2 81 196",
     /expected "redemption" but found "[a-z_]+"/,
   );
 });
 
 test("rejects a branch with a constructor of another type", () => {
   rejectsLine(
-    114,
+    215,
     lastMethod,
-    "elim_sum 110 1 47 112 2 54 48",
+    "elim_sum 211 1 74 213 2 81 75",
     /expected "redemption" but found "timeliness"/,
   );
 });
 
 test("rejects a method count that differs from the constructor count", () => {
-  rejectsLine(114, lastMethod, "elim_sum 110 1 47 112 1 54", /must have 2 methods/);
+  rejectsLine(215, lastMethod, "elim_sum 211 1 74 213 1 81", /must have 2 methods/);
 });
 
 test("rejects two motives", () => {
@@ -305,24 +312,24 @@ test("rejects a motive over another type", () => {
 });
 
 test("rejects an unsupported expression", () => {
-  rejectsLine(114, lastMethod, "elim_sum 110 1 47 112 2 54 52", /unsupported expression "univ"/);
+  rejectsLine(215, lastMethod, "elim_sum 211 1 74 213 2 81 79", /unsupported expression "univ"/);
 });
 
 test("rejects a duplicate constructor name", () => {
-  rejectsLine(58, "ctor 53 53 reject_grant", "ctor 53 53 redeem", /duplicate name "redeem"/);
+  rejectsLine(85, "ctor 80 80 reject_grant", "ctor 80 80 redeem", /duplicate name "redeem"/);
 });
 
 test("rejects a function named like a type", () => {
   rejectsLine(
-    126,
-    "def 88 124 decide",
-    "def 88 124 timeliness",
+    230,
+    "def 189 228 decide",
+    "def 189 228 timeliness",
     /duplicate name "timeliness"/,
   );
 });
 
 test("rejects a name outside the accepted pattern", () => {
-  rejectsLine(126, "def 88 124 decide", "def 88 124 Decide", /invalid name "Decide"/);
+  rejectsLine(230, "def 189 228 decide", "def 189 228 Decide", /invalid name "Decide"/);
 });
 
 test("rejects an anonymous declaration", () => {

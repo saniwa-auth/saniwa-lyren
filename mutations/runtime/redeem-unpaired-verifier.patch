@@ -1,0 +1,11 @@
+--- a/runtime/redemption.lyr
++++ b/runtime/redemption.lyr
+@@ -52,7 +52,7 @@
+           | verifier_mismatch -> reject_grant
+           | verifier_allowed -> reject_grant)
+         | redirect_allowed -> match v with
+-          | verifier_unpaired -> reject_request
++          | verifier_unpaired -> redeem
+           | verifier_mismatch -> reject_grant
+           | verifier_allowed -> match s with
+             | code_redeemed -> report_replay

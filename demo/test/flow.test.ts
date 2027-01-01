@@ -512,6 +512,22 @@ describe("the token endpoint", () => {
     assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
   });
 
+  test("a request without code_verifier is refused once the client is authenticated, and uses up nothing", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const { code_verifier: _, ...bare } = client.tokenRequest(code, verifier);
+    await refused(await client.exchange(send, secret, bare), 400, "invalid_grant");
+    const elsewhere = { ...bare, redirect_uri: "https://client.example/other" };
+    await refused(await client.exchange(send, secret, elsewhere), 400, "invalid_grant");
+    await refused(await client.exchange(send, "wrong", bare), 401, "invalid_client");
+    await refused(await client.exchange(send, secret, { ...bare, code: "unknown" }), 400, "invalid_grant");
+    assert.equal(rows("token"), 0);
+    const issued = await client.exchange(send, secret, client.tokenRequest(code, verifier));
+    assert.equal(issued.status, 200);
+    const access = String((await json(issued))["access_token"]);
+    await refused(await client.exchange(send, secret, bare), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, access)).status, 200);
+  });
+
   test("a code at the second of its end is expired", async () => {
     const before = await client.obtainCode(send);
     now += 59_000;
@@ -563,10 +579,9 @@ describe("the token endpoint", () => {
   test("requests that are not well formed", async () => {
     const { code, verifier } = await client.obtainCode(send);
     const form = client.tokenRequest(code, verifier);
-    const { code_verifier: _, ...noVerifier } = form;
-    const { code: __, ...noCode } = form;
-    const { grant_type: ___, ...noGrant } = form;
-    for (const bad of [noVerifier, noCode, noGrant, { ...form, code_verifier: "short" }]) {
+    const { code: _, ...noCode } = form;
+    const { grant_type: __, ...noGrant } = form;
+    for (const bad of [noCode, noGrant, { ...form, code_verifier: "short" }]) {
       await refused(await client.exchange(send, secret, bad), 400, "invalid_request");
     }
     await refused(
