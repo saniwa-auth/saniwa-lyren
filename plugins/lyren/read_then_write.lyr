@@ -1,0 +1,59 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.interleaving.(
+  answer, granted, operation, pending, plugin, read, refused, response, rest, row, run,
+  used, write,
+)
+let env.safety.(at_most_one_ever, disciplined, one, zero, zero_not_one)
+
+let {pub} progress : type 0 := (
+  | unread
+  | unwritten
+  | won
+  | lost
+)
+
+let after_read : response -> progress :=
+  | r ->
+    elim (| (y : response) -> progress) (
+      | (v : row) -> elim (| (z : row) -> progress) unwritten (| (j : nat) -> lost) v
+    ) lost lost lost lost r
+
+let after_write : response -> progress :=
+  | r -> elim (| (y : response) -> progress) (| (v : row) -> lost) won lost lost lost r
+
+let {pub} read_then_write : plugin progress := (
+  begin := unread,
+  next := | (i : nat) (x : progress) ->
+    elim (| (y : progress) -> operation) read (write (used i)) rest rest x,
+  resume := | (x : progress) (r : response) ->
+    elim (| (y : progress) -> progress) (after_read r) (after_write r) won lost x,
+  answer_of := | (x : progress) ->
+    elim (| (y : progress) -> answer) pending pending granted refused x
+)
+
+let flip : nat -> nat :=
+  | n -> elim (| (m : nat) -> nat) 1 (| (m r : nat) -> 0) n
+
+let {pub} alternate : nat -> nat :=
+  | t -> elim (| (m : nat) -> nat) 0 (| (m r : nat) -> flip r) t
+
+let {pub} four : nat := 4
+
+let {pub} first_is_granted :
+  read_then_write.answer_of ((run read_then_write alternate four).requests zero) = granted :=
+  opaque refl
+
+let {pub} second_is_granted :
+  read_then_write.answer_of ((run read_then_write alternate four).requests one) = granted :=
+  opaque refl
+
+let {pub} read_then_write_wins_twice : at_most_one_ever read_then_write -> 1 <= 0 :=
+  opaque
+  | unique ->
+    zero_not_one (unique alternate four zero zero one first_is_granted second_is_granted)
+
+let {pub} read_then_write_not_disciplined : disciplined read_then_write -> 1 <= 0 :=
+  opaque
+  | d -> d.no_write zero unwritten (used zero) refl
