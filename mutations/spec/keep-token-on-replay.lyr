@@ -1,0 +1,22 @@
+let env.core.proof.(refl)
+let env.settings.(default_settings)
+let env.redemption.(authenticated, same_redirect_uri, verifier_matches)
+let env.model.(active, command, exchange_code, issue_code, token_of)
+let env.history.(replayed, run, start, world)
+
+let issue : command := issue_code (code := 0, client := 1, expires_at := 2)
+
+let by_owner : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let redeemed : world := run default_settings (run default_settings start issue) by_owner
+
+let {pub} replay_is_detected :
+  (run default_settings redeemed by_owner).past.replays 0 = replayed := opaque refl
+
+let {pub} token_stays_active :
+  (run default_settings redeemed by_owner).current.tokens 1 =
+    token_of (code := 0, client := 1, status := active) := opaque refl

@@ -1,0 +1,156 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.settings.(settings)
+let env.model.(
+  active, code_exchanged, code_issued, command, event, exchange_record, happened, issuance,
+  issued_token, no_event, no_token, outcome, replay_detected, replay_record, revoked, state,
+  time_passed, token_of, token_slot, token_status,
+)
+let env.rules.(rule)
+let env.apply.(apply, revoke)
+let env.history.(advance, reach, run, start, world)
+let env.reachable.(absurd, all_of, allowed, at_put, one_not_zero, sound)
+
+let {pub} later_keeps :
+  forall (carrier : type 0) (first : carrier) (next : carrier -> command -> carrier)
+    (goal : carrier -> type 0) (commands : nat -> command) (n : nat) ->
+    (forall (s : carrier) (c : command) -> goal s -> goal (next s c)) ->
+    goal (elim (| (k : nat) -> carrier) first (
+      | (k : nat) (s : carrier) -> next s (commands k)
+    ) n) ->
+    forall (m : nat) ->
+      goal (elim (| (k : nat) -> carrier) first (
+        | (k : nat) (s : carrier) -> next s (commands k)
+      ) (n + m)) :=
+  opaque
+    | carrier first next goal commands n keeps here m ->
+      elim (
+        | (i : nat) -> goal (elim (| (k : nat) -> carrier) first (
+            | (k : nat) (s : carrier) -> next s (commands k)
+          ) (n + i))
+      ) here (
+        | (i : nat)
+          (r : goal (elim (| (k : nat) -> carrier) first (
+            | (k : nat) (s : carrier) -> next s (commands k)
+          ) (n + i))) ->
+          keeps (elim (| (k : nat) -> carrier) first (
+            | (k : nat) (s : carrier) -> next s (commands k)
+          ) (n + i)) (commands (n + i)) r
+      ) m
+
+let {pub} status_in : token_slot -> token_status :=
+  | v ->
+    elim (| (y : token_slot) -> token_status) active (| (r : issued_token) -> r.status) v
+
+let {pub} same_record : token_slot -> issued_token -> type 0 :=
+  | v r -> v = token_of (code := r.code, client := r.client, status := status_in v)
+
+let occupied : token_slot -> nat :=
+  | v -> elim (| (y : token_slot) -> nat) 0 (| (r : issued_token) -> 1) v
+
+let unchanged :
+  forall (v : token_slot) (r : issued_token) -> v = token_of r -> same_record v r :=
+  opaque
+    | v r held ->
+      trans held (
+        cong (| (s : token_status) -> token_of (code := r.code, client := r.client, status := s)) (
+          symm (cong status_in held)
+        )
+      )
+
+let keeps_record_event :
+  forall (w : state) (e : event) -> allowed w e ->
+    forall (t : nat) (r : issued_token) -> w.tokens t = token_of r ->
+    same_record ((apply w e).tokens t) r :=
+  opaque
+    | w e ->
+      elim (
+        | (y : event) -> allowed w y ->
+          forall (t : nat) (r : issued_token) -> w.tokens t = token_of r ->
+          same_record ((apply w y).tokens t) r
+      ) (
+        | (i : issuance) (ok : allowed w (code_issued i)) (t : nat) (r : issued_token)
+          (held : w.tokens t = token_of r) -> unchanged (w.tokens t) r held
+      ) (
+        | (x : exchange_record) (ok : allowed w (code_exchanged x)) (t : nat)
+          (r : issued_token) (held : w.tokens t = token_of r) ->
+          at_put w.tokens x.token (
+            token_of (code := x.code, client := x.granted.client, status := active)
+          ) t (| (v : token_slot) -> same_record v r) (
+            | (same : x.token = t) ->
+              absurd (
+                same_record (
+                  token_of (code := x.code, client := x.granted.client, status := active)
+                ) r
+              ) (
+                one_not_zero (
+                  trans (symm (cong occupied held)) (
+                    trans (symm (cong (| (j : nat) -> occupied (w.tokens j)) same)) (
+                      cong occupied ok.number_free
+                    )
+                  )
+                )
+              )
+          ) (| (other : x.token = t -> 1 <= 0) -> unchanged (w.tokens t) r held)
+      ) (
+        | (x : replay_record) (ok : allowed w (replay_detected x)) (t : nat)
+          (r : issued_token) (held : w.tokens t = token_of r) ->
+          at_put w.tokens x.token (revoke (w.tokens x.token)) t (
+            | (v : token_slot) -> same_record v r
+          ) (
+            | (same : x.token = t) ->
+              elim (| (v : token_slot) (q : token_of r = v) -> same_record (revoke v) r) refl (
+                symm (trans (cong w.tokens same) held)
+              )
+          ) (| (other : x.token = t -> 1 <= 0) -> unchanged (w.tokens t) r held)
+      ) (
+        | (ok : allowed w time_passed) (t : nat) (r : issued_token)
+          (held : w.tokens t = token_of r) -> unchanged (w.tokens t) r held
+      ) e
+
+let keeps_record_outcome :
+  forall (w : world) (o : outcome) -> all_of (allowed w.current) o ->
+    forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+    same_record ((advance w o).current.tokens t) r :=
+  opaque
+    | w o ->
+      elim (
+        | (y : outcome) -> all_of (allowed w.current) y ->
+          forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+          same_record ((advance w y).current.tokens t) r
+      ) (
+        | (ok : all_of (allowed w.current) no_event) (t : nat) (r : issued_token)
+          (held : w.current.tokens t = token_of r) -> unchanged (w.current.tokens t) r held
+      ) (
+        | (e : event) (ok : all_of (allowed w.current) (happened e)) (t : nat)
+          (r : issued_token) (held : w.current.tokens t = token_of r) ->
+          keeps_record_event w.current e ok t r held
+      ) o
+
+let {pub} run_keeps_record :
+  forall (cfg : settings) (w : world) (c : command) (t : nat) (r : issued_token) ->
+    same_record (w.current.tokens t) r -> same_record ((run cfg w c).current.tokens t) r :=
+  opaque
+    | cfg w c t r held ->
+      keeps_record_outcome w (rule cfg w.current c) (sound cfg w.current c) t (
+        code := r.code, client := r.client, status := status_in (w.current.tokens t)
+      ) held
+
+let {pub} record_of :
+  forall (v : token_slot) (r : issued_token) -> v = token_of r -> same_record v r :=
+  unchanged
+
+let {pub} never_overwritten :
+  forall (cfg : settings) (commands : nat -> command) (n t : nat) (r : issued_token) ->
+    (reach cfg commands n).current.tokens t = token_of r ->
+    forall (m : nat) -> same_record ((reach cfg commands (n + m)).current.tokens t) r :=
+  opaque
+    | cfg commands n t r held m ->
+      later_keeps world start (run cfg) (
+        | (w : world) -> same_record (w.current.tokens t) r
+      ) commands n (
+        | (s : world) (c : command) (same : same_record (s.current.tokens t) r) ->
+          run_keeps_record cfg s c t r same
+      ) (record_of ((reach cfg commands n).current.tokens t) r held) m

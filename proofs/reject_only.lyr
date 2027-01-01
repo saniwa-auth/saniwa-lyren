@@ -1,0 +1,22 @@
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong)
+let env.settings.(on_other_client_replay, reject_only, settings)
+let env.model.(exchange_code, grant, happened, outcome, presentation, replay_detected, spent, used)
+let env.history.(advance, run, world)
+let env.reachable.(absurd)
+let env.stranger.(grant_of, held_by, stranger_rule)
+
+let {pub} stranger_changes_nothing :
+  forall (cfg : settings) (w : world) (p : presentation) (g : grant) ->
+    on_other_client_replay cfg = reject_only ->
+    grant_of (w.current.codes p.code) = held_by g -> (p.client = g.client -> 1 <= 0) ->
+    run cfg w (exchange_code p) = w :=
+  opaque
+    | cfg w p g kept issued other ->
+      stranger_rule cfg w p g issued other (| (o : outcome) -> advance w o = w) refl (
+        | (s : spent) (q : used s = w.current.codes p.code)
+          (revoking : on_other_client_replay cfg = reject_only -> 1 <= 0) ->
+          absurd (
+            advance w (happened (replay_detected (code := p.code, token := s.token))) = w
+          ) (revoking kept)
+      )

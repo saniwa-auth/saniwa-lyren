@@ -1,0 +1,57 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.settings.(settings)
+let env.maps.(put)
+let env.apply.(apply)
+let env.rules.(rule)
+let env.model.(
+  command, event, exchange_record, initial, issuance, outcome, replay_record, state,
+)
+
+let {pub} replay_mark : type 0 := (
+  | not_replayed
+  | replayed
+)
+
+// The rules take a state only, so they cannot read the history.
+let {pub} history : type 0 := (
+  exchanges : nat -> nat,
+  replays : nat -> replay_mark
+)
+
+let {pub} record : history -> event -> history :=
+  | h e ->
+    elim (| (y : event) -> history) (| (i : issuance) -> h) (
+      | (r : exchange_record) -> (
+        exchanges := put h.exchanges r.code (h.exchanges r.code + 1),
+        replays := h.replays
+      )
+    ) (
+      | (r : replay_record) -> (
+        exchanges := h.exchanges,
+        replays := put h.replays r.code replayed
+      )
+    ) h e
+
+let {pub} world : type 0 := (current : state, past : history)
+
+let {pub} start : world := (
+  current := initial,
+  past := (exchanges := | (c : nat) -> 0, replays := | (c : nat) -> not_replayed)
+)
+
+let {pub} evolve : world -> event -> world :=
+  | w e -> (current := apply w.current e, past := record w.past e)
+
+let {pub} advance : world -> outcome -> world :=
+  | w o -> elim (| (y : outcome) -> world) w (| (e : event) -> evolve w e) o
+
+let {pub} run : settings -> world -> command -> world :=
+  | g w c -> advance w (rule g w.current c)
+
+let {pub} reach : settings -> (nat -> command) -> nat -> world :=
+  | g commands n ->
+    elim (| (k : nat) -> world) start (
+      | (k : nat) (w : world) -> run g w (commands k)
+    ) n

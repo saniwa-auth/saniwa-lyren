@@ -1,0 +1,11 @@
+--- a/spec/apply.lyr
++++ b/spec/apply.lyr
+@@ -32,7 +32,7 @@
+       | (r : replay_record) -> (
+         clock := w.clock,
+         codes := w.codes,
+-        tokens := put w.tokens r.token (revoke (w.tokens r.token))
++        tokens := w.tokens
+       )
+     ) (
+       clock := w.clock + 1,
