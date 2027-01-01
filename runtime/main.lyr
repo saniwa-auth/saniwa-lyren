@@ -5,7 +5,10 @@ let env.core.(
   text.(str, string),
 )
 let env.std.io.(println)
-let env.settings.(reject_only, replay_by_other_client, revoke_tokens, settings_of)
+let env.settings.(
+  default_settings, on_other_client_replay, reject_only, replay_by_other_client, revoke_tokens,
+  settings_of,
+)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
   decide, different_client, different_redirect_uri, expired, in_time, redeem, redemption,
@@ -18,6 +21,10 @@ let name : redemption -> str :=
   | report_replay -> "report_replay"
   | reject_client -> "reject_client"
   | reject_grant -> "reject_grant"
+
+let choice_name : replay_by_other_client -> str :=
+  | reject_only -> "reject_only"
+  | revoke_tokens -> "revoke_tokens"
 
 let by_timeliness :
   replay_by_other_client -> client_authentication -> client_match -> code_status ->
@@ -72,12 +79,18 @@ let main :=
   | () -> (
     let kept := by_authentication reject_only;
     let revoked := by_authentication revoke_tokens;
+    let chosen := choice_name (on_other_client_replay default_settings);
     println "let env.core.proof.(elim)";
-    println "let env.settings.(on_other_client_replay, replay_by_other_client, settings)";
+    println "let env.settings.(";
+    println "  on_other_client_replay, reject_only, replay_by_other_client, revoke_tokens, settings,";
+    println "  settings_of,";
+    println ")";
     println "let env.redemption.(";
     println "  client_authentication, client_match, code_status, redeem, redemption, redirect_match,";
     println "  reject_client, reject_grant, report_replay, timeliness, verifier_match,";
     println ")";
+    println "";
+    println "let {pub} observed_default : settings := settings_of ${chosen}";
     println "";
     println "let {pub} observed :";
     println "  settings -> client_authentication -> client_match -> code_status -> redirect_match ->";

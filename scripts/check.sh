@@ -27,9 +27,9 @@ observe() {
 }
 
 # A capacity error, or a failure without a message, does not count as a detection.
-only_type_mismatches() {
-  grep -q 'error\[E37\]' "$1" || return 1
-  ! grep 'error\[' "$1" | grep -qv 'error\[E37\]'
+only_error() {
+  grep -q "error\[$1\]" "$2" || return 1
+  ! grep 'error\[' "$2" | grep -qv "error\[$1\]"
 }
 
 echo "== spec"
@@ -44,6 +44,7 @@ mkdir "$work/base"
 cp -R "$root/runtime" "$work/base/runtime"
 observe "$work/base"
 (cd "$work/base/proof" && lyr check --dependent agrees.lyr)
+(cd "$work/base/proof" && lyr check --dependent agrees_default.lyr)
 
 echo "== proofs"
 mkdir "$work/proofs"
@@ -71,19 +72,24 @@ for patch in "$root"/mutations/runtime/*.patch; do
   mkdir "$dir"
   cp -R "$root/runtime" "$dir/runtime"
   (cd "$dir" && git apply "$patch")
-  if cmp -s "$root/runtime/redemption.lyr" "$dir/runtime/redemption.lyr"; then
+  if diff -r -q "$root/runtime" "$dir/runtime" >/dev/null; then
     fail "$name changed nothing"
   fi
   observe "$dir"
 
+  module=agrees code=E37
+  value='(redeem|report_replay|reject_client|reject_grant)'
+  if [ "$name" = revoke-by-default ]; then
+    module=agrees_default code=E38
+    value='settings_of (reject_only|revoke_tokens)'
+  fi
   status=0
-  (cd "$dir/proof" && lyr check --dependent agrees.lyr) >"$log" 2>&1 || status=$?
+  (cd "$dir/proof" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
-  value='(redeem|report_replay|reject_client|reject_grant)'
-  grep -Eq "^agrees\.lyr:.*error\[E37\] Argument type mismatch\. Expected \($value = $value\)" "$log" ||
+  grep -Eq "^$module\.lyr:.*error\[$code\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
-  only_type_mismatches "$log" || fail "$name: the agreement check reported another error"
+  only_error "$code" "$log" || fail "$name: the agreement check reported another error"
   echo "rejected: $name"
 done
 
@@ -111,7 +117,7 @@ for patch in "$root"/mutations/spec/*.patch; do
   (cd "$dir/check" && lyr check --dependent any_setting.lyr) >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the proof check exited with $status"
-  only_type_mismatches "$log" || fail "$name: the proof check failed for another reason"
+  only_error E37 "$log" || fail "$name: the proof check failed for another reason"
   line=$(sed -n 's/^reachable\.lyr:\([0-9]*\):.*error\[E37\].*/\1/p' "$log" | head -n 1)
   [ -n "$line" ] || fail "$name: the error is outside reachable.lyr"
   failed=$(awk -v n="$line" '/^let / { decl = $2 == "{pub}" ? $3 : $2 } NR == n { print decl }' \

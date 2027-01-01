@@ -53,7 +53,7 @@ let replay_experience : replay_by_other_client -> replay_party -> statement :=
     evidence := shown_by (place := "reject_only", name := "stranger_changes_nothing",),
   )
   | reject_only replay_third_party -> (
-    text := "A third party that obtained the code receives no tokens and cannot revoke the tokens of the legitimate client.",
+    text := "A third party that presents the code as another client receives no tokens and cannot revoke the tokens of the legitimate client.",
     evidence := shown_by (place := "reject_only", name := "stranger_changes_nothing",),
   )
   | revoke_tokens replay_user -> (
@@ -65,7 +65,7 @@ let replay_experience : replay_by_other_client -> replay_party -> statement :=
     evidence := shown_by (place := "revoking", name := "stranger_replay_revokes",),
   )
   | revoke_tokens replay_third_party -> (
-    text := "A third party that obtained the code receives no tokens but can revoke the tokens of the legitimate client.",
+    text := "A third party that presents the code as another authenticated client receives no tokens but can revoke the tokens of the legitimate client.",
     evidence := shown_by (place := "revoking", name := "stranger_replay_revokes",),
   )
 

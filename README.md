@@ -58,6 +58,7 @@ The check script also confirms that broken rules fail:
 - The host supplies the results of client authentication, the `redirect_uri` comparison and the `code_verifier` check. The project does not verify how the host establishes these facts, including its string comparisons.
 - The runtime code contains only the decision. It does not handle states or events.
 - The model does not describe concurrent execution.
+- The model does not distinguish public clients from confidential clients.
 - The host chooses each token number. The rules exchange nothing if the number is already in use.
 - No general theorem states that `reject_only` records every replay by the original client. `proofs/examples.lyr` shows only a concrete case.
 - The checks trust `runtime/main.lyr` and `runtime/evidence.lyr`. These programs print the table and the cited theorems. They list their input values by hand.
