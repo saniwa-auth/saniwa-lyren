@@ -1,0 +1,8 @@
+--- a/runtime/redemption.lyr
++++ b/runtime/redemption.lyr
+@@ -26,4 +26,4 @@
+       | code_redeemed -> report_replay
+       | code_unused -> match t with
+         | in_time -> redeem
+-        | expired -> reject
++        | expired -> redeem

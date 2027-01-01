@@ -1,0 +1,44 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc),
+  text.(str, string),
+)
+let env.std.io.(println)
+let env.redemption.(
+  client_match, code_redeemed, code_status, code_unused, decide, different_client,
+  expired, in_time, redeem, redemption, reject, report_replay, same_client,
+)
+
+let name : redemption -> str :=
+  | redeem -> "redeem"
+  | report_replay -> "report_replay"
+  | reject -> "reject"
+
+let by_timeliness : code_status -> client_match -> string / alloc, fail oom :=
+  | s c -> (
+    let on_time := name (decide s c in_time);
+    let late := name (decide s c expired);
+    "elim (| (l : timeliness) -> redemption) ${on_time} ${late} t"
+  )
+
+let by_client : code_status -> string / alloc, fail oom :=
+  | s -> (
+    let same := by_timeliness s same_client;
+    let different := by_timeliness s different_client;
+    "elim (| (m : client_match) -> redemption) (${same}) (${different}) c"
+  )
+
+let main :=
+  | () -> (
+    let unused := by_client code_unused;
+    let redeemed := by_client code_redeemed;
+    println "let env.core.proof.(elim)";
+    println "let env.redemption.(";
+    println "  client_match, code_status, redeem, redemption, reject, report_replay, timeliness,";
+    println ")";
+    println "";
+    println "let {pub} observed : code_status -> client_match -> timeliness -> redemption :=";
+    println "  | s c t ->";
+    println "    elim (| (u : code_status) -> redemption) (${unused}) (${redeemed}) s"
+  )
