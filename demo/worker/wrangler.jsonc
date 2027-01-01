@@ -1,0 +1,10 @@
+{
+  "name": "saniwa-lyren-demo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": { "ISSUER": "http://localhost:8787" },
+  "durable_objects": {
+    "bindings": [{ "name": "PROVIDER", "class_name": "Provider" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Provider"] }]
+}

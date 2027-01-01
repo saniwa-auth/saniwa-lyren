@@ -1,0 +1,130 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+)
+let env.clock
+let env.ids.(
+  alike, browser_key, client_id, client_state, code_challenge, compare_browser,
+  comparison, copy_browser, copy_challenge, copy_client, copy_instant, copy_nonce,
+  copy_redirect, copy_state, copy_subject, instant, lapsed, nonce, redirect_uri,
+  standing, standing_at, subject, unalike, unexpired,
+)
+
+let {pub} authorization := (
+  client       : client_id,
+  redirect_uri : redirect_uri,
+  state        : option client_state,
+  nonce        : option nonce,
+  challenge    : code_challenge,
+)
+
+let {pub} progress := (
+  | awaiting_user
+  | awaiting_consent (subject, instant)
+  | finished
+)
+
+let {pub} login := (
+  browser    : browser_key,
+  asked      : authorization,
+  expires_at : instant,
+  progress   : progress,
+)
+
+let {pub} signed_in := (
+  next      : login,
+  who       : subject,
+  auth_time : instant,
+)
+
+let {pub} requested :
+  client_id -> redirect_uri -> option client_state -> option nonce -> code_challenge ->
+    authorization :=
+  | client redirect_uri state nonce challenge ->
+    authorization (
+      client       := client,
+      redirect_uri := redirect_uri,
+      state        := state,
+      nonce        := nonce,
+      challenge    := challenge,
+    )
+
+let {pub} begin : browser_key -> authorization -> ref instant -> option login :=
+  | browser asked now -> match clock.later (clock.request_lifetime ()) now with
+    | some end -> some (restore browser asked end awaiting_user)
+    | none     -> none
+
+let {pub} choose_user :
+  ref login -> ref browser_key -> subject -> ref instant ->
+    option login / alloc, fail oom :=
+  | held browser who now -> match held.progress with
+    | awaiting_user -> (
+      match usable held browser now with
+        | unexpired -> some (moved held (awaiting_consent (who, copy_instant now)))
+        | lapsed    -> none
+    )
+    | _             -> none
+
+let {pub} answer_consent :
+  ref login -> ref browser_key -> ref instant -> option signed_in / alloc, fail oom :=
+  | held browser now -> match consenting (ref held.progress) with
+    | none -> none
+    | some (who, auth_time) -> (
+      match usable held browser now with
+        | unexpired ->
+          some (
+            signed_in (
+              next      := moved held finished,
+              who       := who,
+              auth_time := auth_time,
+            )
+          )
+        | lapsed    -> none
+    )
+
+let consenting : ref progress -> option (subject, instant) / alloc, fail oom :=
+  | (awaiting_consent (who, auth_time)) ->
+    some (copy_subject who, copy_instant auth_time)
+  | _                                   -> none
+
+let usable : ref login -> ref browser_key -> ref instant -> standing :=
+  | held browser now -> match compare_browser (ref held.browser) browser with
+    | alike   -> standing_at now (ref held.expires_at)
+    | unalike -> lapsed
+
+let moved : ref login -> progress -> login / alloc, fail oom :=
+  | held progress ->
+    restore
+      (copy_browser (ref held.browser))
+      (asked_copy (ref held.asked))
+      (copy_instant (ref held.expires_at))
+      progress
+
+let asked_copy : ref authorization -> authorization / alloc, fail oom :=
+  | asked ->
+    requested
+      (copy_client (ref asked.client))
+      (copy_redirect (ref asked.redirect_uri))
+      (copy_state (ref asked.state))
+      (copy_nonce (ref asked.nonce))
+      (copy_challenge (ref asked.challenge))
+
+let {pub} restore : browser_key -> authorization -> instant -> progress -> login :=
+  | browser asked expires_at progress ->
+    login (
+      browser    := browser,
+      asked      := asked,
+      expires_at := expires_at,
+      progress   := progress,
+    )
+
+let {pub} restore_awaiting_user : () -> progress :=
+  | () -> awaiting_user
+
+let {pub} restore_awaiting_consent : subject -> instant -> progress :=
+  | who auth_time -> awaiting_consent (who, auth_time)
+
+let {pub} restore_finished : () -> progress :=
+  | () -> finished

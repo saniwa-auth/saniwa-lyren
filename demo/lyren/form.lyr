@@ -1,0 +1,254 @@
+// env.std.net.query does not compile to Wasm.
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(attempt, fail, state),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(u8, u32),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(bytes, str, string),
+)
+let env.std.(
+  encoding.base64, encoding.hex, encoding.percent, list,
+  list.(cons, list, nil),
+  text, text.builder,
+  text.builder.(builder),
+)
+
+let most_pairs : u32 := 32
+
+let {pub} parse : str -> option (list (string, string)) / alloc, fail oom :=
+  | source -> split most_pairs source nil
+
+let split :
+  u32 -> str -> list (string, string) ->
+    option (list (string, string)) / alloc, fail oom :=
+  | 0 _ _ -> none
+  | left source made -> match text.cut "&" source with
+    | some (part, rest) -> (
+      match paired part made with
+        | some more -> split (left - 1) rest more
+        | none      -> none
+    )
+    | none -> (
+      match paired source made with
+        | some more -> some (list.reverse more)
+        | none      -> none
+    )
+
+let paired :
+  str -> list (string, string) -> option (list (string, string)) / alloc, fail oom :=
+  | "" made   -> some made
+  | part made -> match text.cut "=" part with
+    | some (name, value) -> (
+      match (decoded name, decoded value) with
+        | (some key, some found) -> some (cons ((key, found), made))
+        | _                      -> none
+    )
+    | none -> (
+      match decoded part with
+        | some key -> some (cons ((key, ""), made))
+        | none     -> none
+    )
+
+let {pub} decoded : str -> option string / alloc, fail oom :=
+  | part -> (
+    let form_text := spaced part;
+    let read      := with attempt hex.problem
+      percent.text (string.view form_text);
+    match read with
+      | ok found -> some found
+      | err _    -> none
+  )
+
+// text.replace runs out of the 1 MiB heap of a Wasm call on a few thousand plus signs.
+let spaced : str -> string / alloc, fail oom :=
+  | part -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    add_spaced (str.len part + 1) 0 0 (str.bytes part) part page;
+    builder.text page
+  )
+
+let add_spaced :
+  u32 -> u32 -> u32 -> bytes -> str -> mut {r} builder ->
+    () / alloc, fail oom, state r :=
+  | 0 _ _ _ _ _ -> ()
+  | left from at data part page when at < slice.len data -> (
+    match data[at] with
+      | 43 -> (
+        builder.add (between from at part) page;
+        builder.add " " page;
+        add_spaced (left - 1) (at + 1) (at + 1) data part page
+      )
+      | _  -> add_spaced (left - 1) from (at + 1) data part page
+  )
+  | _ from _ _ part page -> builder.add (between from (str.len part) part) page
+
+let between : u32 -> u32 -> str -> str :=
+  | from to source -> match str.slice from to source with
+    | ok part -> part
+    | err _   -> ""
+
+// percent.encode copies its result for every 256 bytes, which can exhaust the same heap.
+let {pub} encoded : str -> string / alloc, fail oom :=
+  | value -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    add_encoded (str.len value) 0 (str.bytes value) page;
+    builder.text page
+  )
+
+let add_encoded :
+  u32 -> u32 -> bytes -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | 0 _ _ _ -> ()
+  | left at data page when at < slice.len data -> (
+    let byte := data[at];
+    match kept byte with
+      | true  -> builder.add_char (u32 byte) page
+      | false -> (
+        builder.add_char 37 page;
+        builder.add (hex.digit hex.upper (byte >> 4)) page;
+        builder.add (hex.digit hex.upper (byte & 15)) page
+      );
+    add_encoded (left - 1) (at + 1) data page
+  )
+  | _ _ _ _ -> ()
+
+let kept : u8 -> bool :=
+  | c when c - 65 < 26 -> true
+  | c when c - 97 < 26 -> true
+  | c when c - 48 < 10 -> true
+  | 45                 -> true
+  | 46                 -> true
+  | 95                 -> true
+  | 126                -> true
+  | _                  -> false
+
+let occurrences : str -> u32 -> ref (list (string, string)) -> u32 :=
+  | _ seen nil -> seen
+  | name seen (cons ((key, _), later)) when string.view key = name ->
+    occurrences name (seen + 1) later
+  | name seen (cons (_, later)) -> occurrences name seen later
+
+let {pub} count : str -> ref (list (string, string)) -> u32 :=
+  | name pairs -> occurrences name 0 pairs
+
+let {pub} duplicated : ref (list (string, string)) -> bool :=
+  | nil -> false
+  | (cons ((key, _), later)) -> match occurrences (string.view key) 0 later with
+    | 0 -> duplicated later
+    | _ -> true
+
+// A parameter without a value counts as absent (RFC 6749, section 3.1).
+let {pub} value_of :
+  str -> ref (list (string, string)) -> option string / alloc, fail oom :=
+  | _ nil -> none
+  | name (cons ((key, value), _)) when string.view key = name -> (
+    match str.len (string.view value) with
+      | 0 -> none
+      | _ -> some "${value}"
+  )
+  | name (cons (_, later)) -> value_of name later
+
+let {pub} has_word : str -> str -> bool :=
+  | word source -> among 64 word source
+
+let among : u32 -> str -> str -> bool :=
+  | 0 _ _ -> false
+  | left word source -> match text.cut " " source with
+    | some (first, _) when first = word -> true
+    | some (_, rest)          -> among (left - 1) word rest
+    | none when source = word -> true
+    | none -> false
+
+// A name that comes twice is taken for absent, since either value could be meant.
+let {pub} cookie : str -> str -> option string / alloc, fail oom :=
+  | name header -> cookies 64 name header none
+
+let cookies : u32 -> str -> str -> option string -> option string / alloc, fail oom :=
+  | 0 _ _ _ -> none
+  | left name header found -> match text.cut ";" header with
+    | some (part, rest) -> (
+      match crumb name part with
+        | none -> cookies (left - 1) name rest found
+        | some value -> match found with
+          | none   -> cookies (left - 1) name rest (some value)
+          | some _ -> none
+    )
+    | none -> (
+      match crumb name header with
+        | none -> found
+        | some value -> match found with
+          | none   -> some value
+          | some _ -> none
+    )
+
+let crumb : str -> str -> option string / alloc, fail oom :=
+  | name part -> match text.cut "=" (text.trim part) with
+    | some (key, value) when key = name -> some "${value}"
+    | _                                 -> none
+
+let {pub} credentials : str -> str -> option string / alloc, fail oom :=
+  | scheme header -> match text.cut " " header with
+    | some (named, value) when same_scheme 0 (str.bytes named) (str.bytes scheme) ->
+      some "${text.trim value}"
+    | _ -> none
+
+// Only the received byte is folded, so the expected name has to be in small letters.
+let same_scheme : u32 -> bytes -> bytes -> bool :=
+  | at named expected when at < slice.len named ∧ at < slice.len expected -> (
+    match (named[at] | 32) - expected[at] with
+      | 0 -> same_scheme (at + 1) named expected
+      | _ -> false
+  )
+  | _ named expected -> decide_bool (slice.len named = slice.len expected)
+
+let {pub} basic : str -> option (string, string) / alloc, fail oom :=
+  | header -> match credentials "basic" header with
+    | none -> none
+    | some signs -> match from_base64 base64.standard (string.view signs) with
+      | none -> none
+      | some pair -> match text.cut ":" (string.view pair) with
+        | none -> none
+        | some (id, secret) -> match (decoded id, decoded secret) with
+          | (some client, some word) -> some (client, word)
+          | _                        -> none
+
+let {pub} from_base64 : base64.form -> str -> option string / alloc :=
+  | form signs -> (
+    let read := with attempt base64.problem
+      base64.text form signs;
+    match read with
+      | ok found -> some found
+      | err _    -> none
+  )
+
+let {pub} spelled : u32 -> u32 -> bool -> str -> bool :=
+  | low high dotted input when low ≤ str.len input ∧ str.len input ≤ high ->
+    all_spelled dotted 0 (str.bytes input)
+  | _ _ _ _ -> false
+
+let all_spelled : bool -> u32 -> bytes -> bool :=
+  | dotted at data when at < slice.len data -> (
+    match (dotted, data[at]) with
+      | (_, c) when c - 65 < 26 -> all_spelled dotted (at + 1) data
+      | (_, c) when c - 97 < 26 -> all_spelled dotted (at + 1) data
+      | (_, c) when c - 48 < 10 -> all_spelled dotted (at + 1) data
+      | (_, 45)                 -> all_spelled dotted (at + 1) data
+      | (_, 95)                 -> all_spelled dotted (at + 1) data
+      | (true, 46)              -> all_spelled dotted (at + 1) data
+      | (true, 126)             -> all_spelled dotted (at + 1) data
+      | _                       -> false
+  )
+  | _ _ _ -> true
+
+let {pub} is_form : str -> bool :=
+  | header -> (
+    let named := match text.cut ";" header with
+      | some (first, _) -> text.trim first
+      | none            -> text.trim header;
+    same_scheme 0 (str.bytes named) (str.bytes "application/x-www-form-urlencoded")
+  )
