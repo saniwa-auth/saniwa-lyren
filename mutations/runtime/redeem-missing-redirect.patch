@@ -1,11 +1,11 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -44,7 +44,7 @@
-   | m s u v t -> match m with
-     | different_client -> reject_grant
-     | same_client -> match u with
--      | redirect_missing -> reject_request
-+      | redirect_missing -> redeem
-       | redirect_mismatch -> (match v with
-         | verifier_unpaired -> reject_request
-         | verifier_mismatch -> reject_grant
+@@ -46,7 +46,7 @@
+     | client_accepted -> match m with
+       | different_client -> reject_grant
+       | same_client -> match u with
+-        | redirect_missing -> reject_request
++        | redirect_missing -> redeem
+         | redirect_mismatch -> (match v with
+           | verifier_unpaired -> reject_request
+           | verifier_mismatch -> reject_grant

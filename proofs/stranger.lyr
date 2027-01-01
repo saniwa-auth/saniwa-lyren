@@ -4,10 +4,9 @@ let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
 let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(
-  authenticated, check_redirect, client_authentication, client_match, code_redeemed,
-  code_unused, decide,
-  different_client, redeem, redemption, redirect_check, report_replay, same_client, timeliness,
-  unauthenticated, public_client, verifier_check,
+  check_redirect, client_accepted, client_check, client_match, client_rejected, code_redeemed,
+  code_unused, decide, different_client, redeem, redemption, redirect_check, report_replay,
+  same_client, timeliness, verifier_check,
 )
 let env.model.(
   absent, code_state, exchange_code, grant, no_event, outcome, presentation, spent, unused, used,
@@ -15,7 +14,10 @@ let env.model.(
 )
 let env.rules.(exchange_with, judge, match_client, replay_of, rule, timeliness_at)
 let env.history.(world)
-let env.reachable.(absurd, answer_cases, one_not_zero, present_cases, used_never_redeems, verifier_for)
+let env.reachable.(
+  absurd, answer_cases, client_for, one_not_zero, present_cases, used_never_redeems,
+  verifier_for,
+)
 
 let {pub} match_other : forall (x y : nat) -> (x = y -> 1 <= 0) -> match_client x y = different_client :=
   opaque
@@ -35,42 +37,36 @@ let redeem_rank : redemption -> nat :=
 let replay_rank : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 0 1 0 0 0 d
 let {pub} other_unused_never_redeems :
-  forall (a : client_authentication) (u : redirect_check) (v : verifier_check) (t : timeliness) ->
-    decide a different_client code_unused u v t = redeem -> 1 <= 0 :=
+  forall (c : client_check) (u : redirect_check) (v : verifier_check) (t : timeliness) ->
+    decide c different_client code_unused u v t = redeem -> 1 <= 0 :=
   opaque
-    | a u v t ->
+    | c u v t ->
       elim (
-        | (a0 : client_authentication) ->
-          decide a0 different_client code_unused u v t = redeem -> 1 <= 0
+        | (c0 : client_check) ->
+          decide c0 different_client code_unused u v t = redeem -> 1 <= 0
       ) (
-        | (p : decide authenticated different_client code_unused u v t = redeem) ->
+        | (p : decide client_accepted different_client code_unused u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
       ) (
-        | (p : decide public_client different_client code_unused u v t = redeem) ->
+        | (p : decide client_rejected different_client code_unused u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
-      ) (
-        | (p : decide unauthenticated different_client code_unused u v t = redeem) ->
-          one_not_zero (symm (cong redeem_rank p))
-      ) a
+      ) c
 
 let {pub} rejecting_never_reports :
-  forall (a : client_authentication) (u : redirect_check) (v : verifier_check) (t : timeliness) ->
-    decide a different_client code_redeemed u v t = report_replay -> 1 <= 0 :=
+  forall (c : client_check) (u : redirect_check) (v : verifier_check) (t : timeliness) ->
+    decide c different_client code_redeemed u v t = report_replay -> 1 <= 0 :=
   opaque
-    | a u v t ->
+    | c u v t ->
       elim (
-        | (a0 : client_authentication) ->
-          decide a0 different_client code_redeemed u v t = report_replay -> 1 <= 0
+        | (c0 : client_check) ->
+          decide c0 different_client code_redeemed u v t = report_replay -> 1 <= 0
       ) (
-        | (p : decide authenticated different_client code_redeemed u v t = report_replay) ->
+        | (p : decide client_accepted different_client code_redeemed u v t = report_replay) ->
           one_not_zero (symm (cong replay_rank p))
       ) (
-        | (p : decide public_client different_client code_redeemed u v t = report_replay) ->
+        | (p : decide client_rejected different_client code_redeemed u v t = report_replay) ->
           one_not_zero (symm (cong replay_rank p))
-      ) (
-        | (p : decide unauthenticated different_client code_redeemed u v t = report_replay) ->
-          one_not_zero (symm (cong replay_rank p))
-      ) a
+      ) c
 
 let {pub} code_grant : type 0 := (
   | nobody
@@ -102,14 +98,14 @@ let {pub} stranger_rule :
             (
               | (d : judge w.current.clock p held code_unused = redeem) ->
                 absurd (goal (exchange_with w.current p held)) (
-                  other_unused_never_redeems p.authentication
+                  other_unused_never_redeems (client_for held p)
                     (check_redirect held.version p.redirect) (verifier_for held p)
                     (timeliness_at w.current.clock held.expires_at) (
                     trans (
                       symm (
                         cong (
                           | (m : client_match) ->
-                            decide p.authentication m code_unused (
+                            decide (client_for held p) m code_unused (
                               check_redirect held.version p.redirect
                             ) (verifier_for held p) (
                               timeliness_at w.current.clock held.expires_at
@@ -138,7 +134,7 @@ let {pub} stranger_rule :
             (
               | (d : judge w.current.clock p s.granted code_redeemed = redeem) ->
                 absurd (goal (exchange_with w.current p s.granted)) (
-                  used_never_redeems p.authentication (
+                  used_never_redeems (client_for s.granted p) (
                     match_client p.client s.granted.client
                   ) (check_redirect s.granted.version p.redirect) (verifier_for s.granted p) (
                     timeliness_at w.current.clock s.granted.expires_at
@@ -148,14 +144,14 @@ let {pub} stranger_rule :
             (
               | (d : judge w.current.clock p s.granted code_redeemed = report_replay) ->
                 absurd (goal (replay_of p (used s))) (
-                  rejecting_never_reports p.authentication
+                  rejecting_never_reports (client_for s.granted p)
                     (check_redirect s.granted.version p.redirect) (verifier_for s.granted p)
                     (timeliness_at w.current.clock s.granted.expires_at) (
                     trans (
                       symm (
                         cong (
                           | (m : client_match) ->
-                            decide p.authentication m code_redeemed (
+                            decide (client_for s.granted p) m code_redeemed (
                               check_redirect s.granted.version p.redirect
                             ) (verifier_for s.granted p) (
                               timeliness_at w.current.clock s.granted.expires_at

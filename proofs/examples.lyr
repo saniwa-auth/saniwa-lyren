@@ -1,10 +1,10 @@
 let env.core.proof.(refl)
 let env.redemption.(
-  authenticated, different_redirect_uri, no_redirect_uri, no_verifier, oauth_2_0, oauth_2_1,
-  public_client, same_redirect_uri, unauthenticated, verifier_differs, verifier_matches,
-  with_challenge, without_challenge,
+  authenticated, confidential, different_redirect_uri, no_credentials, no_redirect_uri,
+  no_verifier, oauth_2_0, oauth_2_1, public, same_redirect_uri, unauthenticated, verifier_differs,
+  verifier_matches, with_challenge, without_challenge,
 )
-let env.issue.(confidential, public, with_nonce, without_nonce)
+let env.issue.(with_nonce, without_nonce)
 let env.model.(
   accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial,
   invalid_client, invalid_grant, invalid_request, issue_code, no_event, happened, replay_detected, revoked, token_of,
@@ -80,7 +80,8 @@ let {pub} valid_exchange_is_accepted :
       code_exchanged (
         code := 0,
         granted := (
-          client := 1, expires_at := 2, version := oauth_2_1, challenge := with_challenge
+          client := 1, expires_at := 2, version := oauth_2_1, challenge := with_challenge,
+          kind := confidential
         ),
         token := 1
       )
@@ -166,15 +167,15 @@ let without_verifier : command :=
     redirect := same_redirect_uri, verifier := no_verifier
   )
 
-let by_public_client : command :=
+let without_credentials : command :=
   exchange_code (
-    code := 0, client := 1, token := 1, authentication := public_client,
+    code := 0, client := 1, token := 1, authentication := no_credentials,
     redirect := same_redirect_uri, verifier := verifier_matches
   )
 
-let by_public_client_without_verifier : command :=
+let without_credentials_or_verifier : command :=
   exchange_code (
-    code := 0, client := 1, token := 1, authentication := public_client,
+    code := 0, client := 1, token := 1, authentication := no_credentials,
     redirect := same_redirect_uri, verifier := no_verifier
   )
 
@@ -190,13 +191,29 @@ let {pub} missing_verifier_is_invalid_request :
   rule (run start issue).current without_verifier =
     (reply := invalid_request, outcome := no_event) := opaque refl
 
-let {pub} public_client_is_accepted_with_pkce :
-  (rule (run start issue).current by_public_client).reply = accepted := opaque refl
+let issue_to_public_client : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := public, nonce := without_nonce
+  )
 
-let {pub} public_client_without_pkce_is_invalid_request :
-  rule (run start issue_without_challenge).current by_public_client_without_verifier =
+let {pub} public_client_with_pkce_is_accepted :
+  (rule (run start issue_to_public_client).current without_credentials).reply = accepted :=
+  opaque refl
+
+let {pub} public_client_without_verifier_is_invalid_request :
+  rule (run start issue_to_public_client).current without_credentials_or_verifier =
     (reply := invalid_request, outcome := no_event) := opaque refl
 
 let {pub} public_client_replay_revokes :
-  (run (run (run start issue) by_public_client) by_public_client).current.tokens 1 =
+  (run (run (run start issue_to_public_client) without_credentials) without_credentials)
+    .current.tokens 1 =
     token_of (code := 0, client := 1, status := revoked) := opaque refl
+
+let {pub} confidential_client_without_credentials_is_invalid_client :
+  rule (run start issue).current without_credentials =
+    (reply := invalid_client, outcome := no_event) := opaque refl
+
+let {pub} confidential_client_without_pkce_or_credentials_is_invalid_client :
+  rule (run start issue_without_challenge).current without_credentials_or_verifier =
+    (reply := invalid_client, outcome := no_event) := opaque refl

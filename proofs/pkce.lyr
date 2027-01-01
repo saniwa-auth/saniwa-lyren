@@ -3,14 +3,14 @@ let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
 let env.redemption.(
-  authenticated, check_absent_pair, check_verifier, client_authentication, code_challenge,
-  no_verifier, oauth_2_0, oauth_2_1, oauth_version, public_client, unauthenticated,
-  verifier_allowed, verifier_check, verifier_differs, verifier_match, verifier_matches,
-  verifier_mismatch, verifier_unpaired, with_challenge, without_challenge,
+  check_absent_pair, check_verifier, client_kind, code_challenge, confidential, no_verifier,
+  oauth_2_0, oauth_2_1, oauth_version, public, verifier_allowed, verifier_check, verifier_differs,
+  verifier_match, verifier_matches, verifier_mismatch, verifier_unpaired, with_challenge,
+  without_challenge,
 )
 let env.issue.(
-  challenge_missing, check_issue, client_kind, confidential, issue_allowed, issue_check,
-  nonce_presence, public, with_nonce, without_nonce,
+  challenge_missing, check_issue, issue_allowed, issue_check, nonce_presence, with_nonce,
+  without_nonce,
 )
 let env.model.(invalid_request, issuance, issue_code, no_event, state)
 let env.rules.(issue_at, issue_checked, numbered, rule)
@@ -23,80 +23,80 @@ let issue_rank : issue_check -> nat :=
   | c -> elim (| (y : issue_check) -> nat) 0 1 c
 
 let {pub} differs_mismatches :
-  forall (o : oauth_version) (a : client_authentication) (c : code_challenge)
+  forall (o : oauth_version) (k : client_kind) (c : code_challenge)
     (v : verifier_match) -> c = with_challenge -> v = verifier_differs ->
-    check_verifier o a c v = verifier_mismatch :=
+    check_verifier o k c v = verifier_mismatch :=
   opaque
-    | o a c v challenged differs ->
-      trans (cong (| (x : code_challenge) -> check_verifier o a x v) challenged) (
-        cong (| (y : verifier_match) -> check_verifier o a with_challenge y) differs
+    | o k c v challenged differs ->
+      trans (cong (| (x : code_challenge) -> check_verifier o k x v) challenged) (
+        cong (| (y : verifier_match) -> check_verifier o k with_challenge y) differs
       )
 
 let {pub} differs_never_allowed :
-  forall (o : oauth_version) (a : client_authentication) (c : code_challenge)
+  forall (o : oauth_version) (k : client_kind) (c : code_challenge)
     (v : verifier_match) -> v = verifier_differs ->
-    check_verifier o a c v = verifier_allowed -> 1 <= 0 :=
+    check_verifier o k c v = verifier_allowed -> 1 <= 0 :=
   opaque
-    | o a c v differs allowed ->
+    | o k c v differs allowed ->
       elim (
-        | (x : code_challenge) -> check_verifier o a x verifier_differs = verifier_allowed ->
+        | (x : code_challenge) -> check_verifier o k x verifier_differs = verifier_allowed ->
           1 <= 0
       ) (
-        | (q : check_verifier o a with_challenge verifier_differs = verifier_allowed) ->
+        | (q : check_verifier o k with_challenge verifier_differs = verifier_allowed) ->
           one_not_zero (cong verifier_rank q)
       ) (
-        | (q : check_verifier o a without_challenge verifier_differs = verifier_allowed) ->
+        | (q : check_verifier o k without_challenge verifier_differs = verifier_allowed) ->
           one_not_zero (cong verifier_rank q)
       ) c (
-        trans (symm (cong (| (y : verifier_match) -> check_verifier o a c y) differs)) allowed
+        trans (symm (cong (| (y : verifier_match) -> check_verifier o k c y) differs)) allowed
       )
 
 let {pub} challenge_needs_verifier :
-  forall (o : oauth_version) (a : client_authentication) ->
-    check_verifier o a with_challenge no_verifier = verifier_unpaired :=
+  forall (o : oauth_version) (k : client_kind) ->
+    check_verifier o k with_challenge no_verifier = verifier_unpaired :=
   opaque
-    | o a -> refl
+    | o k -> refl
 
 let {pub} verifier_needs_challenge :
-  forall (o : oauth_version) (a : client_authentication) (v : verifier_match) ->
+  forall (o : oauth_version) (k : client_kind) (v : verifier_match) ->
     (v = no_verifier -> 1 <= 0) ->
-    check_verifier o a without_challenge v = verifier_unpaired :=
+    check_verifier o k without_challenge v = verifier_unpaired :=
   opaque
-    | o a v ->
+    | o k v ->
       elim (
         | (y : verifier_match) -> (y = no_verifier -> 1 <= 0) ->
-          check_verifier o a without_challenge y = verifier_unpaired
+          check_verifier o k without_challenge y = verifier_unpaired
       ) (
         | (sent : verifier_matches = no_verifier -> 1 <= 0) -> refl
       ) (
         | (sent : verifier_differs = no_verifier -> 1 <= 0) -> refl
       ) (
         | (sent : no_verifier = no_verifier -> 1 <= 0) ->
-          absurd (check_verifier o a without_challenge no_verifier = verifier_unpaired) (
+          absurd (check_verifier o k without_challenge no_verifier = verifier_unpaired) (
             sent refl
           )
       ) v
 
 let {pub} oauth_2_1_requires_pkce :
-  forall (a : client_authentication) (c : code_challenge) ->
-    check_verifier oauth_2_1 a c no_verifier = verifier_unpaired :=
+  forall (k : client_kind) (c : code_challenge) ->
+    check_verifier oauth_2_1 k c no_verifier = verifier_unpaired :=
   opaque
-    | a c ->
+    | k c ->
       elim (
-        | (x : code_challenge) -> check_verifier oauth_2_1 a x no_verifier = verifier_unpaired
+        | (x : code_challenge) -> check_verifier oauth_2_1 k x no_verifier = verifier_unpaired
       ) refl refl c
 
 let {pub} public_client_requires_pkce :
   forall (o : oauth_version) (c : code_challenge) ->
-    check_verifier o public_client c no_verifier = verifier_unpaired :=
+    check_verifier o public c no_verifier = verifier_unpaired :=
   opaque
     | o c ->
       elim (
-        | (x : code_challenge) -> check_verifier o public_client x no_verifier = verifier_unpaired
+        | (x : code_challenge) -> check_verifier o public x no_verifier = verifier_unpaired
       ) refl (
         elim (
           | (y : oauth_version) ->
-            check_verifier y public_client without_challenge no_verifier = verifier_unpaired
+            check_verifier y public without_challenge no_verifier = verifier_unpaired
         ) refl refl o
       ) c
 

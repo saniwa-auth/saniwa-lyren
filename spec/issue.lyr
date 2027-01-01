@@ -1,11 +1,6 @@
 let env.core.proof.(elim)
 let env.core.universe.(type)
-let env.redemption.(code_challenge, oauth_version)
-
-let {pub} client_kind : type 0 := (
-  | confidential
-  | public
-)
+let env.redemption.(client_kind, code_challenge, oauth_version)
 
 let {pub} nonce_presence : type 0 := (
   | with_nonce

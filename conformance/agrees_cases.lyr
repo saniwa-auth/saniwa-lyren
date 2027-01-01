@@ -1,18 +1,18 @@
 let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.redemption.(
-  authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  different_client, expired, in_time, public_client, redemption, redirect_allowed,
-  redirect_check, redirect_mismatch, redirect_missing, same_client, timeliness,
-  unauthenticated, verifier_allowed, verifier_check, verifier_mismatch, verifier_unpaired,
+  client_accepted, client_check, client_match, client_rejected, code_redeemed, code_status,
+  code_unused, different_client, expired, in_time, redemption, redirect_allowed, redirect_check,
+  redirect_mismatch, redirect_missing, same_client, timeliness, verifier_allowed, verifier_check,
+  verifier_mismatch, verifier_unpaired,
 )
 
 // The goals are variables here, so that each case split stays within checker capacity.
-let {pub} by_authentication :
-  forall (goal : client_authentication -> type 0) -> goal authenticated -> goal public_client ->
-    goal unauthenticated -> forall (x : client_authentication) -> goal x :=
+let {pub} by_check :
+  forall (goal : client_check -> type 0) -> goal client_accepted -> goal client_rejected ->
+    forall (x : client_check) -> goal x :=
   opaque
-    | goal one two three x -> elim (| (y : client_authentication) -> goal y) one two three x
+    | goal one two x -> elim (| (y : client_check) -> goal y) one two x
 
 let {pub} by_client :
   forall (goal : client_match -> type 0) -> goal same_client -> goal different_client ->

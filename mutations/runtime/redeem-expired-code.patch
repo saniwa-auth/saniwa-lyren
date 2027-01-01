@@ -1,11 +1,8 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -56,7 +56,7 @@
-           | code_redeemed -> report_replay
-           | code_unused -> match t with
-             | in_time -> redeem
--            | expired -> reject_grant
-+            | expired -> redeem
- 
- let {pub} decide :
-   client_authentication -> client_match -> code_status -> redirect_check ->
+@@ -58,4 +58,4 @@
+             | code_redeemed -> report_replay
+             | code_unused -> match t with
+               | in_time -> redeem
+-              | expired -> reject_grant
++              | expired -> redeem

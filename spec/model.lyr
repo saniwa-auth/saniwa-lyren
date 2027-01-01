@@ -1,16 +1,17 @@
 let env.core.num.(nat)
 let env.core.universe.(type)
 let env.redemption.(
-  client_authentication, code_challenge, oauth_version, redirect_match, verifier_match,
+  client_authentication, client_kind, code_challenge, oauth_version, redirect_match, verifier_match,
 )
-let env.issue.(client_kind, nonce_presence)
+let env.issue.(nonce_presence)
 
-// The version is the one registered when the code was issued, so a later change of the registration does not affect the code.
+// The version and the kind are those registered when the code was issued, so a later change of the registration does not affect the code.
 let {pub} grant : type 0 := (
   client : nat,
   expires_at : nat,
   version : oauth_version,
-  challenge : code_challenge
+  challenge : code_challenge,
+  kind : client_kind
 )
 
 let {pub} spent : type 0 := (granted : grant, token : nat)

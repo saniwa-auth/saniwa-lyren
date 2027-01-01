@@ -1,11 +1,11 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -108,7 +108,7 @@
+@@ -135,7 +135,7 @@
      ) (
        elim (| (v0 : verifier_match) -> verifier_check) (
          // draft-ietf-oauth-v2-1-18 section 3.2.4: a code_verifier without a code_challenge is invalid_request.
 -        verifier_unpaired
 +        verifier_allowed
-       ) verifier_unpaired (check_absent_pair o a) v
+       ) verifier_unpaired (check_absent_pair o k) v
      ) c
  

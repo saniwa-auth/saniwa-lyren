@@ -1,104 +1,77 @@
 let env.core.proof.(refl)
 let env.core.universe.(type)
 let env.redemption.(
-  authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  decide, different_client, public_client, redirect_check, same_client, timeliness,
-  unauthenticated, verifier_check,
+  client_accepted, client_check, client_match, client_rejected, code_redeemed, code_status,
+  code_unused, decide, different_client, redirect_check, same_client, timeliness, verifier_check,
 )
 let env.observed.(observed)
-let env.agrees_cases.(by_authentication, by_client, by_status, by_rest)
+let env.agrees_cases.(by_check, by_client, by_status, by_rest)
 
-let row : client_authentication -> client_match -> code_status -> type 0 :=
-  | a m s ->
+let row : client_check -> client_match -> code_status -> type 0 :=
+  | c m s ->
     forall (u : redirect_check) (v : verifier_check) (t : timeliness) ->
-      decide a m s u v t = observed a m s u v t
+      decide c m s u v t = observed c m s u v t
 
-let agree_row : forall (a : client_authentication) (m : client_match) (s : code_status) ->
-  row a m s :=
+let agree_row : forall (c : client_check) (m : client_match) (s : code_status) ->
+  row c m s :=
   opaque
-    | a m s ->
-      by_authentication (| (a0 : client_authentication) -> row a0 m s) (
-        by_client (| (m0 : client_match) -> row authenticated m0 s) (
-          by_status (| (s0 : code_status) -> row authenticated same_client s0) (
-            by_rest (decide authenticated same_client code_unused)
-              (observed authenticated same_client code_unused)
+    | c m s ->
+      by_check (| (c0 : client_check) -> row c0 m s) (
+        by_client (| (m0 : client_match) -> row client_accepted m0 s) (
+          by_status (| (s0 : code_status) -> row client_accepted same_client s0) (
+            by_rest (decide client_accepted same_client code_unused)
+              (observed client_accepted same_client code_unused)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) (
-            by_rest (decide authenticated same_client code_redeemed)
-              (observed authenticated same_client code_redeemed)
+            by_rest (decide client_accepted same_client code_redeemed)
+              (observed client_accepted same_client code_redeemed)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) s
         ) (
-          by_status (| (s0 : code_status) -> row authenticated different_client s0) (
-            by_rest (decide authenticated different_client code_unused)
-              (observed authenticated different_client code_unused)
+          by_status (| (s0 : code_status) -> row client_accepted different_client s0) (
+            by_rest (decide client_accepted different_client code_unused)
+              (observed client_accepted different_client code_unused)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) (
-            by_rest (decide authenticated different_client code_redeemed)
-              (observed authenticated different_client code_redeemed)
+            by_rest (decide client_accepted different_client code_redeemed)
+              (observed client_accepted different_client code_redeemed)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) s
         ) m
       ) (
-        by_client (| (m0 : client_match) -> row public_client m0 s) (
-          by_status (| (s0 : code_status) -> row public_client same_client s0) (
-            by_rest (decide public_client same_client code_unused)
-              (observed public_client same_client code_unused)
+        by_client (| (m0 : client_match) -> row client_rejected m0 s) (
+          by_status (| (s0 : code_status) -> row client_rejected same_client s0) (
+            by_rest (decide client_rejected same_client code_unused)
+              (observed client_rejected same_client code_unused)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) (
-            by_rest (decide public_client same_client code_redeemed)
-              (observed public_client same_client code_redeemed)
+            by_rest (decide client_rejected same_client code_redeemed)
+              (observed client_rejected same_client code_redeemed)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) s
         ) (
-          by_status (| (s0 : code_status) -> row public_client different_client s0) (
-            by_rest (decide public_client different_client code_unused)
-              (observed public_client different_client code_unused)
+          by_status (| (s0 : code_status) -> row client_rejected different_client s0) (
+            by_rest (decide client_rejected different_client code_unused)
+              (observed client_rejected different_client code_unused)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) (
-            by_rest (decide public_client different_client code_redeemed)
-              (observed public_client different_client code_redeemed)
+            by_rest (decide client_rejected different_client code_redeemed)
+              (observed client_rejected different_client code_redeemed)
               refl refl refl refl refl refl refl refl refl
               refl refl refl refl refl refl refl refl refl
           ) s
         ) m
-      ) (
-        by_client (| (m0 : client_match) -> row unauthenticated m0 s) (
-          by_status (| (s0 : code_status) -> row unauthenticated same_client s0) (
-            by_rest (decide unauthenticated same_client code_unused)
-              (observed unauthenticated same_client code_unused)
-              refl refl refl refl refl refl refl refl refl
-              refl refl refl refl refl refl refl refl refl
-          ) (
-            by_rest (decide unauthenticated same_client code_redeemed)
-              (observed unauthenticated same_client code_redeemed)
-              refl refl refl refl refl refl refl refl refl
-              refl refl refl refl refl refl refl refl refl
-          ) s
-        ) (
-          by_status (| (s0 : code_status) -> row unauthenticated different_client s0) (
-            by_rest (decide unauthenticated different_client code_unused)
-              (observed unauthenticated different_client code_unused)
-              refl refl refl refl refl refl refl refl refl
-              refl refl refl refl refl refl refl refl refl
-          ) (
-            by_rest (decide unauthenticated different_client code_redeemed)
-              (observed unauthenticated different_client code_redeemed)
-              refl refl refl refl refl refl refl refl refl
-              refl refl refl refl refl refl refl refl refl
-          ) s
-        ) m
-      ) a
+      ) c
 
 let {pub} agrees :
-  forall (a : client_authentication) (m : client_match) (s : code_status) (u : redirect_check)
-    (v : verifier_check) (t : timeliness) -> decide a m s u v t = observed a m s u v t :=
+  forall (c : client_check) (m : client_match) (s : code_status) (u : redirect_check)
+    (v : verifier_check) (t : timeliness) -> decide c m s u v t = observed c m s u v t :=
   opaque
-    | a m s u v t -> agree_row a m s u v t
+    | c m s u v t -> agree_row c m s u v t

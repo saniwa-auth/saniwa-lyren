@@ -1,8 +1,8 @@
 let env.core.proof.(refl)
 let env.redemption.(
-  authenticated, oauth_2_1, same_redirect_uri, verifier_differs, verifier_matches, with_challenge,
+  authenticated, confidential, oauth_2_1, same_redirect_uri, verifier_differs, verifier_matches, with_challenge,
 )
-let env.issue.(confidential, without_nonce)
+let env.issue.(without_nonce)
 let env.model.(command, exchange_code, issue_code, revoked, token_of)
 let env.history.(run, start, world)
 

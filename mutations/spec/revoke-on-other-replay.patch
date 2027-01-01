@@ -1,11 +1,11 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -148,7 +148,7 @@
-       ) u
+@@ -177,7 +177,7 @@
+         ) u
+       ) (
+         // RFC 6749 section 4.1.3: only the client that received the code can redeem it. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.
+-        reject_grant
++        elim (| (s1 : code_status) -> redemption) reject_grant report_replay s
+       ) m
      ) (
-       // RFC 6749 section 4.1.3: only the client that received the code can redeem it. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.
--      reject_grant
-+      elim (| (s1 : code_status) -> redemption) reject_grant report_replay s
-     ) m
- 
- let {pub} decide :
+       // RFC 6749 section 5.2: failed client authentication is reported as invalid_client.

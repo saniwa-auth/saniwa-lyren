@@ -1,11 +1,11 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -125,7 +125,7 @@
-             ) t
+@@ -154,7 +154,7 @@
+               ) t
+             ) (
+               // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
+-              report_replay
++              redeem
+             ) s
            ) (
-             // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
--            report_replay
-+            redeem
-           ) s
-         ) (
-           // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.
+             // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.

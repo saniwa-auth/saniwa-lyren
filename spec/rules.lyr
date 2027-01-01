@@ -3,7 +3,7 @@ let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(
-  check_redirect, check_verifier, client_authentication, client_match, code_redeemed, code_status, code_unused, decide,
+  check_client, check_redirect, check_verifier, client_authentication, client_match, code_redeemed, code_status, code_unused, decide,
   different_client, expired, in_time, redemption, same_client, timeliness,
 )
 let env.issue.(check_issue, issue_check)
@@ -33,11 +33,11 @@ let {pub} timeliness_at : nat -> nat -> timeliness :=
 let {pub} judge :
   nat -> presentation -> grant -> code_status -> redemption :=
   | now p held s ->
-    decide p.authentication (match_client p.client held.client) s (
-      check_redirect held.version p.redirect
-    ) (check_verifier held.version p.authentication held.challenge p.verifier) (
-      timeliness_at now held.expires_at
-    )
+    decide (check_client (match_client p.client held.client) held.kind p.authentication) (
+      match_client p.client held.client
+    ) s (check_redirect held.version p.redirect) (
+      check_verifier held.version held.kind held.challenge p.verifier
+    ) (timeliness_at now held.expires_at)
 
 // The host chooses the token number, so the model has to refuse a number already in use.
 let {pub} exchange_with : state -> presentation -> grant -> outcome :=

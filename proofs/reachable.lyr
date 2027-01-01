@@ -5,10 +5,10 @@ let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
 let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(
-  check_redirect, check_verifier, client_authentication, client_match, code_redeemed, code_unused,
-  decide, decide_identified, different_client, redeem, redemption, redirect_allowed,
-  redirect_check, redirect_mismatch, redirect_missing, reject_client, reject_grant,
-  reject_request, report_replay, same_client, timeliness, unauthenticated, verifier_allowed,
+  check_client, check_redirect, check_verifier, client_accepted, client_check, client_match,
+  client_rejected, code_redeemed, code_unused, decide, different_client, redeem, redemption,
+  redirect_allowed, redirect_check, redirect_mismatch, redirect_missing, reject_client,
+  reject_grant, reject_request, report_replay, same_client, timeliness, verifier_allowed,
   verifier_check, verifier_mismatch, verifier_unpaired,
 )
 let env.issue.(challenge_missing, check_issue, issue_allowed, issue_check)
@@ -154,7 +154,8 @@ let {pub} granted_by : issuance -> grant :=
     client := i.client,
     expires_at := i.expires_at,
     version := i.version,
-    challenge := i.challenge
+    challenge := i.challenge,
+    kind := i.kind
   )
 
 let {pub} keeps_issue :
@@ -535,69 +536,72 @@ let {pub} present_cases :
 let redeem_rank : redemption -> nat :=
   | d -> elim (| (y : redemption) -> nat) 1 0 0 0 0 d
 
-let used_never_redeems_identified :
+let used_never_redeems_accepted :
   forall (m : client_match) (u : redirect_check) (v : verifier_check) (t : timeliness) ->
-    decide_identified m code_redeemed u v t = redeem -> 1 <= 0 :=
+    decide client_accepted m code_redeemed u v t = redeem -> 1 <= 0 :=
   opaque
     | m u v t ->
       elim (
-        | (m0 : client_match) -> decide_identified m0 code_redeemed u v t = redeem -> 1 <= 0
+        | (m0 : client_match) -> decide client_accepted m0 code_redeemed u v t = redeem -> 1 <= 0
       ) (
         elim (
           | (u0 : redirect_check) ->
-            decide_identified same_client code_redeemed u0 v t = redeem -> 1 <= 0
+            decide client_accepted same_client code_redeemed u0 v t = redeem -> 1 <= 0
         ) (
           elim (
             | (v0 : verifier_check) ->
-              decide_identified same_client code_redeemed redirect_allowed v0 t = redeem -> 1 <= 0
+              decide client_accepted same_client code_redeemed redirect_allowed v0 t = redeem -> 1 <= 0
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_allowed verifier_allowed t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_allowed verifier_allowed t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_allowed verifier_mismatch t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_allowed verifier_mismatch t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_allowed verifier_unpaired t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_allowed verifier_unpaired t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) v
         ) (
           elim (
             | (v0 : verifier_check) ->
-              decide_identified same_client code_redeemed redirect_mismatch v0 t = redeem -> 1 <= 0
+              decide client_accepted same_client code_redeemed redirect_mismatch v0 t = redeem -> 1 <= 0
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_mismatch verifier_allowed t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_mismatch verifier_allowed t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_mismatch verifier_mismatch t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_mismatch verifier_mismatch t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) (
-            | (p : decide_identified same_client code_redeemed redirect_mismatch verifier_unpaired t = redeem) ->
+            | (p : decide client_accepted same_client code_redeemed redirect_mismatch verifier_unpaired t = redeem) ->
               one_not_zero (symm (cong redeem_rank p))
           ) v
         ) (
-          | (p : decide_identified same_client code_redeemed redirect_missing v t = redeem) ->
+          | (p : decide client_accepted same_client code_redeemed redirect_missing v t = redeem) ->
             one_not_zero (symm (cong redeem_rank p))
         ) u
       ) (
-        | (p : decide_identified different_client code_redeemed u v t = redeem) ->
+        | (p : decide client_accepted different_client code_redeemed u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
       ) m
 
 let {pub} used_never_redeems :
-  forall (a : client_authentication) (m : client_match) (u : redirect_check)
+  forall (c : client_check) (m : client_match) (u : redirect_check)
     (v : verifier_check) (t : timeliness) ->
-    decide a m code_redeemed u v t = redeem -> 1 <= 0 :=
+    decide c m code_redeemed u v t = redeem -> 1 <= 0 :=
   opaque
-    | a m u v t ->
+    | c m u v t ->
       elim (
-        | (a0 : client_authentication) -> decide a0 m code_redeemed u v t = redeem -> 1 <= 0
-      ) (used_never_redeems_identified m u v t) (used_never_redeems_identified m u v t) (
-        | (p : decide unauthenticated m code_redeemed u v t = redeem) ->
+        | (c0 : client_check) -> decide c0 m code_redeemed u v t = redeem -> 1 <= 0
+      ) (used_never_redeems_accepted m u v t) (
+        | (p : decide client_rejected m code_redeemed u v t = redeem) ->
           one_not_zero (symm (cong redeem_rank p))
-      ) a
+      ) c
+
+let {pub} client_for : grant -> presentation -> client_check :=
+  | g p -> check_client (match_client p.client g.client) g.kind p.authentication
 
 let {pub} verifier_for : grant -> presentation -> verifier_check :=
-  | g p -> check_verifier g.version p.authentication g.challenge p.verifier
+  | g p -> check_verifier g.version g.kind g.challenge p.verifier
 
 let sound_issue :
   forall (w : state) (i : issuance) (x : code_state) -> x = w.codes i.code ->
@@ -648,7 +652,9 @@ let sound_present :
             (
               | (d : judge w.clock p s.granted code_redeemed = redeem) ->
                 absurd (all_of (allowed w) (exchange_with w p s.granted)) (
-                  used_never_redeems p.authentication (match_client p.client s.granted.client)
+                  used_never_redeems (client_for s.granted p) (
+                    match_client p.client s.granted.client
+                  )
                     (check_redirect s.granted.version p.redirect) (verifier_for s.granted p)
                     (timeliness_at w.clock s.granted.expires_at) d
                 )

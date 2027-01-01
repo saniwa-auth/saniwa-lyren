@@ -1,6 +1,6 @@
 --- a/spec/apply.lyr
 +++ b/spec/apply.lyr
-@@ -39,7 +39,7 @@
+@@ -40,7 +40,7 @@
        | (r : replay_record) -> (
          clock := w.clock,
          codes := w.codes,
