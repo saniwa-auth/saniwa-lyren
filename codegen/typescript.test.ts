@@ -233,7 +233,7 @@ test("generated code matches on a computed value", () => {
 test("generated code names the unknown value of an object", () => {
   assert.throws(
     () => Reflect.apply(pick, undefined, [{ kind: "surprise" }, "left"]),
-    /TypeError: unexpected value: {"kind":"surprise"}/,
+    { name: "TypeError", message: "unexpected Choice" },
   );
 });
 

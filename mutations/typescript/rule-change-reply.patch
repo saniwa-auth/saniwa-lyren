@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -385,7 +385,7 @@
+@@ -391,7 +391,7 @@
      case "redeem":
        return numberedReply(outcome);
      case "report_replay":

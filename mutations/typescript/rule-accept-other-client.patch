@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -289,7 +289,7 @@
+@@ -295,7 +295,7 @@
  };
  
  export const matchClient = (client1: ClientId, client2: ClientId): ClientMatch =>

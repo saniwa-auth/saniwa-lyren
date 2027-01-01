@@ -414,7 +414,7 @@ const statements = (
     `${indent}switch (${tagged ? `${subject}.kind` : subject}) {`,
     ...cases,
     `${indent}  default:`,
-    `${indent}    return ${UNEXPECTED}(${rest});`,
+    `${indent}    return ${UNEXPECTED}(${rest}, ${JSON.stringify(pascalName(matched.name))});`,
     `${indent}}`,
   ];
 };
@@ -520,7 +520,13 @@ const primitiveSource = (primitive: Primitive, model: Model): string => {
         "  table: ReadonlyMap<Key, Value>,",
         "  key: NoInfer<Key>,",
         "  value: NoInfer<Value>,",
-        "): ReadonlyMap<Key, Value> => new Map(table).set(key, value);",
+        "): ReadonlyMap<Key, Value> => {",
+        "  try {",
+        "    return new Map(table).set(key, value);",
+        "  } catch {",
+        '    throw new TypeError("unexpected table");',
+        "  }",
+        "};",
       ].join("\n");
   }
 };
@@ -570,7 +576,7 @@ const brandSource = (meanings: typeof MEANINGS): readonly string[] => {
 
 const requireTimeSource = [
   `const ${REQUIRE_TIME} = (value: number): Time => {`,
-  "  if (!isTime(value)) throw new RangeError(`not a time: ${value}`);",
+  '  if (!isTime(value)) throw new RangeError("not a time");',
   "  return value;",
   "};",
 ].join("\n");
@@ -578,8 +584,8 @@ const requireTimeSource = [
 const nextTimeSource = `const ${NEXT_TIME} = (previous: Time): Time => ${REQUIRE_TIME}(previous + 1);`;
 
 const unexpectedSource = [
-  `const ${UNEXPECTED} = (value: never): never => {`,
-  "  throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);",
+  `const ${UNEXPECTED} = (_value: never, type: string): never => {`,
+  "  throw new TypeError(`unexpected ${type}`);",
   "};",
 ].join("\n");
 

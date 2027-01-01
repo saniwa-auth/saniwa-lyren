@@ -12,8 +12,8 @@ export type Nested =
   | { readonly kind: "wrapped"; readonly value: Choice }
   | { readonly kind: "empty" };
 
-const unexpected = (value: never): never => {
-  throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
+const unexpected = (_value: never, type: string): never => {
+  throw new TypeError(`unexpected ${type}`);
 };
 
 export const defaultBox: Box = { kind: "boxed", value: "left" };
@@ -27,7 +27,7 @@ export const unbox = (
       return side;
     }
     default:
-      return unexpected(box.kind);
+      return unexpected(box.kind, "Box");
   }
 };
 
@@ -42,7 +42,7 @@ export const flip = (
     case "right":
       return "left";
     default:
-      return unexpected(side);
+      return unexpected(side, "Side");
   }
 };
 
@@ -58,7 +58,7 @@ export const pick = (
       return side2;
     }
     default:
-      return unexpected(choice);
+      return unexpected(choice, "Choice");
   }
 };
 
@@ -81,7 +81,7 @@ export const openFlipped = (
       case "empty":
         return side;
       default:
-        return unexpected(nested);
+        return unexpected(nested, "Nested");
     }
   })();
   return flip(side2);

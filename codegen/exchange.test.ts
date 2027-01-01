@@ -4,6 +4,7 @@ import {
   apply,
   authorizationCode,
   clientId,
+  decide,
   initial,
   put,
   rule,
@@ -67,6 +68,74 @@ test("an update writes a copy and keeps the original", () => {
   assert.equal(initial.codes.size, 0);
 });
 
-test("a value of no declared type throws instead of deciding", () => {
-  assert.throws(() => Reflect.apply(rule, undefined, [initial, { kind: "refresh" }]), TypeError);
+const SECRET = "secret-identifier";
+
+const throwsWithout = (run: () => unknown, message: string): void => {
+  assert.throws(run, (error) => {
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, message);
+    assert.doesNotMatch(String(error.stack), /secret/);
+    return true;
+  });
+};
+
+const forged =
+  (run: (...values: never[]) => unknown, ...values: readonly unknown[]): (() => unknown) =>
+  () =>
+    Reflect.apply(run, undefined, values);
+
+const presentation = {
+  code: SECRET,
+  client: SECRET,
+  token: SECRET,
+  authentication: "authenticated",
+  redirect: "same_redirect_uri",
+  verifier: "verifier_matches",
+};
+const exchange = { kind: "exchange_code", value: presentation };
+const unknown = { kind: SECRET, value: { code: SECRET, token: SECRET } };
+const replay = { kind: "replay_detected", value: { code: SECRET, token: SECRET } };
+
+test("a command or an event of no declared kind is not named in the error", () => {
+  throwsWithout(forged(rule, initial, unknown), "unexpected Command");
+  throwsWithout(forged(apply, initial, unknown), "unexpected Event");
+});
+
+test("a value inside a state is not named in the error", () => {
+  const codes = { ...initial, codes: new Map([[SECRET, unknown]]) };
+  throwsWithout(forged(rule, codes, exchange), "unexpected CodeState");
+  const tokens = { ...initial, tokens: new Map([[SECRET, unknown]]) };
+  throwsWithout(forged(apply, tokens, replay), "unexpected TokenSlot");
+});
+
+test("a string that is not in a union is not named in the error", () => {
+  const command = { ...exchange, value: { ...presentation, authentication: SECRET } };
+  throwsWithout(forged(rule, initial, command), "unexpected ClientAuthentication");
+  throwsWithout(
+    forged(decide, SECRET, SECRET, SECRET, SECRET, SECRET, SECRET),
+    "unexpected ClientAuthentication",
+  );
+  throwsWithout(
+    forged(decide, "authenticated", SECRET, SECRET, SECRET, SECRET, SECRET),
+    "unexpected ClientMatch",
+  );
+});
+
+test("a clock that is not a number is not named in the error", () => {
+  const state = { ...initial, clock: SECRET };
+  throwsWithout(forged(apply, state, { kind: "time_passed" }), "not a time");
+});
+
+test("a table that is not a map is not named in the error", () => {
+  const issuance = { code: SECRET, client: SECRET, expiresAt: 2 };
+  const issued = { kind: "code_issued", value: issuance };
+  const listed = { ...initial, codes: [SECRET] };
+  throwsWithout(forged(apply, listed, issued), "unexpected table");
+  const written = { ...initial, codes: SECRET };
+  throwsWithout(forged(apply, written, issued), "unexpected table");
+  assert.throws(forged(rule, written, exchange), (error) => {
+    assert.ok(error instanceof TypeError);
+    assert.doesNotMatch(String(error.stack), /secret/);
+    return true;
+  });
 });

@@ -133,12 +133,12 @@ export type Verdict = {
   readonly outcome: Outcome;
 };
 
-const unexpected = (value: never): never => {
-  throw new TypeError(`unexpected value: ${JSON.stringify(value)}`);
+const unexpected = (_value: never, type: string): never => {
+  throw new TypeError(`unexpected ${type}`);
 };
 
 const requireTime = (value: number): Time => {
-  if (!isTime(value)) throw new RangeError(`not a time: ${value}`);
+  if (!isTime(value)) throw new RangeError("not a time");
   return value;
 };
 
@@ -158,7 +158,13 @@ export const put = <Key, Value>(
   table: ReadonlyMap<Key, Value>,
   key: NoInfer<Key>,
   value: NoInfer<Value>,
-): ReadonlyMap<Key, Value> => new Map(table).set(key, value);
+): ReadonlyMap<Key, Value> => {
+  try {
+    return new Map(table).set(key, value);
+  } catch {
+    throw new TypeError("unexpected table");
+  }
+};
 
 export const decide = (
   clientAuthentication: ClientAuthentication,
@@ -184,32 +190,32 @@ export const decide = (
                         case "expired":
                           return "reject_grant";
                         default:
-                          return unexpected(timeliness);
+                          return unexpected(timeliness, "Timeliness");
                       }
                     case "code_redeemed":
                       return "report_replay";
                     default:
-                      return unexpected(codeStatus);
+                      return unexpected(codeStatus, "CodeStatus");
                   }
                 case "verifier_differs":
                   return "reject_grant";
                 default:
-                  return unexpected(verifierMatch);
+                  return unexpected(verifierMatch, "VerifierMatch");
               }
             case "different_redirect_uri":
               return "reject_grant";
             default:
-              return unexpected(redirectMatch);
+              return unexpected(redirectMatch, "RedirectMatch");
           }
         case "different_client":
           return "reject_grant";
         default:
-          return unexpected(clientMatch);
+          return unexpected(clientMatch, "ClientMatch");
       }
     case "unauthenticated":
       return "reject_client";
     default:
-      return unexpected(clientAuthentication);
+      return unexpected(clientAuthentication, "ClientAuthentication");
   }
 };
 
@@ -229,7 +235,7 @@ export const revoke = (
       };
     }
     default:
-      return unexpected(tokenSlot);
+      return unexpected(tokenSlot, "TokenSlot");
   }
 };
 
@@ -284,7 +290,7 @@ export const apply = (
     case "time_passed":
       return { clock: nextTime(state.clock), codes: state.codes, tokens: state.tokens };
     default:
-      return unexpected(event);
+      return unexpected(event, "Event");
   }
 };
 
@@ -312,7 +318,7 @@ export const exchangeWith = (
     case "token_of":
       return { kind: "no_event" };
     default:
-      return unexpected(tokenSlot);
+      return unexpected(tokenSlot, "TokenSlot");
   }
 };
 
@@ -333,7 +339,7 @@ export const replayOf = (
       };
     }
     default:
-      return unexpected(codeState);
+      return unexpected(codeState, "CodeState");
   }
 };
 
@@ -354,7 +360,7 @@ export const answer = (
     case "reject_grant":
       return { kind: "no_event" };
     default:
-      return unexpected(redemption);
+      return unexpected(redemption, "Redemption");
   }
 };
 
@@ -367,7 +373,7 @@ export const numberedReply = (
     case "happened":
       return "accepted";
     default:
-      return unexpected(outcome);
+      return unexpected(outcome, "Outcome");
   }
 };
 
@@ -391,7 +397,7 @@ export const replyFor = (
     case "reject_grant":
       return "invalid_grant";
     default:
-      return unexpected(redemption);
+      return unexpected(redemption, "Redemption");
   }
 };
 
@@ -417,7 +423,7 @@ export const unknownCodeReply = (
     case "unauthenticated":
       return "invalid_client";
     default:
-      return unexpected(clientAuthentication);
+      return unexpected(clientAuthentication, "ClientAuthentication");
   }
 };
 
@@ -448,29 +454,29 @@ export const presentAt = (
                           case "expired":
                             return "reject_grant";
                           default:
-                            return unexpected(timeliness);
+                            return unexpected(timeliness, "Timeliness");
                         }
                       }
                       case "verifier_differs":
                         return "reject_grant";
                       default:
-                        return unexpected(presentation.verifier);
+                        return unexpected(presentation.verifier, "VerifierMatch");
                     }
                   case "different_redirect_uri":
                     return "reject_grant";
                   default:
-                    return unexpected(presentation.redirect);
+                    return unexpected(presentation.redirect, "RedirectMatch");
                 }
               case "different_client":
                 return "reject_grant";
               default:
-                return unexpected(clientMatch);
+                return unexpected(clientMatch, "ClientMatch");
             }
           }
           case "unauthenticated":
             return "reject_client";
           default:
-            return unexpected(presentation.authentication);
+            return unexpected(presentation.authentication, "ClientAuthentication");
         }
       })();
       return ruled(redemption, state, presentation, grant, codeState);
@@ -491,29 +497,29 @@ export const presentAt = (
                       case "verifier_differs":
                         return "reject_grant";
                       default:
-                        return unexpected(presentation.verifier);
+                        return unexpected(presentation.verifier, "VerifierMatch");
                     }
                   case "different_redirect_uri":
                     return "reject_grant";
                   default:
-                    return unexpected(presentation.redirect);
+                    return unexpected(presentation.redirect, "RedirectMatch");
                 }
               case "different_client":
                 return "reject_grant";
               default:
-                return unexpected(clientMatch2);
+                return unexpected(clientMatch2, "ClientMatch");
             }
           }
           case "unauthenticated":
             return "reject_client";
           default:
-            return unexpected(presentation.authentication);
+            return unexpected(presentation.authentication, "ClientAuthentication");
         }
       })();
       return ruled(redemption2, state, presentation, spent.granted, codeState);
     }
     default:
-      return unexpected(codeState);
+      return unexpected(codeState, "CodeState");
   }
 };
 
@@ -529,7 +535,7 @@ export const issueAt = (
     case "used":
       return { kind: "no_event" };
     default:
-      return unexpected(codeState);
+      return unexpected(codeState, "CodeState");
   }
 };
 
@@ -549,6 +555,6 @@ export const rule = (
     case "pass_time":
       return { reply: "accepted", outcome: { kind: "happened", value: { kind: "time_passed" } } };
     default:
-      return unexpected(command);
+      return unexpected(command, "Command");
   }
 };

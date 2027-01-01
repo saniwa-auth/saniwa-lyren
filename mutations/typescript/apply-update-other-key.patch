@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -158,7 +158,7 @@
-   table: ReadonlyMap<Key, Value>,
-   key: NoInfer<Key>,
+@@ -160,7 +160,7 @@
    value: NoInfer<Value>,
--): ReadonlyMap<Key, Value> => new Map(table).set(key, value);
-+): ReadonlyMap<Key, Value> => new Map(table).set([...table.keys()][0] ?? key, value);
- 
- export const decide = (
-   clientAuthentication: ClientAuthentication,
+ ): ReadonlyMap<Key, Value> => {
+   try {
+-    return new Map(table).set(key, value);
++    return new Map(table).set([...table.keys()][0] ?? key, value);
+   } catch {
+     throw new TypeError("unexpected table");
+   }

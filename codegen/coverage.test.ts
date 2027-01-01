@@ -31,7 +31,8 @@ type Script = {
 };
 
 const HELPERS = ["unexpected", "requireTime", "authorizationCode", "clientId", "tokenId", "time"];
-const DEFAULT = /^default:\s+return unexpected\([\w.]+\);$/;
+const DEFAULT = /^default:\s+return unexpected\([\w.]+, "\w+"\);$/;
+const NOT_A_TABLE = /^catch \{\s+throw new TypeError\("unexpected table"\);\s+\}$/;
 
 const isReport = (value: unknown): value is { readonly result: readonly Script[] } =>
   typeof value === "object" && value !== null && "result" in value && Array.isArray(value.result);
@@ -68,7 +69,7 @@ test("the cases run every branch of the generated functions", () => {
       : ranges
           .filter((range) => range.count === 0)
           .map((range) => source.slice(range.startOffset, range.endOffset))
-          .filter((text) => !DEFAULT.test(text))
+          .filter((text) => !DEFAULT.test(text) && !NOT_A_TABLE.test(text))
           .map((text) => `${functionName}: ${text}`),
   );
   assert.deepEqual(missed, []);

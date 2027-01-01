@@ -1,7 +1,7 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -202,7 +202,14 @@
-               return unexpected(redirectMatch);
+@@ -208,7 +208,14 @@
+               return unexpected(redirectMatch, "RedirectMatch");
            }
          case "different_client":
 -          return "reject_grant";
@@ -11,8 +11,8 @@
 +            case "code_redeemed":
 +              return "report_replay";
 +            default:
-+              return unexpected(codeStatus);
++              return unexpected(codeStatus, "CodeStatus");
 +          }
          default:
-           return unexpected(clientMatch);
+           return unexpected(clientMatch, "ClientMatch");
        }
