@@ -1,15 +1,42 @@
-import { html, screen, type Html } from "../html.ts";
+import { html, screen, type Html, type ScreenOptions } from "../html.ts";
+import type { Language } from "../language.ts";
+import { messages } from "../messages.ts";
 import { Attempt, type CodeReceived, type Exchanged, type Operation } from "./domain/attempt.ts";
 import type { AttemptId, Instant } from "./domain/brand.ts";
 import { client, redirectUri, type Refusal, type Tokens, type UserInfo } from "./relying-party.ts";
 
-type Cookies = { readonly cookies?: readonly string[] };
+const button = (label: string, main: boolean): Html =>
+  main
+    ? html`<button class="ly-button" type="submit">${label}</button>`
+    : html`<button class="ly-button ly-button-quiet" type="submit">${label}</button>`;
+
+const hidden = (name: string, value: string): Html => html`<input type="hidden" name="${name}" value="${value}">`;
+
+const form = (action: string, fields: readonly Html[], submit: Html): Html =>
+  html`<form method="post" action="${action}">${fields}${submit}</form>`;
+
+const link = (href: string, label: string): Html => html`<p><a href="${href}">${label}</a></p>`;
+
+const actions = (language: Language, id: AttemptId, operations: readonly Operation[]): Html => {
+  const words = messages[language];
+  const labels: Readonly<Record<Operation, string>> = {
+    exchange: words.exchange,
+    wrong_verifier: words.exchangeWrongVerifier,
+    replay: words.replay,
+  };
+  const forms = operations.map((operation, index) =>
+    form("/client/exchange", [hidden("attempt", id), hidden("operation", operation)], button(labels[operation], index === 0)),
+  );
+  const explanation = operations.includes("replay") ? html`<p>${words.replayExplanation}</p>` : "";
+  return html`<div class="actions">${forms}</div>${explanation}`;
+};
 
 const abbreviated = (value: string): string => `${value.slice(0, 8)}...`;
 
-const startAgain = html`<p><a href="/">Back to the start</a></p>`;
+const startAgain = (language: Language): Html => link(`/?lang=${language}`, messages[language].backToStart);
 
-export const home = (): Response => {
+export const home = (language: Language): Response => {
+  const words = messages[language];
   const unregistered = new URLSearchParams({
     response_type: "code",
     client_id: client.client_id,
@@ -17,68 +44,85 @@ export const home = (): Response => {
     scope: "openid",
     code_challenge: "A".repeat(43),
     code_challenge_method: "S256",
+    ui_locales: language,
   }).toString();
+  const steps = words.homeSteps.map((step) => html`<li>${step}</li>`);
   return screen(
     200,
-    "Demo client",
-    html`<p>This site is an OpenID Provider written in Lyren and a client that signs in to it. The client uses the authorization code flow with PKCE.</p>
-<form method="post" action="/client/start"><button type="submit">Start the demo</button></form>
-<h2>Refused request</h2>
-<p><a href="/authorize?${unregistered}">Send a request with an unregistered redirect URI</a>. The provider shows an error and does not redirect.</p>`,
+    language,
+    words.homeTitle,
+    html`<p>${words.homeIntroduction}</p><ol>${steps}</ol>
+${form("/client/start", [hidden("lang", language)], button(words.startDemo, true))}
+<h2>${words.unregisteredTitle}</h2>
+<p>${words.unregisteredText}</p>
+${link(`/authorize?${unregistered}`, words.unregisteredLink)}
+<h2>${words.relatedTitle}</h2>
+<ul><li><a href="${words.documentationUrl}" hreflang="${language}">${words.documentation}</a></li><li><a href="https://github.com/saniwa-auth/saniwa-lyren">${words.sourceCode}</a></li></ul>`,
+    { languageSwitch: true },
   );
 };
 
-const labels: Readonly<Record<Operation, string>> = {
-  exchange: "Exchange the code",
-  wrong_verifier: "Exchange with a wrong code_verifier",
-  replay: "Send the used code again",
+const expiry = (attempt: CodeReceived, now: Instant): Html => {
+  const words = messages[attempt.language];
+  const left = Attempt.secondsLeft(attempt, now);
+  return html`<p>${left > 0 ? words.secondsLeft(left) : words.codeExpired}</p>`;
 };
 
-const forms = (id: AttemptId, operations: readonly Operation[]): readonly Html[] =>
-  operations.map(
-    (operation) =>
-      html`<form method="post" action="/client/exchange"><input type="hidden" name="attempt" value="${id}"><input type="hidden" name="operation" value="${operation}"><button type="submit">${labels[operation]}</button></form>`,
-  );
+const code = (language: Language, value: string): Html =>
+  html`<dl><dt>${messages[language].codeLabel}</dt><dd>${abbreviated(value)}</dd></dl>`;
 
-const expiry = (attempt: CodeReceived, now: Instant): Html =>
-  html`<p>A code expires 60 seconds after the provider issues it. About ${Attempt.secondsLeft(attempt, now)} seconds were left when this page was made. To see the refusal of an expired code, wait until they have passed and then exchange it.</p>`;
-
-export const received = (id: AttemptId, attempt: CodeReceived, now: Instant, options: Cookies = {}): Response =>
-  screen(
+export const received = (id: AttemptId, attempt: CodeReceived, now: Instant, options: ScreenOptions = {}): Response => {
+  const { language } = attempt;
+  const words = messages[language];
+  return screen(
     200,
-    "Authorization result",
-    html`<p>The provider returned an authorization code. The client has not exchanged it.</p>
-<dl><dt>Code</dt><dd>${abbreviated(attempt.code)}</dd></dl>
+    language,
+    words.resultTitle,
+    html`<p>${words.codeReceived}</p>
+${code(language, attempt.code)}
 ${expiry(attempt, now)}
-${forms(id, Attempt.operations(attempt))}
-${startAgain}`,
+${actions(language, id, Attempt.operations(attempt))}
+${startAgain(language)}`,
     options,
   );
+};
 
-export const alreadyExchanged = (id: AttemptId, attempt: Exchanged): Response =>
-  screen(
+export const alreadyExchanged = (id: AttemptId, attempt: Exchanged): Response => {
+  const { language } = attempt;
+  const words = messages[language];
+  return screen(
     200,
-    "Authorization result",
-    html`<p>The client has already exchanged this code.</p>
-<dl><dt>Code</dt><dd>${abbreviated(attempt.code)}</dd></dl>
-${forms(id, Attempt.operations(attempt))}
-${startAgain}`,
+    language,
+    words.resultTitle,
+    html`<p>${words.alreadyExchanged}</p>
+${code(language, attempt.code)}
+${actions(language, id, Attempt.operations(attempt))}
+${startAgain(language)}`,
   );
+};
 
-export const authorizationError = (error: string): Response =>
-  screen(200, "Authorization result", html`<p>The provider returned an error: <code>${error}</code></p>
-${startAgain}`);
+export const authorizationError = (language: Language, error: string): Response => {
+  const words = messages[language];
+  return screen(200, language, words.resultTitle, html`<p>${words.providerError(html`<code>${error}</code>`)}</p>
+${startAgain(language)}`);
+};
 
-export const problem = (status: number, message: string): Response =>
-  screen(status, "Request refused", html`<p>${message}</p>
-${startAgain}`);
+export type Problem = "unknownAttempt" | "invalidResponse" | "notPossible";
 
-const refusal = (refused: Refusal): Html => html`<code>${refused.error}</code> (status ${refused.status})`;
+export const problem = (status: number, language: Language, what: Problem): Response => {
+  const words = messages[language];
+  return screen(status, language, words.refusedTitle, html`<p>${words[what]}</p>
+${startAgain(language)}`);
+};
 
-const userInfoResult = (answer: UserInfo): Html => {
-  if ("subject" in answer) return html`<p>UserInfo accepted the access token. sub: <code>${answer.subject}</code></p>`;
-  if ("refused" in answer) return html`<p>UserInfo refused the access token: ${refusal(answer.refused)}</p>`;
-  return html`<p>The client could not get a result from UserInfo.</p>`;
+const refusal = (language: Language, refused: Refusal): Html =>
+  html`<code>${refused.error}</code> (${messages[language].status(refused.status)})`;
+
+const userInfoResult = (language: Language, answer: UserInfo): Html => {
+  const words = messages[language];
+  if ("subject" in answer) return html`<p>${words.userInfoAccepted(html`<code>${answer.subject}</code>`)}</p>`;
+  if ("refused" in answer) return html`<p>${words.userInfoRefused(refusal(language, answer.refused))}</p>`;
+  return html`<p>${words.userInfoUnavailable}</p>`;
 };
 
 const part = (token: string, index: number): string => {
@@ -87,32 +131,50 @@ const part = (token: string, index: number): string => {
   return JSON.stringify(JSON.parse(new TextDecoder().decode(bytes)), null, 2);
 };
 
+const utc = (seconds: number): string =>
+  new Date(seconds * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+
+const times = (claims: Tokens["claims"]): readonly Html[] =>
+  ["exp", "iat", "auth_time"].flatMap((name) => {
+    const value = claims[name];
+    // A Date holds no time further from 1970 than this many seconds.
+    return typeof value === "number" && Math.abs(value) <= 8.64e12
+      ? [html`<dt>${name}</dt><dd>${utc(value)}</dd>`]
+      : [];
+  });
+
 export const exchanged = (
   id: AttemptId,
   attempt: Exchanged,
   tokens: Tokens,
   answer: UserInfo,
-  options: Cookies,
-): Response =>
-  screen(
+  options: ScreenOptions,
+): Response => {
+  const { language } = attempt;
+  const words = messages[language];
+  return screen(
     200,
-    "Token exchange",
-    html`<p>The provider exchanged the code.</p>
-<dl><dt>Access token</dt><dd>${abbreviated(tokens.accessToken)}</dd><dt>Expires in</dt><dd>${tokens.expiresIn ?? ""}</dd><dt>Scope</dt><dd>${tokens.scope ?? ""}</dd></dl>
-<h2>ID Token</h2>
-<pre>${tokens.idToken}</pre>
-<h2>Header</h2>
+    language,
+    words.exchangeTitle,
+    html`<p>${words.issued}</p>
+<dl><dt>${words.accessToken}</dt><dd>${abbreviated(tokens.accessToken)}</dd><dt>${words.expiresIn}</dt><dd>${tokens.expiresIn === undefined ? "" : words.seconds(tokens.expiresIn)}</dd><dt>${words.scope}</dt><dd>${tokens.scope ?? ""}</dd></dl>
+<h2>${words.idToken}</h2>
+<details class="ly-fold"><summary>${words.fullToken}</summary><pre>${tokens.idToken}</pre></details>
+<h2>${words.header}</h2>
 <pre>${part(tokens.idToken, 0)}</pre>
-<h2>Claims</h2>
+<h2>${words.claims}</h2>
 <pre>${JSON.stringify(tokens.claims, null, 2)}</pre>
-<h2>Signature</h2>
-<p>${tokens.signatureVerified ? "Verified with a key of the provider's JWKS." : "Not verified with the provider's JWKS."}</p>
-<h2>UserInfo</h2>
-${userInfoResult(answer)}
-${forms(id, Attempt.operations(attempt))}
-${startAgain}`,
+<p>${words.times}</p>
+<dl>${times(tokens.claims)}</dl>
+<h2>${words.signature}</h2>
+<p>${tokens.signatureVerified ? words.signatureVerified : words.signatureNotVerified}</p>
+<h2>${words.userInfo}</h2>
+${userInfoResult(language, answer)}
+${actions(language, id, Attempt.operations(attempt))}
+${startAgain(language)}`,
     options,
   );
+};
 
 export const refusedExchange = (
   id: AttemptId,
@@ -120,44 +182,52 @@ export const refusedExchange = (
   now: Instant,
   operation: "exchange" | "wrong_verifier",
   refused: Refusal,
-): Response =>
-  screen(
+): Response => {
+  const { language } = attempt;
+  const words = messages[language];
+  return screen(
     200,
-    "Token exchange",
-    html`<p>The provider refused the exchange: ${refusal(refused)}</p>
-${operation === "wrong_verifier" ? html`<p>The request had a code_verifier that does not match. Such a request does not use up the code.</p>` : ""}
+    language,
+    words.exchangeTitle,
+    html`<p>${words.exchangeRefused(refusal(language, refused))}</p>
+${operation === "wrong_verifier" ? html`<p>${words.wrongVerifier}</p>` : ""}
 ${expiry(attempt, now)}
-${forms(id, Attempt.operations(attempt))}
-${startAgain}`,
+${actions(language, id, Attempt.operations(attempt))}
+${startAgain(language)}`,
   );
+};
 
-export const codeLost = (refused: Refusal, options: Cookies): Response =>
-  screen(
+export const codeLost = (language: Language, refused: Refusal, options: ScreenOptions): Response => {
+  const words = messages[language];
+  return screen(
     200,
-    "Token exchange",
-    html`<p>The provider refused the exchange: ${refusal(refused)}</p>
-<p>The code has expired, or it has already been used. Pressing the button twice also uses the code, because the second request sends a used code again. When a used code is sent again, the provider revokes the access token that it issued for the code.</p>
-${startAgain}`,
+    language,
+    words.exchangeTitle,
+    html`<p>${words.exchangeRefused(refusal(language, refused))}</p>
+<p>${words.codeLost}</p>
+${startAgain(language)}`,
     options,
   );
+};
 
-export const unreadable = (options: Cookies): Response =>
-  screen(
-    502,
-    "Token exchange",
-    html`<p>The provider answered the token request, but the client could not accept the answer. The code may already be used. Start again from the beginning.</p>
-${startAgain}`,
-    options,
-  );
+export const unreadable = (language: Language, options: ScreenOptions): Response => {
+  const words = messages[language];
+  return screen(502, language, words.exchangeTitle, html`<p>${words.unreadable}</p>
+${startAgain(language)}`, options);
+};
 
-export const replayed = (id: AttemptId, attempt: Exchanged, refused: Refusal | undefined, answer: UserInfo): Response =>
-  screen(
+export const replayed = (id: AttemptId, attempt: Exchanged, refused: Refusal | undefined, answer: UserInfo): Response => {
+  const { language } = attempt;
+  const words = messages[language];
+  return screen(
     200,
-    "Token exchange",
-    html`<p>${refused === undefined ? "The provider accepted the used code." : html`The provider refused the used code: ${refusal(refused)}`}</p>
-<h2>UserInfo after the second use</h2>
-${userInfoResult(answer)}
-${"refused" in answer ? html`<p>The access token that the first exchange issued is revoked or has expired.</p>` : ""}
-${forms(id, Attempt.operations(attempt))}
-${startAgain}`,
+    language,
+    words.replayTitle,
+    html`<p>${refused === undefined ? words.replayAccepted : words.replayRefused(refusal(language, refused))}</p>
+<h2>${words.userInfoAfterReplay}</h2>
+${userInfoResult(language, answer)}
+${"refused" in answer ? html`<p>${words.revoked}</p>` : ""}
+${actions(language, id, Attempt.operations(attempt))}
+${startAgain(language)}`,
   );
+};

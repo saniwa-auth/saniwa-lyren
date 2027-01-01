@@ -1,3 +1,4 @@
+import { parseLanguage, type Language } from "../../language.ts";
 import {
   AccessToken,
   AuthorizationCode,
@@ -10,6 +11,7 @@ import {
 
 export type Started = Readonly<{
   kind: "started";
+  language: Language;
   state: AuthorizationState;
   nonce: Nonce;
   verifier: CodeVerifier;
@@ -17,6 +19,7 @@ export type Started = Readonly<{
 
 export type CodeReceived = Readonly<{
   kind: "code_received";
+  language: Language;
   state: AuthorizationState;
   nonce: Nonce;
   verifier: CodeVerifier;
@@ -26,6 +29,7 @@ export type CodeReceived = Readonly<{
 
 export type Exchanged = Readonly<{
   kind: "exchanged";
+  language: Language;
   state: AuthorizationState;
   nonce: Nonce;
   verifier: CodeVerifier;
@@ -44,8 +48,9 @@ export type Command = CodeCommand | Readonly<{ operation: "replay"; attempt: Exc
 // The same as code_lifetime in demo/lyren/clock.lyr.
 const codeLifetime = Seconds(60);
 
-const start = (state: AuthorizationState, nonce: Nonce, verifier: CodeVerifier): Started => ({
+const start = (language: Language, state: AuthorizationState, nonce: Nonce, verifier: CodeVerifier): Started => ({
   kind: "started",
+  language,
   state,
   nonce,
   verifier,
@@ -53,6 +58,7 @@ const start = (state: AuthorizationState, nonce: Nonce, verifier: CodeVerifier):
 
 const receive = (attempt: Started, code: AuthorizationCode, at: Instant): CodeReceived => ({
   kind: "code_received",
+  language: attempt.language,
   state: attempt.state,
   nonce: attempt.nonce,
   verifier: attempt.verifier,
@@ -62,6 +68,7 @@ const receive = (attempt: Started, code: AuthorizationCode, at: Instant): CodeRe
 
 const spent = (attempt: Started, code: AuthorizationCode, accessToken: AccessToken): Exchanged => ({
   kind: "exchanged",
+  language: attempt.language,
   state: attempt.state,
   nonce: attempt.nonce,
   verifier: attempt.verifier,
@@ -70,7 +77,7 @@ const spent = (attempt: Started, code: AuthorizationCode, accessToken: AccessTok
 });
 
 const redeem = (attempt: CodeReceived, accessToken: AccessToken): Exchanged =>
-  spent(start(attempt.state, attempt.nonce, attempt.verifier), attempt.code, accessToken);
+  spent(start(attempt.language, attempt.state, attempt.nonce, attempt.verifier), attempt.code, accessToken);
 
 export const Attempt = {
   start,
@@ -108,30 +115,33 @@ export const Attempt = {
   secondsLeft: (attempt: CodeReceived, now: Instant): Seconds => Seconds(codeLifetime - (now - attempt.receivedAt)),
 
   fields: (attempt: Attempt): readonly unknown[] => {
-    const { kind, state, nonce, verifier } = attempt;
+    const { kind, language, state, nonce, verifier } = attempt;
     switch (attempt.kind) {
       case "started":
-        return [kind, state, nonce, verifier];
+        return [kind, language, state, nonce, verifier];
       case "code_received":
-        return [kind, state, nonce, verifier, attempt.code, attempt.receivedAt];
+        return [kind, language, state, nonce, verifier, attempt.code, attempt.receivedAt];
       case "exchanged":
-        return [kind, state, nonce, verifier, attempt.code, attempt.accessToken];
+        return [kind, language, state, nonce, verifier, attempt.code, attempt.accessToken];
     }
   },
 
   // The fields come from a cookie that the browser can change.
   restore: (fields: readonly unknown[]): Attempt | undefined => {
-    const [kind, state, nonce, verifier, code, last] = fields;
+    const [kind, language, state, nonce, verifier, code, last] = fields;
+    // A cookie written before screens had a language has no such field, and is refused.
     const restored = {
+      language: parseLanguage(language),
       state: AuthorizationState(state),
       nonce: Nonce(nonce),
       verifier: CodeVerifier(verifier),
     };
-    if (restored.state === undefined || restored.nonce === undefined || restored.verifier === undefined) return undefined;
-    const started = start(restored.state, restored.nonce, restored.verifier);
-    if (kind === "started") return fields.length === 4 ? started : undefined;
+    if (restored.language === undefined || restored.state === undefined) return undefined;
+    if (restored.nonce === undefined || restored.verifier === undefined) return undefined;
+    const started = start(restored.language, restored.state, restored.nonce, restored.verifier);
+    if (kind === "started") return fields.length === 5 ? started : undefined;
     const received = AuthorizationCode(code);
-    if (received === undefined || fields.length !== 6) return undefined;
+    if (received === undefined || fields.length !== 7) return undefined;
     if (kind === "code_received") {
       const at = Instant(last);
       return at === undefined ? undefined : receive(started, received, at);

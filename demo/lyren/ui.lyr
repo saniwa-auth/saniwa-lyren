@@ -1,0 +1,20 @@
+// Based on Lyren UI (lyren/std/web/ui, lyren-lang/lyren ff7b6fdf52385e844c0007b24d135873d273a4b84db4ec05ca7cf67d9786a24a).
+// Apache License 2.0: demo/worker/public/licenses/lyren.txt.
+// Changed: the button submits, has a quiet form and no id, and the parts return strings that the caller escapes.
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc),
+  text.(str, string),
+)
+
+let {pub} button : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button class=\"ly-button\" type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
+
+let {pub} quiet_button : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button class=\"ly-button ly-button-quiet\" type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
+
+let {pub} badge : str -> string / alloc, fail oom :=
+  | label -> "<span class=\"ly-badge\">${label}</span>"
