@@ -79,15 +79,51 @@ let {pub} redeemed_count : usage -> nat :=
 let {pub} weight : code_state -> nat :=
   | x -> redeemed_count (usage_of x)
 
+let {pub} counts_match : world -> type 0 :=
+  | w -> forall (c : nat) -> w.past.exchanges c = weight (w.current.codes c)
+
+let {pub} tokens_linked : world -> type 0 :=
+  | w ->
+    forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+      usage_of (w.current.codes r.code) = redeemed_for t
+
+let {pub} replays_spent : world -> type 0 :=
+  | w -> forall (c : nat) -> w.past.replays c = replayed -> weight (w.current.codes c) = 1
+
+let {pub} replays_revoked : world -> type 0 :=
+  | w ->
+    forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
+      w.past.replays r.code = replayed -> r.status = revoked
+
+let {pub} invariants : world -> type 0 :=
+  | w -> (
+    counted : counts_match w,
+    linked : tokens_linked w,
+    seen : replays_spent w,
+    stopped : replays_revoked w
+  )
+
+// A constructor, because the checker copies the whole rule into each field of a plain record.
 let {pub} good : world -> type 0 :=
   | w -> (
-    counted : forall (c : nat) -> w.past.exchanges c = weight (w.current.codes c),
-    linked : forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
-      usage_of (w.current.codes r.code) = redeemed_for t,
-    seen : forall (c : nat) -> w.past.replays c = replayed -> weight (w.current.codes c) = 1,
-    stopped : forall (t : nat) (r : issued_token) -> w.current.tokens t = token_of r ->
-      w.past.replays r.code = replayed -> r.status = revoked
+    | good_of (invariants w)
   )
+
+let {pub} good_counted : forall (w : world) -> good w -> counts_match w :=
+  opaque
+    | w h -> elim (| (g : good w) -> counts_match w) (| (i : invariants w) -> i.counted) h
+
+let {pub} good_linked : forall (w : world) -> good w -> tokens_linked w :=
+  opaque
+    | w h -> elim (| (g : good w) -> tokens_linked w) (| (i : invariants w) -> i.linked) h
+
+let {pub} good_seen : forall (w : world) -> good w -> replays_spent w :=
+  opaque
+    | w h -> elim (| (g : good w) -> replays_spent w) (| (i : invariants w) -> i.seen) h
+
+let {pub} good_stopped : forall (w : world) -> good w -> replays_revoked w :=
+  opaque
+    | w h -> elim (| (g : good w) -> replays_revoked w) (| (i : invariants w) -> i.stopped) h
 
 let {pub} allowed : state -> event -> type 0 :=
   | w e ->
@@ -104,27 +140,27 @@ let {pub} all_of : (event -> type 0) -> outcome -> type 0 :=
   | p o -> elim (| (y : outcome) -> type 0) (zero = zero) (| (e : event) -> p e) o
 
 let {pub} keeps_time : forall (w : world) -> good w -> good (evolve w time_passed) := opaque
-  | w h -> (
-    counted := h.counted,
-    linked := h.linked,
-    seen := h.seen,
-    stopped := h.stopped
+  | w h -> good_of (
+    counted := good_counted w h,
+    linked := good_linked w h,
+    seen := good_seen w h,
+    stopped := good_stopped w h
   )
 
 let {pub} keeps_issue :
   forall (w : world) (i : issuance) -> w.current.codes i.code = absent -> good w ->
     good (evolve w (code_issued i)) :=
   opaque
-    | w i free h -> (
+    | w i free h -> good_of (
       counted := | (c : nat) ->
         at_put w.current.codes i.code (
           unused (client := i.client, expires_at := i.expires_at)
         ) c (| (y : code_state) -> w.past.exchanges c = weight y) (
           | (same : i.code = c) ->
-            trans (h.counted c) (
+            trans (good_counted w h c) (
               cong weight (trans (symm (cong w.current.codes same)) free)
             )
-        ) (| (other : i.code = c -> 1 <= 0) -> h.counted c),
+        ) (| (other : i.code = c -> 1 <= 0) -> good_counted w h c),
       linked := | (t : nat) (r : issued_token) (held : w.current.tokens t = token_of r) ->
         at_put w.current.codes i.code (
           unused (client := i.client, expires_at := i.expires_at)
@@ -135,12 +171,12 @@ let {pub} keeps_issue :
                 = redeemed_for t
             ) (
               one_not_zero (
-                trans (symm (cong redeemed_count (h.linked t r held))) (
+                trans (symm (cong redeemed_count (good_linked w h t r held))) (
                   cong weight (trans (symm (cong w.current.codes same)) free)
                 )
               )
             )
-        ) (| (other : i.code = r.code -> 1 <= 0) -> h.linked t r held),
+        ) (| (other : i.code = r.code -> 1 <= 0) -> good_linked w h t r held),
       seen := | (c : nat) (marked : w.past.replays c = replayed) ->
         at_put w.current.codes i.code (
           unused (client := i.client, expires_at := i.expires_at)
@@ -150,13 +186,13 @@ let {pub} keeps_issue :
               weight (unused (client := i.client, expires_at := i.expires_at)) = 1
             ) (
               one_not_zero (
-                trans (symm (h.seen c marked)) (
+                trans (symm (good_seen w h c marked)) (
                   cong weight (trans (symm (cong w.current.codes same)) free)
                 )
               )
             )
-        ) (| (other : i.code = c -> 1 <= 0) -> h.seen c marked),
-      stopped := h.stopped
+        ) (| (other : i.code = c -> 1 <= 0) -> good_seen w h c marked),
+      stopped := good_stopped w h
     )
 
 let slot_code : token_slot -> nat :=
@@ -167,14 +203,14 @@ let {pub} keeps_exchange :
   forall (w : world) (e : exchange_record) -> w.current.codes e.code = unused e.granted ->
     w.current.tokens e.token = no_token -> good w -> good (evolve w (code_exchanged e)) :=
   opaque
-    | w e open free h -> (
+    | w e open free h -> good_of (
       counted := | (c : nat) ->
         at_both w.past.exchanges w.current.codes e.code (w.past.exchanges e.code + 1) (
           used (granted := e.granted, token := e.token)
         ) c (| (n : nat) (y : code_state) -> n = weight y) (
           | (same : e.code = c) ->
-            cong (| (n : nat) -> n + 1) (trans (h.counted e.code) (cong weight open))
-        ) (| (other : e.code = c -> 1 <= 0) -> h.counted c),
+            cong (| (n : nat) -> n + 1) (trans (good_counted w h e.code) (cong weight open))
+        ) (| (other : e.code = c -> 1 <= 0) -> good_counted w h c),
       linked := | (t : nat) (r : issued_token) ->
         at_put w.current.tokens e.token (
           token_of (code := e.code, client := e.granted.client, status := active)
@@ -210,18 +246,18 @@ let {pub} keeps_exchange :
                   usage_of (used (granted := e.granted, token := e.token)) = redeemed_for t
                 ) (
                   one_not_zero (
-                    trans (symm (cong redeemed_count (h.linked t r held))) (
+                    trans (symm (cong redeemed_count (good_linked w h t r held))) (
                       cong weight (trans (symm (cong w.current.codes same)) open)
                     )
                   )
                 )
-            ) (| (new : e.code = r.code -> 1 <= 0) -> h.linked t r held)
+            ) (| (new : e.code = r.code -> 1 <= 0) -> good_linked w h t r held)
         ),
       seen := | (c : nat) (marked : w.past.replays c = replayed) ->
         at_put w.current.codes e.code (used (granted := e.granted, token := e.token)) c (
           | (y : code_state) -> weight y = 1
         ) (| (same : e.code = c) -> refl) (
-          | (other : e.code = c -> 1 <= 0) -> h.seen c marked
+          | (other : e.code = c -> 1 <= 0) -> good_seen w h c marked
         ),
       stopped := | (t : nat) (r : issued_token) ->
         at_put w.current.tokens e.token (
@@ -236,13 +272,13 @@ let {pub} keeps_exchange :
             (marked : w.past.replays r.code = replayed) ->
             absurd (r.status = revoked) (
               one_not_zero (
-                trans (symm (h.seen r.code marked)) (
+                trans (symm (good_seen w h r.code marked)) (
                   cong weight (trans (symm (cong w.current.codes (cong slot_code new))) open)
                 )
               )
             )
         ) (
-          | (other : e.token = t -> 1 <= 0) -> h.stopped t r
+          | (other : e.token = t -> 1 <= 0) -> good_stopped w h t r
         )
     )
 
@@ -297,8 +333,8 @@ let {pub} keeps_replay :
     usage_of (w.current.codes e.code) = redeemed_for e.token -> good w ->
     good (evolve w (replay_detected e)) :=
   opaque
-    | w e spent h -> (
-      counted := h.counted,
+    | w e spent h -> good_of (
+      counted := good_counted w h,
       linked := | (t : nat) (r : issued_token) ->
         at_put w.current.tokens e.token (revoke (w.current.tokens e.token)) t (
           | (v : token_slot) ->
@@ -309,10 +345,10 @@ let {pub} keeps_replay :
               | (c : nat) -> usage_of (w.current.codes c) = redeemed_for t
             ) (
               | (old : issued_token) (held : w.current.tokens e.token = token_of old) ->
-                h.linked t old (trans (cong w.current.tokens (symm same)) held)
+                good_linked w h t old (trans (cong w.current.tokens (symm same)) held)
             )
         ) (
-          | (other : e.token = t -> 1 <= 0) -> h.linked t r
+          | (other : e.token = t -> 1 <= 0) -> good_linked w h t r
         ),
       seen := | (c : nat) ->
         at_put w.past.replays e.code replayed c (
@@ -323,7 +359,7 @@ let {pub} keeps_replay :
               cong redeemed_count spent
             )
         ) (
-          | (other : e.code = c -> 1 <= 0) -> h.seen c
+          | (other : e.code = c -> 1 <= 0) -> good_seen w h c
         ),
       stopped := | (t : nat) (r : issued_token) ->
         at_put w.current.tokens e.token (revoke (w.current.tokens e.token)) t (
@@ -346,14 +382,14 @@ let {pub} keeps_replay :
                     cong number_in (
                       trans (symm spent) (
                         trans (cong (| (j : nat) -> usage_of (w.current.codes j)) code) (
-                          h.linked t r held
+                          good_linked w h t r held
                         )
                       )
                     )
                   )
                 )
             ) (
-              | (different : e.code = r.code -> 1 <= 0) -> h.stopped t r held
+              | (different : e.code = r.code -> 1 <= 0) -> good_stopped w h t r held
             )
         )
     )
@@ -622,7 +658,7 @@ let mark_rank : replay_mark -> nat :=
 
 let {pub} start_good : good start :=
   opaque
-    (
+    good_of (
       counted := | (c : nat) -> refl,
       linked := | (t : nat) (r : issued_token) (held : no_token = token_of r) ->
         absurd (usage_of absent = redeemed_for t) (one_not_zero (symm (cong initial_filled held))),

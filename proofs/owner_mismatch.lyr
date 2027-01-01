@@ -103,17 +103,20 @@ let unchanged_when_rejected :
     run w (exchange_code p) = w :=
   opaque
     | w p rejected ->
-      elim (
-        | (a : client_authentication) -> p.authentication = a -> run w (exchange_code p) = w
-      ) (
-        | (passed : p.authentication = authenticated) ->
-          cong (| (v : verdict) -> advance w v.outcome) (rejected passed)
-      ) (
-        | (failed : p.authentication = unauthenticated) ->
-          cong (| (v : verdict) -> advance w v.outcome) (
-            unauthenticated_gets_invalid_client w.current p failed
-          )
-      ) p.authentication refl
+      cong (| (o : outcome) -> advance w o) (
+        elim (
+          | (a : client_authentication) -> p.authentication = a ->
+            (rule w.current (exchange_code p)).outcome = no_event
+        ) (
+          | (passed : p.authentication = authenticated) ->
+            cong (| (v : verdict) -> v.outcome) (rejected passed)
+        ) (
+          | (failed : p.authentication = unauthenticated) ->
+            cong (| (v : verdict) -> v.outcome) (
+              unauthenticated_gets_invalid_client w.current p failed
+            )
+        ) p.authentication refl
+      )
 
 let {pub} owner_wrong_verifier_is_invalid_grant :
   forall (w : state) (p : presentation) (g : grant) ->
