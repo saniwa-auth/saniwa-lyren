@@ -124,13 +124,56 @@ describe("the computation of a hash", () => {
     assert.equal((await client.login(home, late)).status, 400);
     assert.equal(rows("session"), 0);
 
-    const twice = await client.start(home);
-    during = async () => {
-      during = async () => {};
-      assert.equal((await client.login(home, { ...twice })).status, 200);
-    };
-    assert.equal((await client.login(home, twice)).status, 400);
-    assert.equal(rows("session"), 1);
+  });
+
+  // Each request is let go only when all of them are computing, in the order they were sent.
+  const together = async (started: client.Started, sent: [string, string][]) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    during = () => held;
+    const before = computed.length;
+    const tabs: client.Started[] = [];
+    const answers: Promise<Response>[] = [];
+    for (const [user, password] of sent) {
+      const tab = { ...started };
+      tabs.push(tab);
+      answers.push(client.login(home, tab, user, tab.cookie, password));
+      while (computed.length < before + answers.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    release();
+    const responses = await Promise.all(answers);
+    during = async () => {};
+    return { tabs, responses };
+  };
+
+  test("the same sign-in sent twice shows the consent screen twice, and allowing it gives a code", async () => {
+    const started = await client.start(home);
+    const right: [string, string] = ["hanako", "lyren-hanako"];
+    const { tabs, responses } = await together(started, [right, right]);
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      assert.match(await response.text(), /<h1>Allow access<\/h1>/);
+    }
+    const [first, second] = responses.map(client.sessionCookie);
+    assert.notEqual(first, second);
+    const allowed = await client.consent(home, tabs[1]!);
+    assert.equal(allowed.status, 303);
+    assert.ok(client.location(allowed).searchParams.has("code"));
+  });
+
+  test("a second sign-in of another user, or with a wrong password, changes nothing", async () => {
+    for (const other of [["taro", "lyren-taro"], ["hanako", "wrong"]] as [string, string][]) {
+      const started = await client.start(home);
+      const { tabs, responses } = await together(started, [["hanako", "lyren-hanako"], other]);
+      assert.deepEqual(
+        responses.map((response) => response.status),
+        [200, 400],
+      );
+      assert.equal(responses[1]?.headers.get("set-cookie"), null);
+      const allowed = await client.consent(home, tabs[0]!);
+      assert.equal(allowed.status, 303);
+      assert.ok(client.location(allowed).searchParams.has("code"));
+    }
   });
 
   test("leaves the password in no response and no row", async () => {
@@ -177,8 +220,8 @@ describe("the limit on attempts", () => {
     assert.equal(await statusOf(home, "hanako"), 200);
   });
 
-  test("thirty attempts of one sender, successes among them", async () => {
-    for (let i = 0; i < 30; i++) assert.equal(await statusOf(home, i % 2 === 0 ? "hanako" : "taro"), 200);
+  test("a hundred attempts of one sender, successes among them", async () => {
+    for (let i = 0; i < 100; i++) assert.equal(await statusOf(home, i % 2 === 0 ? "hanako" : "taro"), 200);
     computed = [];
     assert.equal(await statusOf(home, "hanako"), 429);
     assert.equal(computed.length, 0);
@@ -210,7 +253,7 @@ describe("the limit on attempts", () => {
   });
 
   test("attempts at the same time stay in the limit of a sender", async () => {
-    for (let i = 0; i < 27; i++) assert.equal(await statusOf(home, "taro"), 200);
+    for (let i = 0; i < 97; i++) assert.equal(await statusOf(home, "taro"), 200);
     computed = [];
     const statuses = await atOnce(5, "lyren-hanako");
     assert.equal(computed.length, 3);
@@ -218,29 +261,117 @@ describe("the limit on attempts", () => {
   });
 });
 
-describe("the rows of one sender", () => {
-  test("twenty sessions, of which the oldest goes first", async () => {
-    const elsewhere = await signedIn(from("192.0.2.9"));
+describe("a hash that could not be computed", () => {
+  const tallies = (): unknown[] =>
+    sql.all("SELECT value FROM rows WHERE tbl = 'throttle' ORDER BY rowid").map((row) => JSON.parse(String(row["value"])).attempts);
+
+  const broken = async (): Promise<void> => {
+    throw new Error("the object is gone");
+  };
+
+  test("answers 500 and counts as no attempt", async () => {
+    during = broken;
+    for (let i = 0; i < 8; i++) {
+      const response = await attempt(home, "hanako");
+      assert.equal(response.status, 500);
+      assert.equal(response.headers.get("set-cookie"), null);
+    }
+    assert.deepEqual(tallies(), [0, 0]);
+    during = async () => {};
+    for (let i = 0; i < 5; i++) assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    assert.equal(await statusOf(home, "hanako"), 429);
+  });
+
+  test("keeps the attempts that others made meanwhile", async () => {
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    during = async () => {
+      during = async () => {};
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      await broken();
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(tallies(), [2, 2]);
+  });
+
+  test("takes nothing from a window that came later", async () => {
+    during = async () => {
+      during = async () => {};
+      now += 900_000;
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      await broken();
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(tallies(), [1, 1]);
+  });
+
+  test("takes nothing from a pair that the right password has cleared", async () => {
+    during = async () => {
+      during = async () => {};
+      assert.equal(await statusOf(home, "hanako"), 200);
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      await broken();
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    // The source has the success and the failure, and the pair the failure alone.
+    assert.deepEqual(tallies(), [2, 1]);
+  });
+});
+
+describe("the rows that anyone can add", () => {
+  const site = (index: number): client.Send => from(`2001:db8:1:${index.toString(16)}::1`);
+
+  test("many /64s of one /48 fill the tables, and another sender keeps its rows and signs in", async () => {
+    host = { ...host, maximumRows: { ...maximumRows, login: 6, session: 6, throttle: 8 } };
+    const mine = await signedIn(home);
+    const waiting = await client.start(home);
+    for (let i = 0; i < 40; i++) assert.equal(await statusOf(site(i), "hanako"), 200);
+    for (const [table, limit] of [["login", 6], ["session", 6], ["throttle", 8]] as const) {
+      assert.ok(rows(table) <= limit, table);
+    }
+    assert.equal((await client.login(home, waiting)).status, 200);
+    assert.equal(await answered(home, mine), "Allow access");
+    assert.equal(await statusOf(home, "taro"), 200);
+  });
+
+  test("below the limit, many sign-ins of one sender remove nothing", async () => {
     const sessions: string[] = [];
-    for (let i = 0; i < 22; i++) sessions.push(await signedIn(home));
-    assert.equal(rows("session"), 21);
-    assert.equal(await answered(home, sessions[0]!), "Sign in");
-    assert.equal(await answered(home, sessions[1]!), "Sign in");
-    assert.equal(await answered(home, sessions[2]!), "Allow access");
-    assert.equal(await answered(home, sessions[21]!), "Allow access");
-    assert.equal(await answered(home, elsewhere), "Allow access");
+    for (let i = 0; i < 60; i++) sessions.push(await signedIn(home));
+    assert.equal(rows("session"), 60);
+    assert.equal(rows("login"), 60);
+    assert.equal(await answered(home, sessions[0]!), "Allow access");
   });
 
-  test("fifty requests that wait for a sign-in", async () => {
-    const elsewhere = await client.start(from("192.0.2.9"));
-    const first = await client.start(home);
-    for (let i = 0; i < 50; i++) await client.start(home);
-    assert.equal(rows("login"), 51);
-    assert.equal((await client.login(home, first)).status, 400);
-    assert.equal((await client.login(from("192.0.2.9"), elsewhere)).status, 200);
+  test("ended sessions go first, then the least lately used", async () => {
+    host = { ...host, maximumRows: { ...maximumRows, session: 3 } };
+    const used = await signedIn(home);
+    now += 10_000;
+    const idle = await signedIn(home);
+    now += 10_000;
+    const ended = await signedIn(home);
+    now += 10_000;
+    assert.equal(await answered(home, used), "Allow access");
+    const started = await client.start(home);
+    const fourth = client.sessionCookie(
+      await client.login(home, started, "hanako", `${started.cookie}; ${ended}`),
+    );
+    assert.equal(rows("session"), 3);
+    const fifth = await signedIn(home);
+    const found: string[] = [];
+    for (const session of [used, idle, ended, fourth, fifth]) found.push(await answered(home, session));
+    assert.deepEqual(found, ["Allow access", "Sign in", "Sign in", "Allow access", "Allow access"]);
   });
 
-  test("the limit of a whole table stays", async () => {
+  test("a sender is told apart by its site, and no address is kept", async () => {
+    await signedIn(from("2001:db8:1:2::1"));
+    await signedIn(from("2001:db8:1:3::1"));
+    await signedIn(from("2001:db8:2:2::1"));
+    const senders = sql.all("SELECT source FROM rows WHERE tbl = 'session' ORDER BY rowid").map((row) => String(row["source"]));
+    assert.equal(senders[0], senders[1]);
+    assert.notEqual(senders[0], senders[2]);
+    assert.ok(senders.every((sender) => /^[\w-]{43}$/.test(sender)));
+  });
+
+  test("the limit of a table that has no rows to give up stays", async () => {
     host = { ...host, maximumRows: { ...maximumRows, throttle: 0 } };
     assert.equal(await statusOf(home, "hanako"), 503);
     assert.equal(computed.length, 0);

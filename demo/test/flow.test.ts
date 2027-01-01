@@ -802,27 +802,26 @@ describe("the host", () => {
     assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
   });
 
-  test("a flow that has started goes to the end while no more can start", async () => {
+  test("a full table of requests before a sign-in makes room and stays at its limit", async () => {
     const started = await client.start(send);
     host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
-    assert.equal(await authorize(), 503);
+    assert.equal(await authorize(), 200);
     assert.equal(rows("login"), 1);
-    assert.equal((await client.login(send, started)).status, 200);
-    const target = client.location(await client.consent(send, started));
-    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
-    assert.equal((await client.exchange(send, secret, form)).status, 200);
-    assert.equal(await authorize(), 503);
+    assert.equal((await client.login(send, started)).status, 400);
   });
 
   test("ended rows do not count toward a limit", async () => {
-    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
-    assert.equal(await authorize(), 200);
-    assert.equal(await authorize(), 503);
-    now += 599_000;
-    assert.equal(await authorize(), 503);
-    now += 1_000;
-    assert.equal(await authorize(), 200);
-    assert.equal(rows("login"), 1);
+    const signedIn = async (): Promise<number> => {
+      const started = await client.start(send);
+      await client.login(send, started);
+      return (await client.consent(send, started)).status;
+    };
+    host = { ...host, maximumRows: { ...maximumRows, code: 1 } };
+    assert.equal(await signedIn(), 303);
+    assert.equal(await signedIn(), 503);
+    now += 60_000;
+    assert.equal(await signedIn(), 303);
+    assert.equal(rows("code"), 1);
     assert.equal(rows("setup"), 3);
   });
 

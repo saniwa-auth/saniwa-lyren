@@ -1,4 +1,3 @@
-import { rateKey } from "./rate.ts";
 import type { Sql } from "./store.ts";
 
 export type Setup = {
@@ -44,8 +43,8 @@ export const signedBy = async (key: CryptoKey, token: string): Promise<boolean> 
 const keyed = { name: "HMAC", hash: "SHA-256" } as const;
 
 // An address is short enough to be found from a plain digest, so a secret goes into it.
-export const sourceOf = async (key: CryptoKey, address: string | null): Promise<string> =>
-  base64url(new Uint8Array(await crypto.subtle.sign(keyed, key, new TextEncoder().encode(rateKey(address)))));
+export const hiddenSender = async (key: CryptoKey, sender: string): Promise<string> =>
+  base64url(new Uint8Array(await crypto.subtle.sign(keyed, key, new TextEncoder().encode(sender))));
 
 const storedSetup = (sql: Sql, name: string): string | undefined => {
   const [row] = sql.all("SELECT value FROM rows WHERE tbl = 'setup' AND key = ?", name);

@@ -133,7 +133,19 @@ let {pub} admit :
             | unalike ->
               some (turned_away (moved held finished, copy_subject who))
     )
-    | _             -> none
+    // The same sign-in sent twice, of which the other one has already moved the login.
+    | _ -> match consenting (ref held.progress) with
+      | none -> none
+      | some (waiting, since) -> match usable held browser now with
+        | lapsed    -> none
+        | unexpired -> match shown_proof with
+          | unproven     -> none
+          | (proven who) -> match compare_subject (ref waiting) who with
+            | unalike -> none
+            | alike   -> (
+              let next := moved held (awaiting_consent (waiting, since));
+              some (admitted (next, copy_subject who))
+            )
 
 let wanted_user : ref (option subject) -> ref subject -> comparison :=
   | none _           -> alike

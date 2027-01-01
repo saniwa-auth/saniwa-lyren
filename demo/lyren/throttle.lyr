@@ -4,13 +4,15 @@ let env.core.(
 )
 let env.clock
 let env.ids.(
-  attempts, attempts_of, copy_attempts, copy_instant, exhausted, instant, lapsed,
-  one_more, room_left, room_under, standing_at, unexpired,
+  alike, attempts, attempts_of, compare_instant, compare_round, copy_attempts,
+  copy_instant, copy_round, exhausted, instant, lapsed, next_round, one_less, one_more,
+  room_left, room_under, round, round_of, standing_at, unexpired,
 )
 
 let {pub} tally := (
   made  : attempts,
   until : instant,
+  round : round,
 )
 
 let {pub} reservation := (
@@ -20,23 +22,31 @@ let {pub} reservation := (
 
 // A source is limited with its successes too, since the passwords of the demo are public.
 let source_limit : () -> attempts :=
-  | () -> attempts_of 30
+  | () -> attempts_of 100
 
 // No limit is on a user alone, so nobody can keep others from signing in.
 let pair_limit : () -> attempts :=
   | () -> attempts_of 5
 
-let {pub} restore_tally : attempts -> instant -> tally :=
-  | made until -> tally (made := made, until := until,)
+let {pub} restore_tally : attempts -> instant -> round -> tally :=
+  | made until round -> tally (made := made, until := until, round := round,)
 
+// A window with nothing counted starts again, and keeps the round it is in.
 let running : ref (option tally) -> ref instant -> ref instant -> tally :=
   | (some held) now end -> (
-    match standing_at now (ref held.until) with
-      | unexpired ->
-        restore_tally (copy_attempts (ref held.made)) (copy_instant (ref held.until))
-      | lapsed    -> restore_tally (attempts_of 0) (copy_instant end)
+    let nothing := attempts_of 0;
+    match (
+      standing_at now (ref held.until),
+      room_under (ref nothing) (ref held.made)
+    ) with
+      | (unexpired, room_left) ->
+        restore_tally (copy_attempts (ref held.made)) (copy_instant (ref held.until)) (
+          copy_round (ref held.round)
+        )
+      | _                      ->
+        restore_tally (attempts_of 0) (copy_instant end) (copy_round (ref held.round))
   )
-  | _ _ end -> restore_tally (attempts_of 0) (copy_instant end)
+  | _ _ end -> restore_tally (attempts_of 0) (copy_instant end) (round_of 0)
 
 // An attempt counts before its password is checked, so attempts at once stay in the limit.
 let {pub} reserve :
@@ -61,14 +71,39 @@ let {pub} reserve :
             reserved (
               restore_tally (one_more (ref from_source.made)) (
                 copy_instant (ref from_source.until)
-              ),
+              ) (copy_round (ref from_source.round)),
               restore_tally (one_more (ref of_pair.made)) (
                 copy_instant (ref of_pair.until)
-              )
+              ) (copy_round (ref of_pair.round))
             )
           )
     )
 
-// The right password forgets the failures of its pair.
-let {pub} cleared : ref instant -> tally :=
-  | now -> restore_tally (attempts_of 0) (copy_instant now)
+// The right password forgets the failures of its pair, and opens a new round.
+let {pub} cleared : ref (option tally) -> ref instant -> tally :=
+  | (some held) _ ->
+    restore_tally (attempts_of 0) (copy_instant (ref held.until)) (
+      next_round (ref held.round)
+    )
+  | _ now -> restore_tally (attempts_of 0) (copy_instant now) (round_of 0)
+
+// An attempt that was never checked is taken back from the window that counted it.
+let {pub} release :
+  ref (option tally) -> ref instant -> ref round -> ref instant -> option tally :=
+  | (some held) until round now -> (
+    let nothing := attempts_of 0;
+    match (
+      standing_at now (ref held.until),
+      compare_instant (ref held.until) until,
+      compare_round (ref held.round) round,
+      room_under (ref nothing) (ref held.made)
+    ) with
+      | (unexpired, alike, alike, room_left) ->
+        some (
+          restore_tally (one_less (ref held.made)) (copy_instant (ref held.until)) (
+            copy_round (ref held.round)
+          )
+        )
+      | _                                    -> none
+  )
+  | _ _ _ _ -> none

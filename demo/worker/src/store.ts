@@ -21,8 +21,8 @@ export type Limits = {
 // Each table has its own limit, so that requests before a sign-in cannot stop an exchange.
 export const maximumRows: Limits = { login: 10_000, code: 10_000, token: 10_000, session: 10_000, throttle: 10_000 };
 
-// A few senders must not fill a table, so each one loses its own oldest row first.
-export const rowsPerSource: Readonly<Partial<Record<string, number>>> = { login: 50, session: 20 };
+// Rows that anyone can add before a sign-in. A full table makes room, so that no sender locks out the others.
+const shared: ReadonlySet<string> = new Set(["login", "session", "throttle"]);
 
 const limited = (limits: Limits, table: string): table is keyof Limits => Object.hasOwn(limits, table);
 
@@ -43,7 +43,6 @@ export const createSchema = (sql: Sql): void => {
   if (!sql.all("PRAGMA table_info(rows)").some((column) => column["name"] === "source")) {
     sql.all("ALTER TABLE rows ADD COLUMN source TEXT");
   }
-  sql.all("CREATE INDEX IF NOT EXISTS rows_source ON rows (tbl, source)");
 };
 
 export const readRow = (sql: Sql, table: string, key: string): unknown => {
@@ -51,14 +50,22 @@ export const readRow = (sql: Sql, table: string, key: string): unknown => {
   return row === undefined ? null : JSON.parse(String(row["value"]));
 };
 
-const dropOldest = (sql: Sql, table: string, source: string, kept: number): void => {
+const count = (sql: Sql, table: string): number =>
+  Number(sql.all("SELECT COUNT(*) AS total FROM rows WHERE tbl = ?", table)[0]?.["total"]);
+
+// Half of the rows of the sender that holds the most, those that end first.
+const makeRoom = (sql: Sql, table: string): void => {
+  const [most] = sql.all(
+    "SELECT source, COUNT(*) AS total FROM rows WHERE tbl = ? GROUP BY source ORDER BY total DESC LIMIT 1",
+    table,
+  );
+  if (most === undefined) return;
+  const source = most["source"] === null ? null : String(most["source"]);
   sql.all(
-    "DELETE FROM rows WHERE tbl = ? AND source = ? AND rowid NOT IN (SELECT rowid FROM rows WHERE tbl = ? AND source = ? ORDER BY rowid DESC LIMIT ?)",
+    "DELETE FROM rows WHERE rowid IN (SELECT rowid FROM rows WHERE tbl = ? AND source IS ? ORDER BY expires_at, rowid LIMIT ?)",
     table,
     source,
-    table,
-    source,
-    kept,
+    Math.max(1, Math.floor(Number(most["total"]) / 2)),
   );
 };
 
@@ -75,11 +82,9 @@ export const applyWrites = (
   for (const write of writes) {
     if (!limited(limits, write.table)) throw new Error("a write to a table without a limit");
     const [kept] = sql.all("SELECT 1 FROM rows WHERE tbl = ? AND key = ?", write.table, write.key);
-    if (kept === undefined) {
-      const own = rowsPerSource[write.table];
-      if (own !== undefined && source !== null) dropOldest(sql, write.table, source, own - 1);
-      const [counted] = sql.all("SELECT COUNT(*) AS total FROM rows WHERE tbl = ?", write.table);
-      if (Number(counted?.["total"]) >= limits[write.table]) throw new StoreFull();
+    if (kept === undefined && count(sql, write.table) >= limits[write.table]) {
+      if (shared.has(write.table)) makeRoom(sql, write.table);
+      if (count(sql, write.table) >= limits[write.table]) throw new StoreFull();
     }
     sql.all(
       "INSERT INTO rows (tbl, key, value, expires_at, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT (tbl, key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at",

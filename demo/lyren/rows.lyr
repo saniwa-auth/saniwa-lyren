@@ -20,7 +20,7 @@ let env.throttle.(tally)
 let env.locale.(language)
 let env.grant.(access, active, claims, code, code_use, revoked, unused, used)
 let env.ids.(
-  attempts_made, attempts_of, browser_key_of, browser_text, challenge_text, client_id,
+  attempts_made, attempts_of, round_count, round_of, browser_key_of, browser_text, challenge_text, client_id,
   client_id_of, client_state,
   client_state_of, client_text, code_challenge_of, instant, nonce, nonce_of, nonce_text,
   redirect_text, redirect_uri_of, scope_of, scope_text, seconds, state_text, subject,
@@ -342,14 +342,21 @@ let {pub} tally_row : ref tally -> json / alloc, fail oom :=
     members (
       cons (
         wire.number_field "attempts" (attempts_made (ref held.made)),
-        cons (wire.number_field "until" (seconds (ref held.until)), nil)
+        cons (
+          wire.number_field "until" (seconds (ref held.until)),
+          cons (wire.number_field "round" (round_count (ref held.round)), nil)
+        )
       )
     )
 
 let {pub} tally_from_row : ref json -> option tally / alloc, fail oom :=
   | row -> match (wire.number_of "attempts" row, instant_in "until" row) with
-    | (some made, some until) ->
-      some (throttle.restore_tally (attempts_of made) until)
+    | (some made, some until) -> (
+      match wire.number_of "round" row with
+        | some round ->
+          some (throttle.restore_tally (attempts_of made) until (round_of round))
+        | none       -> none
+    )
     | _                       -> none
 
 let {pub} claims_json : str -> ref claims -> json / alloc, fail oom :=

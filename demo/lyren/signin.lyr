@@ -45,6 +45,9 @@ let env.ids.(
   client_id,
   instant,
   length,
+  round_count,
+  round_of,
+  seconds,
   password_of,
   subject,
   username_of,
@@ -184,8 +187,42 @@ let compared_in : ref json -> option comparison :=
     | some false -> some unalike
     | none       -> none
 
+let given_back :
+  u32 -> str -> str -> u32 -> ref json -> ref instant -> ref json -> list json ->
+    list json / alloc, fail oom :=
+  | row until_name round_name digest slots now input rest -> match (
+    wire.number_of until_name slots,
+    wire.number_of round_name slots,
+    digest_at digest input
+  ) with
+    | (some until, some counted_round, some key) -> (
+      match clock.instant_at until with
+        | none -> rest
+        | some at -> (
+          let held  := held_tally row input;
+          let round := round_of counted_round;
+          match throttle.release (ref held) (ref at) (ref round) now with
+            | some next -> cons (kept_tally (string.view key) (ref next), rest)
+            | none      -> rest
+        )
+    )
+    | _                                          -> rest
+
+let released : ref json -> ref instant -> ref json -> json / alloc, fail oom :=
+  | slots now input -> (
+    let of_pair := given_back 2 "pair_until" "pair_round" 3 slots now input nil;
+    let writes  := given_back 1 "source_until" "source_round" 2 slots now input of_pair;
+    outcome writes (members (cons (("released", flag true), nil)))
+  )
+
 // The first pass counts the attempt and asks the host for the hash, the second decides.
 let {pub} sign_in : ref sign_in_form -> str -> ref instant -> ref json -> json / alloc, fail oom :=
+  | given issuer now input -> match json.member "released" input with
+    | some slots -> released slots now input
+    | none       -> judged_sign_in given issuer now input
+
+let judged_sign_in :
+  ref sign_in_form -> str -> ref instant -> ref json -> json / alloc, fail oom :=
   | given issuer now input -> match held_login input with
     | none -> unchanged (stale_page (fallback input))
     | some held -> match (digest_at 0 input, digest_at 1 input) with
@@ -203,6 +240,22 @@ let {pub} sign_in : ref sign_in_form -> str -> ref instant -> ref json -> json /
           )
       )
       | _                        -> broken ()
+
+// Which windows counted this attempt, for the host to hand back if it cannot check it.
+let counted_in : ref tally -> ref tally -> json / alloc, fail oom :=
+  | source pair ->
+    members (
+      cons (
+        wire.number_field "source_until" (seconds (ref source.until)),
+        cons (
+          wire.number_field "source_round" (round_count (ref source.round)),
+          cons (
+            wire.number_field "pair_until" (seconds (ref pair.until)),
+            cons (wire.number_field "pair_round" (round_count (ref pair.round)), nil)
+          )
+        )
+      )
+    )
 
 let attempted :
   ref sign_in_form -> ref login -> ref browser_key -> ref instant -> ref json ->
@@ -233,18 +286,21 @@ let attempted :
             | some (reserved (next_source, next_pair)) -> (
               let source_row := kept_tally (string.view source_key) (ref next_source);
               let pair_row   := kept_tally (string.view pair_key)   (ref next_pair);
+              let slots      := counted_in (ref next_source) (ref next_pair);
               outcome (cons (source_row, cons (pair_row, nil))) (
-                members (cons (("compute", flag true), nil))
+                members (cons (("compute", slots), nil))
               )
             )
         )
         | _                                -> broken ()
     )
 
+// The right password forgets the failures of its pair.
 let signed_writes :
-  json -> list json -> str -> ref instant -> list json / alloc, fail oom :=
-  | row writes pair_key now -> (
-    let forgiven := throttle.cleared now;
+  json -> list json -> str -> ref instant -> ref json -> list json / alloc, fail oom :=
+  | row writes pair_key now input -> (
+    let of_pair  := held_tally 2 input;
+    let forgiven := throttle.cleared (ref of_pair) now;
     cons (row, cons (kept_tally pair_key (ref forgiven), writes))
   )
 
@@ -274,7 +330,7 @@ let proved :
             let response := consent_screen (string.view given.request) (
               string.view given.binding
             ) (ref next) (string.view name) (cons (jar, nil));
-            outcome (signed_writes row writes (string.view pair_key) now) response
+            outcome (signed_writes row writes (string.view pair_key) now input) response
           )
           | _                                   -> broken ()
       )
@@ -285,7 +341,7 @@ let proved :
             let response := returned "error" "login_required" (
               ref next.asked.state
             ) issuer (cons (jar, cleared (string.view given.binding)));
-            outcome (signed_writes row writes (string.view pair_key) now) response
+            outcome (signed_writes row writes (string.view pair_key) now input) response
           )
           | _                                   -> broken ()
       )

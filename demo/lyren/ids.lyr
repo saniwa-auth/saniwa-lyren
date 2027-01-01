@@ -88,6 +88,10 @@ let {pub} attempts := (
   | attempts_of i64
 )
 
+let {pub} round := (
+  | round_of i64
+)
+
 let {pub} room := (
   | room_left
   | exhausted
@@ -180,6 +184,28 @@ let {pub} copy_attempts : ref attempts -> attempts :=
 
 let {pub} one_more : ref attempts -> attempts :=
   | value -> attempts_of (attempts_made value + 1)
+
+let {pub} one_less : ref attempts -> attempts :=
+  | value -> attempts_of (attempts_made value - 1)
+
+let {pub} round_count : ref round -> i64 :=
+  | (round_of value) -> value
+
+let {pub} copy_round : ref round -> round :=
+  | value -> round_of (round_count value)
+
+let {pub} next_round : ref round -> round :=
+  | value -> round_of (round_count value + 1)
+
+let {pub} compare_round : ref round -> ref round -> comparison :=
+  | one other -> same_figure (round_count one) (round_count other)
+
+let {pub} compare_instant : ref instant -> ref instant -> comparison :=
+  | one other -> same_figure (seconds one) (seconds other)
+
+let same_figure : i64 -> i64 -> comparison :=
+  | one other when one = other -> alike
+  | _ _                        -> unalike
 
 let {pub} room_under : ref attempts -> ref attempts -> room :=
   | made bound -> room_between (attempts_made made) (attempts_made bound)

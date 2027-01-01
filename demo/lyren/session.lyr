@@ -200,11 +200,11 @@ let copied : ref (list client_id) -> list client_id / alloc, fail oom :=
   | nil -> nil
   | (cons (first, later)) -> cons (copy_client first, copied later)
 
-// An ended session keeps the end of its time, until which its row is kept.
+// Nothing reads an ended session, so its row is the first to go.
 let {pub} finish : ref session -> ref instant -> option session :=
   | (ongoing held) now -> (
     match usable held now with
-      | unexpired -> some (ended (ends held))
+      | unexpired -> some (ended (copy_instant now))
       | lapsed    -> none
   )
   | _ _ -> none

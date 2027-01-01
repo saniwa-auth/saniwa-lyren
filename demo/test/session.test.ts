@@ -317,8 +317,8 @@ describe("the session", () => {
     assert.deepEqual(statuses(), ["ongoing", "ongoing"]);
     const third = await establish("taro", first.session);
     assert.notEqual(third.session, first.session);
-    assert.deepEqual(statuses(), ["ended", "ongoing", "ongoing"]);
-    assert.deepEqual(Object.keys(stored("session")[0]?.value ?? {}), ["status", "expires_at"]);
+    // The row of the ended one is due at once, and the consent that follows removes it.
+    assert.deepEqual(statuses(), ["ongoing", "ongoing"]);
     assert.equal(await answered({}, first.session), "sign-in");
     assert.equal(await answered({ prompt: "none" }, first.session), "login_required");
     assert.equal(await answered({}, other.session), "code");
@@ -421,7 +421,7 @@ describe("consent after the session has changed", () => {
     await signInAgain(answer, left.started);
     assert.deepEqual(
       stored("session").map((row) => row.value["clients"]),
-      [undefined, []],
+      [[]],
     );
     const again = await client.consent(send, left.started, "allow", jar(left.started.cookie, taro.session));
     assert.equal(again.status, 400);
