@@ -47,7 +47,7 @@ export const screen = (
   });
   for (const cookie of options.cookies ?? []) headers.append("Set-Cookie", cookie);
   const switcher = options.languageSwitch === true ? switchTo(otherLanguage(language)) : "";
-  const page = html`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"></head><body><header class="site-header"><a class="brand" href="/?lang=${language}"><span class="wordmark" aria-hidden="true"></span><span class="visually-hidden">saniwa-lyren</span></a><span class="role">${words.role}</span>${switcher}</header><p class="notice">${words.notice}</p><main><h1>${title}</h1>${body}</main></body></html>`;
+  const page = html`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ui.css"></head><body><header class="site-header"><a class="brand" href="/?lang=${language}"><span class="wordmark" aria-hidden="true"></span><span class="visually-hidden">saniwa-lyren</span></a><span class="ly-badge">${words.role}</span>${switcher}</header><p class="notice">${words.notice}</p><main><h1>${title}</h1>${body}</main></body></html>`;
   return new Response(page.toString(), { status, headers });
 };
 

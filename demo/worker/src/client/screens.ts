@@ -5,9 +5,10 @@ import { Attempt, type CodeReceived, type Exchanged, type Operation } from "./do
 import type { AttemptId, Instant } from "./domain/brand.ts";
 import { client, redirectUri, type Refusal, type Tokens, type UserInfo } from "./relying-party.ts";
 
-// The parts are apart from the words, so that one can be replaced alone.
 const button = (label: string, main: boolean): Html =>
-  main ? html`<button type="submit" class="primary">${label}</button>` : html`<button type="submit">${label}</button>`;
+  main
+    ? html`<button class="ly-button" type="submit">${label}</button>`
+    : html`<button class="ly-button ly-button-quiet" type="submit">${label}</button>`;
 
 const hidden = (name: string, value: string): Html => html`<input type="hidden" name="${name}" value="${value}">`;
 
@@ -158,7 +159,7 @@ export const exchanged = (
     html`<p>${words.issued}</p>
 <dl><dt>${words.accessToken}</dt><dd>${abbreviated(tokens.accessToken)}</dd><dt>${words.expiresIn}</dt><dd>${tokens.expiresIn === undefined ? "" : words.seconds(tokens.expiresIn)}</dd><dt>${words.scope}</dt><dd>${tokens.scope ?? ""}</dd></dl>
 <h2>${words.idToken}</h2>
-<details><summary>${words.fullToken}</summary><pre>${tokens.idToken}</pre></details>
+<details class="ly-fold"><summary>${words.fullToken}</summary><pre>${tokens.idToken}</pre></details>
 <h2>${words.header}</h2>
 <pre>${part(tokens.idToken, 0)}</pre>
 <h2>${words.claims}</h2>

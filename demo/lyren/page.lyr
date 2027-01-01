@@ -8,29 +8,21 @@ let env.core.(
 let env.std.encoding.html.(encode_value)
 let env.locale
 let env.locale.(language)
+let env.ui
 let env.words
 
 // The same frame as screen in demo/worker/src/html.ts.
 let document : ref language -> str -> str -> string / alloc, fail oom :=
   | shown title body -> (
     let tag    := locale.tag shown;
-    let role   := words.role   shown;
+    let role   := ui.badge (words.role shown);
     let notice := words.notice shown;
     let head   :=
-      "<!doctype html><html lang=\"${tag}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"icon\" href=\"/logo.svg\" type=\"image/svg+xml\"><link rel=\"stylesheet\" href=\"/style.css\"></head>";
+      "<!doctype html><html lang=\"${tag}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"icon\" href=\"/logo.svg\" type=\"image/svg+xml\"><link rel=\"stylesheet\" href=\"/style.css\"><link rel=\"stylesheet\" href=\"/ui.css\"></head>";
     let banner :=
-      "<body><header class=\"site-header\"><a class=\"brand\" href=\"/?lang=${tag}\"><span class=\"wordmark\" aria-hidden=\"true\"></span><span class=\"visually-hidden\">saniwa-lyren</span></a><span class=\"role\">${role}</span></header><p class=\"notice\">${notice}</p>";
+      "<body><header class=\"site-header\"><a class=\"brand\" href=\"/?lang=${tag}\"><span class=\"wordmark\" aria-hidden=\"true\"></span><span class=\"visually-hidden\">saniwa-lyren</span></a>${role}</header><p class=\"notice\">${notice}</p>";
     "${head}${banner}<main><h1>${title}</h1>${body}</main></body></html>"
   )
-
-// The parts are apart from the words, so that one can be replaced alone.
-let primary : str -> str -> str -> string / alloc, fail oom :=
-  | name value label ->
-    "<button type=\"submit\" class=\"primary\" name=\"${name}\" value=\"${value}\">${label}</button>"
-
-let secondary : str -> str -> str -> string / alloc, fail oom :=
-  | name value label ->
-    "<button type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
 
 // request and binding have to be escaped by the caller.
 let form : str -> str -> str -> str -> string / alloc, fail oom :=
@@ -43,8 +35,8 @@ let {pub} sign_in : ref language -> str -> str -> str -> string / alloc, fail oo
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
     let intro        := words.choose_user shown (string.view safe_client);
-    let first        := primary "user" "hanako" (words.hanako shown);
-    let second       := secondary "user" "taro" (words.taro shown);
+    let first        := ui.button "user" "hanako" (words.hanako shown);
+    let second       := ui.quiet_button "user" "taro" (words.taro shown);
     let buttons      := "${first}${second}";
     let chooser      := form "/login" (string.view safe_request) (
       string.view safe_binding
@@ -62,8 +54,8 @@ let {pub} consent :
     let safe_client  := encode_value client;
     let signed       := words.signed_in_as shown name;
     let asks         := words.asks_for shown (string.view safe_client);
-    let allow        := primary "decision" "allow" (words.allow shown);
-    let deny         := secondary "decision" "deny" (words.deny shown);
+    let allow        := ui.button "decision" "allow" (words.allow shown);
+    let deny         := ui.quiet_button "decision" "deny" (words.deny shown);
     let buttons      := "${allow}${deny}";
     let answers      := form "/consent" (string.view safe_request) (
       string.view safe_binding

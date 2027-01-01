@@ -203,6 +203,7 @@ const assertScreen = (page: Page, language: Language): void => {
   );
   assert.ok(page.body.includes(`<p class="notice">${messages[language].notice}</p>`), where);
   assert.ok(page.body.includes('<link rel="icon" href="/logo.svg" type="image/svg+xml">'), where);
+  assert.ok(page.body.includes('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ui.css">'), where);
   assert.ok(page.body.includes('<span class="visually-hidden">saniwa-lyren</span>'), where);
   const heading = /<h1>([^<]*)<\/h1>/.exec(page.body)?.[1] ?? "";
   if (language === "ja") {
@@ -378,6 +379,23 @@ describe("the colors", () => {
         const ratio = (high + 0.05) / (low + 0.05);
         assert.ok(ratio >= 4.5, `${text} on ${ground} (${scheme === 0 ? "light" : "dark"}): ${ratio.toFixed(2)}`);
       }
+    }
+  });
+});
+
+describe("the style sheet of the parts from Lyren UI", () => {
+  test("its colors are only variables", () => {
+    const parts = readFileSync(new URL("../worker/public/ui.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(parts, /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|light-dark|color-mix)\(/i);
+    assert.doesNotMatch(parts, /--[a-z-]+\s*:/);
+    const painted = [
+      ...parts.matchAll(/(?<![\w-])([\w-]*color|background|border(?:-top|-right|-bottom|-left)?|outline|box-shadow|fill|stroke):([^;}]*)/g),
+    ];
+    assert.ok(painted.length > 15);
+    // What is left of a value after the variables, the keywords and the lengths would name a color.
+    for (const [declaration, , value = ""] of painted) {
+      const left = value.replace(/var\(--[a-z-]+(, monospace)?\)|linear-gradient|currentColor|transparent|solid|inset|center|[\d.]+(px|rem|em|%)?|[(),/]/g, "");
+      assert.equal(left.trim(), "", declaration);
     }
   });
 });

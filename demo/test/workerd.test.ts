@@ -203,17 +203,23 @@ describe("workerd", () => {
     }
   });
 
-  test("the style sheet is a static file that no limit counts", async () => {
+  test("the style sheets and the license are static files that no limit counts", async () => {
     const passed = Date.now() % 60_000;
     if (passed > 40_000) await sleep(60_000 - passed);
     const address = "192.0.2.77";
     for (let i = 0; i < 61; i++) await sendFrom(address, "/jwks");
     assert.equal((await sendFrom(address, "/")).status, 429);
-    const style = await sendFrom(address, "/style.css");
-    assert.equal(style.status, 200);
-    assert.match(style.headers.get("content-type") ?? "", /^text\/css/);
-    assert.equal(style.headers.get("x-robots-tag"), "noindex, nofollow");
-    assert.equal(style.headers.get("x-content-type-options"), "nosniff");
+    for (const [name, type] of [
+      ["/style.css", /^text\/css/],
+      ["/ui.css", /^text\/css/],
+      ["/licenses/lyren.txt", /^text\/plain/],
+    ] as const) {
+      const file = await sendFrom(address, name);
+      assert.equal(file.status, 200, name);
+      assert.match(file.headers.get("content-type") ?? "", type, name);
+      assert.equal(file.headers.get("x-robots-tag"), "noindex, nofollow", name);
+      assert.equal(file.headers.get("x-content-type-options"), "nosniff", name);
+    }
   });
 
   test("two tabs of one browser, each with the longest nonce", async () => {

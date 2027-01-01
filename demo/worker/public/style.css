@@ -78,13 +78,18 @@ a {
   mask: url(/wordmark.svg) center / contain no-repeat;
 }
 
-.role {
+.site-header .ly-badge {
   margin-left: auto;
-  padding: 0 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 0.875rem;
+}
+
+@media (max-width: 24rem) {
+  .site-header {
+    gap: 0.5rem;
+  }
+
+  .wordmark {
+    width: 8.5rem;
+  }
 }
 
 .language {
@@ -143,8 +148,9 @@ pre {
   overflow-wrap: anywhere;
 }
 
-button {
-  font: inherit;
-  padding: 0.4rem 0.9rem;
-  margin: 0 0.25rem 0.5rem 0;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }

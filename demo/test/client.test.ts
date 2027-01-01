@@ -55,7 +55,7 @@ const toCallback = async (decision = "Allow", user = "Hanako"): Promise<Page> =>
 };
 
 const buttons = (page: Page): string[] =>
-  [...page.body.matchAll(/<button type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
+  [...page.body.matchAll(/<button class="ly-button(?: ly-button-quiet)?" type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
 
 const attemptCookies = (): string[] => [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix));
 
@@ -103,7 +103,7 @@ const assertScreens = (): void => {
     const language = /<html lang="(ja|en)">/.exec(page.body)?.[1] as "ja" | "en";
     assert.ok(page.body.includes(`<p class="notice">${messages[language].notice}</p>`), page.body);
     assert.equal(page.headers.get("vary"), "Accept-Language");
-    assert.ok(page.body.includes('<link rel="stylesheet" href="/style.css">'), page.body);
+    assert.ok(page.body.includes('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ui.css">'), page.body);
     assert.equal(page.headers.get("cache-control"), "no-store");
     assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.equal(page.headers.get("referrer-policy"), "no-referrer");
