@@ -10,6 +10,6 @@
 -          | reject_only -> reject_grant
 -          | revoke_tokens -> report_replay)
 +      | different_client -> redeem
-       | same_client -> match s with
-         | code_redeemed -> report_replay
-         | code_unused -> match u with
+       | same_client -> match u with
+         | different_redirect_uri -> reject_grant
+         | same_redirect_uri -> match v with

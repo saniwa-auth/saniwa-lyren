@@ -50,12 +50,12 @@ let {pub} decide :
         | code_redeemed -> match on_other_client_replay g with
           | reject_only -> reject_grant
           | revoke_tokens -> report_replay)
-      | same_client -> match s with
-        | code_redeemed -> report_replay
-        | code_unused -> match u with
-          | different_redirect_uri -> reject_grant
-          | same_redirect_uri -> match v with
-            | verifier_differs -> reject_grant
-            | verifier_matches -> match t with
+      | same_client -> match u with
+        | different_redirect_uri -> reject_grant
+        | same_redirect_uri -> match v with
+          | verifier_differs -> reject_grant
+          | verifier_matches -> match s with
+            | code_redeemed -> report_replay
+            | code_unused -> match t with
               | in_time -> redeem
               | expired -> reject_grant

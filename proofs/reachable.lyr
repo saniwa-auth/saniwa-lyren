@@ -7,8 +7,9 @@ let env.std.proof.set.(decision, nat_decided)
 let env.settings.(reject_only, replay_by_other_client, revoke_tokens, settings, settings_of)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_unused, decide,
-  different_client, redeem, redemption, redirect_match, reject_client, reject_grant,
-  report_replay, same_client, timeliness, unauthenticated, verifier_match,
+  different_client, different_redirect_uri, redeem, redemption, redirect_match, reject_client,
+  reject_grant, report_replay, same_client, same_redirect_uri, timeliness, unauthenticated,
+  verifier_differs, verifier_match, verifier_matches,
 )
 let env.maps.(choose, put)
 let env.model.(
@@ -499,8 +500,25 @@ let {pub} used_never_redeems :
         elim (
           | (m0 : client_match) -> decide g authenticated m0 code_redeemed u v t = redeem -> 1 <= 0
         ) (
-          | (p : decide g authenticated same_client code_redeemed u v t = redeem) ->
-            one_not_zero (symm (cong redeem_rank p))
+          elim (
+            | (u0 : redirect_match) ->
+              decide g authenticated same_client code_redeemed u0 v t = redeem -> 1 <= 0
+          ) (
+            elim (
+              | (v0 : verifier_match) ->
+                decide g authenticated same_client code_redeemed same_redirect_uri v0 t
+                  = redeem -> 1 <= 0
+            ) (
+              | (p : decide g authenticated same_client code_redeemed same_redirect_uri
+                  verifier_matches t = redeem) -> one_not_zero (symm (cong redeem_rank p))
+            ) (
+              | (p : decide g authenticated same_client code_redeemed same_redirect_uri
+                  verifier_differs t = redeem) -> one_not_zero (symm (cong redeem_rank p))
+            ) v
+          ) (
+            | (p : decide g authenticated same_client code_redeemed different_redirect_uri v t
+                = redeem) -> one_not_zero (symm (cong redeem_rank p))
+          ) u
         ) (
           elim (
             | (g0 : settings) ->

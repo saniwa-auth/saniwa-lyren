@@ -1,11 +1,11 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -51,7 +51,7 @@
-           | reject_only -> reject_grant
-           | revoke_tokens -> report_replay)
-       | same_client -> match s with
--        | code_redeemed -> report_replay
-+        | code_redeemed -> redeem
-         | code_unused -> match u with
-           | different_redirect_uri -> reject_grant
-           | same_redirect_uri -> match v with
+@@ -55,7 +55,7 @@
+         | same_redirect_uri -> match v with
+           | verifier_differs -> reject_grant
+           | verifier_matches -> match s with
+-            | code_redeemed -> report_replay
++            | code_redeemed -> redeem
+             | code_unused -> match t with
+               | in_time -> redeem
+               | expired -> reject_grant

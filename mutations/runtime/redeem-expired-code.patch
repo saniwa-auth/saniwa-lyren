@@ -1,8 +1,8 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
 @@ -58,4 +58,4 @@
-             | verifier_differs -> reject_grant
-             | verifier_matches -> match t with
+             | code_redeemed -> report_replay
+             | code_unused -> match t with
                | in_time -> redeem
 -              | expired -> reject_grant
 +              | expired -> redeem
