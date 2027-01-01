@@ -1,6 +1,5 @@
 let env.core.proof.(elim)
 let env.core.universe.(type)
-let env.settings.(reject_only, replay_by_other_client, revoke_tokens)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
   different_client, different_redirect_uri, expired, in_time, redemption, redirect_match,
@@ -9,12 +8,6 @@ let env.redemption.(
 )
 
 // The goals are variables here, so that each case split stays within checker capacity.
-let {pub} by_setting :
-  forall (goal : replay_by_other_client -> type 0) -> goal reject_only -> goal revoke_tokens ->
-    forall (x : replay_by_other_client) -> goal x :=
-  opaque
-    | goal one two x -> elim (| (y : replay_by_other_client) -> goal y) one two x
-
 let {pub} by_authentication :
   forall (goal : client_authentication -> type 0) -> goal authenticated -> goal unauthenticated ->
     forall (x : client_authentication) -> goal x :=

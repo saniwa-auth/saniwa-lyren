@@ -2,17 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseExport } from "./export.ts";
-import type { Declaration, Program, SumType } from "./ir.ts";
-import { lower } from "./lower.ts";
+import type { Declaration, SumType, Type } from "./ir.ts";
+import { lowerStandalone } from "./lower.ts";
 import { isEnumeration, valueName } from "./typescript.ts";
 
 const USAGE = "usage: node codegen/table.ts MODULE [--spec NAME=EXPORT]... [FUNCTION=OBSERVED]...";
 const NAME = /^[a-z][a-z0-9_]*$/;
 
-type Spec = { readonly module: string; readonly program: Program };
+type Spec = { readonly module: string; readonly program: readonly Declaration[] };
 type Target = { readonly name: string; readonly observed: string };
 type Value = string | { readonly kind: string; readonly value?: Value };
-type Definition = Exclude<Declaration, { readonly kind: "type" }>;
+type Definition = Extract<Declaration, { readonly kind: "function" | "constant" }>;
 
 const parsePair = (text: string): readonly [string, string] => {
   const at = text.indexOf("=");
@@ -28,7 +28,8 @@ const parseArguments = (args: readonly string[]) => {
   for (const token of tokens) {
     if (token === "--spec") {
       const [module, path] = parsePair(tokens.next().value ?? "");
-      specs.push({ module, program: lower(parseExport(readFileSync(path, "utf8"))) });
+      const nodes = parseExport(readFileSync(path, "utf8"));
+      specs.push({ module, program: lowerStandalone(nodes).declarations });
     } else {
       const [name, observed] = parsePair(token);
       targets.push({ name, observed });
@@ -41,11 +42,19 @@ const parseArguments = (args: readonly string[]) => {
   return { modulePath, specs, targets, program: whole.program };
 };
 
+const definitionsOf = (program: readonly Declaration[]): readonly Definition[] =>
+  program.filter((declaration) => declaration.kind === "function" || declaration.kind === "constant");
+
+const sumName = (type: Type): string => {
+  if (type.kind !== "sum") throw new Error(`a table only compares sum types, not "${type.kind}"`);
+  return type.name;
+};
+
 const definitionsToObserve = (
-  program: Program,
+  program: readonly Declaration[],
   targets: readonly Target[],
 ): readonly (readonly [Definition, string])[] => {
-  const definitions = program.filter((declaration) => declaration.kind !== "type");
+  const definitions = definitionsOf(program);
   const missing = definitions.find(({ name }) => !targets.some((target) => target.name === name));
   if (missing !== undefined) {
     throw new Error(`"${missing.name}" is not compared with the specification`);
@@ -67,7 +76,7 @@ const definitionsToObserve = (
 const atom = (term: string): string => (term.includes(" ") ? `(${term})` : term);
 
 const renderTable = (
-  program: Program,
+  program: readonly Declaration[],
   specs: readonly Spec[],
   observations: readonly (readonly [Definition, string])[],
   implementationOf: (definition: Definition) => unknown,
@@ -116,7 +125,7 @@ const renderTable = (
       throw reject("whose properties do not match");
     }
     if (argument === null) return use(constructor.name);
-    const inner = term(argument, Reflect.get(value, "value"), context);
+    const inner = term(sumName(argument), Reflect.get(value, "value"), context);
     return `${use(constructor.name)} ${atom(inner)}`;
   };
 
@@ -133,10 +142,11 @@ const renderTable = (
         return atom(rest(isEnumeration(type) ? name : { kind: name }, depth + 1));
       }
       const bound = binder("z", depth);
-      const inner = split(argument, bound, result, depth + 1, (value, next) =>
+      const received = sumName(argument);
+      const inner = split(received, bound, result, depth + 1, (value, next) =>
         rest({ kind: name, value }, next),
       );
-      return `(| (${bound} : ${use(argument)}) -> ${inner})`;
+      return `(| (${bound} : ${use(received)}) -> ${inner})`;
     });
     eliminates = true;
     const motive = `(| (${binder("y", depth)} : ${use(typeName)}) -> ${use(result)})`;
@@ -151,20 +161,22 @@ const renderTable = (
     if (typeof implementation !== "function") {
       throw new Error(`function "${valueName(definition.name)}" is not exported by the module`);
     }
-    const parameters = definition.parameters.map((_, index) => binder("x", index + 1));
+    const types = definition.parameters.map(sumName);
+    const result = sumName(definition.result);
+    const parameters = types.map((_, index) => binder("x", index + 1));
     const rows = (values: readonly Value[], depth: number): string => {
-      const type = definition.parameters[values.length];
+      const type = types[values.length];
       const variable = parameters[values.length];
       if (type === undefined || variable === undefined) {
         const context = `"${definition.name}" for ${JSON.stringify(values)}`;
         const output: unknown = Reflect.apply(implementation, undefined, values);
-        return term(definition.result, output, context);
+        return term(result, output, context);
       }
-      return split(type, variable, definition.result, depth, (value, next) =>
+      return split(type, variable, result, depth, (value, next) =>
         rows([...values, value], next),
       );
     };
-    const signature = [...definition.parameters, definition.result].map(use).join(" -> ");
+    const signature = [...types, result].map(use).join(" -> ");
     return [
       `let {pub} ${observed} : ${signature} :=`,
       `  | ${parameters.join(" ")} ->`,
@@ -174,8 +186,9 @@ const renderTable = (
 
   const blocks = observations.map(([definition, observed]) => {
     if (definition.kind === "function") return functionBlock(definition, observed);
-    const value = term(definition.type, implementationOf(definition), `"${definition.name}"`);
-    return `let {pub} ${observed} : ${use(definition.type)} := ${value}`;
+    const type = sumName(definition.type);
+    const value = term(type, implementationOf(definition), `"${definition.name}"`);
+    return `let {pub} ${observed} : ${use(type)} := ${value}`;
   });
 
   const reserved = new Set(["elim", ...binders]);

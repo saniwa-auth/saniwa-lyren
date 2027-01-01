@@ -2,7 +2,6 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
-let env.settings.(settings)
 let env.model.(
   active, code_exchanged, code_issued, command, event, exchange_record, happened, issuance,
   issued_token, no_event, no_token, outcome, replay_detected, replay_record, revoked, state,
@@ -130,11 +129,11 @@ let keeps_record_outcome :
       ) o
 
 let {pub} run_keeps_record :
-  forall (cfg : settings) (w : world) (c : command) (t : nat) (r : issued_token) ->
-    same_record (w.current.tokens t) r -> same_record ((run cfg w c).current.tokens t) r :=
+  forall (w : world) (c : command) (t : nat) (r : issued_token) ->
+    same_record (w.current.tokens t) r -> same_record ((run w c).current.tokens t) r :=
   opaque
-    | cfg w c t r held ->
-      keeps_record_outcome w (rule cfg w.current c).outcome (sound cfg w.current c) t (
+    | w c t r held ->
+      keeps_record_outcome w (rule w.current c).outcome (sound w.current c) t (
         code := r.code, client := r.client, status := status_in (w.current.tokens t)
       ) held
 
@@ -143,14 +142,14 @@ let {pub} record_of :
   unchanged
 
 let {pub} never_overwritten :
-  forall (cfg : settings) (commands : nat -> command) (n t : nat) (r : issued_token) ->
-    (reach cfg commands n).current.tokens t = token_of r ->
-    forall (m : nat) -> same_record ((reach cfg commands (n + m)).current.tokens t) r :=
+  forall (commands : nat -> command) (n t : nat) (r : issued_token) ->
+    (reach commands n).current.tokens t = token_of r ->
+    forall (m : nat) -> same_record ((reach commands (n + m)).current.tokens t) r :=
   opaque
-    | cfg commands n t r held m ->
-      later_keeps world start (run cfg) (
+    | commands n t r held m ->
+      later_keeps world start run (
         | (w : world) -> same_record (w.current.tokens t) r
       ) commands n (
         | (s : world) (c : command) (same : same_record (s.current.tokens t) r) ->
-          run_keeps_record cfg s c t r same
-      ) (record_of ((reach cfg commands n).current.tokens t) r held) m
+          run_keeps_record s c t r same
+      ) (record_of ((reach commands n).current.tokens t) r held) m

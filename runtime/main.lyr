@@ -5,10 +5,6 @@ let env.core.(
   text.(str, string),
 )
 let env.std.io.(println)
-let env.settings.(
-  default_settings, on_other_client_replay, reject_only, replay_by_other_client, revoke_tokens,
-  settings_of,
-)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
   decide, different_client, different_redirect_uri, expired, in_time, redeem, redemption,
@@ -22,81 +18,59 @@ let name : redemption -> str :=
   | reject_client -> "reject_client"
   | reject_grant -> "reject_grant"
 
-let choice_name : replay_by_other_client -> str :=
-  | reject_only -> "reject_only"
-  | revoke_tokens -> "revoke_tokens"
-
 let by_timeliness :
-  replay_by_other_client -> client_authentication -> client_match -> code_status ->
-    redirect_match -> verifier_match -> string / alloc, fail oom :=
-  | p a m s u v -> (
-    let on_time := name (decide (settings_of p) a m s u v in_time);
-    let late := name (decide (settings_of p) a m s u v expired);
+  client_authentication -> client_match -> code_status -> redirect_match -> verifier_match ->
+    string / alloc, fail oom :=
+  | a m s u v -> (
+    let on_time := name (decide a m s u v in_time);
+    let late := name (decide a m s u v expired);
     "elim (| (t0 : timeliness) -> redemption) ${on_time} ${late} t"
   )
 
 let by_verifier :
-  replay_by_other_client -> client_authentication -> client_match -> code_status ->
-    redirect_match -> string / alloc, fail oom :=
-  | p a m s u -> (
-    let matches := by_timeliness p a m s u verifier_matches;
-    let differs := by_timeliness p a m s u verifier_differs;
+  client_authentication -> client_match -> code_status -> redirect_match ->
+    string / alloc, fail oom :=
+  | a m s u -> (
+    let matches := by_timeliness a m s u verifier_matches;
+    let differs := by_timeliness a m s u verifier_differs;
     "elim (| (v0 : verifier_match) -> redemption) (${matches}) (${differs}) v"
   )
 
 let by_redirect :
-  replay_by_other_client -> client_authentication -> client_match -> code_status ->
-    string / alloc, fail oom :=
-  | p a m s -> (
-    let same := by_verifier p a m s same_redirect_uri;
-    let different := by_verifier p a m s different_redirect_uri;
+  client_authentication -> client_match -> code_status -> string / alloc, fail oom :=
+  | a m s -> (
+    let same := by_verifier a m s same_redirect_uri;
+    let different := by_verifier a m s different_redirect_uri;
     "elim (| (u0 : redirect_match) -> redemption) (${same}) (${different}) u"
   )
 
-let by_status :
-  replay_by_other_client -> client_authentication -> client_match -> string / alloc, fail oom :=
-  | p a m -> (
-    let unused := by_redirect p a m code_unused;
-    let redeemed := by_redirect p a m code_redeemed;
+let by_status : client_authentication -> client_match -> string / alloc, fail oom :=
+  | a m -> (
+    let unused := by_redirect a m code_unused;
+    let redeemed := by_redirect a m code_redeemed;
     "elim (| (s0 : code_status) -> redemption) (${unused}) (${redeemed}) s"
   )
 
-let by_client : replay_by_other_client -> client_authentication -> string / alloc, fail oom :=
-  | p a -> (
-    let same := by_status p a same_client;
-    let different := by_status p a different_client;
+let by_client : client_authentication -> string / alloc, fail oom :=
+  | a -> (
+    let same := by_status a same_client;
+    let different := by_status a different_client;
     "elim (| (m0 : client_match) -> redemption) (${same}) (${different}) m"
-  )
-
-let by_authentication : replay_by_other_client -> string / alloc, fail oom :=
-  | p -> (
-    let passed := by_client p authenticated;
-    let failed := by_client p unauthenticated;
-    "elim (| (a0 : client_authentication) -> redemption) (${passed}) (${failed}) a"
   )
 
 let main :=
   | () -> (
-    let kept := by_authentication reject_only;
-    let revoked := by_authentication revoke_tokens;
-    let chosen := choice_name (on_other_client_replay default_settings);
+    let passed := by_client authenticated;
+    let failed := by_client unauthenticated;
     println "let env.core.proof.(elim)";
-    println "let env.settings.(";
-    println "  on_other_client_replay, reject_only, replay_by_other_client, revoke_tokens, settings,";
-    println "  settings_of,";
-    println ")";
     println "let env.redemption.(";
     println "  client_authentication, client_match, code_status, redeem, redemption, redirect_match,";
     println "  reject_client, reject_grant, report_replay, timeliness, verifier_match,";
     println ")";
     println "";
-    println "let {pub} observed_default : settings := settings_of ${chosen}";
-    println "";
     println "let {pub} observed :";
-    println "  settings -> client_authentication -> client_match -> code_status -> redirect_match ->";
+    println "  client_authentication -> client_match -> code_status -> redirect_match ->";
     println "    verifier_match -> timeliness -> redemption :=";
-    println "  | g a m s u v t ->";
-    println "    elim (| (p : replay_by_other_client) -> redemption) (${kept}) (${revoked}) (";
-    println "      on_other_client_replay g";
-    println "    )"
+    println "  | a m s u v t ->";
+    println "    elim (| (a0 : client_authentication) -> redemption) (${passed}) (${failed}) a"
   )

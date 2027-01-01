@@ -1,6 +1,6 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -53,7 +53,9 @@
+@@ -45,7 +45,9 @@
        | same_client -> match u with
          | different_redirect_uri -> reject_grant
          | same_redirect_uri -> match v with

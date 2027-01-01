@@ -1,36 +1,11 @@
---- a/generated/typescript/redemption.ts
-+++ b/generated/typescript/redemption.ts
-@@ -80,32 +80,7 @@
-               return unexpected(redirectMatch);
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -208,7 +208,7 @@
+               return unexpected(redirectMatch, "RedirectMatch");
            }
          case "different_client":
--          switch (codeStatus) {
--            case "code_unused":
--              return "reject_grant";
--            case "code_redeemed": {
--              const replayByOtherClient = ((): ReplayByOtherClient => {
--                switch (settings.kind) {
--                  case "settings_of": {
--                    const replayByOtherClient2 = settings.value;
--                    return replayByOtherClient2;
--                  }
--                  default:
--                    return unexpected(settings.kind);
--                }
--              })();
--              switch (replayByOtherClient) {
--                case "reject_only":
--                  return "reject_grant";
--                case "revoke_tokens":
--                  return "report_replay";
--                default:
--                  return unexpected(replayByOtherClient);
--              }
--            }
--            default:
--              return unexpected(codeStatus);
--          }
+-          return "reject_grant";
 +          return "redeem";
          default:
-           return unexpected(clientMatch);
+           return unexpected(clientMatch, "ClientMatch");
        }

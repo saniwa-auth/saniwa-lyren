@@ -2,9 +2,15 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+if [ "$#" -gt 0 ]; then
+  work=$1
+else
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+fi
 
-cp "$root"/spec/*.lyr "$work/"
-(cd "$work" && lyr check --dependent --export redemption.exp redemption.lyr) >&2
-node "$root/codegen/main.ts" "$work/redemption.exp" spec/redemption.lyr
+node "$root/codegen/main.ts" modules "$root/spec" "$work"
+for module in representation_fields representation_base; do
+  (cd "$work" && lyr check --dependent --export "$module.exp" "$module.lyr") >&2
+done
+node "$root/codegen/main.ts" typescript "$root/spec" "$work"

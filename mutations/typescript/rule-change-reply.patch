@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -391,7 +391,7 @@
+     case "redeem":
+       return numberedReply(outcome);
+     case "report_replay":
+-      return "invalid_grant";
++      return "invalid_client";
+     case "reject_client":
+       return "invalid_client";
+     case "reject_grant":

@@ -5,25 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { exportText, sideNodes } from "./testdata/exports.ts";
 
 const work = mkdtempSync(join(tmpdir(), "codegen-table-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const file = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
-const generated = file("../generated/typescript/redemption.ts");
+const generated = file("../generated/typescript/exchange.ts");
 const mixedModule = file("testdata/mixed.ts");
 
-const specs = [
-  "--spec",
-  `settings=${file("testdata/settings.exp")}`,
-  "--spec",
-  `redemption=${file("testdata/redemption.exp")}`,
-];
-const targets = [
-  "decide=observed",
-  "default_settings=observed_default",
-  "on_other_client_replay=observed_choice",
-];
+const specs = ["--spec", `redemption=${file("testdata/redemption.exp")}`];
+const targets = ["decide=observed"];
 const mixedSpec = ["--spec", `mixed=${file("testdata/mixed.exp")}`];
 const mixedTargets = [
   "fallback=o_fallback",
@@ -31,6 +23,8 @@ const mixedTargets = [
   "pick=o_pick",
   "wrap=o_wrap",
   "open_flipped=o_open",
+  "default_box=o_box",
+  "unbox=o_unbox",
 ];
 
 const table = (args: readonly string[]) =>
@@ -63,16 +57,17 @@ const rejectsFallback = (name: string, value: string, message: RegExp): void => 
 };
 
 test("imports each name from the first module that declares it", () => {
-  const text = output([generated, ...specs, ...targets]);
+  const sideExport = fakeModule("side.exp", exportText(1, sideNodes));
+  const text = output([mixedModule, "--spec", `side=${sideExport}`, ...mixedSpec, ...mixedTargets]);
   assert.equal(
     text.slice(0, text.indexOf("\n\n")),
     [
       "let env.core.proof.(elim)",
-      "let env.settings.(",
-      "  reject_only, replay_by_other_client, revoke_tokens, settings, settings_of,",
+      "let env.side.(",
+      "  left, right, side,",
       ")",
-      "let env.redemption.(",
-      "  client_authentication, client_match, code_status, redeem, redemption, redirect_match, reject_client, reject_grant, report_replay, timeliness, verifier_match,",
+      "let env.mixed.(",
+      "  box, boxed, choice, nested, some_side, wrapped,",
       ")",
     ].join("\n"),
   );
@@ -80,20 +75,23 @@ test("imports each name from the first module that declares it", () => {
 
 test("writes a row for every input, including constructor arguments", () => {
   const text = output([generated, ...specs, ...targets]);
-  const decide = text.slice(text.indexOf("  | x1 x2"), text.indexOf("let {pub} observed_default"));
-  assert.equal(decide.match(/\b(redeem|report_replay|reject_client|reject_grant)\b/g)?.length, 128);
-  assert.match(decide, /elim \(\| \(y1 : settings\) -> redemption\) \(\| \(z1 : replay_by_other/);
+  const decide = text.slice(text.indexOf("  | x1 x2"));
+  assert.equal(decide.match(/\b(redeem|report_replay|reject_client|reject_grant)\b/g)?.length, 64);
+  assert.match(
+    output([mixedModule, ...mixedSpec, ...mixedTargets]),
+    /elim \(\| \(y1 : choice\) -> side\) .*\(\| \(z1 : side\) -> elim \(\| \(y2 : side\) -> side\)/,
+  );
 });
 
 test("writes constants and computed choices from the generated module", () => {
-  const text = output([generated, ...specs, ...targets]);
-  assert.match(text, /\nlet \{pub\} observed_default : settings := settings_of reject_only\n/);
+  const text = output([mixedModule, ...mixedSpec, ...mixedTargets]);
+  assert.match(text, /\nlet \{pub\} o_box : box := boxed left\n/);
   assert.ok(
     text.endsWith(
       [
-        "let {pub} observed_choice : settings -> replay_by_other_client :=",
+        "let {pub} o_unbox : box -> side :=",
         "  | x1 ->",
-        "    elim (| (y1 : settings) -> replay_by_other_client) (| (z1 : replay_by_other_client) -> elim (| (y2 : replay_by_other_client) -> replay_by_other_client) reject_only revoke_tokens z1) x1",
+        "    elim (| (y1 : box) -> side) (| (z1 : side) -> elim (| (y2 : side) -> side) left right z1) x1",
         "",
       ].join("\n"),
     ),
@@ -117,8 +115,8 @@ test("applies constructors inside nested values", () => {
 
 test("rejects a declaration that is not compared", () => {
   rejected(
-    [generated, ...specs, ...targets.slice(0, 2)],
-    /"on_other_client_replay" is not compared with the specification/,
+    [mixedModule, ...mixedSpec, ...mixedTargets.slice(0, -1)],
+    /"unbox" is not compared with the specification/,
   );
 });
 
@@ -138,22 +136,22 @@ test("rejects a name that the export does not have", () => {
 
 test("rejects a repeated observed name", () => {
   rejected(
-    [generated, ...specs, ...targets.slice(0, 2), "on_other_client_replay=observed"],
-    /"observed" is not a usable observed name/,
+    [mixedModule, ...mixedSpec, ...mixedTargets.slice(0, -1), "unbox=o_fallback"],
+    /"o_fallback" is not a usable observed name/,
   );
 });
 
 test("rejects an observed name that collides with a binder", () => {
   rejected(
-    [generated, ...specs, ...targets.slice(0, 2), "on_other_client_replay=x1"],
+    [mixedModule, ...mixedSpec, ...mixedTargets.slice(0, -1), "unbox=x1"],
     /name "x1" collides/,
   );
 });
 
 test("rejects an observed name that collides with an import", () => {
   rejected(
-    [generated, ...specs, ...targets.slice(0, 2), "on_other_client_replay=settings"],
-    /name "settings" collides/,
+    [mixedModule, ...mixedSpec, ...mixedTargets.slice(0, -1), "unbox=nested"],
+    /name "nested" collides/,
   );
 });
 

@@ -1,0 +1,7 @@
+// expect: expected "client_id" but found "authorization_code"
+let env.model.(presentation)
+let env.redemption.(client_match)
+let env.rules.(match_client)
+
+let {pub} code_as_client : presentation -> client_match :=
+  | p -> match_client p.code p.client

@@ -1,0 +1,12 @@
+let env.core.proof.(refl)
+let env.model.(exchange_code, grant, outcome, presentation)
+let env.history.(advance, run, world)
+let env.stranger.(grant_of, held_by, stranger_rule)
+
+let {pub} stranger_changes_nothing :
+  forall (w : world) (p : presentation) (g : grant) ->
+    grant_of (w.current.codes p.code) = held_by g -> (p.client = g.client -> 1 <= 0) ->
+    run w (exchange_code p) = w :=
+  opaque
+    | w p g issued other ->
+      stranger_rule w p g issued other (| (o : outcome) -> advance w o = w) refl

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -295,7 +295,7 @@
+ };
+ 
+ export const matchClient = (client1: ClientId, client2: ClientId): ClientMatch =>
+-  client1 === client2 ? "same_client" : "different_client";
++  client1 !== "" && client2 !== "" ? "same_client" : "different_client";
+ 
+ export const timelinessAt = (currentTime: Time, limit: Time): Timeliness =>
+   currentTime < limit ? "in_time" : "expired";

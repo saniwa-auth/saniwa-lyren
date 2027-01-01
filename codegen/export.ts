@@ -12,11 +12,23 @@ export type ExportNode = {
       readonly sums: readonly number[];
       readonly constructors: readonly number[];
     }
-  | { readonly kind: "key"; readonly flags: 0 | 2 }
+  | { readonly kind: "key"; readonly flags: number }
   | { readonly kind: "pi"; readonly key: number; readonly domain: number; readonly codomain: number }
+  | {
+      readonly kind: "sigma";
+      readonly key: number;
+      readonly domain: number;
+      readonly codomain: number;
+    }
+  | { readonly kind: "lam"; readonly key: number; readonly domain: number; readonly body: number }
   | { readonly kind: "var"; readonly key: number }
   | { readonly kind: "app"; readonly function: number; readonly argument: number }
-  | { readonly kind: "lam"; readonly key: number; readonly domain: number; readonly body: number }
+  | { readonly kind: "pair"; readonly first: number; readonly second: number; readonly type: number }
+  | { readonly kind: "proj"; readonly target: number; readonly side: number }
+  | { readonly kind: "nat" }
+  | { readonly kind: "num_nat"; readonly value: number }
+  | { readonly kind: "add"; readonly left: number; readonly right: number }
+  | { readonly kind: "mul"; readonly left: number; readonly right: number }
   | {
       readonly kind: "elim_sum";
       readonly target: number;
@@ -24,21 +36,53 @@ export type ExportNode = {
       readonly methods: readonly number[];
     }
   | { readonly kind: "def"; readonly type: number; readonly value: number; readonly name: string }
+  | { readonly kind: "opaque"; readonly type: number; readonly value: number; readonly name: string }
+  | {
+      readonly kind: "primitive";
+      readonly tag: string;
+      readonly literals: readonly number[];
+      readonly binders: readonly number[];
+      readonly references: readonly number[];
+    }
 );
 
 const HEADER = "lyren export 1";
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
 
-const NATURALS = "natural numbers are not supported";
-const RECORDS = "records and pairs are not supported";
-
-const HINTS: ReadonlyMap<string, string> = new Map([
-  ["nat", NATURALS],
-  ["num_nat", NATURALS],
-  ["elim_nat", NATURALS],
-  ["sigma", RECORDS],
-  ["pair", RECORDS],
-  ["proj", RECORDS],
+const PRIMITIVES: ReadonlyMap<string, string> = new Map([
+  ["level", ""],
+  ["u32", ""],
+  ["bool", ""],
+  ["true", ""],
+  ["false", ""],
+  ["usage", ""],
+  ["num_u32", "l"],
+  ["lvar", "kl"],
+  ["lmax", "rr"],
+  ["schema", "kr"],
+  ["elim_bool", "rrrr"],
+  ["elim_nat", "rrrr"],
+  ["le", "rr"],
+  ["bound", "ro"],
+  ["joint", "rr"],
+  ["scaled", "rr"],
+  ["refuted", "rr"],
+  ["refl", "r"],
+  ["path", "rrr"],
+  ["elim_path", "rrr"],
+  ["atom", "klo"],
+  ["face", "oo"],
+  ["pline", "kor"],
+  ["papp", "rrro"],
+  ["transp", "ror"],
+  ["side", "oro"],
+  ["tube", "ko"],
+  ["comp", "rrr"],
+  ["glue", "ro"],
+  ["equiv_line", "ro"],
+  ["equiv", "rrrrrr"],
+  ["glue_elem", "rro"],
+  ["unglue", "rro"],
 ]);
 
 export const lineError = (
@@ -69,12 +113,30 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
     if (value < 1 || value >= id) throw error(`reference ${value} is not an earlier node`);
     return value;
   };
+  const optional = (): number => {
+    const value = integer();
+    if (value >= id) throw error(`reference ${value} is not an earlier node`);
+    return value;
+  };
   const list = <T>(read: () => T): readonly T[] => {
     const length = integer();
     if (length > args.length - used) throw error("wrong number of arguments");
     return Array.from({ length }, read);
   };
   const base = { id, line, text };
+
+  const primitive = (shape: string): ExportNode => {
+    const literals: number[] = [];
+    const binders: number[] = [];
+    const references: number[] = [];
+    for (const part of shape) {
+      if (part === "l") literals.push(integer());
+      else if (part === "k") binders.push(reference());
+      else if (part === "o") references.push(optional());
+      else references.push(reference());
+    }
+    return { ...base, kind: "primitive", tag: kind, literals, binders, references };
+  };
 
   const parse = (): ExportNode => {
     switch (kind) {
@@ -90,21 +152,33 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
         return { ...base, kind, sums: list(reference), constructors: list(reference) };
       case "key": {
         const flags = integer();
-        if ((flags !== 0 && flags !== 2) || used !== args.length) {
-          throw error(
-            "unsupported binder key, implicit arguments and type parameters are not supported",
-          );
-        }
+        if (flags > 3 || used !== args.length) throw error("unsupported binder key");
         return { ...base, kind, flags };
       }
       case "pi":
+      case "sigma":
         return { ...base, kind, key: reference(), domain: reference(), codomain: reference() };
+      case "lam":
+        return { ...base, kind, key: reference(), domain: reference(), body: reference() };
       case "var":
         return { ...base, kind, key: reference() };
       case "app":
         return { ...base, kind, function: reference(), argument: reference() };
-      case "lam":
-        return { ...base, kind, key: reference(), domain: reference(), body: reference() };
+      case "pair":
+        return { ...base, kind, first: reference(), second: reference(), type: reference() };
+      case "proj": {
+        const target = reference();
+        const side = integer();
+        if (side > 1) throw error(`projection ${side} is not 0 or 1`);
+        return { ...base, kind, target, side };
+      }
+      case "nat":
+        return { ...base, kind };
+      case "num_nat":
+        return { ...base, kind, value: integer() };
+      case "add":
+      case "mul":
+        return { ...base, kind, left: reference(), right: reference() };
       case "elim_sum":
         return {
           ...base,
@@ -114,10 +188,12 @@ const parseNode = (id: number, line: number, text: string): ExportNode => {
           methods: list(reference),
         };
       case "def":
+      case "opaque":
         return { ...base, kind, type: reference(), value: reference(), name: token() };
       default: {
-        const hint = HINTS.get(kind);
-        throw error(`unsupported node "${kind}"${hint === undefined ? "" : `, ${hint}`}`);
+        const shape = PRIMITIVES.get(kind);
+        if (shape === undefined) throw error(`unsupported node "${kind}"`);
+        return primitive(shape);
       }
     }
   };
@@ -143,7 +219,9 @@ export const parseExport = (source: string): readonly ExportNode[] => {
       continue;
     }
 
-    const declarations = nodes.filter((node) => node.kind === "def" || node.kind === "sumgroup");
+    const declarations = nodes.filter(
+      (node) => node.kind === "def" || node.kind === "opaque" || node.kind === "sumgroup",
+    );
     const expected = `end ${nodes.length} ${declarations.length}`;
     if (text !== expected) throw lineError({ line, text }, `expected "${expected}"`);
     if (lines.length !== index + 2 || lines[index + 1] !== "") {

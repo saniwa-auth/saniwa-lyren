@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -160,7 +160,7 @@
+   value: NoInfer<Value>,
+ ): ReadonlyMap<Key, Value> => {
+   try {
+-    return new Map(table).set(key, value);
++    return new Map(table).set([...table.keys()][0] ?? key, value);
+   } catch {
+     throw new TypeError("unexpected table");
+   }

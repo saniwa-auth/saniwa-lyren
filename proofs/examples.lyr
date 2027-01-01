@@ -1,5 +1,4 @@
 let env.core.proof.(refl)
-let env.settings.(default_settings, revoke_tokens, settings, settings_of)
 let env.redemption.(
   authenticated, different_redirect_uri, same_redirect_uri, unauthenticated, verifier_differs,
   verifier_matches,
@@ -25,27 +24,22 @@ let by_stranger : command :=
     redirect := same_redirect_uri, verifier := verifier_matches
   )
 
-let redeemed : settings -> world :=
-  | cfg -> run cfg (run cfg start issue) by_owner
+let redeemed : world := run (run start issue) by_owner
 
 let {pub} exchanged_token_is_active :
-  (redeemed default_settings).current.tokens 1 =
+  redeemed.current.tokens 1 =
     token_of (code := 0, client := 1, status := active) := opaque refl
 
 let {pub} owner_replay_is_recorded :
-  (run default_settings (redeemed default_settings) by_owner).past.replays 0 = replayed := opaque refl
+  (run redeemed by_owner).past.replays 0 = replayed := opaque refl
 
 let {pub} owner_replay_revokes :
-  (run default_settings (redeemed default_settings) by_owner).current.tokens 1 =
+  (run redeemed by_owner).current.tokens 1 =
     token_of (code := 0, client := 1, status := revoked) := opaque refl
 
-let {pub} stranger_replay_keeps_token_under_reject_only :
-  (run default_settings (redeemed default_settings) by_stranger).current.tokens 1 =
+let {pub} stranger_replay_keeps_token :
+  (run redeemed by_stranger).current.tokens 1 =
     token_of (code := 0, client := 1, status := active) := opaque refl
-
-let {pub} stranger_replay_revokes_under_revoke_tokens :
-  (run (settings_of revoke_tokens) (redeemed (settings_of revoke_tokens)) by_stranger).current.tokens
-    1 = token_of (code := 0, client := 1, status := revoked) := opaque refl
 
 let by_unauthenticated : command :=
   exchange_code (
@@ -62,15 +56,15 @@ let second_by_owner : command :=
   )
 
 let {pub} unknown_code_is_invalid_grant :
-  rule default_settings initial by_owner = (reply := invalid_grant, outcome := no_event) :=
+  rule initial by_owner = (reply := invalid_grant, outcome := no_event) :=
   opaque refl
 
 let {pub} unknown_code_without_authentication_is_invalid_client :
-  rule default_settings initial by_unauthenticated =
+  rule initial by_unauthenticated =
     (reply := invalid_client, outcome := no_event) := opaque refl
 
 let {pub} valid_exchange_is_accepted :
-  rule default_settings (run default_settings start issue).current by_owner = (
+  rule (run start issue).current by_owner = (
     reply := accepted,
     outcome := happened (
       code_exchanged (code := 0, granted := (client := 1, expires_at := 2), token := 1)
@@ -78,18 +72,17 @@ let {pub} valid_exchange_is_accepted :
   ) := opaque refl
 
 let {pub} owner_replay_is_invalid_grant :
-  rule default_settings (redeemed default_settings).current by_owner =
+  rule redeemed.current by_owner =
     (reply := invalid_grant, outcome := happened (replay_detected (code := 0, token := 1))) :=
   opaque refl
 
 let {pub} used_code_number_is_refused :
-  rule default_settings (run default_settings start issue).current issue =
+  rule (run start issue).current issue =
     (reply := host_reused_number, outcome := no_event) := opaque refl
 
 let {pub} used_token_number_is_refused :
-  rule default_settings (
-    run default_settings (redeemed default_settings) second_issue
-  ).current second_by_owner = (reply := host_reused_number, outcome := no_event) := opaque refl
+  rule (run redeemed second_issue).current second_by_owner =
+    (reply := host_reused_number, outcome := no_event) := opaque refl
 
 let with_wrong_verifier : command :=
   exchange_code (
@@ -104,17 +97,17 @@ let with_wrong_redirect : command :=
   )
 
 let {pub} wrong_verifier_replay_keeps_token :
-  (run default_settings (redeemed default_settings) with_wrong_verifier).current.tokens 1 =
+  (run redeemed with_wrong_verifier).current.tokens 1 =
     token_of (code := 0, client := 1, status := active) := opaque refl
 
 let {pub} wrong_redirect_replay_keeps_token :
-  (run default_settings (redeemed default_settings) with_wrong_redirect).current.tokens 1 =
+  (run redeemed with_wrong_redirect).current.tokens 1 =
     token_of (code := 0, client := 1, status := active) := opaque refl
 
 let {pub} wrong_verifier_replay_is_invalid_grant :
-  rule default_settings (redeemed default_settings).current with_wrong_verifier =
+  rule redeemed.current with_wrong_verifier =
     (reply := invalid_grant, outcome := no_event) := opaque refl
 
 let {pub} wrong_redirect_replay_is_invalid_grant :
-  rule default_settings (redeemed default_settings).current with_wrong_redirect =
+  rule redeemed.current with_wrong_redirect =
     (reply := invalid_grant, outcome := no_event) := opaque refl

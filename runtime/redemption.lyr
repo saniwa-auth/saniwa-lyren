@@ -1,7 +1,3 @@
-let env.settings.(
-  on_other_client_replay, reject_only, revoke_tokens, settings,
-)
-
 let {pub} client_authentication := (
   | authenticated
   | unauthenticated
@@ -40,16 +36,12 @@ let {pub} redemption := (
 )
 
 let {pub} decide :
-  settings -> client_authentication -> client_match -> code_status -> redirect_match ->
+  client_authentication -> client_match -> code_status -> redirect_match ->
     verifier_match -> timeliness -> redemption :=
-  | g a m s u v t -> match a with
+  | a m s u v t -> match a with
     | unauthenticated -> reject_client
     | authenticated -> match m with
-      | different_client -> (match s with
-        | code_unused -> reject_grant
-        | code_redeemed -> match on_other_client_replay g with
-          | reject_only -> reject_grant
-          | revoke_tokens -> report_replay)
+      | different_client -> reject_grant
       | same_client -> match u with
         | different_redirect_uri -> reject_grant
         | same_redirect_uri -> match v with

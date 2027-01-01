@@ -1,4 +1,4 @@
-// expect: unsupported node "nat"
+// expect: "pick" has a natural number parameter without a declared meaning
 let env.core.num.(nat)
 let env.core.universe.(type)
 

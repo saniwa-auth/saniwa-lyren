@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -298,7 +298,7 @@
+   client1 === client2 ? "same_client" : "different_client";
+ 
+ export const timelinessAt = (currentTime: Time, limit: Time): Timeliness =>
+-  currentTime < limit ? "in_time" : "expired";
++  currentTime <= limit ? "in_time" : "expired";
+ 
+ export const exchangeWith = (
+   state: State,
