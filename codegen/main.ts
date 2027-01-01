@@ -11,9 +11,10 @@ import {
 } from "./modules.ts";
 import { readbackModule } from "./readback.ts";
 import { representation } from "./representation.ts";
+import { emitRust } from "./rust.ts";
 import { emitTypeScript } from "./typescript.ts";
 
-const USAGE = "usage: node codegen/main.ts modules|typescript|readback SPEC WORK";
+const USAGE = "usage: node codegen/main.ts modules|typescript|rust|readback SPEC WORK";
 
 const run = (args: readonly string[]): string => {
   const [command, spec, work, ...rest] = args;
@@ -30,6 +31,8 @@ const run = (args: readonly string[]): string => {
     }
     case "typescript":
       return emitTypeScript(loadProgram(work, representation), "spec/");
+    case "rust":
+      return emitRust(loadProgram(work, representation), "spec/");
     case "readback": {
       const program = loadProgram(work, representation);
       writeFileSync(join(work, `${READBACK}.lyr`), readbackModule(program, scanSpec(spec)));

@@ -38,6 +38,9 @@ mkdir "$work/base"
 sh "$root/scripts/generate.sh" "$work/base" >"$work/exchange.ts"
 cmp "$root/generated/typescript/exchange.ts" "$work/exchange.ts" ||
   fail "generated/typescript/exchange.ts differs from the generator output"
+node "$root/codegen/main.ts" rust "$root/spec" "$work/base" >"$work/exchange.rs"
+cmp "$root/generated/rust/src/exchange.rs" "$work/exchange.rs" ||
+  fail "generated/rust/src/exchange.rs differs from the generator output"
 cmp "$root/codegen/testdata/exchange.exp" "$work/base/representation_fields.exp" ||
   fail "codegen/testdata/exchange.exp differs from the export"
 cmp "$root/codegen/testdata/standard.exp" "$work/base/representation_base.exp" ||

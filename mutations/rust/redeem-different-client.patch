@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -335,7 +335,7 @@
+                 RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
+                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
+             },
+-            ClientMatch::DifferentClient => Redemption::RejectGrant,
++            ClientMatch::DifferentClient => Redemption::Redeem,
+         },
+         ClientAuthentication::Unauthenticated => Redemption::RejectClient,
+     }

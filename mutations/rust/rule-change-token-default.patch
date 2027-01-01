@@ -1,0 +1,17 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -263,7 +263,13 @@
+ 
+ #[must_use]
+ pub fn state_tokens_at(table: &BTreeMap<TokenId, TokenSlot>, key: &TokenId) -> TokenSlot {
+-    table.get(key).cloned().unwrap_or(TokenSlot::NoToken)
++    table.get(key).cloned().unwrap_or_else(|| {
++        TokenSlot::TokenOf(IssuedToken {
++            code: AuthorizationCode(key.0.clone()),
++            client: ClientId(key.0.clone()),
++            status: TokenStatus::Revoked,
++        })
++    })
+ }
+ 
+ #[must_use]

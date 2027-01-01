@@ -6,7 +6,7 @@ The purpose of this project is to make it possible to build an OpenID Provider t
 
 saniwa-lyren is an experimental project that writes the rules of an OAuth 2.0 / OpenID Connect authorization server directly in [Lyren](https://github.com/lyren-lang/lyren). The project also keeps the proofs of these rules in Lyren. The Lyren rules are authoritative.
 
-The project aims to generate implementations in several languages from these rules. The project plans the target languages in this order: Rust, Blood and TypeScript. The project leaves Go and Java for later work. So far, the repository generates only TypeScript.
+The project aims to generate implementations in several languages from these rules. The project plans the target languages in this order: Rust, Blood and TypeScript. The project leaves Go and Java for later work. So far, the repository generates Rust and TypeScript. The repository does not generate Blood yet.
 
 The generated file `generated/typescript/exchange.ts` contains the types of the rules and the following definitions:
 
@@ -14,6 +14,8 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
+
+The generated file `generated/rust/src/exchange.rs` contains the Rust version of these types and definitions, which [Rust code generation](docs/code-generation-rust.md) describes.
 
 The rules currently cover only the authorization code exchange. You cannot use saniwa-lyren as an authorization server.
 
@@ -85,7 +87,7 @@ OAuth 2.1 is an Internet-Draft, not a published standard. The project refers to 
 
 ### Code generation
 
-The Lyren checker checks the modules in `spec/` and exports the checked terms through `lyr check --dependent --export`. The generator `codegen/main.ts` takes the rules from these terms and writes TypeScript. From the Lyren source, the generator reads only the names of public declarations and imports.
+The Lyren checker checks the modules in `spec/` and exports the checked terms through `lyr check --dependent --export`. The generator `codegen/main.ts` takes the rules from these terms and writes TypeScript and Rust. From the Lyren source, the generator reads only the names of public declarations and imports.
 
 `scripts/check-codegen.sh` checks the generator in two stages:
 
@@ -144,10 +146,10 @@ The generator handles sum types whose constructors take no argument or one argum
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
 - `runtime/`: hand-written decision and the program that prints its table
-- `codegen/`: TypeScript generator, its comparison programs, its tests and unsupported examples
-- `generated/`: generated TypeScript
+- `codegen/`: generator for TypeScript and Rust, its comparison programs, its tests, unsupported examples and misuse examples
+- `generated/`: generated TypeScript and Rust
 - `conformance/`: proofs of agreement between the tables and `spec/`
-- `mutations/`: patches that break the rules, the runtime decision, the rules written back by the generator or the generated TypeScript, and counterexamples for the broken rules
+- `mutations/`: patches that break the rules, the runtime decision, the rules written back by the generator, the generated TypeScript or the generated Rust, and counterexamples for the broken rules
 - `scripts/`: check scripts and generation script
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 
