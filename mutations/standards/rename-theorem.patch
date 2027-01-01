@@ -1,0 +1,12 @@
+diff --git a/standards/requirements.lyr b/standards/requirements.lyr
+--- a/standards/requirements.lyr
++++ b/standards/requirements.lyr
+@@ -73,7 +73,7 @@ let {pub} treatment_of : ref requirement_id -> treatment / alloc, fail oom :=
+   | code_reuse_denied ->
+     partly (
+       proof "replies" "accepted_only_on_exchange",
+-      cons (proof "properties" "at_most_once", nil),
++      cons (proof "properties" "at_most_twice", nil),
+       (
+         en := "The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).",
+         ja := "`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。",

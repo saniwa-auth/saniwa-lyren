@@ -1,0 +1,182 @@
+let env.core.(
+  bool.(bool, decide_bool, false, true),
+  effect.(fail, log),
+  failure.(oom),
+  mem.(alloc, ref),
+  text.(str, string),
+)
+let env.std.io.(println)
+let env.std.(list, list.(cons, nil))
+let env.ids.(decision_id, document_id, effect_id, oauth_version, requirement_id, stance)
+let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
+let env.documents.(all_documents, document_number, document_of)
+let env.requirements.(all_requirements, requirement_of, treatment_of)
+let env.decisions.(all_decisions, decision_of)
+let env.effects.(all_effects, all_stances, all_versions, consequence_of, effect_title)
+let env.words.(
+  decisions_heading, document_title, duty_name, edition, effect_heading, effects_heading,
+  host_duty_name, language, maturity_name, maturity_note, met_name, not_applicable_name,
+  partly_meaning, partly_name, pick, purpose, reason_name, reference, related_name, remaining_name,
+  scope_name, section_heading, show_limits, switcher, theorems_name, title, treatment_name, unaddressed_name,
+  unproven, versions_name,
+)
+
+// Every citation names a theorem in proofs/, so the module name is enough to link it.
+let theorem : ref citation -> () / alloc, fail oom, log :=
+  | c -> println "- [`${c.theorem_name}`](../../proofs/${c.module_name}.lyr)"
+
+let theorems : ref language -> ref citation -> ref (list.list citation) -> () / alloc, fail oom, log :=
+  | l first rest -> (
+    println "";
+    println (theorems_name l);
+    println "";
+    theorem first;
+    list.each theorem rest
+  )
+
+let paragraph : str -> str -> () / alloc, fail oom, log :=
+  | name text -> (
+    println "";
+    println "${name} ${text}"
+  )
+
+let status : ref language -> str -> () / alloc, fail oom, log :=
+  | l name -> println "- ${treatment_name l}: ${name}"
+
+let show_treatment : ref language -> ref treatment -> () / alloc, fail oom, log :=
+  | l (met (first, rest)) -> (
+    status l (met_name l);
+    theorems l first rest
+  )
+  | l (partly (first, rest, remaining)) -> (
+    status l (partly_name l);
+    theorems l first rest;
+    paragraph (remaining_name l) (pick l remaining)
+  )
+  | l (host_duty duty) -> (
+    status l (host_duty_name l);
+    paragraph (duty_name l) (pick l duty)
+  )
+  | l (unaddressed reason) -> (
+    status l (unaddressed_name l);
+    paragraph (reason_name l) (pick l reason)
+  )
+  | l (not_applicable reason) -> (
+    status l (not_applicable_name l);
+    paragraph (reason_name l) (pick l reason)
+  )
+
+let show_requirement : ref language -> ref requirement_id -> () / alloc, fail oom, log :=
+  | l x -> (
+    let r := requirement_of x;
+    println "";
+    println (section_heading l r.section r.strength);
+    println "";
+    println "> ${r.text}";
+    println "";
+    println "- ${versions_name l}: ${scope_name l r.versions}";
+    let t := treatment_of x;
+    show_treatment l t
+  )
+
+let {pub} in_document : ref document_id -> ref requirement_id -> bool / alloc, fail oom :=
+  | d x -> (
+    let r := requirement_of x;
+    decide_bool (document_number d = document_number r.document)
+  )
+
+let show_if_in : ref language -> ref document_id -> ref requirement_id -> () / alloc, fail oom, log :=
+  | l d x -> match in_document d x with
+    | true -> show_requirement l x
+    | false -> ()
+
+let show_document : ref language -> ref document_id -> () / alloc, fail oom, log :=
+  | l d -> (
+    let info := document_of d;
+    println "";
+    println "## ${pick l info.label}";
+    println "";
+    println "- ${document_title l}: ${info.title}";
+    println "- ${edition l}: ${info.edition}";
+    println "- ${maturity_name l}: ${maturity_note l info.maturity}";
+    println "- URL: <${info.url}>";
+    let ids := all_requirements ();
+    list.each (show_if_in l d) ids
+  )
+
+let show_related : ref language -> ref requirement_id -> () / alloc, fail oom, log :=
+  | l x -> (
+    let r := requirement_of x;
+    let info := document_of r.document;
+    println (reference l (pick l info.label) r.section r.strength)
+  )
+
+let show_cited : ref language -> ref (list.list citation) -> () / alloc, fail oom, log :=
+  | l nil -> (
+    println "";
+    println (unproven l)
+  )
+  | l (cons (first, rest)) -> theorems l first rest
+
+let show_decision : ref language -> ref decision_id -> () / alloc, fail oom, log :=
+  | l x -> (
+    let d := decision_of x;
+    println "";
+    println "### ${pick l d.title}";
+    paragraph (reason_name l) (pick l d.reason);
+    println "";
+    println (related_name l);
+    println "";
+    list.each (show_related l) d.requirements;
+    show_cited l d.citations
+  )
+
+let show_stance :
+  ref language -> ref effect_id -> ref oauth_version -> ref stance -> () / alloc, fail oom, log :=
+  | l x v s -> (
+    let c := consequence_of x v s;
+    println "";
+    println (effect_heading l v s);
+    println "";
+    println (pick l c.text);
+    show_cited l c.citations
+  )
+
+let show_version : ref language -> ref effect_id -> ref oauth_version -> () / alloc, fail oom, log :=
+  | l x v -> (
+    let stances := all_stances ();
+    list.each (show_stance l x v) stances
+  )
+
+let show_effect : ref language -> ref effect_id -> () / alloc, fail oom, log :=
+  | l x -> (
+    println "";
+    println "### ${pick l (effect_title x)}";
+    let versions := all_versions ();
+    list.each (show_version l x) versions
+  )
+
+let {pub} render : ref language -> () / alloc, fail oom, log :=
+  | l -> (
+    println "<!-- Generated by scripts/check-standards.sh from standards/. Do not edit this file by hand. -->";
+    println "";
+    println (title l);
+    println "";
+    println (switcher l);
+    println "";
+    println (purpose l);
+    println "";
+    println (partly_meaning l);
+    let documents := all_documents ();
+    list.each (show_document l) documents;
+    println "";
+    println (decisions_heading l);
+    let decisions := all_decisions ();
+    list.each (show_decision l) decisions;
+    println "";
+    println (effects_heading l);
+    let effects := all_effects ();
+    list.each (show_effect l) effects;
+    println "";
+    show_limits l
+  )

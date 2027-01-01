@@ -1,0 +1,61 @@
+let env.core.(mem.(ref), text.(str))
+let env.std.(list)
+let env.ids.(document_id, requirement_id)
+
+let {pub} bilingual := (en : str, ja : str,)
+
+let {pub} citation := (module_name : str, theorem_name : str,)
+
+let {pub} proof : str -> str -> citation :=
+  | module_name theorem_name -> (module_name := module_name, theorem_name := theorem_name,)
+
+let {pub} maturity := (
+  | published
+  | internet_draft
+)
+
+let {pub} document := (
+  label : bilingual,
+  title : str,
+  edition : str,
+  maturity : maturity,
+  url : str,
+)
+
+let {pub} strength := (
+  | must
+  | must_not
+  | should
+  | should_not
+)
+
+let {pub} version_scope := (
+  | both_versions
+  | only_2_0
+  | only_2_1
+)
+
+let {pub} requirement := (
+  document : document_id,
+  section : str,
+  strength : strength,
+  text : str,
+  versions : version_scope,
+)
+
+let {pub} treatment := (
+  | met (citation, list.list citation)
+  | partly (citation, list.list citation, bilingual)
+  | host_duty bilingual
+  | unaddressed bilingual
+  | not_applicable bilingual
+)
+
+let {pub} decision := (
+  title : bilingual,
+  reason : bilingual,
+  requirements : list.list requirement_id,
+  citations : list.list citation,
+)
+
+let {pub} consequence := (text : bilingual, citations : list.list citation,)

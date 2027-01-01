@@ -1,0 +1,12 @@
+diff --git a/standards/requirements.lyr b/standards/requirements.lyr
+--- a/standards/requirements.lyr
++++ b/standards/requirements.lyr
+@@ -19,7 +19,7 @@ let {pub} all_requirements : () -> list.list requirement_id / alloc, fail oom :=
+           redirect_uri_enforced,
+           cons (
+             verifier_mismatch_rejected,
+-            cons (redirect_uri_compatibility, cons (invalid_replay_keeps_tokens, nil)),
++            cons (redirect_uri_compatibility, nil),
+           ),
+         ),
+       ),

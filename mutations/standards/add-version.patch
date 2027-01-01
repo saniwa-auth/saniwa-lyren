@@ -1,0 +1,11 @@
+diff --git a/standards/ids.lyr b/standards/ids.lyr
+--- a/standards/ids.lyr
++++ b/standards/ids.lyr
+@@ -28,6 +28,7 @@ let {pub} effect_id : type 0 := (
+ let {pub} oauth_version : type 0 := (
+   | oauth_2_0
+   | oauth_2_1
++  | oauth_2_2
+ )
+ 
+ let {pub} stance : type 0 := (

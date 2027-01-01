@@ -1,0 +1,35 @@
+let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref), num.(u32))
+let env.std.(list, list.(cons, nil))
+let env.ids.(document_id, oauth21_draft, rfc6749, rfc7636)
+let env.types.(document, internet_draft, published)
+
+let {pub} all_documents : () -> list.list document_id / alloc, fail oom :=
+  | () -> cons (rfc6749, cons (rfc7636, cons (oauth21_draft, nil)))
+
+let {pub} document_number : ref document_id -> u32 :=
+  | rfc6749 -> 0
+  | rfc7636 -> 1
+  | oauth21_draft -> 2
+
+let {pub} document_of : ref document_id -> document :=
+  | rfc6749 -> (
+    label := (en := "RFC 6749", ja := "RFC 6749",),
+    title := "The OAuth 2.0 Authorization Framework",
+    edition := "RFC 6749, 2012-10",
+    maturity := published,
+    url := "https://www.rfc-editor.org/rfc/rfc6749",
+  )
+  | rfc7636 -> (
+    label := (en := "RFC 7636", ja := "RFC 7636",),
+    title := "Proof Key for Code Exchange by OAuth Public Clients",
+    edition := "RFC 7636, 2015-09",
+    maturity := published,
+    url := "https://www.rfc-editor.org/rfc/rfc7636",
+  )
+  | oauth21_draft -> (
+    label := (en := "OAuth 2.1 draft", ja := "OAuth 2.1 の草案",),
+    title := "The OAuth 2.1 Authorization Framework",
+    edition := "draft-ietf-oauth-v2-1-18, 2026-12-11",
+    maturity := internet_draft,
+    url := "https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt",
+  )

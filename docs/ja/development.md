@@ -8,15 +8,18 @@
 
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
+- `standards/`: 標準仕様の要求の扱いを示す宣言。詳しくは [標準仕様の宣言](standards.md) で説明します
 - `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
+- `generated/standards/`: `standards/` から生成した対応表
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
 - `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ
-- `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。パッチの対象は次のとおり
+- `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
   - 規則
   - 生成器が逆変換した規則
   - 生成した TypeScript
   - 生成した Rust
+  - `standards/` の宣言と、そこから生成した対応表
 - `scripts/`: 検査スクリプトと生成スクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -103,7 +106,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の5つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
-- `check`: Lyren をインストールして `scripts/check.sh` を実行
+- `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査

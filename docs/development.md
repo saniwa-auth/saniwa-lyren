@@ -8,15 +8,18 @@ This document explains the directory layout and how to run the checks. It also l
 
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
+- `standards/`: declarations of how the repository treats the requirements of the standards. See [Standards](standards.md)
 - `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
+- `generated/standards/`: conformance tables generated from `standards/`
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model
-- `mutations/`: patches that introduce errors, and counterexamples for the broken rules. The patches break the following:
+- `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
   - the rules
   - the rules written back by the generator
   - the generated TypeScript
   - the generated Rust
+  - the declarations in `standards/` and the tables generated from them
 - `scripts/`: check scripts and generation script
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 - `docs/`: detailed documentation
@@ -103,7 +106,7 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 
 GitHub Actions runs the following five jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
-- `check`: installs Lyren and runs `scripts/check.sh`
+- `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`

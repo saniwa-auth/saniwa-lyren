@@ -1,0 +1,171 @@
+let env.core.(effect.(fail, log), failure.(oom), mem.(alloc, ref), text.(str, string))
+let env.std.io.(println)
+let env.ids.(legitimate_client, oauth_2_0, oauth_2_1, oauth_version, stance, third_party, user)
+let env.types.(
+  bilingual, both_versions, internet_draft, maturity, must, must_not, only_2_0, only_2_1,
+  published, should, should_not, strength, version_scope,
+)
+
+let {pub} language := (
+  | english
+  | japanese
+)
+
+let {pub} pick : ref language -> ref bilingual -> str :=
+  | english text -> text.en
+  | japanese text -> text.ja
+
+let {pub} title : ref language -> str :=
+  | english -> "# Conformance"
+  | japanese -> "# 標準仕様への対応"
+
+let {pub} switcher : ref language -> str :=
+  | english -> "English | [日本語](conformance.ja.md)"
+  | japanese -> "[English](conformance.md) | 日本語"
+
+let {pub} purpose : ref language -> str :=
+  | english ->
+    "This document lists requirements of the standards and shows how the rules in `spec/` treat each one. The file is generated from `standards/`. Do not edit it by hand."
+  | japanese ->
+    "この文書は、標準仕様の要求と `spec/` の規則の扱いを示します。このファイルは `standards/` から生成しています。手で編集しないでください。"
+
+let {pub} partly_meaning : ref language -> str :=
+  | english ->
+    "A requirement is partly met if the cited theorems show only a part of it."
+  | japanese -> "引用した定理が要求の一部だけを示す場合、扱いは「一部を満たす」です。"
+
+let {pub} document_title : ref language -> str :=
+  | english -> "Title"
+  | japanese -> "題名"
+
+let {pub} edition : ref language -> str :=
+  | english -> "Version"
+  | japanese -> "版"
+
+let {pub} maturity_name : ref language -> str :=
+  | english -> "Maturity"
+  | japanese -> "成熟度"
+
+let {pub} maturity_note : ref language -> ref maturity -> str :=
+  | english published -> "published"
+  | english internet_draft -> "Internet-Draft. This document is a draft, not a published standard."
+  | japanese published -> "公開済み"
+  | japanese internet_draft -> "インターネットドラフト。この文書は草案であり正式な標準ではありません。"
+
+let {pub} section_heading : ref language -> str -> ref strength -> string / alloc, fail oom :=
+  | english section level -> "### Section ${section}, ${strength_name level}"
+  | japanese section level -> "### ${section} 節 ${strength_name level}"
+
+let {pub} strength_name : ref strength -> str :=
+  | must -> "MUST"
+  | must_not -> "MUST NOT"
+  | should -> "SHOULD"
+  | should_not -> "SHOULD NOT"
+
+let {pub} reference : ref language -> str -> str -> ref strength -> string / alloc, fail oom :=
+  | english label section level -> "- ${label}, section ${section}, ${strength_name level}"
+  | japanese label section level -> "- ${label}: ${section} 節 ${strength_name level}"
+
+let {pub} versions_name : ref language -> str :=
+  | english -> "OAuth versions"
+  | japanese -> "対象の区分"
+
+let {pub} scope_name : ref language -> ref version_scope -> str :=
+  | english both_versions -> "OAuth 2.0 and OAuth 2.1"
+  | english only_2_0 -> "OAuth 2.0 only"
+  | english only_2_1 -> "OAuth 2.1 only"
+  | japanese both_versions -> "OAuth 2.0 と OAuth 2.1"
+  | japanese only_2_0 -> "OAuth 2.0 だけ"
+  | japanese only_2_1 -> "OAuth 2.1 だけ"
+
+let {pub} treatment_name : ref language -> str :=
+  | english -> "Treatment"
+  | japanese -> "扱い"
+
+let {pub} met_name : ref language -> str :=
+  | english -> "met"
+  | japanese -> "満たす"
+
+let {pub} partly_name : ref language -> str :=
+  | english -> "partly met"
+  | japanese -> "一部を満たす"
+
+let {pub} host_duty_name : ref language -> str :=
+  | english -> "host duty"
+  | japanese -> "ホストの責任"
+
+let {pub} unaddressed_name : ref language -> str :=
+  | english -> "not addressed"
+  | japanese -> "未対応"
+
+let {pub} not_applicable_name : ref language -> str :=
+  | english -> "not applicable"
+  | japanese -> "対象外"
+
+let {pub} theorems_name : ref language -> str :=
+  | english -> "Theorems:"
+  | japanese -> "引用した定理:"
+
+let {pub} remaining_name : ref language -> str :=
+  | english -> "What remains:"
+  | japanese -> "残る部分:"
+
+let {pub} duty_name : ref language -> str :=
+  | english -> "What the host must do:"
+  | japanese -> "ホストがすること:"
+
+let {pub} reason_name : ref language -> str :=
+  | english -> "Reason:"
+  | japanese -> "理由:"
+
+let {pub} related_name : ref language -> str :=
+  | english -> "Related requirements:"
+  | japanese -> "関係する要求:"
+
+let {pub} decisions_heading : ref language -> str :=
+  | english -> "## Design decisions"
+  | japanese -> "## 設計判断"
+
+let {pub} effects_heading : ref language -> str :=
+  | english -> "## Effects of choices"
+  | japanese -> "## 選択肢ごとの影響"
+
+let {pub} effect_heading : ref language -> ref oauth_version -> ref stance -> str :=
+  | english oauth_2_0 user -> "#### OAuth 2.0: user"
+  | english oauth_2_0 legitimate_client -> "#### OAuth 2.0: legitimate client"
+  | english oauth_2_0 third_party -> "#### OAuth 2.0: third party"
+  | english oauth_2_1 user -> "#### OAuth 2.1: user"
+  | english oauth_2_1 legitimate_client -> "#### OAuth 2.1: legitimate client"
+  | english oauth_2_1 third_party -> "#### OAuth 2.1: third party"
+  | japanese oauth_2_0 user -> "#### OAuth 2.0 の利用者"
+  | japanese oauth_2_0 legitimate_client -> "#### OAuth 2.0 の正規クライアント"
+  | japanese oauth_2_0 third_party -> "#### OAuth 2.0 の第三者"
+  | japanese oauth_2_1 user -> "#### OAuth 2.1 の利用者"
+  | japanese oauth_2_1 legitimate_client -> "#### OAuth 2.1 の正規クライアント"
+  | japanese oauth_2_1 third_party -> "#### OAuth 2.1 の第三者"
+
+let {pub} unproven : ref language -> str :=
+  | english -> "This model does not prove this."
+  | japanese -> "このモデルでは証明していません。"
+
+let {pub} show_limits : ref language -> () / alloc, fail oom, log :=
+  | english -> (
+    println "## What this check cannot tell";
+    println "";
+    println "The check confirms only that each cited name exists in its module and that the module type-checks. The check cannot tell the following:";
+    println "";
+    println "- whether the list is missing a requirement";
+    println "- whether a quoted text differs from the original text";
+    println "- whether the cited theorems satisfy the requirement";
+    println "- whether an explanation matches the cited theorems"
+  )
+  | japanese -> (
+    println "## この検査で分からないこと";
+    println "";
+    println "この検査が確認するのは、引用した名前がモジュールにあることと型検査の成功だけです。この検査で分からないことは次のとおりです。";
+    println "";
+    println "- 要求の載せ忘れがあるかどうか";
+    println "- 原文の写し間違いがあるかどうか";
+    println "- 引用した定理が要求を本当に満たすかどうか";
+    println "- 説明の文が引用した定理と合っているかどうか"
+  )

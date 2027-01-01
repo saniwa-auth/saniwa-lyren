@@ -1,0 +1,17 @@
+let env.std.io.(println)
+let env.words.(english, japanese)
+let env.render.(render)
+let env.emit.(citations, items)
+
+// scripts/check-standards.sh splits the output at the lines that start with %%%.
+let main :=
+  | () -> (
+    println "%%% conformance.md";
+    render english;
+    println "%%% conformance.ja.md";
+    render japanese;
+    println "%%% citations";
+    citations ();
+    println "%%% items";
+    items ()
+  )
