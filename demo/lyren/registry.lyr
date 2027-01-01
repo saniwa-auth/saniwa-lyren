@@ -9,10 +9,8 @@ let env.ids.(client_id, client_id_of, subject, subject_of)
 
 let {pub} client_name : str := "demo-client"
 
-let {pub} redirect_uri : str := "https://client.example/callback"
-
-// A browser applies form-action to the redirect that follows the consent form.
-let {pub} redirect_origin : str := "https://client.example"
+let {pub} redirect_uri : str -> string / alloc, fail oom :=
+  | issuer -> "${issuer}/client/callback"
 
 let {pub} client : () -> client_id / alloc, fail oom :=
   | () -> client_id_of "${client_name}"

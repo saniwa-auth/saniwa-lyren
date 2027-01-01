@@ -1,12 +1,18 @@
 import { DurableObject } from "cloudflare:workers";
 import abi from "../generated/idp.abi.json" with { type: "json" };
 import module from "../generated/idp.wasm";
+import { handleClient } from "./client/app.ts";
 import { loadCore } from "./core.ts";
-import { loadSetup } from "./crypto.ts";
+import { loadSetup, readClientSecret } from "./crypto.ts";
+import { enter, type Limiter } from "./entry.ts";
 import { handle, type Host } from "./provider.ts";
 import { createSchema, deleteExpired, maximumRows, nextExpiry, sweepTime, type Sql } from "./store.ts";
 
-type Env = { readonly PROVIDER: DurableObjectNamespace; readonly ISSUER: string };
+type Env = {
+  readonly PROVIDER: DurableObjectNamespace;
+  readonly LIMITER: Limiter;
+  readonly ISSUER: string;
+};
 
 const core = loadCore(module, abi);
 
@@ -33,6 +39,11 @@ export class Provider extends DurableObject<Env> {
     return response;
   }
 
+  // A method of the binding, which no request from outside can call.
+  async clientSecret(): Promise<string> {
+    return readClientSecret(this.#sql);
+  }
+
   override async alarm(): Promise<void> {
     deleteExpired(this.#sql, Math.floor(Date.now() / 1000));
     await this.#scheduleSweep();
@@ -48,6 +59,14 @@ export class Provider extends DurableObject<Env> {
 }
 
 export default {
-  fetch: (request: Request, env: Env): Promise<Response> =>
-    env.PROVIDER.get(env.PROVIDER.idFromName("provider")).fetch(request),
+  fetch: (request: Request, env: Env): Promise<Response> => {
+    const stub = env.PROVIDER.get(env.PROVIDER.idFromName("provider"));
+    const provider = (forwarded: Request): Promise<Response> => stub.fetch(forwarded);
+    const context = { issuer: env.ISSUER, secret: () => stub.clientSecret(), idp: provider, now: Date.now };
+    return enter(request, {
+      limiter: env.LIMITER,
+      client: (forwarded) => handleClient(forwarded, context),
+      provider,
+    });
+  },
 };
