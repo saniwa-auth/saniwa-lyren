@@ -1,9 +1,11 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -52,5 +52,5 @@
-           | verifier_matches -> match s with
-             | code_redeemed -> report_replay
-             | code_unused -> match t with
--              | in_time -> redeem
-+              | in_time -> reject_grant
-               | expired -> reject_grant
+@@ -55,7 +55,7 @@
+         | verifier_allowed -> match s with
+           | code_redeemed -> report_replay
+           | code_unused -> match t with
+-            | in_time -> redeem
++            | in_time -> reject_grant
+             | expired -> reject_grant
+ 
+ let {pub} decide :

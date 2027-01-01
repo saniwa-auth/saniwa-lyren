@@ -1,0 +1,11 @@
+--- a/spec/issue.lyr
++++ b/spec/issue.lyr
+@@ -27,7 +27,7 @@
+           elim (| (n0 : nonce_presence) -> issue_check) issue_allowed challenge_missing n
+         ) (
+           // RFC 9700 section 2.1.1: a public client must use PKCE.
+-          challenge_missing
++          issue_allowed
+         ) k
+       ) (
+         // The OAuth 2.1 setting requires PKCE for every client.

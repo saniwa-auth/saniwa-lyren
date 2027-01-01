@@ -83,12 +83,16 @@ for patch in "$root"/mutations/spec/*.patch; do
   log="$dir/proof.log"
   echo "== spec mutation $name"
   case $name in
-    redeem-used-code) module=properties file=reachable lemma=used_never_redeems ;;
+    redeem-used-code) module=properties file=reachable lemma=used_never_redeems_identified ;;
     keep-token-on-replay) module=properties file=reachable lemma=keeps_replay ;;
     accept-replay) module=replies file=replies lemma=accepted_only_redeems ;;
-    replay-before-value-checks) module=owner_mismatch file=owner_mismatch lemma=wrong_verifier_rejects ;;
+    replay-before-value-checks) module=owner_mismatch file=owner_mismatch lemma=failed_check_rejects ;;
     revoke-on-other-replay) module=stranger_properties file=stranger lemma=rejecting_never_reports ;;
     accept-omitted-redirect) module=owner_mismatch file=owner_mismatch lemma=omitted_is_missing ;;
+    accept-verifier-without-challenge) module=pkce file=pkce lemma=verifier_needs_challenge ;;
+    accept-public-client-without-pkce) module=pkce file=pkce lemma=public_client_requires_pkce ;;
+    issue-to-public-client-without-challenge)
+      module=pkce file=pkce lemma=public_client_issue_requires_challenge ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

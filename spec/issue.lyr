@@ -1,0 +1,36 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(code_challenge, oauth_version)
+
+let {pub} client_kind : type 0 := (
+  | confidential
+  | public
+)
+
+let {pub} nonce_presence : type 0 := (
+  | with_nonce
+  | without_nonce
+)
+
+let {pub} issue_check : type 0 := (
+  | issue_allowed
+  | challenge_missing
+)
+
+let {pub} check_issue :
+  oauth_version -> client_kind -> code_challenge -> nonce_presence -> issue_check :=
+  | o k c n ->
+    elim (| (c0 : code_challenge) -> issue_check) issue_allowed (
+      elim (| (o0 : oauth_version) -> issue_check) (
+        elim (| (k0 : client_kind) -> issue_check) (
+          // RFC 9700 section 2.1.1: a confidential client can rely on the OpenID Connect nonce instead of PKCE.
+          elim (| (n0 : nonce_presence) -> issue_check) issue_allowed challenge_missing n
+        ) (
+          // RFC 9700 section 2.1.1: a public client must use PKCE.
+          challenge_missing
+        ) k
+      ) (
+        // The OAuth 2.1 setting requires PKCE for every client.
+        challenge_missing
+      ) o
+    ) c

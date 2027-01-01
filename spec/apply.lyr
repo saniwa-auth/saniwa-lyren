@@ -18,7 +18,12 @@ let {pub} apply : state -> event -> state :=
       | (i : issuance) -> (
         clock := w.clock,
         codes := put w.codes i.code (
-          unused (client := i.client, expires_at := i.expires_at, version := i.version)
+          unused (
+            client := i.client,
+            expires_at := i.expires_at,
+            version := i.version,
+            challenge := i.challenge
+          )
         ),
         tokens := w.tokens
       )

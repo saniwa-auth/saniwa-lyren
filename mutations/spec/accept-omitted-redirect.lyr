@@ -1,11 +1,17 @@
 let env.core.proof.(refl)
-let env.redemption.(authenticated, no_redirect_uri, oauth_2_0, verifier_matches)
+let env.redemption.(
+  authenticated, no_redirect_uri, oauth_2_0, verifier_matches, with_challenge,
+)
+let env.issue.(confidential, without_nonce)
 let env.model.(accepted, command, exchange_code, issue_code)
 let env.rules.(rule)
 let env.history.(run, start)
 
 let issue : command :=
-  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_0)
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
 
 let without_redirect : command :=
   exchange_code (

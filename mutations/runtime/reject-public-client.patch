@@ -1,0 +1,8 @@
+--- a/runtime/redemption.lyr
++++ b/runtime/redemption.lyr
+@@ -64,4 +64,4 @@
+   | a m s u v t -> match a with
+     | unauthenticated -> reject_client
+     | authenticated -> decide_identified m s u v t
+-    | public_client -> decide_identified m s u v t
++    | public_client -> reject_client

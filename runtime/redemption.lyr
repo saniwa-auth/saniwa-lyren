@@ -1,5 +1,6 @@
 let {pub} client_authentication := (
   | authenticated
+  | public_client
   | unauthenticated
 )
 
@@ -19,9 +20,10 @@ let {pub} redirect_check := (
   | redirect_missing
 )
 
-let {pub} verifier_match := (
-  | verifier_matches
-  | verifier_differs
+let {pub} verifier_check := (
+  | verifier_allowed
+  | verifier_mismatch
+  | verifier_unpaired
 )
 
 let {pub} timeliness := (
@@ -37,20 +39,29 @@ let {pub} redemption := (
   | reject_request
 )
 
+let decide_identified :
+  client_match -> code_status -> redirect_check -> verifier_check -> timeliness -> redemption :=
+  | m s u v t -> match m with
+    | different_client -> reject_grant
+    | same_client -> match u with
+      | redirect_missing -> reject_request
+      | redirect_mismatch -> (match v with
+        | verifier_unpaired -> reject_request
+        | verifier_mismatch -> reject_grant
+        | verifier_allowed -> reject_grant)
+      | redirect_allowed -> match v with
+        | verifier_unpaired -> reject_request
+        | verifier_mismatch -> reject_grant
+        | verifier_allowed -> match s with
+          | code_redeemed -> report_replay
+          | code_unused -> match t with
+            | in_time -> redeem
+            | expired -> reject_grant
+
 let {pub} decide :
   client_authentication -> client_match -> code_status -> redirect_check ->
-    verifier_match -> timeliness -> redemption :=
+    verifier_check -> timeliness -> redemption :=
   | a m s u v t -> match a with
     | unauthenticated -> reject_client
-    | authenticated -> match m with
-      | different_client -> reject_grant
-      | same_client -> match u with
-        | redirect_missing -> reject_request
-        | redirect_mismatch -> reject_grant
-        | redirect_allowed -> match v with
-          | verifier_differs -> reject_grant
-          | verifier_matches -> match s with
-            | code_redeemed -> report_replay
-            | code_unused -> match t with
-              | in_time -> redeem
-              | expired -> reject_grant
+    | authenticated -> decide_identified m s u v t
+    | public_client -> decide_identified m s u v t

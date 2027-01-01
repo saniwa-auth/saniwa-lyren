@@ -1,8 +1,10 @@
 let env.core.proof.(refl)
 let env.redemption.(
-  authenticated, different_redirect_uri, no_redirect_uri, oauth_2_0, oauth_2_1, same_redirect_uri,
-  unauthenticated, verifier_differs, verifier_matches,
+  authenticated, different_redirect_uri, no_redirect_uri, no_verifier, oauth_2_0, oauth_2_1,
+  public_client, same_redirect_uri, unauthenticated, verifier_differs, verifier_matches,
+  with_challenge, without_challenge,
 )
+let env.issue.(confidential, public, with_nonce, without_nonce)
 let env.model.(
   accepted, active, code_exchanged, command, exchange_code, host_reused_number, initial,
   invalid_client, invalid_grant, invalid_request, issue_code, no_event, happened, replay_detected, revoked, token_of,
@@ -11,7 +13,10 @@ let env.rules.(rule)
 let env.history.(replayed, run, start, world)
 
 let issue : command :=
-  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_1)
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
 
 let by_owner : command :=
   exchange_code (
@@ -49,7 +54,10 @@ let by_unauthenticated : command :=
   )
 
 let second_issue : command :=
-  issue_code (code := 2, client := 1, expires_at := 2, version := oauth_2_1)
+  issue_code (
+    code := 2, client := 1, expires_at := 2, version := oauth_2_1,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
 
 let second_by_owner : command :=
   exchange_code (
@@ -71,7 +79,9 @@ let {pub} valid_exchange_is_accepted :
     outcome := happened (
       code_exchanged (
         code := 0,
-        granted := (client := 1, expires_at := 2, version := oauth_2_1),
+        granted := (
+          client := 1, expires_at := 2, version := oauth_2_1, challenge := with_challenge
+        ),
         token := 1
       )
     )
@@ -119,7 +129,10 @@ let {pub} wrong_redirect_replay_is_invalid_grant :
     (reply := invalid_grant, outcome := no_event) := opaque refl
 
 let issue_2_0 : command :=
-  issue_code (code := 0, client := 1, expires_at := 2, version := oauth_2_0)
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
 
 let without_redirect : command :=
   exchange_code (
@@ -140,3 +153,50 @@ let {pub} oauth_2_0_accepts_matching_redirect :
 let {pub} oauth_2_1_checks_a_sent_redirect :
   rule (run start issue).current with_wrong_redirect =
     (reply := invalid_grant, outcome := no_event) := opaque refl
+
+let issue_without_challenge : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := without_challenge, kind := confidential, nonce := with_nonce
+  )
+
+let without_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let by_public_client : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := public_client,
+    redirect := same_redirect_uri, verifier := verifier_matches
+  )
+
+let by_public_client_without_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := public_client,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let {pub} oauth_2_0_accepts_nonce_instead_of_pkce :
+  (rule (run start issue_without_challenge).current without_verifier).reply = accepted :=
+  opaque refl
+
+let {pub} unexpected_verifier_is_invalid_request :
+  rule (run start issue_without_challenge).current by_owner =
+    (reply := invalid_request, outcome := no_event) := opaque refl
+
+let {pub} missing_verifier_is_invalid_request :
+  rule (run start issue).current without_verifier =
+    (reply := invalid_request, outcome := no_event) := opaque refl
+
+let {pub} public_client_is_accepted_with_pkce :
+  (rule (run start issue).current by_public_client).reply = accepted := opaque refl
+
+let {pub} public_client_without_pkce_is_invalid_request :
+  rule (run start issue_without_challenge).current by_public_client_without_verifier =
+    (reply := invalid_request, outcome := no_event) := opaque refl
+
+let {pub} public_client_replay_revokes :
+  (run (run (run start issue) by_public_client) by_public_client).current.tokens 1 =
+    token_of (code := 0, client := 1, status := revoked) := opaque refl

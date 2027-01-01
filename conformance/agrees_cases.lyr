@@ -2,17 +2,17 @@ let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  different_client, expired, in_time, redemption, redirect_allowed, redirect_check,
-  redirect_mismatch, redirect_missing, same_client, timeliness, unauthenticated, verifier_differs, verifier_match,
-  verifier_matches,
+  different_client, expired, in_time, public_client, redemption, redirect_allowed,
+  redirect_check, redirect_mismatch, redirect_missing, same_client, timeliness,
+  unauthenticated, verifier_allowed, verifier_check, verifier_mismatch, verifier_unpaired,
 )
 
 // The goals are variables here, so that each case split stays within checker capacity.
 let {pub} by_authentication :
-  forall (goal : client_authentication -> type 0) -> goal authenticated -> goal unauthenticated ->
-    forall (x : client_authentication) -> goal x :=
+  forall (goal : client_authentication -> type 0) -> goal authenticated -> goal public_client ->
+    goal unauthenticated -> forall (x : client_authentication) -> goal x :=
   opaque
-    | goal one two x -> elim (| (y : client_authentication) -> goal y) one two x
+    | goal one two three x -> elim (| (y : client_authentication) -> goal y) one two three x
 
 let {pub} by_client :
   forall (goal : client_match -> type 0) -> goal same_client -> goal different_client ->
@@ -33,64 +33,91 @@ let by_timeliness :
     | f h one two t -> elim (| (y : timeliness) -> f y = h y) one two t
 
 let by_verifier :
-  forall (f h : verifier_match -> timeliness -> redemption) ->
-    (forall (t : timeliness) -> f verifier_matches t = h verifier_matches t) ->
-    (forall (t : timeliness) -> f verifier_differs t = h verifier_differs t) ->
-    forall (v : verifier_match) (t : timeliness) -> f v t = h v t :=
+  forall (f h : verifier_check -> timeliness -> redemption) ->
+    (forall (t : timeliness) -> f verifier_allowed t = h verifier_allowed t) ->
+    (forall (t : timeliness) -> f verifier_mismatch t = h verifier_mismatch t) ->
+    (forall (t : timeliness) -> f verifier_unpaired t = h verifier_unpaired t) ->
+    forall (v : verifier_check) (t : timeliness) -> f v t = h v t :=
   opaque
-    | f h one two v ->
-      elim (| (y : verifier_match) -> forall (t : timeliness) -> f y t = h y t) one two v
+    | f h one two three v ->
+      elim (| (y : verifier_check) -> forall (t : timeliness) -> f y t = h y t) one two three v
 
 let {pub} by_rest :
-  forall (f h : redirect_check -> verifier_match -> timeliness -> redemption) ->
-    f redirect_allowed verifier_matches in_time = h redirect_allowed verifier_matches in_time ->
-    f redirect_allowed verifier_matches expired = h redirect_allowed verifier_matches expired ->
-    f redirect_allowed verifier_differs in_time = h redirect_allowed verifier_differs in_time ->
-    f redirect_allowed verifier_differs expired = h redirect_allowed verifier_differs expired ->
-    f redirect_mismatch verifier_matches in_time =
-      h redirect_mismatch verifier_matches in_time ->
-    f redirect_mismatch verifier_matches expired =
-      h redirect_mismatch verifier_matches expired ->
-    f redirect_mismatch verifier_differs in_time =
-      h redirect_mismatch verifier_differs in_time ->
-    f redirect_mismatch verifier_differs expired =
-      h redirect_mismatch verifier_differs expired ->
-    f redirect_missing verifier_matches in_time =
-      h redirect_missing verifier_matches in_time ->
-    f redirect_missing verifier_matches expired =
-      h redirect_missing verifier_matches expired ->
-    f redirect_missing verifier_differs in_time =
-      h redirect_missing verifier_differs in_time ->
-    f redirect_missing verifier_differs expired =
-      h redirect_missing verifier_differs expired ->
-    forall (u : redirect_check) (v : verifier_match) (t : timeliness) -> f u v t = h u v t :=
+  forall (f h : redirect_check -> verifier_check -> timeliness -> redemption) ->
+    f redirect_allowed verifier_allowed in_time =
+      h redirect_allowed verifier_allowed in_time ->
+    f redirect_allowed verifier_allowed expired =
+      h redirect_allowed verifier_allowed expired ->
+    f redirect_allowed verifier_mismatch in_time =
+      h redirect_allowed verifier_mismatch in_time ->
+    f redirect_allowed verifier_mismatch expired =
+      h redirect_allowed verifier_mismatch expired ->
+    f redirect_allowed verifier_unpaired in_time =
+      h redirect_allowed verifier_unpaired in_time ->
+    f redirect_allowed verifier_unpaired expired =
+      h redirect_allowed verifier_unpaired expired ->
+    f redirect_mismatch verifier_allowed in_time =
+      h redirect_mismatch verifier_allowed in_time ->
+    f redirect_mismatch verifier_allowed expired =
+      h redirect_mismatch verifier_allowed expired ->
+    f redirect_mismatch verifier_mismatch in_time =
+      h redirect_mismatch verifier_mismatch in_time ->
+    f redirect_mismatch verifier_mismatch expired =
+      h redirect_mismatch verifier_mismatch expired ->
+    f redirect_mismatch verifier_unpaired in_time =
+      h redirect_mismatch verifier_unpaired in_time ->
+    f redirect_mismatch verifier_unpaired expired =
+      h redirect_mismatch verifier_unpaired expired ->
+    f redirect_missing verifier_allowed in_time =
+      h redirect_missing verifier_allowed in_time ->
+    f redirect_missing verifier_allowed expired =
+      h redirect_missing verifier_allowed expired ->
+    f redirect_missing verifier_mismatch in_time =
+      h redirect_missing verifier_mismatch in_time ->
+    f redirect_missing verifier_mismatch expired =
+      h redirect_missing verifier_mismatch expired ->
+    f redirect_missing verifier_unpaired in_time =
+      h redirect_missing verifier_unpaired in_time ->
+    f redirect_missing verifier_unpaired expired =
+      h redirect_missing verifier_unpaired expired ->
+    forall (u : redirect_check) (v : verifier_check) (t : timeliness) -> f u v t = h u v t :=
   opaque
-    | f h one two three four five six seven eight nine ten eleven twelve u ->
+    | f h one two three four five six seven eight nine
+      ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen u ->
       elim (
         | (y : redirect_check) ->
-          forall (v : verifier_match) (t : timeliness) -> f y v t = h y v t
+          forall (v : verifier_check) (t : timeliness) -> f y v t = h y v t
       ) (
         by_verifier (f redirect_allowed) (h redirect_allowed) (
-          by_timeliness (f redirect_allowed verifier_matches)
-            (h redirect_allowed verifier_matches) one two
+          by_timeliness (f redirect_allowed verifier_allowed) (h redirect_allowed verifier_allowed)
+            one two
         ) (
-          by_timeliness (f redirect_allowed verifier_differs)
-            (h redirect_allowed verifier_differs) three four
+          by_timeliness (f redirect_allowed verifier_mismatch) (h redirect_allowed verifier_mismatch)
+            three four
+        ) (
+          by_timeliness (f redirect_allowed verifier_unpaired) (h redirect_allowed verifier_unpaired)
+            five six
         )
       ) (
         by_verifier (f redirect_mismatch) (h redirect_mismatch) (
-          by_timeliness (f redirect_mismatch verifier_matches)
-            (h redirect_mismatch verifier_matches) five six
+          by_timeliness (f redirect_mismatch verifier_allowed) (h redirect_mismatch verifier_allowed)
+            seven eight
         ) (
-          by_timeliness (f redirect_mismatch verifier_differs)
-            (h redirect_mismatch verifier_differs) seven eight
+          by_timeliness (f redirect_mismatch verifier_mismatch) (h redirect_mismatch verifier_mismatch)
+            nine ten
+        ) (
+          by_timeliness (f redirect_mismatch verifier_unpaired) (h redirect_mismatch verifier_unpaired)
+            eleven twelve
         )
       ) (
         by_verifier (f redirect_missing) (h redirect_missing) (
-          by_timeliness (f redirect_missing verifier_matches)
-            (h redirect_missing verifier_matches) nine ten
+          by_timeliness (f redirect_missing verifier_allowed) (h redirect_missing verifier_allowed)
+            thirteen fourteen
         ) (
-          by_timeliness (f redirect_missing verifier_differs)
-            (h redirect_missing verifier_differs) eleven twelve
+          by_timeliness (f redirect_missing verifier_mismatch) (h redirect_missing verifier_mismatch)
+            fifteen sixteen
+        ) (
+          by_timeliness (f redirect_missing verifier_unpaired) (h redirect_missing verifier_unpaired)
+            seventeen eighteen
         )
       ) u

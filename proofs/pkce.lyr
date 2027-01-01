@@ -1,0 +1,139 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(
+  authenticated, check_absent_pair, check_verifier, client_authentication, code_challenge,
+  no_verifier, oauth_2_0, oauth_2_1, oauth_version, public_client, unauthenticated,
+  verifier_allowed, verifier_check, verifier_differs, verifier_match, verifier_matches,
+  verifier_mismatch, verifier_unpaired, with_challenge, without_challenge,
+)
+let env.issue.(
+  challenge_missing, check_issue, client_kind, confidential, issue_allowed, issue_check,
+  nonce_presence, public, with_nonce, without_nonce,
+)
+let env.model.(invalid_request, issuance, issue_code, no_event, state)
+let env.rules.(issue_at, issue_checked, numbered, rule)
+let env.reachable.(absurd, one_not_zero)
+
+let verifier_rank : verifier_check -> nat :=
+  | v -> elim (| (y : verifier_check) -> nat) 0 1 1 v
+
+let issue_rank : issue_check -> nat :=
+  | c -> elim (| (y : issue_check) -> nat) 0 1 c
+
+let {pub} differs_mismatches :
+  forall (o : oauth_version) (a : client_authentication) (c : code_challenge)
+    (v : verifier_match) -> c = with_challenge -> v = verifier_differs ->
+    check_verifier o a c v = verifier_mismatch :=
+  opaque
+    | o a c v challenged differs ->
+      trans (cong (| (x : code_challenge) -> check_verifier o a x v) challenged) (
+        cong (| (y : verifier_match) -> check_verifier o a with_challenge y) differs
+      )
+
+let {pub} differs_never_allowed :
+  forall (o : oauth_version) (a : client_authentication) (c : code_challenge)
+    (v : verifier_match) -> v = verifier_differs ->
+    check_verifier o a c v = verifier_allowed -> 1 <= 0 :=
+  opaque
+    | o a c v differs allowed ->
+      elim (
+        | (x : code_challenge) -> check_verifier o a x verifier_differs = verifier_allowed ->
+          1 <= 0
+      ) (
+        | (q : check_verifier o a with_challenge verifier_differs = verifier_allowed) ->
+          one_not_zero (cong verifier_rank q)
+      ) (
+        | (q : check_verifier o a without_challenge verifier_differs = verifier_allowed) ->
+          one_not_zero (cong verifier_rank q)
+      ) c (
+        trans (symm (cong (| (y : verifier_match) -> check_verifier o a c y) differs)) allowed
+      )
+
+let {pub} challenge_needs_verifier :
+  forall (o : oauth_version) (a : client_authentication) ->
+    check_verifier o a with_challenge no_verifier = verifier_unpaired :=
+  opaque
+    | o a -> refl
+
+let {pub} verifier_needs_challenge :
+  forall (o : oauth_version) (a : client_authentication) (v : verifier_match) ->
+    (v = no_verifier -> 1 <= 0) ->
+    check_verifier o a without_challenge v = verifier_unpaired :=
+  opaque
+    | o a v ->
+      elim (
+        | (y : verifier_match) -> (y = no_verifier -> 1 <= 0) ->
+          check_verifier o a without_challenge y = verifier_unpaired
+      ) (
+        | (sent : verifier_matches = no_verifier -> 1 <= 0) -> refl
+      ) (
+        | (sent : verifier_differs = no_verifier -> 1 <= 0) -> refl
+      ) (
+        | (sent : no_verifier = no_verifier -> 1 <= 0) ->
+          absurd (check_verifier o a without_challenge no_verifier = verifier_unpaired) (
+            sent refl
+          )
+      ) v
+
+let {pub} oauth_2_1_requires_pkce :
+  forall (a : client_authentication) (c : code_challenge) ->
+    check_verifier oauth_2_1 a c no_verifier = verifier_unpaired :=
+  opaque
+    | a c ->
+      elim (
+        | (x : code_challenge) -> check_verifier oauth_2_1 a x no_verifier = verifier_unpaired
+      ) refl refl c
+
+let {pub} public_client_requires_pkce :
+  forall (o : oauth_version) (c : code_challenge) ->
+    check_verifier o public_client c no_verifier = verifier_unpaired :=
+  opaque
+    | o c ->
+      elim (
+        | (x : code_challenge) -> check_verifier o public_client x no_verifier = verifier_unpaired
+      ) refl (
+        elim (
+          | (y : oauth_version) ->
+            check_verifier y public_client without_challenge no_verifier = verifier_unpaired
+        ) refl refl o
+      ) c
+
+let {pub} oauth_2_1_issue_requires_challenge :
+  forall (k : client_kind) (n : nonce_presence) ->
+    check_issue oauth_2_1 k without_challenge n = challenge_missing :=
+  opaque
+    | k n -> refl
+
+let {pub} public_client_issue_requires_challenge :
+  forall (o : oauth_version) (n : nonce_presence) ->
+    check_issue o public without_challenge n = challenge_missing :=
+  opaque
+    | o n ->
+      elim (
+        | (y : oauth_version) -> check_issue y public without_challenge n = challenge_missing
+      ) refl refl o
+
+let {pub} issue_without_nonce_requires_challenge :
+  forall (o : oauth_version) (k : client_kind) ->
+    check_issue o k without_challenge without_nonce = challenge_missing :=
+  opaque
+    | o k ->
+      elim (
+        | (y : oauth_version) ->
+          check_issue y k without_challenge without_nonce = challenge_missing
+      ) (
+        elim (
+          | (z : client_kind) ->
+            check_issue oauth_2_0 z without_challenge without_nonce = challenge_missing
+        ) refl refl k
+      ) refl o
+
+let {pub} missing_challenge_issues_nothing :
+  forall (w : state) (i : issuance) ->
+    check_issue i.version i.kind i.challenge i.nonce = challenge_missing ->
+    rule w (issue_code i) = (reply := invalid_request, outcome := no_event) :=
+  opaque
+    | w i missing ->
+      cong (| (c : issue_check) -> issue_checked c (numbered (issue_at i (w.codes i.code)))) missing

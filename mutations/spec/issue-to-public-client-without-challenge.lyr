@@ -1,0 +1,14 @@
+let env.core.proof.(refl)
+let env.redemption.(oauth_2_0, without_challenge)
+let env.issue.(public, without_nonce)
+let env.model.(accepted, command, initial, issue_code)
+let env.rules.(rule)
+
+let issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := without_challenge, kind := public, nonce := without_nonce
+  )
+
+let {pub} public_client_gets_code_without_challenge :
+  (rule initial issue).reply = accepted := opaque refl

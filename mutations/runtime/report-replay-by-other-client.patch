@@ -1,13 +1,13 @@
 --- a/runtime/redemption.lyr
 +++ b/runtime/redemption.lyr
-@@ -43,7 +43,9 @@
-   | a m s u v t -> match a with
-     | unauthenticated -> reject_client
-     | authenticated -> match m with
--      | different_client -> reject_grant
-+      | different_client -> (match s with
-+        | code_unused -> reject_grant
-+        | code_redeemed -> report_replay)
-       | same_client -> match u with
-         | redirect_missing -> reject_request
-         | redirect_mismatch -> reject_grant
+@@ -42,7 +42,9 @@
+ let decide_identified :
+   client_match -> code_status -> redirect_check -> verifier_check -> timeliness -> redemption :=
+   | m s u v t -> match m with
+-    | different_client -> reject_grant
++    | different_client -> (match s with
++      | code_unused -> reject_grant
++      | code_redeemed -> report_replay)
+     | same_client -> match u with
+       | redirect_missing -> reject_request
+       | redirect_mismatch -> (match v with

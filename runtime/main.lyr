@@ -7,9 +7,10 @@ let env.core.(
 let env.std.io.(println)
 let env.redemption.(
   authenticated, client_authentication, client_match, code_redeemed, code_status, code_unused,
-  decide, different_client, expired, in_time, redeem, redemption, redirect_allowed,
-  redirect_check, redirect_mismatch, redirect_missing, reject_client, reject_grant,
-  reject_request, report_replay, same_client, unauthenticated, verifier_differs, verifier_match, verifier_matches,
+  decide, different_client, expired, in_time, public_client, redeem, redemption,
+  redirect_allowed, redirect_check, redirect_mismatch, redirect_missing, reject_client,
+  reject_grant, reject_request, report_replay, same_client, unauthenticated, verifier_allowed,
+  verifier_check, verifier_mismatch, verifier_unpaired,
 )
 
 let name : redemption -> str :=
@@ -20,7 +21,7 @@ let name : redemption -> str :=
   | reject_request -> "reject_request"
 
 let by_timeliness :
-  client_authentication -> client_match -> code_status -> redirect_check -> verifier_match ->
+  client_authentication -> client_match -> code_status -> redirect_check -> verifier_check ->
     string / alloc, fail oom :=
   | a m s u v -> (
     let on_time := name (decide a m s u v in_time);
@@ -32,9 +33,10 @@ let by_verifier :
   client_authentication -> client_match -> code_status -> redirect_check ->
     string / alloc, fail oom :=
   | a m s u -> (
-    let matches := by_timeliness a m s u verifier_matches;
-    let differs := by_timeliness a m s u verifier_differs;
-    "elim (| (v0 : verifier_match) -> redemption) (${matches}) (${differs}) v"
+    let allowed := by_timeliness a m s u verifier_allowed;
+    let mismatch := by_timeliness a m s u verifier_mismatch;
+    let unpaired := by_timeliness a m s u verifier_unpaired;
+    "elim (| (v0 : verifier_check) -> redemption) (${allowed}) (${mismatch}) (${unpaired}) v"
   )
 
 let by_redirect :
@@ -63,16 +65,17 @@ let by_client : client_authentication -> string / alloc, fail oom :=
 let main :=
   | () -> (
     let passed := by_client authenticated;
+    let public := by_client public_client;
     let failed := by_client unauthenticated;
     println "let env.core.proof.(elim)";
     println "let env.redemption.(";
     println "  client_authentication, client_match, code_status, redeem, redemption, redirect_check,";
-    println "  reject_client, reject_grant, reject_request, report_replay, timeliness, verifier_match,";
+    println "  reject_client, reject_grant, reject_request, report_replay, timeliness, verifier_check,";
     println ")";
     println "";
     println "let {pub} observed :";
     println "  client_authentication -> client_match -> code_status -> redirect_check ->";
-    println "    verifier_match -> timeliness -> redemption :=";
+    println "    verifier_check -> timeliness -> redemption :=";
     println "  | a m s u v t ->";
-    println "    elim (| (a0 : client_authentication) -> redemption) (${passed}) (${failed}) a"
+    println "    elim (| (a0 : client_authentication) -> redemption) (${passed}) (${public}) (${failed}) a"
   )
