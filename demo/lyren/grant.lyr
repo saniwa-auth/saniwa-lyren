@@ -17,7 +17,7 @@ let env.redemption.(
   code_status, code_unused, decide, different_client, expired, in_time, redeem,
   redirect_allowed, redirect_check, redirect_mismatch, reject_client, reject_grant,
   reject_request, report_replay, same_client, timeliness, verifier_allowed,
-  verifier_check, verifier_mismatch, verifier_unpaired,
+  verifier_check, verifier_mismatch,
 )
 
 let {pub} code_use := (
@@ -131,7 +131,7 @@ let check_redirect : ref redirect_uri -> ref (option redirect_uri) -> redirect_c
 
 let match_verifier :
   ref code_challenge -> ref (option verifier_digest) -> verifier_check :=
-  | _ none -> verifier_unpaired
+  | _ none -> verifier_mismatch
   | challenge (some digest) -> match compare_pkce challenge digest with
     | alike   -> verifier_allowed
     | unalike -> verifier_mismatch
