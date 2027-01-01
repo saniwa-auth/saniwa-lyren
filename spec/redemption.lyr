@@ -83,7 +83,7 @@ let {pub} check_absent_pair : oauth_version -> client_authentication -> verifier
   | o a ->
     elim (| (o0 : oauth_version) -> verifier_check) (
       elim (| (a0 : client_authentication) -> verifier_check) (
-        // RFC 9700 section 2.1.1: a confidential client can rely on the OpenID Connect nonce instead of PKCE.
+        // RFC 9700 section 2.1.1: a confidential client may use the OpenID Connect nonce instead of PKCE, with the precautions in section 4.5.3.2.
         verifier_allowed
       ) (
         // RFC 9700 section 2.1.1: a public client must use PKCE.
