@@ -11,6 +11,7 @@ saniwa-lyren は、OAuth 2.0 / OpenID Connect の認可サーバーの規則を 
 生成ファイル `generated/typescript/exchange.ts` は、規則の型と次の定義を含みます。
 
 - `decide`: 判定関数
+- `check_redirect`: コードの OAuth の区分に応じて `redirect_uri` を確認する関数
 - `rule`: 応答と最大1つのイベントを返す関数
 - `apply`: イベントを状態に適用する関数
 - `initial`: 初期状態
@@ -89,14 +90,16 @@ OAuth 2.1 は Internet-Draft であり、正式な標準ではありません。
 
 Lyren の型検査器は `spec/` のモジュールを検査し、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器の `codegen/main.ts` は、この項から規則を取り出して TypeScript と Rust を出力します。生成器が Lyren のソースコードから読み取るのは、公開する宣言の名前と import だけです。
 
-`scripts/check-codegen.sh` は、生成器を2段階で検査します。
+生成器の検査は2段階です。
 
 1. 読み取りの検査: 生成器は、読み取った規則を Lyren のコードに逆変換します。Lyren の型検査器は、逆変換後の規則が全入力で正本の規則と等しいことの証明を検証します。
-2. 出力の検査: このスクリプトは生成した TypeScript を代表的な入力で実行し、Lyren の型検査器が各結果を `spec/` と比較します。`decide` については、このスクリプトは全入力を比較します。
+2. 出力の検査: 検査のスクリプトは生成した TypeScript を代表的な入力で実行し、Lyren の型検査器が各結果を `spec/` と比較します。`decide` と `check_redirect` については、全入力の結果を比較します。
+
+`scripts/check-codegen.sh` は読み取りの検査と、`decide` と `check_redirect` の比較を実行します。`scripts/check-codegen-rules.sh` は代表的な入力での比較を実行します。
 
 `spec/` の関数や定数のうち1つでも比較の対象に含まれていない場合、出力の検査は失敗します。`pnpm test` のテストは、代表的な入力が規則から生成した関数の全分岐を実行することを確認します。このテストは、想定外の値に対して例外を送出する分岐を対象から除外します。
 
-`scripts/check-codegen.sh` は、次の点も確認します。
+2つのスクリプトは次の点も確認します。
 
 - `generated/` にコミットした TypeScript が生成器の出力と完全に一致すること。
 - `mutations/readback/` の各パッチで誤りを加えた逆変換後の規則を、Lyren の型検査器が拒否すること。
@@ -157,7 +160,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。一方�
 
 検証には Lyren の `nightly-2026-12-31.244` を使用します。このバージョンと、Linux x86_64 版アーカイブの SHA-256 ハッシュは、`toolchain/lyren.lock` で固定しています。`toolchain/install.sh` はアーカイブをダウンロードし、ハッシュを検証してから展開します。
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで `scripts/check.sh` を実行します。あわせて `scripts/check-codegen.sh`、型チェック、生成器のテストも実行します。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで `scripts/check.sh` を実行します。あわせて `scripts/check-codegen.sh`、`scripts/check-codegen-rules.sh`、型チェック、生成器のテストも実行します。
 
 以下のコマンドは、リポジトリのルートディレクトリで実行してください。
 
@@ -197,12 +200,15 @@ Linux x86_64 で、生成した TypeScript を検査します。
 
 ```sh
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen.sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen-rules.sh
 ```
 
 macOS で Docker を使い、生成した TypeScript を検査します。
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
 TypeScript を再生成する場合は、出力を一時ファイルに書き込んだ後、そのファイルを生成先に移動してください。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。

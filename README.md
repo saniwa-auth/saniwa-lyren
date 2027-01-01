@@ -11,6 +11,7 @@ The project aims to generate implementations in several languages from these rul
 The generated file `generated/typescript/exchange.ts` contains the types of the rules and the following definitions:
 
 - `decide`: the decision function
+- `check_redirect`: the function that checks `redirect_uri` for the OAuth version of the code
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
@@ -89,14 +90,16 @@ OAuth 2.1 is an Internet-Draft, not a published standard. The project refers to 
 
 The Lyren checker checks the modules in `spec/` and exports the checked terms through `lyr check --dependent --export`. The generator `codegen/main.ts` takes the rules from these terms and writes TypeScript and Rust. From the Lyren source, the generator reads only the names of public declarations and imports.
 
-`scripts/check-codegen.sh` checks the generator in two stages:
+The checks of the generator have two stages:
 
 1. Reading: The generator translates the rules that it has read back into Lyren. The Lyren checker verifies a proof that these rules equal the authoritative rules on all inputs.
-2. Output: The check runs the generated TypeScript on representative inputs, and the Lyren checker compares each result with `spec/`. For `decide`, the check compares all inputs.
+2. Output: The check runs the generated TypeScript on representative inputs, and the Lyren checker compares each result with `spec/`. For `decide` and `check_redirect`, the check compares all inputs.
+
+`scripts/check-codegen.sh` runs the reading check and compares `decide` and `check_redirect`. `scripts/check-codegen-rules.sh` runs the comparison on representative inputs.
 
 The output check fails if the comparison omits a function or constant of `spec/`. A test in `pnpm test` confirms that the representative inputs run every branch of the functions generated from the rules. The test excludes the branches that throw on unexpected values.
 
-`scripts/check-codegen.sh` also confirms the following:
+The two scripts also confirm the following:
 
 - The committed TypeScript in `generated/` is identical to the generator output.
 - Each patch in `mutations/readback/` breaks the rules that the generator wrote back. The Lyren checker must reject the result.
@@ -155,7 +158,7 @@ The generator handles sum types whose constructors take no argument or one argum
 
 ## Checks
 
-The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it. GitHub Actions runs `scripts/check.sh` on every pull request and every push to `main`. GitHub Actions also runs `scripts/check-codegen.sh`, the type check and the generator tests.
+The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it. GitHub Actions runs `scripts/check.sh` on every pull request and every push to `main`. GitHub Actions also runs `scripts/check-codegen.sh`, `scripts/check-codegen-rules.sh`, the type check and the generator tests.
 
 Run the following commands from the repository root.
 
@@ -195,12 +198,15 @@ Check the generated TypeScript on Linux x86_64:
 
 ```sh
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen.sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-codegen-rules.sh
 ```
 
 Check the generated TypeScript on macOS with Docker:
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
 To regenerate the TypeScript, write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.
