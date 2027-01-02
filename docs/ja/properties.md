@@ -98,6 +98,25 @@
 - `recorded_terms_are_kept`: 有効条件を記録済みのトークンに対して、`grant_access` は `nothing_granted` を返します。このため、トークンの有効期間は延びません。
   - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
 
+### ID トークン
+
+`respond` と状態は[規則](rules.md#id-トークン)で説明しています。定理は任意の状態で成り立ちます。`requested_nonce_reaches_id_token` は、その後のコマンドと交換のすべての並びも対象とします。
+
+- `refused_exchange_issues_no_id_token`: `rule` が交換を受理しなければ、`respond` は ID トークンなしで `rule` の判定を返します。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `allowed_exchange_issues_id_token`: `rule` が交換を受理し、有効期間が許可されれば、`respond` は ID トークンを返します。このため、規則はすべての ID トークンを拒否するわけではありません。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `disallowed_lifetime_withholds_response`: `rule` が交換を受理しても有効期間が許可されなければ、`respond` は `response_withheld` を返します。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `id_token_is_for_client_of_code`: ID トークンの `audience` は、コードの発行先のクライアントです。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `id_token_is_issued_now`: ID トークンの発行時刻は、状態が持つ時刻です。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `id_token_expires_after_issue` と `id_token_lifetime_is_limited`: ID トークンの有効期限は、発行時刻より後です。また、発行時刻に最長の有効期間を足した時刻を超えません。
+  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `requested_nonce_reaches_id_token`: 対象は、nonce のあるリクエストに対して規則がコードを発行した場合です。その後にどのコマンドと交換が続いても、そのコードに対する ID トークンの nonce は同じ値です。nonce のないリクエストに対する ID トークンには、nonce がありません。
+  - 証明: [`proofs/identity_history.lyr`](../../proofs/identity_history.lyr)
+
 ### クライアントの登録
 
 これらの定理の対象は、[クライアントの登録](rules.md#クライアントの登録)を判定する関数です。この関数はモデルの状態を使いません。

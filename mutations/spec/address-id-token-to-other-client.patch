@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -93,7 +93,7 @@
+   | t q r ->
+     (
+       // OpenID Connect Core section 2: aud must contain the client_id of the Relying Party.
+-      audience := r.granted.client,
++      audience := r.token,
+       // OpenID Connect Core section 2: the nonce is passed through unmodified.
+       nonce := t.nonces r.code,
+       issued_at := t.current.clock,

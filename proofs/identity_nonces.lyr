@@ -1,0 +1,238 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.issue.(challenge_missing, check_issue, issue_check)
+let env.maps.(put)
+let env.model.(
+  absent, accepted, code_exchanged, code_issued, code_state, command, event, exchange_code,
+  exchange_record, grant, happened, issuance, no_event, outcome, replay_detected, replay_record,
+  reply, spent, state, time_passed, unused, used, verdict,
+)
+let env.rules.(issue_at, issue_checked, numbered, rule)
+let env.identity.(
+  apply_noted, apply_noted_event, apply_response, claims_of, identity_request, identity_state, issuance_noted,
+  issue_noted, issued_response, no_nonce, nonce_slot, noted_issuance, respond, respond_event,
+  respond_outcome, respond_reply, respond_within, response_issued, response_refused,
+  response_withheld, token_response,
+)
+let env.access.(check_lifetime, lifetime_check)
+let env.reachable.(absurd, all_of, allowed, at_put, granted_by, one_not_zero, put_here, sound)
+
+let code_rank : code_state -> nat :=
+  | x -> elim (| (y : code_state) -> nat) 0 (| (g : grant) -> 1) (| (s : spent) -> 1) x
+
+let reply_rank : reply -> nat :=
+  | r -> elim (| (y : reply) -> nat) 1 0 0 0 0 r
+
+let {pub} holds_nonce : nat -> nonce_slot -> identity_state -> type 0 :=
+  | c n t -> (known : t.current.codes c = absent -> 1 <= 0, nonce : t.nonces c = n)
+
+let issued_code_holds_nonce :
+  forall (t : identity_state) (n : nonce_slot) (i : issuance) ->
+    holds_nonce i.code n (apply_noted_event t n (code_issued i)) :=
+  opaque
+    | t n i -> (
+      known := | (gone : put t.current.codes i.code (unused (granted_by i)) i.code = absent) ->
+        one_not_zero (
+          cong code_rank (
+            trans (symm (put_here t.current.codes i.code (unused (granted_by i)))) gone
+          )
+        ),
+      nonce := put_here t.nonces i.code n
+    )
+
+let filled_keeps_known :
+  forall (codes : nat -> code_state) (k c : nat) (x : code_state) ->
+    (x = absent -> 1 <= 0) -> (codes c = absent -> 1 <= 0) -> put codes k x c = absent -> 1 <= 0 :=
+  opaque
+    | codes k c x filled known ->
+      at_put codes k x c (| (y : code_state) -> (y = absent -> 1 <= 0)) (
+        | (same : k = c) -> filled
+      ) (| (other : k = c -> 1 <= 0) -> known)
+
+let noted_nonce_is_kept :
+  forall (t : identity_state) (k c : nat) (m n : nonce_slot) ->
+    t.current.codes k = absent -> holds_nonce c n t -> put t.nonces k m c = n :=
+  opaque
+    | t k c m n free held ->
+      at_put t.nonces k m c (| (y : nonce_slot) -> y = n) (
+        | (same : k = c) ->
+          absurd (m = n) (held.known (trans (symm (cong t.current.codes same)) free))
+      ) (| (other : k = c -> 1 <= 0) -> held.nonce)
+
+let event_keeps_nonce :
+  forall (t : identity_state) (c : nat) (m n : nonce_slot) (e : event) ->
+    allowed t.current e -> holds_nonce c n t -> holds_nonce c n (apply_noted_event t m e) :=
+  opaque
+    | t c m n e ->
+      elim (
+        | (y : event) ->
+          allowed t.current y -> holds_nonce c n t -> holds_nonce c n (apply_noted_event t m y)
+      ) (
+        | (i : issuance) (free : t.current.codes i.code = absent) (held : holds_nonce c n t) -> (
+          known := filled_keeps_known t.current.codes i.code c (unused (granted_by i)) (
+            | (q : unused (granted_by i) = absent) -> one_not_zero (cong code_rank q)
+          ) held.known,
+          nonce := noted_nonce_is_kept t i.code c m n free held
+        )
+      ) (
+        | (r : exchange_record) (fine : allowed t.current (code_exchanged r))
+          (held : holds_nonce c n t) -> (
+          known := filled_keeps_known t.current.codes r.code c (
+            used (granted := r.granted, token := r.token)
+          ) (
+            | (q : used (granted := r.granted, token := r.token) = absent) ->
+              one_not_zero (cong code_rank q)
+          ) held.known,
+          nonce := held.nonce
+        )
+      ) (
+        | (r : replay_record) (fine : allowed t.current (replay_detected r))
+          (held : holds_nonce c n t) -> (known := held.known, nonce := held.nonce)
+      ) (
+        | (fine : allowed t.current time_passed) (held : holds_nonce c n t) ->
+          (known := held.known, nonce := held.nonce)
+      ) e
+
+let outcome_keeps_nonce :
+  forall (t : identity_state) (c : nat) (m n : nonce_slot) (r : reply) (o : outcome) ->
+    all_of (allowed t.current) o -> holds_nonce c n t ->
+    holds_nonce c n (apply_noted t m (reply := r, outcome := o)) :=
+  opaque
+    | t c m n r o ->
+      elim (
+        | (y : outcome) ->
+          all_of (allowed t.current) y -> holds_nonce c n t ->
+            holds_nonce c n (apply_noted t m (reply := r, outcome := y))
+      ) (
+        | (fine : all_of (allowed t.current) no_event) (held : holds_nonce c n t) -> held
+      ) (| (e : event) -> event_keeps_nonce t c m n e) o
+
+let {pub} command_keeps_nonce :
+  forall (t : identity_state) (c : nat) (m n : nonce_slot) (k : command) ->
+    holds_nonce c n t -> holds_nonce c n (apply_noted t m (rule t.current k)) :=
+  opaque
+    | t c m n k ->
+      outcome_keeps_nonce t c m n (rule t.current k).reply (rule t.current k).outcome (
+        sound t.current k
+      )
+
+let within_cases :
+  forall (goal : token_response -> type 0) (c : lifetime_check) (v : verdict)
+    (t : identity_state) (q : identity_request) (r : exchange_record) ->
+    goal response_withheld ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_within c v (claims_of t q r)) :=
+  opaque
+    | goal c v t q r withheld issued ->
+      elim (| (y : lifetime_check) -> goal (respond_within y v (claims_of t q r))) (
+        issued (verdict := v, claims := claims_of t q r) refl
+      ) withheld withheld c
+
+let outcome_cases :
+  forall (goal : token_response -> type 0) (o : outcome) (v : verdict) (t : identity_state)
+    (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_outcome o v t q) :=
+  opaque
+    | goal o v t q withheld refused issued ->
+      elim (| (y : outcome) -> goal (respond_outcome y v t q)) refused (
+        | (e : event) ->
+          elim (| (y : event) -> goal (respond_event y v t q)) (| (i : issuance) -> refused) (
+            | (r : exchange_record) ->
+              within_cases goal (check_lifetime t.current.clock q.expires_at q.longest) v t q r (
+                withheld
+              ) issued
+          ) (| (r : replay_record) -> refused) refused e
+      ) o
+
+let response_cases :
+  forall (goal : token_response -> type 0) (r : reply) (v : verdict) (t : identity_state)
+    (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_reply r v t q) :=
+  opaque
+    | goal r v t q withheld refused issued ->
+      elim (| (y : reply) -> goal (respond_reply y v t q)) (
+        outcome_cases goal v.outcome v t q withheld refused issued
+      ) refused refused refused refused r
+
+let {pub} response_keeps_nonce :
+  forall (t : identity_state) (c : nat) (n : nonce_slot) (q : identity_request) ->
+    holds_nonce c n t -> holds_nonce c n (apply_response t (respond t q)) :=
+  opaque
+    | t c n q held ->
+      response_cases (| (x : token_response) -> holds_nonce c n (apply_response t x)) (
+        rule t.current (exchange_code q.presentation)
+      ).reply (rule t.current (exchange_code q.presentation)) t q held (
+        command_keeps_nonce t c no_nonce n (exchange_code q.presentation) held
+      ) (
+        | (x : issued_response)
+          (same : x.verdict = rule t.current (exchange_code q.presentation)) ->
+          elim (
+            | (v : verdict) (e : rule t.current (exchange_code q.presentation) = v) ->
+              holds_nonce c n (apply_noted t no_nonce v)
+          ) (command_keeps_nonce t c no_nonce n (exchange_code q.presentation) held) (symm same)
+      )
+
+let accepted_check_issues :
+  forall (i : issuance) (k : issue_check) (x : code_state) ->
+    (issue_checked k (numbered (issue_at i x))).reply = accepted ->
+    (issue_checked k (numbered (issue_at i x))).outcome = happened (code_issued i) :=
+  opaque
+    | i k x ->
+      elim (
+        | (y : issue_check) ->
+          (issue_checked y (numbered (issue_at i x))).reply = accepted ->
+            (issue_checked y (numbered (issue_at i x))).outcome = happened (code_issued i)
+      ) (
+        elim (
+          | (z : code_state) ->
+            (numbered (issue_at i z)).reply = accepted ->
+              (numbered (issue_at i z)).outcome = happened (code_issued i)
+        ) (| (ok : (numbered (issue_at i absent)).reply = accepted) -> refl) (
+          | (g : grant) (ok : (numbered (issue_at i (unused g))).reply = accepted) ->
+            absurd (no_event = happened (code_issued i)) (
+              one_not_zero (symm (cong reply_rank ok))
+            )
+        ) (
+          | (s : spent) (ok : (numbered (issue_at i (used s))).reply = accepted) ->
+            absurd (no_event = happened (code_issued i)) (
+              one_not_zero (symm (cong reply_rank ok))
+            )
+        ) x
+      ) (
+        | (ok : (issue_checked challenge_missing (numbered (issue_at i x))).reply = accepted) ->
+          absurd (no_event = happened (code_issued i)) (
+            one_not_zero (symm (cong reply_rank ok))
+          )
+      ) k
+
+let accepted_issue_happens :
+  forall (w : state) (q : noted_issuance) -> (issue_noted w q).reply = accepted ->
+    (issue_noted w q).outcome = happened (code_issued (issuance_noted q)) :=
+  opaque
+    | w q ok ->
+      accepted_check_issues (issuance_noted q) (
+        check_issue q.issuance.version q.issuance.kind q.issuance.challenge (
+          issuance_noted q
+        ).nonce
+      ) (w.codes q.issuance.code) ok
+
+let {pub} accepted_issue_notes_nonce :
+  forall (t : identity_state) (q : noted_issuance) ->
+    (issue_noted t.current q).reply = accepted ->
+    holds_nonce q.issuance.code q.nonce (
+      apply_noted t q.nonce (issue_noted t.current q)
+    ) :=
+  opaque
+    | t q ok ->
+      elim (
+        | (o : outcome) (e : happened (code_issued (issuance_noted q)) = o) ->
+          holds_nonce q.issuance.code q.nonce (
+            apply_noted t q.nonce (reply := accepted, outcome := o)
+          )
+      ) (issued_code_holds_nonce t q.nonce (issuance_noted q)) (
+        symm (accepted_issue_happens t.current q ok)
+      )

@@ -98,6 +98,25 @@ Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `rep
 - `recorded_terms_are_kept`: `grant_access` grants nothing for a token that already has terms, so a grant never extends the lifetime of a token.
   - Proof: [`proofs/access_lifetime.lyr`](../proofs/access_lifetime.lyr)
 
+### ID Tokens
+
+[Rules](rules.md#id-tokens) describes `respond` and the state. The theorems hold in any state. `requested_nonce_reaches_id_token` also covers every sequence of later commands and exchanges.
+
+- `refused_exchange_issues_no_id_token`: If `rule` does not accept an exchange, `respond` returns its verdict without an ID Token.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `allowed_exchange_issues_id_token`: If `rule` accepts an exchange and the lifetime is allowed, `respond` returns an ID Token. The rules therefore do not refuse every ID Token.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `disallowed_lifetime_withholds_response`: If `rule` accepts an exchange but the lifetime is not allowed, `respond` returns `response_withheld`.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `id_token_is_for_client_of_code`: The audience of an ID Token is the client that received the code.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `id_token_is_issued_now`: The issue time of an ID Token is the clock in the state.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `id_token_expires_after_issue` and `id_token_lifetime_is_limited`: The expiry time of an ID Token is later than its issue time and does not exceed the issue time plus the longest lifetime.
+  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `requested_nonce_reaches_id_token`: Suppose that the rules issue a code for a request with a nonce. Whatever commands and exchanges follow, an ID Token for the code has the same nonce. An ID Token for a request without a nonce has none.
+  - Proof: [`proofs/identity_history.lyr`](../proofs/identity_history.lyr)
+
 ### Client registration
 
 These theorems are about the functions that judge a [client registration](rules.md#client-registration). The functions do not use the state of the model.

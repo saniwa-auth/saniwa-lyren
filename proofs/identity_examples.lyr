@@ -1,0 +1,70 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(exchange_code, presentation)
+let env.redemption.(
+  authenticated, confidential, no_redirect_uri, oauth_2_1, verifier_differs, verifier_match,
+  verifier_matches, with_challenge,
+)
+let env.issue.(without_nonce)
+let env.rules.(rule)
+let env.identity.(
+  apply_noted, apply_response, identity_request, identity_state, initial_identity, issue_noted,
+  no_nonce, nonce_of, nonce_slot, noted_issuance, respond, response_issued, response_refused,
+  response_withheld,
+)
+
+let asked : nonce_slot -> noted_issuance :=
+  | n -> (
+    issuance := (
+      code := 1, client := 2, expires_at := 5, version := oauth_2_1, challenge := with_challenge,
+      kind := confidential, nonce := without_nonce
+    ),
+    nonce := n
+  )
+
+let issued_with : nonce_slot -> identity_state :=
+  | n -> apply_noted initial_identity n (issue_noted initial_identity.current (asked n))
+
+let presented : verifier_match -> presentation :=
+  | v -> (
+    code := 1, client := 2, token := 3, authentication := authenticated,
+    redirect := no_redirect_uri, verifier := v
+  )
+
+let redeemed_until : nat -> identity_request :=
+  | end -> (presentation := presented verifier_matches, expires_at := end, longest := 4)
+
+let {pub} id_token_repeats_nonce :
+  respond (issued_with (nonce_of 7)) (redeemed_until 4) =
+    response_issued (
+      verdict := rule (issued_with (nonce_of 7)).current (
+        exchange_code (presented verifier_matches)
+      ),
+      claims := (audience := 2, nonce := nonce_of 7, issued_at := 0, expires_at := 4)
+    ) := opaque refl
+
+let {pub} id_token_without_requested_nonce_has_none :
+  respond (issued_with no_nonce) (redeemed_until 4) =
+    response_issued (
+      verdict := rule (issued_with no_nonce).current (
+        exchange_code (presented verifier_matches)
+      ),
+      claims := (audience := 2, nonce := no_nonce, issued_at := 0, expires_at := 4)
+    ) := opaque refl
+
+let {pub} too_long_id_token_is_withheld :
+  respond (issued_with (nonce_of 7)) (redeemed_until 5) = response_withheld := opaque refl
+
+let {pub} withheld_response_keeps_code :
+  respond (
+    apply_response (issued_with (nonce_of 7)) (
+      respond (issued_with (nonce_of 7)) (redeemed_until 5)
+    )
+  ) (redeemed_until 4) = respond (issued_with (nonce_of 7)) (redeemed_until 4) := opaque refl
+
+let {pub} wrong_verifier_gets_no_id_token :
+  respond (issued_with (nonce_of 7)) (
+    presentation := presented verifier_differs, expires_at := 4, longest := 4
+  ) = response_refused (
+    rule (issued_with (nonce_of 7)).current (exchange_code (presented verifier_differs))
+  ) := opaque refl

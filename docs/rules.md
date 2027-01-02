@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests and the use of access tokens. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens and the claims of ID Tokens. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -14,6 +14,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/redemption.lyr`](../spec/redemption.lyr): the decision function `decide` and the functions `check_client`, `check_redirect` and `check_verifier`
 - [`spec/apply.lyr`](../spec/apply.lyr): `apply`
 - [`spec/access.lyr`](../spec/access.lyr): the rules for [access tokens](#access-tokens), which have their own state
+- [`spec/identity.lyr`](../spec/identity.lyr): the rules for the claims of [ID Tokens](#id-tokens), which call `rule` and keep the nonce of each code
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
@@ -251,6 +252,50 @@ The function `grant_access` decides whether the terms of a new token can be reco
 Every other case gets `nothing_granted`, and the state does not change.
 
 RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one hour or less. The rules have no unit of time, so they cannot check the value of one hour. The host must supply the longest lifetime in the unit of its clock.
+
+## ID Tokens
+
+[`spec/identity.lyr`](../spec/identity.lyr) decides when the response to an exchange contains an ID Token. It also decides the values of `aud`, `nonce`, `iat` and `exp`. These rules call `rule`, so a host that uses them does not call `rule` separately for the issuance and the exchange of a code. The generated code does not contain these rules yet.
+
+The rules do not decide `iss`, `sub`, `auth_time` and `sid`. [Limitations](limitations.md#outside-the-model) describes this.
+
+### Results
+
+The function `respond` returns one of three results:
+
+- `response_issued`: the verdict of `rule` and the claims of the ID Token
+- `response_refused`: the verdict of `rule`, which did not accept the exchange. There is no ID Token
+- `response_withheld`: `rule` accepted the exchange, but the lifetime of the ID Token is not allowed. The state does not change, so the code stays unused. The host must correct the lifetime
+
+OpenID Connect Core section 3.1.3.3 requires an ID Token in a successful response. `respond` therefore never returns the verdict of an accepted exchange without the claims.
+
+### Claims
+
+- `audience`: the client that received the code. OpenID Connect Core section 2 requires the `client_id` of the Relying Party in `aud`
+- `nonce`: the nonce recorded for the code, or `no_nonce` if the authorization request had none. Section 2 requires the same value as in the request
+- `issued_at`: the clock in the state
+- `expires_at`: the expiry time that the host supplies
+
+`respond` checks the expiry time with `check_lifetime`, as for an [access token](#lifetime). The expiry time must be later than the current time and must not exceed the current time plus the longest lifetime. Section 2 requires `exp` but sets no limit on the lifetime. The limit is a decision of this project.
+
+### State
+
+The type `identity_state` contains the state of `rule` and a table with the nonce of each code. The first state is `initial_identity`. The rules represent each nonce as a number. The host maps the numbers to the strings.
+
+The host uses these functions:
+
+1. `issue_noted` judges the issuance of a code together with its nonce. It derives the presence of the nonce from the nonce itself and ignores the field `nonce` of `issuance`.
+2. `apply_noted` applies the verdict and records the nonce in one step.
+3. `respond` judges an exchange.
+4. `apply_response` applies the result of `respond`.
+
+### Responsibilities of the host
+
+- The host must use the same number for the same nonce string and different numbers for different strings. It must put the string into the ID Token without any other processing.
+- The host must omit the claim `nonce` if the rules return `no_nonce`.
+- The host must supply the expiry time and the longest lifetime in the unit of its clock. `iat` and `exp` are numbers of seconds since 1970-01-01T00:00:00Z.
+- The host signs the ID Token and manages the keys.
+- The host must use these rules only for an OpenID Connect request.
 
 ## Client registration
 

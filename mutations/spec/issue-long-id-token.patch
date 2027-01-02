@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -106,7 +106,7 @@
+       response_issued (verdict := v, claims := k)
+     ) response_withheld (
+       // OpenID Connect Core sets no limit. Limiting the lifetime is our decision.
+-      response_withheld
++      response_issued (verdict := v, claims := k)
+     ) c
+ 
+ let {pub} respond_event :

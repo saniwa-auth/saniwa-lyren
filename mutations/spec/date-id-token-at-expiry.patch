@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -96,7 +96,7 @@
+       audience := r.granted.client,
+       // OpenID Connect Core section 2: the nonce is passed through unmodified.
+       nonce := t.nonces r.code,
+-      issued_at := t.current.clock,
++      issued_at := q.expires_at,
+       expires_at := q.expires_at
+     )
+ 

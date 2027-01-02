@@ -61,3 +61,8 @@ access_examples.*: Examples of the rules in spec/access.lyr, for which no requir
 access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
 access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
 access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.
+identity.*: The rules for the claims aud, nonce, iat and exp of an ID Token. nonce_is_included_in_id_token and nonce_value_is_not_processed declare the requirements about the nonce as host duties, and no claim states them yet. The other requirements of OpenID Connect Core section 2 about these claims are not declared yet.
+identity_claims.*: Shows where the claims of an ID Token come from and when no ID Token is issued. Limiting the lifetime of an ID Token is a design decision of this project. See identity.* for the requirements.
+identity_examples.*: Examples of the rules in spec/identity.lyr, which no claim uses yet.
+identity_history.*: Shows that the nonce of an authorization request reaches the ID Token unchanged. nonce_is_included_in_id_token declares this requirement as a host duty, and no claim states it yet.
+identity_nonces.*: Lemmas for identity_history.

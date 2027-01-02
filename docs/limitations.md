@@ -7,16 +7,18 @@ This document lists what the model does not cover and what the checks do not gua
 ## Outside the model
 
 - The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
-- The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
+- To decide whether `code_challenge` is required, the rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
 - The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
 - The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
 - `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
+- The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`, `sub`, `auth_time` and `sid`. The host must set `sub` to the user who signed in, `auth_time` to the time of that authentication and `iss` to its own issuer identifier. No theorem covers these claims.
+- The rules for ID Tokens do not cover the signature, the algorithm and the keys. The host must sign each ID Token.
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
-- The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
+- The rules do not record the values of `redirect_uri`, `code_challenge` and `code_challenge_method`. `rule` does not record the `nonce` either. The rules for ID Tokens record a number that represents the `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
 
 ## Values supplied by the host
 
@@ -37,6 +39,8 @@ This document lists what the model does not cover and what the checks do not gua
 - the numbers of codes and tokens
 - the session of an access token and the status of each session
 - the longest lifetime of an access token
+- the number that represents each `nonce`
+- the expiry time and the longest lifetime of an ID Token
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -54,6 +58,7 @@ The project also does not verify the string comparisons of the host.
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
 - The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The generated code does not contain the rules for ID Tokens yet, and the demo does not use them. Hand-written code builds the ID Tokens of the demo.
 - The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
 - The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.
