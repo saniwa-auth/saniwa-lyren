@@ -1221,7 +1221,7 @@
 
 ### `code_verifier` がない場合は、不一致として報告する
 
-理由: コードに `code_challenge` があり、リクエストに `code_verifier` がない場合、規則は `invalid_grant` を返します。`code_verifier` が一致しない場合と同じエラーです。RFC 7636 と OAuth 2.1 の草案は、どちらもこの場合のエラーを名指ししていません。RFC 7636 の 4.6 節が `invalid_grant` を指定するのは、値が等しくない場合だけです。RFC 6749 と草案は、必須のパラメーターがないリクエストを `invalid_request` と定義しています。そのため、`invalid_request` を返すという読み方もできます。このプロジェクトが `invalid_grant` を選んだ理由は、このパラメーターが必須になるのは、コードに `code_challenge` がある場合だけだからです。サーバーは、リクエストの解析だけではこのエラーを検出できず、コードとの照合で検出します。この判断はこのプロジェクトの解釈です。
+理由: コードに `code_challenge` があり、リクエストに `code_verifier` がない場合、規則は `invalid_grant` を返します。`code_verifier` が一致しない場合と同じエラーです。RFC 7636 と OAuth 2.1 の草案は、どちらもこの場合のエラーを名指ししていません。RFC 7636 の 4.6 節が `invalid_grant` を指定するのは、値が等しくない場合だけです。`invalid_request` を支持する材料は2つあります。1つ目は草案の 3.2.4 節です。この節は、必須のパラメーターの欠落を `invalid_request` としています。逆の場合、つまり `code_challenge` がないのに `code_verifier` がある場合も `invalid_request` としています。サーバーは、この誤りもコードとの照合でしか検出できません。2つ目はこの規則の動作です。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は `invalid_request` を返します。`redirect_uri` も、条件付きで必須になるパラメーターです。したがって、`invalid_grant` は標準仕様から導いたものではありません。`code_verifier` の欠落を、コードを引き換える権利の証明の失敗として扱うという、このプロジェクトの選択です。
 
 - 証明: 一部を証明済み
 
