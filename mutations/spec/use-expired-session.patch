@@ -1,0 +1,11 @@
+--- a/spec/session.lyr
++++ b/spec/session.lyr
+@@ -101,7 +101,7 @@
+   | s t -> elim (| (y : timeliness) -> timeliness) t expired s
+ 
+ let {pub} session_standing : nat -> session_record -> timeliness :=
+-  | now r -> both_in_time (timeliness_at now r.idle_until) (timeliness_at now r.expires_at)
++  | now r -> in_time
+ 
+ let {pub} presented_slot : session_proof -> session_slot -> session_slot :=
+   | p x -> elim (| (y : session_proof) -> session_slot) x no_session p

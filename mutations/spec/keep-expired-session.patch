@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -359,7 +359,7 @@
+   | t k p ->
+     elim (| (y : timeliness) -> target) (
+       keep_number (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) k p
+-    ) (enter_session p) t
++    ) (keep_number (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) k p) t
+ 
+ let {pub} keep_matching : number_match -> session_record -> nat -> placing -> target :=
+   | m held k p ->

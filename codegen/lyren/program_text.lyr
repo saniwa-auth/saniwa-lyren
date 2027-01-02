@@ -22,7 +22,9 @@ let env.ir.(
   primitive_declared, program, record_declared, record_field, record_made, record_type, successor,
   sum_declared, sum_type, table, table_read, table_type, time_after, time_literal, value_type,
 )
-let env.representation.(identified, identifier_match, operation, table_update, time_before)
+let env.representation.(
+  identified, identifier_match, operation, same_kind_match, table_update, time_before,
+)
 let env.walk.(meaning_name)
 let env.program_format.(text_header)
 
@@ -205,6 +207,11 @@ let operated : ref operation -> mut {r} builder -> () / alloc, fail oom, state r
     line "time_before" page;
     line (constructor_view before) page;
     line (constructor_view otherwise) page
+  )
+  | (same_kind_match (same, different)) page -> (
+    line "same_kind_match" page;
+    line (constructor_view same) page;
+    line (constructor_view different) page
   )
   | table_update page -> line "table_update" page
 

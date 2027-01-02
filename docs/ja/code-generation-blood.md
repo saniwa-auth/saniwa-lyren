@@ -14,7 +14,7 @@
 
 ### 型
 
-- `AuthorizationCode`・`ClientId`・`TokenId`・`SessionId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
+- `AuthorizationCode`・`ClientId`・`TokenId`・`SessionId`・`UserId`・`LoginId`・`BrowserId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
 - 識別子の `Show` の出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。
 - `State` は時刻と2つの `Map` テーブルを保持します。`codes` に存在しないキーは `CodeState.Absent` を意味します。`tokens` に存在しないキーは `TokenSlot.NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
@@ -37,8 +37,12 @@
 - `grant_access` は状態・アクセスの状態・`AccessGrant` を受け取り、`GrantOutcome` を返します。
 - `apply_grant` はアクセスの状態と `GrantOutcome` を受け取り、新しいアクセスの状態を返します。
 - `initial_access` は、テーブルが空のアクセスの状態を返します。
+- `match_number` は、トレイト `Identifier` を実装する同じ型の2つの識別子を受け取り、`NumberMatch` を返します。
+- `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64` の上限を超える場合に、`login_rule` は `TimeOverflow` で失敗します。
+- `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 
-失敗する可能性がある関数は、識別子の `new` 関数・`apply`・`check_lifetime`・`grant_access` だけです。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
+識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule` と、時刻を加算するログインの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
 
 ### 使用例
 
@@ -191,13 +195,19 @@ sh scripts/observe-blood.sh .work/blood
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-blood.sh .work/blood
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため次のコマンドは `correct` と `mutations` をそれぞれ8分割し、分割を1つずつ実行します。失敗した分割があれば、コマンドはその時点で停止します。
 
 ```sh
 sh scripts/observe-blood.sh .work/blood
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood decision-mutations
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood rule-mutations
+(
+  set -e
+  for part in correct mutations; do
+    for i in 1 2 3 4 5 6 7 8; do
+      LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh \
+        sh scripts/check-blood.sh .work/blood "$part" "$i/8"
+    done
+  done
+)
 ```
 
 `scripts/check-blood.sh` の第2引数は、実行する検査の範囲を指定します。
@@ -208,6 +218,8 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 - `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
 
 第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
+
+第3引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。170秒以内に終わらない検査は、この引数で分割してください。`scripts/observe-blood.sh` は、ディレクトリの後に同じ2つの引数 `correct` か `mutations`、続けて `I/N` を受け取ります。`mutations` を指定すると、この分割に含まれるパッチだけを観測します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 

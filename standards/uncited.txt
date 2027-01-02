@@ -61,3 +61,21 @@ access_examples.*: Examples of the rules in spec/access.lyr, for which no requir
 access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
 access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
 access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.
+session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+prompts.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_replacing.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_earlier_session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_other_user.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_targets.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_paths.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resending.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.

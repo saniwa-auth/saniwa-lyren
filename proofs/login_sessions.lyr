@@ -1,0 +1,72 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.model.(state)
+let env.session.(
+  no_session, not_consented, presented_slot, session_finished, session_limits, session_proof, session_proven,
+  session_record, session_running, session_slot, start_session, touch_session,
+)
+let env.login.(
+  apply_login, login_of, login_record, login_rule, login_state, login_stored, no_target, open_candidate,
+  open_new, open_spare, opened_as, placing, sign_in, sign_in_request, stored_login,
+)
+let env.reachable.(absurd)
+let env.login_replacing.(closes_at, cookie_closed, sign_in_shaped)
+
+let {pub} touch_keeps_expiry :
+  forall (now : nat) (limits : session_limits) (r : session_record) ->
+    (touch_session now limits r).expires_at = r.expires_at :=
+  opaque
+    | now limits r -> refl
+
+let {pub} new_session_has_no_consent :
+  forall (now : nat) (limits : session_limits) (u c : nat) ->
+    (start_session now limits u).consents c = not_consented :=
+  opaque
+    | now limits u c -> refl
+
+let spare_taken :
+  forall (p : placing) ->
+    (p.before.sessions p.spare = no_session -> 1 <= 0) -> open_spare (p.before.sessions p.spare) p = no_target :=
+  opaque
+    | p used ->
+      elim (| (y : session_slot) -> p.before.sessions p.spare = y -> open_spare y p = no_target) (
+        | (free : p.before.sessions p.spare = no_session) ->
+          absurd (open_spare no_session p = no_target) (used free)
+      ) (
+        | (r : session_record) (running : p.before.sessions p.spare = session_running r) -> refl
+      ) (
+        | (over : p.before.sessions p.spare = session_finished) -> refl
+      ) (p.before.sessions p.spare) refl
+
+let {pub} taken_numbers_open_no_session :
+  forall (p : placing) ->
+    (p.before.sessions p.candidate = no_session -> 1 <= 0) -> (p.before.sessions p.spare = no_session -> 1 <= 0) ->
+    open_new p = no_target :=
+  opaque
+    | p taken used ->
+      elim (| (y : session_slot) -> p.before.sessions p.candidate = y -> open_candidate y p = no_target) (
+        | (free : p.before.sessions p.candidate = no_session) ->
+          absurd (open_candidate no_session p = no_target) (taken free)
+      ) (
+        | (r : session_record) (running : p.before.sessions p.candidate = session_running r) -> spare_taken p used
+      ) (
+        | (over : p.before.sessions p.candidate = session_finished) -> spare_taken p used
+      ) (p.before.sessions p.candidate) refl
+
+let {pub} replaced_cookie_session_is_closed :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (r : session_record)
+    (held : login_record) (s : stored_login) (n : nat) ->
+    b.logins q.login = login_of held -> q.proof = session_proven -> b.sessions q.session = session_running r ->
+    (login_rule w b limits (sign_in q)).effect.login = login_stored s -> s.record.opened = opened_as n ->
+    (q.session = n -> 1 <= 0) ->
+    (apply_login b (login_rule w b limits (sign_in q)).effect).sessions q.session = session_finished :=
+  opaque
+    | w b limits q r held s n found proven running stored opened other ->
+      sign_in_shaped (closes_at b q.session) (b.logins q.login) w.clock limits b q held q.session found (
+        cookie_closed b held.opened (presented_slot q.proof (b.sessions q.session)) q.session r (
+          trans (cong (presented_slot q.proof) running) (
+            cong (| (p : session_proof) -> presented_slot p (session_running r)) proven
+          )
+        ) running
+      ) s n stored opened other

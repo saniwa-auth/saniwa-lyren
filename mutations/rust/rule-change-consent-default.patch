@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -850,7 +850,7 @@
+     table: &BTreeMap<ClientId, ConsentMark>,
+     key: &ClientId,
+ ) -> ConsentMark {
+-    table.get(key).cloned().unwrap_or(ConsentMark::NotConsented)
++    table.get(key).cloned().unwrap_or(ConsentMark::Consented)
+ }
+ 
+ #[must_use]

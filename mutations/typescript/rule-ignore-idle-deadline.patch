@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1447,7 +1447,7 @@
+   sessionRecord: SessionRecord,
+ ): Timeliness => {
+   return bothInTime(
+-    timelinessAt(currentTime, sessionRecord.idleUntil),
++    "in_time",
+     timelinessAt(currentTime, sessionRecord.expiresAt),
+   );
+ };

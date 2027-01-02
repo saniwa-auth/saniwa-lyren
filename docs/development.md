@@ -93,6 +93,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh
 With Docker, the script behaves as follows:
 
 - It splits the work into several runs, because `toolchain/docker.sh` stops a run after 170 seconds.
+- It splits each of `correct` and `mutations` of `scripts/check-codegen-rules.sh` and `scripts/check-rust.sh` into eight shards, and runs each shard in a separate container. It stops at the first shard that fails.
 - It runs only one container at a time.
 - It uses the `node:24-bookworm` image. `LYREN_IMAGE` selects another image.
 
@@ -139,11 +140,15 @@ Check on macOS with Docker:
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
-The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` separately. `toolchain/docker.sh` stops a command after 170 seconds.
+`toolchain/docker.sh` stops a command after 170 seconds. Each part of `scripts/check-codegen-rules.sh` takes longer than that, so run it on Linux x86_64, let CI run it, or split a part into shards. The second argument `I/N` checks every Nth module or patch from the Ith one:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/8
+```
+
+The command above checks only the first of eight shards of `correct`. On macOS with Docker, `sh scripts/codegen.sh check` runs every shard of `correct` and `mutations`, one at a time.
 
 ### Check the generated Rust
 
@@ -200,15 +205,18 @@ sh scripts/check-cli.sh
 
 ## CI
 
-GitHub Actions runs the following eleven jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following fourteen jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
-- `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
+- `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh`
+- `codegen-rules`: installs Node.js 24 and Lyren and runs `scripts/check-codegen-rules.sh`. The job runs `correct` in three shards and `mutations` in three shards
 - `codegen-lyren`: installs Lyren and runs each part of `scripts/check-lyren-generator.sh` in a separate run of the job
-- `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
+- `codegen-rust`: runs Clippy and the tests of the Rust crate
+- `codegen-rust-rules`: runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`. The job runs `correct` in three shards and `mutations` in six shards
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. The build verifies the storage plugin on workerd. The job then runs the mutation check in `demo/scripts/check-plugin-mutations.sh` and checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
-- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/check-blood-package.sh`, which fetches the package from a local Git tag. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
+- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/check-blood-package.sh`, which fetches the package from a local Git tag
+- `codegen-blood-rules`: installs Blood, runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`. The job runs `correct` in three shards and `mutations` in six shards
 - `plugins-typescript`: installs Node.js 24 and the dependencies, then runs the type check and `scripts/check-plugins-typescript.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 - `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
@@ -226,9 +234,11 @@ Every new function needs the following two steps:
 The following changes are needed only under the stated conditions. Change `codegen/lyren/representation.lyr` before you run `generate`. See [Representation declarations](code-generation.md#representation-declarations).
 
 - A numeric field or a table field has a new name: declare its kind in `number_meanings` or `key_meanings`.
+- A constructor of a sum type holds a number: declare its kind in `constructor_meanings`.
+- A record with a table has no initial constant: declare the value for missing keys of the table in `empty_values`.
 - A function has numeric parameters: declare their kinds in `measured_functions`.
 - A function is to be expanded into its callers, such as `judge`: add it to `expanded_functions` in `codegen/lyren/representation.lyr` and to `EXPANDED` in `codegen/inventory.ts`. The generator and the check each have their own list.
-- You add a new kind of identifier or number: also add a line to `NUMBERS` in `codegen/samples.ts`. The generator in `codegen/lyren/` and the check programs in `codegen/` list the kinds in several more places. For an identifier, one of them is `identifiers_of` in `codegen/lyren/blood.lyr`. Search for an existing kind, such as `session_id`, to find them.
+- You add a new kind of identifier or number: also add a line to `NUMBERS` in `codegen/samples.ts`. The generator in `codegen/lyren/` and the check programs in `codegen/` list the kinds in several more places. For an identifier, one of them is `identifiers_of` in `codegen/lyren/blood.lyr`. Search for an existing kind, such as `session_id`, to find them. A new kind of identifier also needs examples in `codegen/misuse/`, which `scripts/observe-rust.sh` and `scripts/observe-blood.sh` list.
 - The [representative inputs](code-generation.md#representative-inputs) do not reach a branch, or you want to detect more errors: write inputs in `codegen/cases.ts`. `codegen/coverage.test.ts` reports the branches that the inputs do not run in TypeScript.
 - The hand-written inputs in `codegen/cases.ts` no longer match a type: update them. This happens when a record that they build gets a field, unless the type of the field is a sum type whose constructors have no arguments. This also happens when a sum type that they list gets a constructor.
 - A record that `generated/blood/exchange_tests.blood` builds gets a field: update the record literals in that file. The file is written by hand, and the comparison checks do not compile it.

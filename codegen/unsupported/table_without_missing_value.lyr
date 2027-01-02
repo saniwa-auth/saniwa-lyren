@@ -1,0 +1,12 @@
+// expect: the table "remembered" field 1 has no value for missing keys, none is declared
+let env.core.num.(nat)
+let env.core.universe.(type)
+let env.session.(consent_mark)
+
+let {pub} remembered : type 0 := (
+  user : nat,
+  consents : nat -> consent_mark
+)
+
+let {pub} keep : remembered -> remembered :=
+  | x -> x

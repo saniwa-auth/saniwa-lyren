@@ -18,17 +18,17 @@ let env.errors.(codegen_error, error_text)
 let env.export.(export_file, parse_export, parse_message)
 let env.ids.(
   declaration_name_of, field_name_of, field_view, function_name, function_name_of, function_view,
-  record_name_of, record_view, constructor_name_of,
+  record_name_of, record_view, constructor_name_of, constructor_view,
 )
 let env.ir.(program)
 let env.derived.(derived_representation)
 let env.modules.(spec_module)
 let env.spec_dir.(spec_of)
 let env.representation.(
-  authorization_code, client_id, field, field_type,
-  function_representation, identified, identifier_match, identifier_meaning, meaning, named_field,
-  number_field, operation, primitive_representation, record_representation, representation,
-  standalone, table_field, table_update, time_before, time_meaning, token_id,
+  authorization_code, client_id, constructor_meaning, duration_meaning, empty_value, field,
+  field_type, function_representation, identified, identifier_match, identifier_meaning, meaning,
+  named_field, number_field, operation, primitive_representation, record_representation,
+  representation, standalone, table_field, table_update, time_before, time_meaning, token_id,
 )
 let env.lower_program.(lower)
 let env.program_text.(program_text)
@@ -174,11 +174,13 @@ let updated_as : str -> primitive_representation / alloc, fail oom :=
 let with_records : representation -> str -> change -> representation / alloc, fail oom :=
   | held name change -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := record_changed name change nil records, primitives := primitives,
+      records := record_changed name change nil records, constructors := constructors,
+      empties := empties, primitives := primitives,
       initial := initial, generated := generated, helpers := helpers,
     )
   )
@@ -186,11 +188,13 @@ let with_records : representation -> str -> change -> representation / alloc, fa
 let helper_added : str -> representation -> representation / alloc, fail oom :=
   | name held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := appended (helper name nil) helpers,
     )
   )
@@ -199,11 +203,13 @@ let helper_set : str -> function_representation -> representation -> representat
     alloc, fail oom :=
   | name put held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := function_replaced name put nil helpers,
     )
   )
@@ -212,11 +218,13 @@ let generated_set : str -> function_representation -> representation -> represen
     alloc, fail oom :=
   | name put held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := function_replaced name put nil generated, helpers := helpers,
     )
   )
@@ -224,11 +232,13 @@ let generated_set : str -> function_representation -> representation -> represen
 let generated_removed : str -> representation -> representation / alloc, fail oom :=
   | name held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := functions_without name nil generated, helpers := helpers,
     )
   )
@@ -236,11 +246,13 @@ let generated_removed : str -> representation -> representation / alloc, fail oo
 let helper_removed : str -> representation -> representation / alloc, fail oom :=
   | name held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := functions_without name nil helpers,
     )
   )
@@ -249,11 +261,13 @@ let primitive_set : str -> primitive_representation -> representation -> represe
     alloc, fail oom :=
   | name put held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitive_replaced name put nil primitives,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitive_replaced name put nil primitives,
       initial := initial, generated := generated, helpers := helpers,
     )
   )
@@ -261,11 +275,13 @@ let primitive_set : str -> primitive_representation -> representation -> represe
 let demoted : str -> list meaning -> representation -> representation / alloc, fail oom :=
   | name naturals held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives_without name nil primitives,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives_without name nil primitives,
       initial := initial, generated := generated,
       helpers := appended (helper name naturals) helpers,
     )
@@ -274,11 +290,13 @@ let demoted : str -> list meaning -> representation -> representation / alloc, f
 let without_initial : representation -> representation :=
   | held -> (
     let representation (
-      records := records, primitives := primitives, initial := _,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := _,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := nil,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := nil,
       generated := generated, helpers := helpers,
     )
   )
@@ -286,11 +304,13 @@ let without_initial : representation -> representation :=
 let record_removed : str -> representation -> representation / alloc, fail oom :=
   | name held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records_without name nil records, primitives := primitives,
+      records := records_without name nil records, constructors := constructors,
+      empties := empties, primitives := primitives,
       initial := initial, generated := generated, helpers := helpers,
     )
   )
@@ -298,15 +318,81 @@ let record_removed : str -> representation -> representation / alloc, fail oom :
 let ledger_added : representation -> representation / alloc, fail oom :=
   | held -> (
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := helpers,
     ) := held;
     let extra := record_representation (name := record_name_of "${"ledger"}", fields := nil,);
     representation (
-      records := appended extra records, primitives := primitives,
+      records := appended extra records, constructors := constructors,
+      empties := empties, primitives := primitives,
       initial := initial, generated := generated, helpers := helpers,
     )
   )
+
+let constructors_without : str -> list constructor_meaning -> list constructor_meaning ->
+    list constructor_meaning / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | name made (cons (head, rest)) -> match text.equal name (constructor_view (ref head.name)) with
+    | true  -> constructors_without name made rest
+    | false -> constructors_without name (cons (head, made)) rest
+
+let numbered_constructor : str -> constructor_meaning / alloc, fail oom :=
+  | name -> constructor_meaning (
+    name := constructor_name_of "${name}", meaning := duration_meaning,
+  )
+
+let constructor_dropped : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    ) := held;
+    representation (
+      records := records, constructors := constructors_without name nil constructors,
+      empties := empties, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    )
+  )
+
+let constructor_added : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    ) := held;
+    representation (
+      records := records, constructors := appended (numbered_constructor name) constructors,
+      empties := empties, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    )
+  )
+
+let emptied_as : str -> str -> str -> empty_value / alloc, fail oom :=
+  | record field empty -> empty_value (
+    record := record_name_of "${record}",
+    field := field_name_of "${field}",
+    empty := constructor_name_of "${empty}",
+  )
+
+let empties_set : list empty_value -> representation -> representation / alloc, fail oom :=
+  | put held -> (
+    let representation (
+      records := records, constructors := constructors,
+      empties := _, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    ) := held;
+    representation (
+      records := records, constructors := constructors,
+      empties := put, primitives := primitives, initial := initial, generated := generated,
+      helpers := helpers,
+    )
+  )
+
+let only_consents : str -> list empty_value / alloc, fail oom :=
+  | empty -> cons (emptied_as "session_record" "consents" empty, nil)
 
 let named_of : str -> function_name / alloc, fail oom :=
   | name -> function_name_of "${name}"
@@ -317,11 +403,13 @@ let constant_as_helper : () -> representation / alloc, fail oom :=
       cons (named_of "open_flipped", cons (named_of "default_box",
       cons (named_of "unbox", nil))))));
     let representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := _,
     ) := standalone (ref names);
     representation (
-      records := records, primitives := primitives, initial := initial,
+      records := records, constructors := constructors,
+      empties := empties, primitives := primitives, initial := initial,
       generated := generated, helpers := cons (helper "fallback" nil, nil),
     )
   )
@@ -400,6 +488,31 @@ let of_others : str -> representation -> option representation / alloc, fail oom
   | "tables_without_an_initial_constant" held -> some (without_initial held)
   | "a_constant_declared_as_a_helper" _ -> some (constant_as_helper ())
   | "a_table_update_declared_on_another_function" held -> some (update_moved held)
+  | name held -> of_constructors name held
+
+let of_constructors : str -> representation -> option representation / alloc, fail oom :=
+  | "a_constructor_number_without_a_meaning" held ->
+    some (constructor_dropped "only_user" held)
+  | "a_meaning_for_a_constructor_that_takes_no_number" held ->
+    some (constructor_added "anyone" held)
+  | "a_meaning_for_a_constructor_that_does_not_exist" held ->
+    some (constructor_added "at_least" held)
+  | name held -> of_empties name held
+
+let of_empties : str -> representation -> option representation / alloc, fail oom :=
+  | "a_table_without_a_declared_value_for_missing_keys" held -> some (empties_set nil held)
+  | "a_value_for_missing_keys_that_is_not_a_constructor" held ->
+    some (empties_set (only_consents "in_time") held)
+  | "a_value_for_missing_keys_of_a_table_that_does_not_exist" held -> (
+    let stray := emptied_as "session_record" "grants" "not_consented";
+    some (empties_set (appended stray (only_consents "not_consented")) held)
+  )
+  | "a_value_for_missing_keys_beside_an_initial_constant" held -> (
+    let second := emptied_as "login_state" "sessions" "no_session";
+    some (empties_set (appended second (only_consents "not_consented")) held)
+  )
+  | "a_table_that_declares_another_value_than_its_constant_tables" held ->
+    some (empties_set (only_consents "consented") held)
   | _ _ -> none
 
 let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom, state :=

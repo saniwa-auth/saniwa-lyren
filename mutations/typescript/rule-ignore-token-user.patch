@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -4640,7 +4640,7 @@
+       return "unbacked";
+     case "session_running": {
+       const sessionRecord = sessionSlot.value;
+-      return backingMatching(matchNumber(sessionRecord.user, user), "backed");
++      return "backed";
+     }
+     case "session_finished":
+       return "unbacked";

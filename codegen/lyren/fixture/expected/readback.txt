@@ -2,10 +2,10 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.fixture_rules.(
-  expire, first_color, initial, is_held, lookup, match_owner, occupy, occupy_twice, paint, put, release, rematch, repaint, same_client, second_color, take_slot, timeliness_at, unwrapped,
+  empty_archive, expire, first_color, hold_for, holds, initial, is_held, lookup, match_number, match_owner, occupy, occupy_twice, paint, put, release, rematch, repaint, same_client, second_color, take_slot, timeliness_at, unwrapped,
 )
 let env.fixture_types.(
-  blue, color, green, held, occupied, owner_match, red, slot, store, timeliness, vacant, wrapped,
+  archive, blue, color, green, held, held_by, holder, nobody_holds, number_match, numbers_differ, occupied, owner_match, red, slot, store, timeliness, vacant, wrapped,
 )
 
 let {pub} gen_paint : color -> color :=
@@ -143,6 +143,26 @@ let {pub} same_occupy_twice :
   forall (x1 : store) (x2 : nat) (x3 : slot) -> occupy_twice x1 x2 x3 = gen_occupy_twice x1 x2 x3 :=
   opaque | x1 x2 x3 -> refl
 
+let {pub} gen_holds : holder -> nat -> number_match :=
+  | x1 x2 ->
+    (elim
+      (| (y : holder) -> number_match)
+      numbers_differ
+      (| (b5 : nat) -> (match_number b5 x2))
+      x1)
+
+let {pub} same_holds :
+  forall (x1 : holder) (x2 : nat) -> holds x1 x2 = gen_holds x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_hold_for : nat -> holder :=
+  | x1 ->
+    (held_by x1)
+
+let {pub} same_hold_for :
+  forall (x1 : nat) -> hold_for x1 = gen_hold_for x1 :=
+  opaque | x1 -> refl
+
 let {pub} gen_initial : store :=
   (clock := 0, slots := (| (k : nat) -> vacant))
 
@@ -162,3 +182,8 @@ let {pub} gen_second_color : color :=
     green)
 
 let {pub} same_second_color : second_color = gen_second_color := opaque refl
+
+let {pub} gen_empty_archive : archive :=
+  (kept := (clock := 0, slots := (| (k : nat) -> vacant)), latest := nobody_holds)
+
+let {pub} same_empty_archive : empty_archive = gen_empty_archive := opaque refl

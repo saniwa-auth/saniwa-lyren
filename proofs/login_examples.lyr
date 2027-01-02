@@ -1,0 +1,295 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.maps.(put)
+let env.session.(
+  add_consent, closes_nothing, closes_session, closing, session_change, session_limits, session_proof,
+  session_proven, session_record, session_stored, session_unchanged, session_unproven, start_session,
+  touch_session, consent_mark, consented, not_consented, session_running,
+)
+let env.prompts.(
+  age_limit, any_age, anyone, ask_nothing, prompt, at_most, demanded, prompt_conflict, read_prompt, silent, undemanded,
+)
+let env.login.(
+  answer_consent, apply_login, awaiting_consent, code_allowed, code_unbound, consent_allowed, consent_page,
+  initial_login, login_command, login_rule, login_state, login_stored, login_verdict, opened_as, password_of,
+  password_result, request_login, sign_in, sign_in_page, sign_out, signed_out, awaiting_user, binding_change,
+  code_bound, login_change, login_done, login_effect, login_record, login_unchanged, none_opened,
+  consent_needed, login_required, password_wrong, wrong_password, login_of,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let step_at : nat -> login_state -> login_command -> login_verdict :=
+  | now b c -> login_rule (at_time now) b limits c
+
+let ask : prompt -> session_proof -> age_limit -> nat -> nat -> login_command :=
+  | p pr age login code ->
+    request_login (
+      session := 2,
+      proof := pr,
+      client := 1,
+      prompt := p,
+      age := age,
+      expected := anyone,
+      login := login,
+      browser := 7,
+      code := code
+    )
+
+let present : password_result -> login_command :=
+  | a ->
+    sign_in (
+      login := 1,
+      browser := 7,
+      password := a,
+      session := 1,
+      proof := session_unproven,
+      candidate := 2,
+      spare := 3
+    )
+
+let agree : login_command :=
+  answer_consent (
+    login := 1,
+    browser := 7,
+    decision := consent_allowed,
+    session := 2,
+    proof := session_proven,
+    code := 4
+  )
+
+let first_request : login_command := ask ask_nothing session_unproven any_age 1 4
+
+let waiting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := none_opened,
+  progress := awaiting_user
+)
+
+let consenting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := opened_as 2,
+  progress := awaiting_consent (user := 5, at := 2)
+)
+
+let done : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := opened_as 2,
+  progress := login_done
+)
+
+let started : session_record := start_session 2 limits 5
+
+let approved : session_record := add_consent (touch_session 3 limits started) 1
+
+let changed : session_change -> closing -> login_change -> binding_change -> login_effect :=
+  | session first login binding ->
+    (session := session, first := first, second := closes_nothing, login := login, binding := binding)
+
+let opening_effect : login_effect :=
+  changed session_unchanged closes_nothing (login_stored (login := 1, record := waiting)) code_unbound
+
+let signing_effect : login_effect :=
+  changed (session_stored (session := 2, record := started)) closes_nothing (
+    login_stored (login := 1, record := consenting)
+  ) code_unbound
+
+let agreeing_effect : login_effect :=
+  changed (session_stored (session := 2, record := approved)) closes_nothing (
+    login_stored (login := 1, record := done)
+  ) (code_bound (code := 4, record := (client := 1, user := 5, session := 2, signed_in_at := 2)))
+
+let opened : login_state := apply_login initial_login opening_effect
+
+let signed : login_state := apply_login opened signing_effect
+
+let agreed : login_state := apply_login signed agreeing_effect
+
+let repeating_effect : login_effect :=
+  changed (session_stored (session := 2, record := touch_session 3 limits approved)) closes_nothing login_unchanged (
+    code_bound (code := 5, record := (client := 1, user := 5, session := 2, signed_in_at := 2))
+  )
+
+let leaving_effect : login_effect :=
+  changed session_unchanged (closes_session 2) login_unchanged code_unbound
+
+let repeated : login_state := apply_login agreed repeating_effect
+
+let left : login_state := apply_login repeated leaving_effect
+
+let {pub} first_request_shows_the_sign_in_page :
+  step_at 1 initial_login first_request = (reply := sign_in_page, effect := opening_effect) := opaque refl
+
+let {pub} sign_in_shows_the_consent_page :
+  step_at 2 opened (present (password_of 5)) = (reply := consent_page, effect := signing_effect) := opaque refl
+
+let {pub} consent_allows_a_code :
+  step_at 3 signed agree = (reply := code_allowed, effect := agreeing_effect) := opaque refl
+
+let {pub} second_request_allows_a_code_without_a_page :
+  step_at 3 agreed (ask ask_nothing session_proven any_age 2 5) = (
+    reply := code_allowed,
+    effect := repeating_effect
+  ) := opaque refl
+
+let {pub} sign_out_ends_the_session :
+  step_at 3 repeated (sign_out 2) = (reply := signed_out, effect := leaving_effect) := opaque refl
+
+let {pub} request_after_sign_out_shows_the_sign_in_page :
+  (step_at 3 left (ask ask_nothing session_proven any_age 3 6)).reply = sign_in_page := opaque refl
+
+let signed_in_at_zero : consent_mark -> login_state :=
+  | mark ->
+    (
+      sessions := | (s : nat) ->
+        session_running (
+          user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> mark
+        ),
+      logins := initial_login.logins,
+      bindings := initial_login.bindings
+    )
+
+let {pub} sign_in_of_max_age_is_accepted :
+  (step_at 1 (signed_in_at_zero consented) (ask ask_nothing session_proven (at_most 1) 2 5)).reply = code_allowed :=
+  opaque refl
+
+let {pub} sign_in_over_max_age_shows_the_sign_in_page :
+  (step_at 2 (signed_in_at_zero consented) (ask ask_nothing session_proven (at_most 1) 2 5)).reply = sign_in_page :=
+  opaque refl
+
+let {pub} max_age_zero_shows_the_sign_in_page :
+  (step_at 0 (signed_in_at_zero consented) (ask ask_nothing session_proven (at_most 0) 2 5)).reply = sign_in_page :=
+  opaque refl
+
+let {pub} silent_request_without_user_is_login_required :
+  (step_at 1 initial_login (ask silent session_unproven any_age 1 4)).reply = login_required := opaque refl
+
+let {pub} silent_request_without_consent_is_consent_needed :
+  (step_at 1 (signed_in_at_zero not_consented) (ask silent session_proven any_age 2 5)).reply = consent_needed :=
+  opaque refl
+
+let {pub} wrong_password_is_refused :
+  (step_at 2 opened (present password_wrong)).reply = wrong_password := opaque refl
+
+let {pub} none_with_another_prompt_conflicts :
+  read_prompt demanded demanded undemanded undemanded = prompt_conflict := opaque refl
+
+let {pub} resent_sign_in_keeps_the_session :
+  step_at 3 signed (present (password_of 5)) = (
+    reply := consent_page,
+    effect := (
+      session := session_unchanged,
+      first := closes_nothing,
+      second := closes_nothing,
+      login := login_stored (
+        login := 1,
+        record := (
+          browser := 7,
+          client := 1,
+          expires_at := 11,
+          expected := anyone,
+          opened := opened_as 2,
+          progress := awaiting_consent (user := 5, at := 2)
+        )
+      ),
+      binding := code_unbound
+    )
+  ) := opaque refl
+
+let {pub} none_with_sign_in_conflicts :
+  read_prompt demanded undemanded demanded undemanded = prompt_conflict := opaque refl
+
+let live : session_record := (
+  user := 5, signed_in_at := 0, idle_until := 20, expires_at := 20, consents := | (c : nat) -> consented
+)
+
+let lapsed : session_record := (
+  user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> consented
+)
+
+let with_session : session_record -> login_record -> login_state :=
+  | r held ->
+    (
+      sessions := put initial_login.sessions 2 (session_running r),
+      logins := | (l : nat) -> login_of held,
+      bindings := initial_login.bindings
+    )
+
+let {pub} resent_sign_in_after_expiry_opens_a_new_session :
+  step_at 5 (with_session lapsed consenting) (present (password_of 5)) = (
+    reply := consent_page,
+    effect := (
+      session := session_stored (session := 3, record := start_session 5 limits 5),
+      first := closes_session 2,
+      second := closes_nothing,
+      login := login_stored (
+        login := 1,
+        record := (
+          browser := 7,
+          client := 1,
+          expires_at := 11,
+          expected := anyone,
+          opened := opened_as 3,
+          progress := awaiting_consent (user := 5, at := 2)
+        )
+      ),
+      binding := code_unbound
+    )
+  ) := opaque refl
+
+let present_with_cookie : login_command :=
+  sign_in (
+    login := 1,
+    browser := 7,
+    password := password_of 5,
+    session := 1,
+    proof := session_proven,
+    candidate := 2,
+    spare := 3
+  )
+
+let two_sessions : login_state := (
+  sessions := put (with_session live consenting).sessions 1 (session_running live),
+  logins := | (l : nat) -> login_of consenting,
+  bindings := initial_login.bindings
+)
+
+let {pub} cookie_session_of_the_same_user_is_closed_when_the_earlier_one_is_kept :
+  step_at 3 two_sessions present_with_cookie = (
+    reply := consent_page,
+    effect := (
+      session := session_unchanged,
+      first := closes_nothing,
+      second := closes_session 1,
+      login := login_stored (login := 1, record := consenting),
+      binding := code_unbound
+    )
+  ) := opaque refl
+
+let returned : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := opened_as 2,
+  progress := awaiting_user
+)
+
+let {pub} earlier_session_is_closed_by_a_new_sign_in_of_the_same_user :
+  (step_at 3 (with_session live returned) (present (password_of 5))).effect.first = closes_session 2 := opaque refl
+
+let {pub} earlier_session_is_closed_by_a_sign_in_of_another_user :
+  (step_at 3 (with_session live returned) (present (password_of 6))).effect.first = closes_session 2 := opaque refl

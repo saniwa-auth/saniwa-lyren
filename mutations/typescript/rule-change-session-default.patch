@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -236,7 +236,7 @@
+@@ -486,7 +486,7 @@
  export const accessStateSessionsAt = (
    table: ReadonlyMap<SessionId, SessionStatus>,
    key: SessionId,
 -): SessionStatus => table.get(key) ?? "unknown_session";
 +): SessionStatus => table.get(key) ?? "session_ongoing";
  
- export const checkRedirect = (
-   oauthVersion: OauthVersion,
+ export const sessionRecordConsentsAt = (
+   table: ReadonlyMap<ClientId, ConsentMark>,

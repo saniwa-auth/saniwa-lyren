@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -323,7 +323,7 @@
+   | x p ->
+     elim (| (y : session_slot) -> target) (stored_at p.candidate p.opening) (
+       | (held : session_record) -> open_spare (p.before.sessions p.spare) p
+-    ) (open_spare (p.before.sessions p.spare) p) x
++    ) (stored_at p.candidate p.opening) x
+ 
+ let {pub} open_new : placing -> target :=
+   | p -> open_candidate (p.before.sessions p.candidate) p

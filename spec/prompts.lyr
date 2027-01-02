@@ -1,0 +1,125 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.session.(
+  consent_mark, match_number, nobody, number_match, numbers_match, presence, session_record, signed_in,
+)
+
+let {pub} demand : type 0 := (
+  | demanded
+  | undemanded
+)
+
+let {pub} prompt : type 0 := (
+  | silent
+  | ask_sign_in
+  | ask_consent
+  | ask_nothing
+)
+
+let {pub} prompt_reading : type 0 := (
+  | prompt_conflict
+  | prompt_read prompt
+)
+
+let {pub} expected_user : type 0 := (
+  | anyone
+  | only_user nat
+)
+
+let {pub} age_limit : type 0 := (
+  | any_age
+  | at_most nat
+)
+
+let {pub} reuse : type 0 := (
+  | not_reusable
+  | reusable session_record
+)
+
+let {pub} step : type 0 := (
+  | demand_sign_in
+  | demand_consent session_record
+  | proceed session_record
+  | sign_in_required
+  | consent_required
+)
+
+let {pub} prompt_asked : demand -> demand -> prompt :=
+  | again consent ->
+    elim (| (y : demand) -> prompt) ask_sign_in (
+      elim (| (z : demand) -> prompt) ask_consent ask_nothing consent
+    ) again
+
+let {pub} read_alone : demand -> demand -> demand -> prompt_reading :=
+  | others again consent ->
+    elim (| (y : demand) -> prompt_reading) prompt_conflict (
+      elim (| (z : demand) -> prompt_reading) prompt_conflict (
+        elim (| (t : demand) -> prompt_reading) prompt_conflict (prompt_read silent) consent
+      ) again
+    ) others
+
+let {pub} read_prompt : demand -> demand -> demand -> demand -> prompt_reading :=
+  | unattended others again consent ->
+    elim (| (y : demand) -> prompt_reading) (read_alone others again consent) (
+      prompt_read (prompt_asked again consent)
+    ) unattended
+
+let {pub} match_expected : expected_user -> nat -> number_match :=
+  | e u ->
+    elim (| (y : expected_user) -> number_match) numbers_match (
+      | (wanted : nat) -> match_number wanted u
+    ) e
+
+let {pub} within_age : timeliness -> nat -> nat -> nat -> timeliness :=
+  | positive now signed_in_at m ->
+    elim (| (y : timeliness) -> timeliness) (timeliness_at now (signed_in_at + m + 1)) expired positive
+
+let {pub} recency : nat -> nat -> age_limit -> timeliness :=
+  | now signed_in_at a ->
+    elim (| (y : age_limit) -> timeliness) in_time (
+      | (m : nat) -> within_age (timeliness_at signed_in_at (signed_in_at + m)) now signed_in_at m
+    ) a
+
+let {pub} reuse_matching : number_match -> session_record -> reuse :=
+  | m r -> elim (| (y : number_match) -> reuse) (reusable r) not_reusable m
+
+let {pub} reuse_recent : timeliness -> expected_user -> session_record -> reuse :=
+  | t e r ->
+    elim (| (y : timeliness) -> reuse) (reuse_matching (match_expected e r.user) r) not_reusable t
+
+let {pub} reuse_of : nat -> presence -> age_limit -> expected_user -> reuse :=
+  | now p a e ->
+    elim (| (y : presence) -> reuse) not_reusable (
+      | (r : session_record) -> reuse_recent (recency now r.signed_in_at a) e r
+    ) p
+
+let {pub} silent_consented : consent_mark -> session_record -> step :=
+  | m r -> elim (| (y : consent_mark) -> step) consent_required (proceed r) m
+
+let {pub} silent_step : reuse -> nat -> step :=
+  | u client ->
+    elim (| (y : reuse) -> step) sign_in_required (
+      | (r : session_record) -> silent_consented (r.consents client) r
+    ) u
+
+let {pub} consent_step : reuse -> step :=
+  | u ->
+    elim (| (y : reuse) -> step) demand_sign_in (| (r : session_record) -> demand_consent r) u
+
+let {pub} nothing_consented : consent_mark -> session_record -> step :=
+  | m r -> elim (| (y : consent_mark) -> step) (demand_consent r) (proceed r) m
+
+let {pub} nothing_step : reuse -> nat -> step :=
+  | u client ->
+    elim (| (y : reuse) -> step) demand_sign_in (
+      | (r : session_record) -> nothing_consented (r.consents client) r
+    ) u
+
+let {pub} choose_step : prompt -> reuse -> nat -> step :=
+  | p u client ->
+    elim (| (y : prompt) -> step) (silent_step u client) demand_sign_in (consent_step u) (
+      nothing_step u client
+    ) p

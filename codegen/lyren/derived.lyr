@@ -22,9 +22,10 @@ let env.modules.(
   source_field, source_type, spec_module, table_source, unsupported_source,
 )
 let env.representation.(
-  expanded_functions, field, field_meaning, field_type, function_representation, key_meanings,
-  meaning, measured_functions, named_field, number_field, number_meanings, primitive_representation,
-  primitives, record_representation, representation, table_field,
+  constructor_meanings, empty_values, expanded_functions, field, field_meaning, field_type,
+  function_representation, key_meanings, meaning, measured_functions, named_field, number_field,
+  number_meanings, primitive_representation, primitives, record_representation, representation,
+  table_field,
 )
 let env.walk.(copy_meaning)
 
@@ -255,6 +256,8 @@ let derived_from : ref (list spec_module) -> list record_representation ->
     let roots := list.append generated unknown;
     representation (
       records := records,
+      constructors := constructor_meanings (),
+      empties := empty_values (),
       primitives := replaced,
       initial := initial,
       generated := represented_functions (ref roots) (ref measured) nil,

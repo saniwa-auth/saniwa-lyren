@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token.
+The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions and sign-in with consent, and the generator also generates code for these parts.
 
 Available now:
 
@@ -22,7 +22,9 @@ Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
-- Rules with proofs for the rest of authorization requests, and for sessions, sign-in and logout
+- Rules with proofs for the rest of authorization requests
+- Use of the rules for sessions and sign-in in the demo. The rules themselves are already defined
+- Rules with proofs for the destination after logout and for the logout confirmation page
 - Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
 - Releases of the CLI, and CLI commands that verify storage plugins and other implementations
 
@@ -37,6 +39,8 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
 - An access token that is revoked, has expired or belongs to an ended session is refused.
+- An ended session never becomes ongoing again.
+- The sign-in rules allow no code without a signed-in user and that user's consent.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 
@@ -44,7 +48,7 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript, Rust and Blood, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
 The rules in `spec/` are the source of truth. The generator in `codegen/lyren/` is a program written in Lyren. The generator reads the rules that the Lyren checker exports and writes TypeScript, Rust and Blood.
 

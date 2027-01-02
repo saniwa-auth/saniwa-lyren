@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2330,7 +2330,7 @@
+     case "no_session":
+       return { kind: "closes_nothing" };
+     case "session_running":
+-      return closingUnless(matchNumber(session1, session2), session1);
++      return { kind: "closes_nothing" };
+     case "session_finished":
+       return { kind: "closes_nothing" };
+     default:

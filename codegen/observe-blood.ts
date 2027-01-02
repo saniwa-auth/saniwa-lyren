@@ -9,6 +9,7 @@ import {
   bloodVariantPattern,
 } from "./names.ts";
 import { observe, type Dialect } from "./observe-native.ts";
+import { tableDepth } from "./proofs.ts";
 
 const qualified = (name: string): string => `${BLOOD_NAMESPACE}.${name}`;
 
@@ -19,6 +20,18 @@ const blood = (program: Program): Dialect => {
   const failures = ["EmptyIdentifier", ...(overflows ? ["TimeOverflow"] : [])].map(qualified);
   const failing = (...others: readonly string[]): string =>
     ` fails { ${[...others, ...failures].join(", ")} }`;
+  // A printer that reads a table makes identifiers, so it can fail, and so can its callers.
+  const readsTable = (name: string): boolean => {
+    const declared = program.declarations.find(
+      (declaration) =>
+        (declaration.kind === "type" || declaration.kind === "record") && declaration.name === name,
+    );
+    if (declared?.kind !== "type" && declared?.kind !== "record") {
+      throw new Error(`no type "${name}" in the specification`);
+    }
+    const kind = declared.kind === "type" ? "sum" : "record";
+    return tableDepth(program, { kind, name }) > 0;
+  };
   const tables = new Map<string, { readonly name: string; readonly type: string }>();
   const typeSources = new Map(
     program.declarations.flatMap((declaration) =>
@@ -65,7 +78,7 @@ const blood = (program: Program): Dialect => {
         `    ${body}`,
         "}",
       ].join("\n"),
-    term: (name, source) => `term_${name}(${source})`,
+    term: (name, source) => `term_${name}(${source})${readsTable(name) ? "?" : ""}`,
     numberTerm: (source) => `${source}.get()`,
     identifierTerm: (source) => `number_of(${source}.as_str())`,
     readName: bloodReadName,
@@ -86,13 +99,21 @@ const blood = (program: Program): Dialect => {
         "    }",
       ].join("\n"),
     sumPrinter: (name, arms) => {
-      const lines = arms.map(({ constructorName, inner }) => {
+      const lines = arms.map(({ constructorName, inner, holdsTable }) => {
         const pattern = bloodVariantPattern(constructorName);
         if (inner === null) return `        ${pattern} => "${constructorName}",`;
+        if (holdsTable) {
+          return [
+            `        ${pattern}(argument) => {`,
+            `            let inner = ${inner("argument")}`,
+            `            "(${constructorName} \${atom(inner)})"`,
+            "        },",
+          ].join("\n");
+        }
         return `        ${pattern}(argument) => "(${constructorName} \${atom(${inner("argument")})})",`;
       });
       return [
-        `fn term_${name}(value: ${qualified(bloodTypeName(name))}) -> str {`,
+        `fn term_${name}(value: ${qualified(bloodTypeName(name))}) -> str${readsTable(name) ? failing() : ""} {`,
         "    match value {",
         ...lines,
         "    }",
@@ -100,12 +121,33 @@ const blood = (program: Program): Dialect => {
       ].join("\n");
     },
     recordPrinter: (name, fields) => {
-      const items = fields
-        .map(([field, printed]) => `${field} := \${${printed(`value.${field}`)}}`)
-        .join(", ");
+      const fails = readsTable(name);
+      const lines: string[] = [];
+      const items = fields.map((field) => {
+        const source = `value.${field.name}`;
+        if (!fails) {
+          if (field.kind !== "value") throw new Error(`record "${name}" has an unexpected table`);
+          return `${field.name} := \${${field.printed(source)}}`;
+        }
+        if (field.kind === "value") {
+          lines.push(`    let field_${field.name} = ${field.printed(source)}`);
+        } else {
+          const entries = field.entries(source);
+          lines.push(`    for key in ${source}.keys_view() {`);
+          lines.push("        assert probed(key.as_str())");
+          lines.push("    }");
+          for (const [probe, entry] of entries) {
+            lines.push(`    let entry_${field.name}_${probe} = ${entry}`);
+          }
+          const slots = entries.map(([probe]) => `${probe} \${entry_${field.name}_${probe}}`);
+          lines.push(`    let field_${field.name} = "[${slots.join(", ")}]"`);
+        }
+        return `${field.name} := \${field_${field.name}}`;
+      });
       return [
-        `fn term_${name}(value: ${qualified(bloodTypeName(name))}) -> str {`,
-        `    "(${items})"`,
+        `fn term_${name}(value: ${qualified(bloodTypeName(name))}) -> str${fails ? failing() : ""} {`,
+        ...lines,
+        `    "(${items.join(", ")})"`,
         "}",
       ].join("\n");
     },

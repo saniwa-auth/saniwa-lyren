@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2706,7 +2706,7 @@
+                                                     match number_match5 {
+                                                         .NumbersMatch => kept_at(session),
+                                                         .NumbersDiffer => {
+-                                                            let number_match6 = match_number(session, sign_in_request.spare)
++                                                            let number_match6 = NumberMatch.NumbersDiffer
+                                                             match number_match6 {
+                                                                 .NumbersMatch => kept_at(session),
+                                                                 .NumbersDiffer => {

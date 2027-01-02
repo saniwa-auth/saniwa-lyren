@@ -14,12 +14,14 @@
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId`、`SessionId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
+- `AuthorizationCode`、`ClientId`、`TokenId`、`SessionId`、`UserId`、`LoginId`、`BrowserId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
 - 識別子の `Debug` 出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。時刻と期間の和が `u64` の範囲を超える場合、`check_lifetime` と `grant_access` は `Err(TimeOverflow)` を返します。
 - `State` は時刻と2つの `BTreeMap` テーブルを保持します。`codes` に存在しないキーは `CodeState::Absent` を意味します。`tokens` に存在しないキーは `TokenSlot::NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
 - `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `BTreeMap` テーブルで保持します。存在しないキーは `TermsSlot::NoTerms` か `SessionStatus::UnknownSession` を意味します。
 - 規則の直和型は列挙型です。生成した `match` 式には `_` の分岐がありません。列挙型には `#[non_exhaustive]` を付けていません。そのため規則の値が増えると、呼び出し側の `_` の分岐がない `match` 式は新しい値に対応するまでコンパイルできません。
+- `LoginState` は、セッション、ログイン、コードの紐づけを3つの `BTreeMap` テーブルで保持します。`SessionRecord` はセッションの同意を `BTreeMap` で保持します。存在しないキーは `SessionSlot::NoSession`、`LoginSlot::NoLogin`、`BindingSlot::NoBinding`、`ConsentMark::NotConsented` のいずれかを意味します。
+- トレイト `Identifier` を実装するのは識別子の型だけです。
 - クレートは `unsafe` のコードを禁止しています。
 
 ### 関数
@@ -34,6 +36,10 @@
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。時刻が `u64::MAX` を超える場合に、`apply` は `Err(TimeOverflow)` を返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
+- `match_number` は同じ型の2つの識別子を受け取り、`NumberMatch` を返します。2種類の識別子か `Time` を渡す呼び出しはコンパイルできません。
+- `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64::MAX` を超える場合に、`login_rule` は `Err(TimeOverflow)` を返します。
+- `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 
 ### 使用例
 
@@ -153,13 +159,19 @@ sh scripts/observe-rust.sh .work/rust
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-rust.sh .work/rust
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため次のコマンドは `correct` と `mutations` をそれぞれ8分割し、分割を1つずつ実行します。失敗した分割があれば、コマンドはその時点で停止します。
 
 ```sh
 sh scripts/observe-rust.sh .work/rust
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust decision-mutations
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust rule-mutations
+(
+  set -e
+  for part in correct mutations; do
+    for i in 1 2 3 4 5 6 7 8; do
+      LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh \
+        sh scripts/check-rust.sh .work/rust "$part" "$i/8"
+    done
+  done
+)
 ```
 
 `scripts/check-rust.sh` の第2引数は、実行する検査の範囲を指定します。
@@ -170,6 +182,8 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 - `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
 
 第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
+
+第3引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。170秒以内に終わらない検査は、この引数で分割してください。`scripts/observe-rust.sh` は、ディレクトリの後に同じ2つの引数 `correct` か `mutations`、続けて `I/N` を受け取ります。`mutations` を指定すると、この分割に含まれるパッチだけを観測します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 

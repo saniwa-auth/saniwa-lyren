@@ -14,7 +14,7 @@ The package in `generated/blood/` is named `saniwa_oauth`. The package has no de
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
@@ -37,8 +37,12 @@ The functions generated from the rules return new values. The functions do not c
 - `grant_access` takes a state, an access state and an `AccessGrant` and returns a `GrantOutcome`.
 - `apply_grant` takes an access state and a `GrantOutcome` and returns a new access state.
 - `initial_access` returns an access state with empty tables.
+- `match_number` takes two identifiers of one type that implements the trait `Identifier` and returns a `NumberMatch`.
+- `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`.
+- `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
+- `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 
-Only the `new` functions of the identifiers, `apply`, `check_lifetime` and `grant_access` can fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
+The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule` and the functions of the sign-in rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
 
 ### Example
 
@@ -191,13 +195,19 @@ sh scripts/observe-blood.sh .work/blood
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-blood.sh .work/blood
 ```
 
-On macOS, run the observation on the host and the check in Docker. `toolchain/docker.sh` stops a command after 170 seconds, so run the check in three parts:
+On macOS, run the observation on the host and the check in Docker. `toolchain/docker.sh` stops a command after 170 seconds. The following commands therefore split each of `correct` and `mutations` into eight shards and run the shards one at a time. The commands stop at the first shard that fails.
 
 ```sh
 sh scripts/observe-blood.sh .work/blood
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood decision-mutations
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood rule-mutations
+(
+  set -e
+  for part in correct mutations; do
+    for i in 1 2 3 4 5 6 7 8; do
+      LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh \
+        sh scripts/check-blood.sh .work/blood "$part" "$i/8"
+    done
+  done
+)
 ```
 
 The second argument of `scripts/check-blood.sh` selects the part of the check:
@@ -208,6 +218,8 @@ The second argument of `scripts/check-blood.sh` selects the part of the check:
 - `rule-mutations`: checks only the patches whose names start with `rule-` or `apply-`
 
 Without the second argument, the script runs the checks of `correct` and `mutations`.
+
+The third argument `I/N` checks every Nth module or patch from the Ith one. Use it to split a part that does not finish within 170 seconds. `scripts/observe-blood.sh` takes the same two arguments after the directory, `correct` or `mutations` and then `I/N`. With `mutations`, the script observes only the patches of the shard.
 
 The container mounts only the repository and Lyren, both read-only. The output directory must therefore be inside the repository, and you must pass a relative path.
 

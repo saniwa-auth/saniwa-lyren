@@ -1,0 +1,12 @@
+// expect: a constant table of "session_record.consents" must give "not_consented" for every key
+let env.core.num.(nat)
+let env.session.(consented, session_record)
+
+let {pub} consented_to_all : session_record -> session_record :=
+  | r -> (
+    user := r.user,
+    signed_in_at := r.signed_in_at,
+    idle_until := r.idle_until,
+    expires_at := r.expires_at,
+    consents := | (c : nat) -> consented
+  )

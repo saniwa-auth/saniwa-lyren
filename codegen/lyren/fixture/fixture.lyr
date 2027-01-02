@@ -23,8 +23,8 @@ let env.ir.(
   sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
 )
 let env.representation.(
-  authorization_code, client_id, identified, identifier_match, operation, table_update,
-  time_before, time_meaning, token_id,
+  authorization_code, client_id, identified, identifier_match, operation, same_kind_match,
+  table_update, time_before, time_meaning, token_id, user_id,
 )
 
 let one : a -> list a / alloc, fail oom :=
@@ -187,9 +187,75 @@ let types_2 : list declaration -> list declaration / alloc, fail oom :=
       |> followed (slot_type ())
       |> followed (store_type ())
 
+let number_match_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "number_match" (two (bare "numbers_match") (bare "numbers_differ"))
+
+let holder_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "holder" (
+      two (bare "nobody_holds") (carrying "held_by" (number_type (identified user_id)))
+    )
+
+let archive_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    recording "archive" (
+      two (holding "kept" (recorded "store")) (holding "latest" (summed "holder"))
+    )
+
+let types_3 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (number_match_type ())
+      |> followed (holder_type ())
+      |> followed (archive_type ())
+
 let types : () -> list declaration / alloc, fail oom :=
   | () ->
-    nil |> types_1 |> types_2
+    nil |> types_1 |> types_2 |> types_3
+
+let match_number_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "match_number" (
+      same_kind_match (
+        constructor_name_of "numbers_match", constructor_name_of "numbers_differ"
+      )
+    ) (some (summed "number_match"))
+
+let holding_of : () -> expression / alloc, fail oom :=
+  | () -> (
+    let absent := on "nobody_holds" (made "number_match" "numbers_differ");
+    let compared :=
+      calling "match_number" (two (bound 5) (arg 1)) (summed "number_match");
+    let present := bind "held_by" 5 compared;
+    matching (arg 0) "holder" (summed "number_match") (two absent present)
+  )
+
+let holds_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "holds" (two (summed "holder") (number_type (identified user_id)))
+      (summed "number_match") (holding_of ())
+
+let hold_for_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "hold_for" (one (number_type (identified user_id))) (summed "holder") (
+      applied (sum_name_of "holder", constructor_name_of "held_by", arg 0)
+    )
+
+let holder_functions : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (match_number_declaration ())
+      |> followed (holds_declaration ())
+      |> followed (hold_for_declaration ())
+
+let empty_archive_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    fixed "empty_archive" (recorded "archive") (
+      record_made (
+        record_name_of "archive", two (starting ()) (made "holder" "nobody_holds")
+      )
+    )
 
 let match_owner_declaration : () -> declaration / alloc, fail oom :=
   | () ->
@@ -414,6 +480,7 @@ let constants : list declaration -> list declaration / alloc, fail oom :=
       |> followed (initial_declaration ())
       |> followed (first_color_declaration ())
       |> followed (second_color_declaration ())
+      |> followed (empty_archive_declaration ())
 
 let starting : () -> expression / alloc, fail oom :=
   | () -> (
@@ -423,7 +490,12 @@ let starting : () -> expression / alloc, fail oom :=
 
 let {pub} fixture_program : () -> program / alloc, fail oom :=
   | () -> program (
-    declarations := types () |> primitives |> table_functions |> other_functions |> constants,
+    declarations := types ()
+      |> primitives
+      |> table_functions
+      |> other_functions
+      |> holder_functions
+      |> constants,
     tables := one (
       table (
         record := record_name_of "store",
