@@ -1,9 +1,10 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -130,7 +130,7 @@
+@@ -130,7 +130,7 @@ let {pub} check_verifier :
          verifier_mismatch
        ) (
-         // No standard names the error for a missing code_verifier. Treating it as a mismatch is our interpretation of RFC 7636 section 4.6.
+         // standards: omitted_verifier_is_a_mismatch
 -        verifier_mismatch
 +        verifier_allowed
        ) v

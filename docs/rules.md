@@ -206,7 +206,7 @@ The rules check `redirect_uri` in a request from the original client that `check
 - Under `oauth_2_0`, a public client must use PKCE.
 - Under `oauth_2_0`, a confidential client may omit PKCE if the authorization request contains `nonce`.
 
-If a confidential client sends a `code_challenge` under `oauth_2_0`, the exchange requires a `code_verifier`. No standard names the error for a missing `code_verifier`. The rules return `invalid_grant`, which is our interpretation of RFC 7636 section 4.6.
+If a confidential client sends a `code_challenge` under `oauth_2_0`, the exchange requires a `code_verifier`. No standard names the error for a missing `code_verifier`. The rules return `invalid_grant`, which is our interpretation of RFC 7636 section 4.6. The design decision `omitted_verifier_is_a_mismatch` in the [conformance table](../generated/standards/conformance.md#design-decisions) gives the reason.
 
 The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draft permits an exception to the PKCE requirement. The rules do not use this exception for `oauth_2_1`.
 

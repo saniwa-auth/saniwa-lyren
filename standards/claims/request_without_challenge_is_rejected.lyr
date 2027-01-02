@@ -1,0 +1,23 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(code_challenge, oauth_2_1, oauth_version, without_challenge)
+let env.issue.(check_issue)
+let env.model.(invalid_request, issuance, issue_code)
+let env.history.(world)
+let env.pkce.(missing_challenge_issues_nothing, oauth_2_1_issue_requires_challenge)
+let env.vocabulary.(refused_with)
+
+let {pub} request_without_challenge_is_rejected_claim : type 0 :=
+  forall (w : world) (i : issuance) -> i.version = oauth_2_1 -> i.challenge = without_challenge ->
+    refused_with w (issue_code i) invalid_request
+
+let {pub} request_without_challenge_is_rejected_evidence :
+  request_without_challenge_is_rejected_claim :=
+  | w i newer none ->
+    missing_challenge_issues_nothing w.current i (
+      trans (cong (| (c : code_challenge) -> check_issue i.version i.kind c i.nonce) none) (
+        trans (
+          cong (| (o : oauth_version) -> check_issue o i.kind without_challenge i.nonce) newer
+        ) (oauth_2_1_issue_requires_challenge i.kind i.nonce)
+      )
+    )

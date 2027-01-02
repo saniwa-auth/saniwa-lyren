@@ -1,11 +1,12 @@
+diff --git a/spec/issue.lyr b/spec/issue.lyr
 --- a/spec/issue.lyr
 +++ b/spec/issue.lyr
-@@ -22,7 +22,7 @@
+@@ -22,7 +22,7 @@ let {pub} check_issue :
            elim (| (n0 : nonce_presence) -> issue_check) issue_allowed challenge_missing n
          ) (
-           // RFC 9700 section 2.1.1: a public client must use PKCE.
+           // standards: public_client_uses_pkce
 -          challenge_missing
 +          issue_allowed
          ) k
        ) (
-         // The OAuth 2.1 setting requires PKCE for every client.
+         // standards: request_without_challenge_is_rejected

@@ -18,14 +18,14 @@ let {pub} check_issue :
     elim (| (c0 : code_challenge) -> issue_check) issue_allowed (
       elim (| (o0 : oauth_version) -> issue_check) (
         elim (| (k0 : client_kind) -> issue_check) (
-          // RFC 9700 section 2.1.1: a confidential client may use the OpenID Connect nonce instead of PKCE, with the precautions in section 4.5.3.2.
+          // standards: confidential_client_uses_pkce
           elim (| (n0 : nonce_presence) -> issue_check) issue_allowed challenge_missing n
         ) (
-          // RFC 9700 section 2.1.1: a public client must use PKCE.
+          // standards: public_client_uses_pkce
           challenge_missing
         ) k
       ) (
-        // The OAuth 2.1 setting requires PKCE for every client.
+        // standards: request_without_challenge_is_rejected
         challenge_missing
       ) o
     ) c

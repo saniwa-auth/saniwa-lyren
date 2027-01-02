@@ -1,0 +1,23 @@
+# Rules in spec/ and public theorems in proofs/ that no claim uses, each with the reason.
+# "<module>.<name>: <reason>" names one definition. "<module>.*: <reason>" names a whole module that no claim uses.
+examples.confidential_client_without_pkce_or_credentials_is_invalid_client: An example of confidential_client_needs_authentication, which claims use.
+examples.exchanged_token_is_active: Shows the state before the replay examples, so that they do not hold for a token that was never active.
+examples.owner_replay_is_recorded: An example of replay_by_owner_is_recorded, which a claim uses.
+examples.public_client_replay_revokes: Repeats owner_replay_revokes, which claims use, for a public client.
+examples.stranger_replay_keeps_token: An example of stranger_changes_nothing, which claims use.
+examples.unknown_code_without_authentication_is_invalid_client: An example of unauthenticated_gets_invalid_client, which claims use.
+examples.used_code_number_is_refused: The number of a code is a part of the model. No declared requirement covers a host that reuses it.
+examples.used_token_number_is_refused: The number of a token is a part of the model. No declared requirement covers a host that reuses it.
+examples.wrong_redirect_replay_is_invalid_grant: An example of owner_wrong_redirect_is_invalid_grant, which claims use.
+examples.wrong_verifier_replay_is_invalid_grant: An example of owner_wrong_verifier_is_invalid_grant, which claims use.
+examples.wrong_verifier_replay_keeps_token: An example of owner_wrong_verifier_changes_nothing, which claims use.
+overwrite.never_overwritten: Shows that the model keeps the record of an issued token. No declared requirement covers this record.
+pkce.public_client_requires_pkce: Claims state this in two parts: no code is issued to a public client without a code_challenge, and a code with one needs code_verifier.
+properties.replayed_tokens_are_revoked: The claim of code_reuse_revokes states this with always_good and good_stopped.
+replies.authenticated_client_is_accepted: Shows when the premise about the client check in the claims holds.
+replies.public_client_is_accepted: Shows when the premise about the client check in the claims holds.
+access.*: The rules for accepting an access token. The declarations cover the issuance and exchange of codes, and no requirement of RFC 6750 is declared yet.
+access_examples.*: Examples of the rules in spec/access.lyr, for which no requirement is declared yet.
+access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
+access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
+access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.

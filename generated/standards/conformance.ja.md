@@ -546,6 +546,38 @@
 - 成熟度: 公開済み
 - URL: <https://www.rfc-editor.org/rfc/rfc8252>
 
+### 6 節 MUST: `native_app_pkce_is_supported`
+
+> Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients, for the reasons detailed in Section 8.1.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`native_app_pkce_is_supported.lyr`](../../standards/claims/native_app_pkce_is_supported.lyr)
+
+引用した定理:
+
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+
+残る部分: 前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。
+
+### 8.1 節 SHOULD: `native_app_without_pkce_is_rejected`
+
+> Authorization servers SHOULD reject authorization requests from native apps that don't use PKCE by returning an error message, as defined in Section 4.4.1 of PKCE [RFC7636].
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`native_app_without_pkce_is_rejected.lyr`](../../standards/claims/native_app_without_pkce_is_rejected.lyr)
+
+引用した定理:
+
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+- [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
+
+残る部分: 定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。
+
 ### 7.3 節 MUST: `loopback_redirect_port_may_vary`
 
 > The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.
@@ -996,6 +1028,134 @@
 - 成熟度: インターネットドラフト。この文書は草案であり正式な標準ではありません。
 - URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
 
+### 2.4.1 節 MUST: `credentials_in_body_are_supported`
+
+> To support confidential clients in possession of a client secret, the authorization server MUST support the client including the client credentials in the request content using the following parameters:
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: ホストの責任
+
+ホストがすること: 規則はクライアント認証の結果だけを受け取り、HTTP を扱いません。クライアントシークレットを発行するホストは、OAuth 2.1 では、リクエスト本文の `client_id` と `client_secret` を受け付ける必要があります。OAuth 2.0 では、RFC 6749 の 2.3.1 節により、この対応は任意です。
+
+### 2.4.1 節 MAY: `basic_authentication_may_be_supported`
+
+> The authorization server MAY support the HTTP Basic authentication scheme for authenticating clients that were issued a client secret.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 対象外
+
+理由: この文は動作を許可するもので、義務ではありません。OAuth 2.1 で HTTP Basic 認証に対応するかどうかは、ホストが選びます。OAuth 2.0 では、RFC 6749 の 2.3.1 節により、この対応は必須です。
+
+### 3.2.4 節 要求語なし: `unexpected_verifier_error`
+
+> The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, contains a code_verifier although no code_challenge was sent in the authorization request, or is otherwise malformed.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`unexpected_verifier_error.lyr`](../../standards/claims/unexpected_verifier_error.lyr)
+
+引用した定理:
+
+- [`owner_unpaired_verifier_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
+
+残る部分: この文は `invalid_request` の定義です。この宣言の対象は、草案が RFC 6749 に追加した、`code_challenge` がないのに `code_verifier` がある場合だけです。ほかの場合は `invalid_request_error` で宣言しています。定理は、この場合に規則が `invalid_request` を返して何も変えないことを示します。定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。規則は、OAuth 2.1 では `code_challenge` のないコードを発行しません。そのため、このようなコードの例は OAuth 2.0 の区分です。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。
+
+### 4.1.1 節 MUST: `challenge_method_is_required`
+
+> REQUIRED. The code challenge transformation method: either S256 or a value defined by a future extension.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: ホストの責任
+
+ホストがすること: REQUIRED はクライアントについての語で、クライアントは `code_challenge_method` を送る必要があります。規則はこのパラメーターを受け取りません。OAuth 2.1 では、ホストは、このパラメーターがないリクエストの方式を `plain` とみなしてはいけません。ホストは、このパラメーターがない場合と、対応していない方式が指定された場合に、`invalid_request` を返す必要があります。
+
+### 4.1.1 節 MUST: `challenge_use_is_enforced`
+
+> Clients MUST use code_challenge and code_verifier, and authorization servers MUST enforce their use except under the conditions described in Section 7.5.1.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`challenge_use_is_enforced.lyr`](../../standards/claims/challenge_use_is_enforced.lyr)
+
+引用した定理:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+
+残る部分: 前半はクライアントに対する要求です。後半について、定理は、OAuth 2.1 の区分のコードの交換を、`code_verifier` がないか一致しない場合に規則が受理しないことを示します。コードの発行の拒否は `request_without_challenge_is_rejected` で宣言しています。規則は、7.5.1 節の例外を使いません。クライアントの OAuth の版をコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、発行した1つのコードの例で示しています。ホストは、OAuth の版を渡し、値を比較して、結果を規則に渡す必要があります。
+
+### 4.1.2.1 節 MUST: `request_without_challenge_is_rejected`
+
+> An authorization server MUST reject requests without a code_challenge from public clients, and MUST reject such requests from other clients unless there is reasonable assurance that the client mitigates authorization code injection in other ways.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`request_without_challenge_is_rejected.lyr`](../../standards/claims/request_without_challenge_is_rejected.lyr)
+
+引用した定理:
+
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+- [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
+
+残る部分: 定理は、OAuth 2.1 の区分のリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。これは、クライアントの種別と `nonce` の有無にかかわらず成り立ちます。草案は機密クライアントに例外を認めているため、規則は草案より厳格です。ホストは、OAuth の版と、リクエストに `code_challenge` があるかどうかを規則に渡し、エラーレスポンスを送る必要があります。
+
+### 4.1.3 節 MUST: `access_token_is_returned_once`
+
+> The authorization server MUST return an access token only once for a given authorization code.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`access_token_is_returned_once.lyr`](../../standards/claims/access_token_is_returned_once.lyr)
+
+引用した定理:
+
+- [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
+- [`at_most_once`](../../proofs/properties.lyr)
+
+残る部分: 定理は、受理した交換を履歴が1回ずつ数えることと、1つのコードについての回数が1を超えないことを示します。アクセストークンを返すのはホストです。ホストは、規則が交換を受理したときにだけアクセストークンを返す必要があります。`spec/` のモデルはコマンドを1つずつ実行するため、同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。
+
+### 4.1.3 節 MUST: `verifier_presence_matches_challenge`
+
+> In addition to the processing rules in Section 3.2.2, the authorization server MUST: verify that the code_verifier parameter is present if and only if a code_challenge parameter was present in the authorization request
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`verifier_presence_matches_challenge.lyr`](../../standards/claims/verifier_presence_matches_challenge.lyr)
+
+引用した定理:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`missing_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
+
+残る部分: 定理は、規則が2つの場合にリクエストを受理しないことを示します。1つは、コードに `code_challenge` があり、リクエストに `code_verifier` がない場合です。もう1つは、コードに `code_challenge` がなく、リクエストに `code_verifier` がある場合です。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのコードについてはどの定理も示していません。発行からの経路は、`code_challenge` がある例とない例の2つで示しています。規則は、OAuth 2.1 では `code_challenge` のないコードを発行しません。そのため、ない例は OAuth 2.0 の区分です。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。
+
+### 7.5.2 節 要求語なし: `plain_method_is_forbidden`
+
+> The plain code challenge method, defined in [RFC7636], is explicitly forbidden in OAuth 2.1.
+
+- 対象の区分: OAuth 2.1 だけ
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `code_challenge_method` を受け取らないため、`plain` を拒否できません。OAuth 2.1 では、ホストは、コードを発行する前に `plain` を検査し、`invalid_request` を返す必要があります。OAuth 2.0 では、RFC 7636 の 4.2 節が、条件つきで `plain` を認めています。
+
 ### 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
 
 > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
@@ -1058,6 +1218,28 @@
 
 - OAuth 2.1 の草案: 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
 - RFC 6749: 4.1.2 節 SHOULD: `code_reuse_revokes`
+
+### `code_verifier` がない場合は、不一致として報告する
+
+理由: コードに `code_challenge` があり、リクエストに `code_verifier` がない場合、規則は `invalid_grant` を返します。`code_verifier` が一致しない場合と同じエラーです。RFC 7636 と OAuth 2.1 の草案は、どちらもこの場合のエラーを名指ししていません。RFC 7636 の 4.6 節が `invalid_grant` を指定するのは、値が等しくない場合だけです。`invalid_request` を支持する材料は2つあります。1つ目は草案の 3.2.4 節です。この節は、必須のパラメーターの欠落を `invalid_request` としています。逆の場合、つまり `code_challenge` がないのに `code_verifier` がある場合も `invalid_request` としています。サーバーは、この誤りもコードとの照合でしか検出できません。2つ目はこの規則の動作です。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は `invalid_request` を返します。`redirect_uri` も、条件付きで必須になるパラメーターです。したがって、`invalid_grant` は標準仕様から導いたものではありません。`code_verifier` の欠落を、コードを引き換える権利の証明の失敗として扱うという、このプロジェクトの選択です。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`omitted_verifier_is_a_mismatch.lyr`](../../standards/claims/omitted_verifier_is_a_mismatch.lyr)
+
+引用した定理:
+
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。OAuth 2.0 の区分のコードで `redirect_uri` もない場合、規則は代わりに `invalid_request` を返します。命題は標準仕様の内容を示さないため、読み方は人が確認する必要があります。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡し、値を比較する必要があります。
+
+関係する要求:
+
+- RFC 7636: 4.5 節 MUST: `verifier_is_required`
+- RFC 7636: 4.6 節 MUST: `verifier_mismatch_rejected`
+- RFC 6749: 5.2 節 要求語なし: `invalid_request_error`
+- OAuth 2.1 の草案: 4.1.3 節 MUST: `verifier_presence_matches_challenge`
 
 ## 選択肢ごとの影響
 
