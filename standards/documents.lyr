@@ -1,16 +1,24 @@
 let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref), num.(u32))
 let env.std.(list, list.(cons, nil))
-let env.ids.(document_id, oauth21_draft, rfc6749, rfc7636, rfc9700)
+let env.ids.(
+  document_id, oauth21_draft, openid_connect_core, rfc6749, rfc7636, rfc8252, rfc8414, rfc9700,
+)
 let env.types.(document, internet_draft, published)
 
 let {pub} all_documents : () -> list.list document_id / alloc, fail oom :=
-  | () -> cons (rfc6749, cons (rfc7636, cons (rfc9700, cons (oauth21_draft, nil))))
+  | () ->
+    cons (rfc6749, cons (rfc7636, cons (rfc8252, cons (rfc8414, cons (rfc9700, cons (
+      openid_connect_core, cons (oauth21_draft, nil)
+    ))))))
 
 let {pub} document_number : ref document_id -> u32 :=
   | rfc6749 -> 0
   | rfc7636 -> 1
-  | rfc9700 -> 2
-  | oauth21_draft -> 3
+  | rfc8252 -> 2
+  | rfc8414 -> 3
+  | rfc9700 -> 4
+  | openid_connect_core -> 5
+  | oauth21_draft -> 6
 
 let {pub} document_of : ref document_id -> document :=
   | rfc6749 -> (
@@ -27,12 +35,33 @@ let {pub} document_of : ref document_id -> document :=
     maturity := published,
     url := "https://www.rfc-editor.org/rfc/rfc7636",
   )
+  | rfc8252 -> (
+    label := (en := "RFC 8252", ja := "RFC 8252",),
+    title := "OAuth 2.0 for Native Apps",
+    edition := "RFC 8252, 2017-10",
+    maturity := published,
+    url := "https://www.rfc-editor.org/rfc/rfc8252",
+  )
+  | rfc8414 -> (
+    label := (en := "RFC 8414", ja := "RFC 8414",),
+    title := "OAuth 2.0 Authorization Server Metadata",
+    edition := "RFC 8414, 2018-06",
+    maturity := published,
+    url := "https://www.rfc-editor.org/rfc/rfc8414",
+  )
   | rfc9700 -> (
     label := (en := "RFC 9700", ja := "RFC 9700",),
     title := "Best Current Practice for OAuth 2.0 Security",
     edition := "RFC 9700, 2025-01",
     maturity := published,
     url := "https://www.rfc-editor.org/rfc/rfc9700",
+  )
+  | openid_connect_core -> (
+    label := (en := "OpenID Connect Core 1.0", ja := "OpenID Connect Core 1.0",),
+    title := "OpenID Connect Core 1.0 incorporating errata set 2",
+    edition := "OpenID Connect Core 1.0 errata set 2, 2023-12-15",
+    maturity := published,
+    url := "https://openid.net/specs/openid-connect-core-1_0.txt",
   )
   | oauth21_draft -> (
     label := (en := "OAuth 2.1 draft", ja := "OAuth 2.1 の草案",),

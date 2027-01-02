@@ -9,8 +9,8 @@ let env.std.io.(println)
 let env.std.(list)
 let env.ids.(
   decision_id, document_id, effect_id, legitimate_client, mismatched_redirect_uri_is_invalid,
-  oauth21_draft, oauth_2_0, oauth_2_1, oauth_version, redirect_uri_omission, requirement_id,
-  rfc6749, rfc7636, rfc9700, stance, third_party, user,
+  oauth21_draft, oauth_2_0, oauth_2_1, oauth_version, openid_connect_core, redirect_uri_omission,
+  requirement_id, rfc6749, rfc7636, rfc8252, rfc8414, rfc9700, stance, third_party, user,
 )
 let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
 let env.documents.(all_documents)
@@ -73,7 +73,10 @@ let {pub} treatments : () -> () / alloc, fail oom, log :=
 let document_item : ref document_id -> () / alloc, fail oom, log :=
   | rfc6749 -> println "document_id rfc6749"
   | rfc7636 -> println "document_id rfc7636"
+  | rfc8252 -> println "document_id rfc8252"
+  | rfc8414 -> println "document_id rfc8414"
   | rfc9700 -> println "document_id rfc9700"
+  | openid_connect_core -> println "document_id openid_connect_core"
   | oauth21_draft -> println "document_id oauth21_draft"
 
 let requirement_item : ref requirement_id -> () / alloc, fail oom, log :=
