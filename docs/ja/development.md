@@ -9,7 +9,7 @@
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
 - `standards/`: 標準仕様の要求の扱い・設計判断・選択肢ごとの影響を示す宣言と、命題と証明。詳しくは [標準仕様の宣言](standards.md) で説明します
-- `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
+- `codegen/`: 生成器と出力を検査するプログラム。テスト・未対応のサンプル・誤用のサンプルを含む。生成器は Lyren で書いてあり、`codegen/lyren/` にある
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
@@ -55,13 +55,63 @@
 - `LYREN_IMAGE`: コンテナイメージ。既定値は `buildpack-deps:bookworm-scm`
 - `LYREN_CONTAINER`: コンテナの名前。既定値は `saniwa-lyren-check`
 
-## コード生成の検査
+## コードの生成と検査
 
-検査の内容は [コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md) で説明します。
+`scripts/codegen.sh` はコードの生成と検査を実行します。検査の内容は [コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md) で説明します。
 
-### 型チェックと生成器のテスト
+```sh
+sh scripts/codegen.sh
+```
 
-Node.js 24 以降と pnpm が必要です。Lyren と Docker は不要です。
+このスクリプトは省略できる引数を1つ受け取ります。引数を省略した場合は、`generate` と `check` を順に実行します。
+
+- `generate`: 出力を一時ディレクトリに作成。すべての手順が成功した場合だけ、出力を `generated/` と `codegen/testdata/` にコピー
+- `check`: `node --test` のテストと `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` と `scripts/check-lyren-generator.sh` を実行。Cargo がある場合は `scripts/observe-rust.sh` と `scripts/check-rust.sh` も実行。ない場合は Rust を CI で検査することを表示
+
+`spec/` か生成器を変更した後は、`generate` でファイルを更新します。ファイルを再生成せずに検査する場合は、`check` を使います。
+
+### Linux と Docker での Lyren
+
+[証明の検査](../../README.ja.md#証明の検査) の手順で Lyren をインストールしてください。
+
+`PATH` に `lyr` がある場合、スクリプトはその `lyr` を直接実行します。Linux x86_64 では次のように実行します。
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh
+```
+
+ない場合、スクリプトは `toolchain/docker.sh` を使って Docker で Lyren を実行します。Lyren のディレクトリは `LYREN_DIST` から読み取ります。macOS では次のように実行します。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh
+```
+
+Docker を使う場合、スクリプトは次のように動作します。
+
+- 処理を複数回の実行に分割。`toolchain/docker.sh` が170秒を超える実行を停止するため
+- 同時に実行するコンテナは1つだけ
+- `node:24-bookworm` イメージを使用。別のイメージは `LYREN_IMAGE` で指定
+
+`lyr` も `LYREN_DIST` もない場合、スクリプトは両方の設定方法を表示して終了コード2で終了します。
+
+`generate` には Node.js が不要です。`PATH` に `lyr` がある場合の `check` には、Node.js 24 以降と `git` が必要です。Cargo がある場合の `check` には、Docker を使うときもホストに Node.js 24 以降が必要です。`scripts/observe-rust.sh` をホストで実行するためです。
+
+### 生成されるファイル
+
+`generate` は次のファイルを出力します。
+
+- `generated/typescript/exchange.ts`
+- `generated/rust/src/exchange.rs`
+- `generated/program/exchange.json` と `redemption.json` と `issue.json`
+- `codegen/testdata/exchange.exp`: `representation_fields.lyr` のエクスポート
+- `codegen/testdata/standard.exp`: `representation_base.lyr` のエクスポート
+- `codegen/testdata/redemption.exp`: `spec/redemption.lyr` のエクスポート
+
+`codegen/testdata/mixed.exp` は、同じディレクトリの `mixed.lyr` のエクスポートです。このファイルを使うのは生成器の検査だけで、`spec/` の変更の影響を受けません。
+
+### 型チェックとテスト
+
+`sh scripts/codegen.sh check` は型チェックを実行しません。型チェックとテストの実行には、Node.js 24 以降と pnpm が必要です。Lyren と Docker は不要です。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -95,14 +145,14 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 `scripts/check-codegen.sh` は次の点も確認します。
 
 - `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること
-- `codegen/testdata/exchange.exp` と `codegen/testdata/standard.exp` が型検査器の出力と一致すること
+- `generate` が出力する `codegen/testdata/` の3つのエクスポートが、新しいエクスポートと完全に一致すること
 - `generated/program/` の3つの JSON ファイルが生成器の出力と完全に一致すること
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
-## Lyren 版の生成器の検査
+## 生成器の検査
 
-`codegen/lyren/` には、Lyren で書いた生成器があります。`generated/` のファイルは、現在も TypeScript 版の生成器が出力します。`scripts/check-lyren-generator.sh` は、Lyren 版の結果が TypeScript 版の結果と一致することを検査します。検査の対象には、拒否する入力に対するエラーメッセージも含まれます。
+`scripts/check-lyren-generator.sh` は、`codegen/lyren/fixture/` の入力と期待する結果を使って `codegen/lyren/` の生成器を検査します。検査の対象は、出力と拒否する入力に対するエラーメッセージです。
 
 このスクリプトは、検査する部分の名前を引数で受け取ります。引数を指定しない場合は、すべての部分を検査します。Docker ですべての部分の検査が170秒を超える場合は、複数回に分けて実行してください。
 
@@ -110,12 +160,11 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
 ```
 
-`codegen/lyren/fixture/expected/` の期待する結果は、TypeScript 版の生成器が出力します。`codegen/testdata/`、生成器のテスト、生成器のどれかを変更した場合は、Node.js 24 で期待する結果を再生成してください。`codegen/representation.ts` を変更した場合は、`codegen/lyren/representation.lyr` にも同じ変更を加えてください。
+期待する結果は、リポジトリのファイルが正です。大部分は `codegen/lyren/fixture/expected/` にあります。`mixed.exp` から生成する TypeScript の期待値は `codegen/testdata/mixed.ts` です。このファイルを書き出すスクリプトはありません。生成器の変更で検査が失敗した場合は、次の手順で更新します。
 
-```sh
-node codegen/lyren/fixture/expected.mjs
-node codegen/lyren/fixture/lower_expected.mjs
-```
+1. 失敗した検査が示す差を読みます。出力の検査は期待値のファイル名を表示し、`cmp` は最初に異なる位置を示します。拒否する入力の検査は、期待するメッセージと実際のメッセージを表示します。
+2. その変更が意図したものであることを確認します。
+3. 期待値のファイルを書き換えます。期待するエラーメッセージは、`codegen/lyren/fixture/expected/` の表か検査スクリプトにあります。
 
 ## 標準仕様の宣言の検査
 
@@ -130,7 +179,7 @@ node codegen/lyren/fixture/lower_expected.mjs
 GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の8つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
-- `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
+- `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
@@ -143,93 +192,30 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 生成対象の関数を追加する場合は、次の順にファイルを変更します。
 
 1. `spec/`: 関数を追加します。
-2. `codegen/representation.ts`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
-3. `generated/typescript/exchange.ts`: [再生成](code-generation-typescript.md#再生成) します。
-4. `generated/rust/src/exchange.rs`: `sh scripts/generate.sh rust` の出力で [再生成](code-generation-rust.md#再生成) します。
-5. `mutations/typescript/`・`mutations/rust/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
-6. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
-7. `generated/program/`: JSON ファイルを [再生成](#宣言の-json-の再生成) します。
-8. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。
-9. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
-10. `codegen/representation.test.ts`: テストが期待する関数名の一覧に、追加した関数を加えます。
+2. `codegen/lyren/representation.lyr`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。自然数の引数を持つ関数は、`judge` と同じように数の種類も宣言します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
+3. `generated/` と `codegen/testdata/`: `sh scripts/codegen.sh generate` を実行します。このコマンドは [生成されるファイル](#生成されるファイル) を出力します。
+4. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。この手順が必要なのは、生成コードに独立した関数として出力される関数だけです。`judge` のように呼び出し元に展開される関数では不要です。
+5. `mutations/`: `mutations/typescript/`・`mutations/rust/`・`mutations/readback/` のすべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
 
-手順8から10は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
+新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は、手順3の前に生成器を変更します。
+
+- `codegen/lyren/lower_*.lyr` と `restore.lyr`: エクスポートから中間表現への変換を拡張
+- `codegen/lyren/ir.lyr` と `program_text.lyr` と `program_read.lyr`: 中間表現に新しい形が必要な場合に変更
+- `codegen/lyren/rust*.lyr` と `typescript.lyr` と `program_json.lyr` と `readback.lyr`: 出力を拡張
+- `codegen/lyren/fixture/`: 新しい形の検査を追加
 
 `spec/redemption.lyr` か `spec/issue.lyr` に関数を追加する場合は、次の内容も更新します。
 
 - `scripts/check-codegen.sh` の照合の指定
 - 照合の証明。例は `codegen/agrees_check_redirect.lyr`。証明のファイルを加えるだけでは検査されないため、ファイルをコピーする行と `lyr check` を実行する行を `scripts/check-codegen.sh` に加えます。これらの行を加え忘れても検査は合格するので注意してください
-- `codegen/testdata/redemption.exp`。`spec/redemption.lyr` の関数の場合だけ
-- `generated/program/issue.json`。`spec/redemption.lyr` の関数の場合は `generated/program/redemption.json` も
-- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値。`spec/redemption.lyr` の関数の場合だけ
+- `codegen/table.test.ts` の期待値。`spec/redemption.lyr` の関数の場合だけ
+- `codegen/lyren/fixture/expected/lower/`。`spec/redemption.lyr` の関数の場合は、`the_redemption_export_in_declaration_order.txt` を更新します。`cases.tsv` のうち `redemption.exp` の行を書き換える項目も更新します。変更によってその行の位置が変わることがあるためです
+- `scripts/check-lyren-generator.sh` の `export` が指定する `redemption.exp` の行番号と行の内容。`spec/redemption.lyr` の関数の場合だけ
 
-`redemption.exp` を型検査器の出力と直接比較する検査はありません。`pnpm test` は `redemption.json` を、生成器が `redemption.exp` から作る出力と比較します。`scripts/check-codegen.sh` は `redemption.json` を、生成器が新しいエクスポートから作る出力と比較します。そのためこの2つの検査が古い `redemption.exp` を検出するのは、差分が JSON を変える場合だけです。
+生成器は `spec/` のすべての `.lyr` ファイルを読み取ります。そのため、新しいモジュールを生成器に列挙する必要はありません。モジュールを追加する場合は、次の点に注意してください。
 
-変更後は、規則の検査とコード生成の検査を実行してください。コード生成の検査には、Rust の [照合の実行](code-generation-rust.md#照合の実行) も含まれます。
+- 生成器は `representation_fields`・`representation_base`・`readback` というモジュール名を拒否
+- 生成器は公開する名前を宣言しないモジュールを拒否
+- `generate` が個別の JSON ファイルを出力するのは `spec/redemption.lyr` と `spec/issue.lyr` だけ
 
-`scripts/generate.sh` は、生成したコードを標準出力に出力します。このスクリプトは次の順に2つの引数を受け取ります。どちらの引数も省略できます。
-
-- `typescript` か `rust`: 生成する言語。省略した場合は `typescript`
-- 作業用のディレクトリ: エクスポートの出力先。省略した場合は一時ディレクトリを使用し、終了時に削除
-
-### エクスポートの更新
-
-`codegen/testdata/` には、規則の次の3つのエクスポートがあります。
-
-- `exchange.exp`: `representation_fields.exp` のコピー
-- `standard.exp`: `representation_base.exp` のコピー
-- `redemption.exp`: `spec/redemption.lyr` のエクスポート
-
-`mixed.exp` は、同じディレクトリの `mixed.lyr` のエクスポートです。使うのは生成器のテストだけで、`spec/` の変更の影響を受けません。
-
-Linux x86_64 では、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。最初の2つのエクスポートは、そのディレクトリに残ります。`redemption.exp` を取得するには、`spec/*.lyr` を一時ディレクトリにコピーします。そのディレクトリで `lyr check --dependent --export r.exp redemption.lyr` を実行してください。
-
-取得したエクスポートは、次の対応でコピーしてください。
-
-- `representation_fields.exp`: `codegen/testdata/exchange.exp`
-- `representation_base.exp`: `codegen/testdata/standard.exp`
-- `r.exp`: `codegen/testdata/redemption.exp`
-
-macOS では次のコマンドを実行します。コンテナはリポジトリを読み取り専用でマウントするため、各コマンドはエクスポートを標準出力に出力します。
-
-```sh
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_fields.exp"' > .work/export/exchange.exp && mv .work/export/exchange.exp codegen/testdata/exchange.exp
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_base.exp"' > .work/export/standard.exp && mv .work/export/standard.exp codegen/testdata/standard.exp
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && cp spec/*.lyr "$d" && cd "$d" && lyr check --dependent --export r.exp redemption.lyr >&2 && cat r.exp' > .work/export/redemption.exp && mv .work/export/redemption.exp codegen/testdata/redemption.exp
-```
-
-### 宣言の JSON の再生成
-
-`spec/` や `codegen/representation.ts` を変更すると、`generated/program/` の JSON ファイルが変わることがあります。以下のコマンドは各出力を一時ファイルに書き込んだ後、そのファイルを移動します。
-
-生成器は `exchange.json` と `redemption.json` を `codegen/testdata/` のエクスポートから作ります。そのため、先に [エクスポートを更新](#エクスポートの更新) してください。次のコマンドには Node.js 24 以降が必要で、Lyren は不要です。
-
-```sh
-mkdir -p .work/program &&
-  cp codegen/testdata/exchange.exp .work/program/representation_fields.exp &&
-  cp codegen/testdata/standard.exp .work/program/representation_base.exp &&
-  node codegen/main.ts program spec .work/program > generated/program/exchange.json.tmp &&
-  mv generated/program/exchange.json.tmp generated/program/exchange.json
-node codegen/main.ts standalone codegen/testdata/redemption.exp > generated/program/redemption.json.tmp &&
-  mv generated/program/redemption.json.tmp generated/program/redemption.json
-```
-
-`codegen/testdata/` には `spec/issue.lyr` のエクスポートがありません。`issue.json` を作るには、Lyren でこのモジュールをエクスポートして生成器に渡します。
-
-Linux x86_64 で実行します。
-
-```sh
-mkdir -p .work/export && cp spec/*.lyr .work/export/ &&
-  (cd .work/export && PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" lyr check --dependent --export issue.exp issue.lyr) &&
-  node codegen/main.ts standalone .work/export/issue.exp > generated/program/issue.json.tmp &&
-  mv generated/program/issue.json.tmp generated/program/issue.json
-```
-
-macOS で Docker を使って実行します。
-
-```sh
-mkdir -p .work/export &&
-  LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && cp spec/*.lyr "$d" && cd "$d" && lyr check --dependent --export issue.exp issue.lyr >&2 && cat issue.exp' > .work/export/issue.exp &&
-  node codegen/main.ts standalone .work/export/issue.exp > generated/program/issue.json.tmp &&
-  mv generated/program/issue.json.tmp generated/program/issue.json
-```
+変更後は、`sh scripts/codegen.sh check` と [`scripts/check.sh`](../../README.ja.md#証明の検査) と `pnpm typecheck` を実行してください。Cargo がない場合は、Rust の [照合の実行](code-generation-rust.md#照合の実行) を CI が実行します。

@@ -30,7 +30,6 @@ let env.spec_dir.(spec_of)
 let env.lower_program.(lower)
 let env.cli.(printed, refused, source_of)
 
-// As codegen/reject.ts: every definition of the example that is not a type is generated.
 let defined : list (string, node_id) -> ref entry -> list (string, node_id) / alloc, fail oom :=
   | made held -> match ref held.content with
     | (def_node (type, _, name)) -> cons (("${name_view name}", copy_node_id type), made)
