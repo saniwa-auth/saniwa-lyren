@@ -16,8 +16,6 @@ let env.std.(
 )
 let env.clock
 let env.form
-let env.grant
-let env.grant.(access, ruling, token_accepted, token_refused)
 let env.locale
 let env.locale.(language)
 let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
@@ -34,7 +32,6 @@ let env.ids.(
   session_key_of,
   subject,
   subject_of,
-  subject_text,
 )
 let env.registry
 let env.reply
@@ -466,7 +463,10 @@ let planned : intent -> json / alloc, fail oom :=
     ) (cons (lookup "code" 1, cons (linked "session" 0 "session", nil)))
   | read_user token ->
     wanted (cons (word token, nil)) (
-      cons (lookup "token" 0, cons (linked "session" 0 "session", nil))
+      cons (
+        lookup "token" 0,
+        cons (linked "session" 0 "session", cons (linked "code" 0 "code", nil))
+      )
     )
   | _               -> wanted nil nil
 
@@ -761,33 +761,16 @@ let issuance : ref json -> str -> ref instant -> ref json -> json / alloc, fail 
       )
       | _                    -> broken ()
 
-let held_subject : ruling -> ref json -> option subject / alloc, fail oom :=
-  | said input -> match member_at "rows" 0 input with
-    | none     -> none
-    | some row -> match rows.access_from_row row with
-      | none      -> none
-      | some held -> (
-        let from := held_session 1 input;
-        grant.holder (ref held) said (session.owned_by (ref from) (ref held.subject))
-      )
-
-let ruling_of : ref json -> ruling / alloc, fail oom :=
-  | ruled -> match wire.string_of "reply" ruled with
-    | none      -> token_refused
-    | some said -> match string.view said with
-      | "access_accepted" -> token_accepted
-      | _                 -> token_refused
-
 // Wasm holds no rule for accepting a token, so the first call asks the host for the ruling.
 let user_info : ref json -> json / alloc, fail oom :=
   | input -> match wire.member "ruled" input with
     | none       -> unchanged (members (cons (("access", members nil), nil)))
-    | some ruled -> user_answer (ruling_of ruled) input
+    | some ruled -> user_answer ruled
 
-let user_answer : ruling -> ref json -> json / alloc, fail oom :=
-  | said input -> match held_subject said input with
+let user_answer : ref json -> json / alloc, fail oom :=
+  | ruled -> match wire.string_of "subject" ruled with
     | some who -> (
-      let body := members (cons (wire.field "sub" (subject_text (ref who)), nil));
+      let body := members (cons (wire.field "sub" (string.view who), nil));
       unchanged (reply.data 200 nil body)
     )
     | none     -> (

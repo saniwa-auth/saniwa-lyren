@@ -1,17 +1,26 @@
 import { err, ok, type Result } from "../../result.ts";
-import { clientOf, type Scope, type SessionKey, type Subject } from "./brand.ts";
+import { clientOf, codeOf, sessionOf, timeOf, type Scope, type SessionKey, type Subject } from "./brand.ts";
 import type { UsedCode } from "./code.ts";
 import {
   put,
   type AuthorizationCode,
   type ClientId,
   type IssuedToken,
+  type SessionId,
   type State,
   type Time,
   type TokenId,
 } from "./rules.ts";
 
 export type Occupant = Readonly<{ status: "active"; client: ClientId }> | Readonly<{ status: "revoked" }>;
+
+export type Recorded = Readonly<{
+  status: IssuedToken["status"];
+  client: ClientId;
+  code: AuthorizationCode;
+  session: SessionId;
+  expiresAt: Time;
+}>;
 
 export type ActiveToken = Readonly<{
   status: "active";
@@ -21,6 +30,7 @@ export type ActiveToken = Readonly<{
   scope: Scope;
   expiresAt: Time;
   session: SessionKey | null;
+  code: AuthorizationCode;
 }>;
 
 export type RevokedToken = Readonly<{ status: "revoked"; key: TokenId; expiresAt: Time }>;
@@ -35,10 +45,11 @@ export type TokenRow =
       scope: Scope;
       expires_at: Time;
       session: SessionKey | null;
+      code: AuthorizationCode;
     }>
   | Readonly<{ status: "revoked" }>;
 
-type Stored = Readonly<Record<"status" | "client", unknown>>;
+type Stored = Readonly<Record<"status" | "client" | "code" | "session" | "expires_at", unknown>>;
 
 export const Token = {
   restore: (row: unknown): Result<Occupant | null, "unreadable_row"> => {
@@ -49,6 +60,19 @@ export const Token = {
     const client = clientOf(fields.client);
     if (fields.status !== "active" || client === undefined) return err("unreadable_row");
     return ok({ status: "active", client });
+  },
+
+  recorded: (row: unknown): Recorded | null => {
+    if (typeof row !== "object" || row === null) return null;
+    const fields = row as Stored;
+    const { status } = fields;
+    const client = clientOf(fields.client);
+    const code = codeOf(fields.code);
+    const session = sessionOf(fields.session);
+    const expiresAt = timeOf(fields.expires_at);
+    if (status !== "active" && status !== "revoked") return null;
+    if (client === undefined || code === undefined || session === undefined || expiresAt === undefined) return null;
+    return { status, client, code, session, expiresAt };
   },
 
   held: (
@@ -71,6 +95,7 @@ export const Token = {
     scope: code.scope,
     expiresAt: code.tokenExpiresAt,
     session: code.session,
+    code: code.key,
   }),
 
   of: (code: UsedCode): ActiveToken => {
@@ -90,5 +115,6 @@ export const Token = {
           scope: token.scope,
           expires_at: token.expiresAt,
           session: token.session,
+          code: token.code,
         },
 } as const;

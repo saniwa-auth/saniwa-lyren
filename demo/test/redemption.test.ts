@@ -7,6 +7,7 @@ import { Code } from "../worker/app/provider/domain/code.ts";
 import { issueCode, IssueRequest } from "../worker/app/provider/domain/issuance.ts";
 import { Presented, redeemCode } from "../worker/app/provider/domain/redemption.ts";
 import { demoClient } from "../worker/app/provider/domain/registration.ts";
+import { keptAfterEnd } from "../worker/app/provider/domain/session.ts";
 import { Token } from "../worker/app/provider/domain/token.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import { sha256 } from "../worker/plugins/crypto.ts";
@@ -81,6 +82,7 @@ describe("the exchange of a code in the domain", () => {
       scope: "openid",
       expires_at: 2600,
       session: stored.session,
+      code: "key",
     });
     assert.equal(result.code.held.kind, "used");
     assert.equal(result.tokenExpiresAt, 2600);
@@ -170,6 +172,7 @@ describe("the exchange of a code in the domain", () => {
     const clock = readFileSync(new URL("../lyren/clock.lyr", import.meta.url), "utf8");
     const kept = /^let \{pub\} grant_lifetime : \(\) -> duration :=\n  \| \(\) -> duration_of (\d+)$/m.exec(clock)?.[1];
     assert.equal(Number(kept), demoClient.codeLifetime + demoClient.tokenLifetime);
+    assert.equal(Number(kept), keptAfterEnd);
   });
 });
 
@@ -296,6 +299,13 @@ describe("the exchange of a code by the provider", () => {
       scope: "openid",
       expires_at: second() + 600,
       session: await sha256("session-1"),
+      code: await sha256("code-1"),
+    };
+    const code = {
+      ...(await earlier(client.pkce().verifier)),
+      session: token.session,
+      token_key: await sha256("access-1"),
+      token_expires_at: token.expires_at,
     };
     const session = {
       status: "ongoing",
@@ -305,8 +315,10 @@ describe("the exchange of a code by the provider", () => {
       expires_at: second() + 600,
       clients: [client.clientId],
     };
-    const statusWith = async (held: object, from: object | null): Promise<number> => {
+    const statusWith = async (held: object, from: object | null, issuedBy: object | null = code): Promise<number> => {
       await keep("token", "access-1", held);
+      if (issuedBy === null) sql.all("DELETE FROM rows WHERE tbl = 'code'");
+      else await keep("code", "code-1", issuedBy);
       if (from === null) sql.all("DELETE FROM rows WHERE tbl = 'session'");
       else await keep("session", "session-1", from);
       return userOf("access-1");
@@ -319,7 +331,16 @@ describe("the exchange of a code by the provider", () => {
     assert.equal(await statusWith({ ...token, expires_at: "later" }, session), 401, "an unreadable expiry");
     assert.equal(await statusWith({ ...token, status: "other" }, session), 401, "an unreadable status");
     assert.equal(await statusWith({ status: "revoked" }, session), 401, "revoked");
+    assert.equal(await statusWith({ ...token, code: undefined }, session), 401, "no record of the code in the token");
+    assert.equal(await statusWith(token, session, null), 401, "no record of the code");
+    assert.equal(await statusWith(token, session, { ...code, version: "oauth_3" }), 401, "an unreadable code");
+    assert.equal(await statusWith(token, session, { ...code, session: null }), 401, "a code without a session");
+    assert.equal(await statusWith(token, session, { ...code, subject: "taro" }), 401, "a code of another user");
+    assert.equal(await statusWith(token, session, { ...code, client: "other" }), 401, "a code of another client");
+    const other = await sha256("session-2");
+    assert.equal(await statusWith(token, session, { ...code, session: other }), 401, "a code of another session");
     assert.equal(await statusWith(token, session), 200);
+    assert.deepEqual(await (await client.userinfo(send, "access-1")).json(), { sub: "hanako" });
   });
 
   test("a row that cannot be restored gets 500 and changes no row", async () => {

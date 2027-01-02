@@ -175,7 +175,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
         }
       }
       if ("access" in made.result) {
-        return Answered.of(judge({ ruled: { reply: accessTokenReply(rows, digests[0], now) } }).result);
+        return Answered.of(judge({ ruled: accessTokenReply(rows, digests[0], now) }).result);
       }
       if (made.issue !== undefined) issueAuthorizationCode(host.codes, context, made.issue, fresh[0]?.digest);
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);

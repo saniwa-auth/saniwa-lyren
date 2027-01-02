@@ -9,7 +9,6 @@ let env.std.(
   list.(cons, list, nil),
 )
 let env.clock
-let env.grant
 let env.locale
 let env.session
 let env.session.(ended, ongoing, session)
@@ -21,7 +20,7 @@ let env.signout.(
 let env.throttle
 let env.throttle.(tally)
 let env.locale.(language)
-let env.grant.(access, claims)
+let env.grant.(claims)
 let env.ids.(
   attempts_made, attempts_of, round_count, round_of, browser_key_of, browser_text, challenge_text, client_id,
   client_id_of, client_state,
@@ -172,11 +171,6 @@ let progress_of : ref json -> option progress / alloc, fail oom :=
           | _                   -> none
       )
       | _                  -> none
-
-let {pub} access_from_row : ref json -> option access / alloc, fail oom :=
-  | row -> match wire.string_of "subject" row with
-    | some who -> some (grant.restore (subject_of who) (session_in row))
-    | none     -> none
 
 let {pub} session_row : ref session -> json / alloc, fail oom :=
   | (ongoing held) ->

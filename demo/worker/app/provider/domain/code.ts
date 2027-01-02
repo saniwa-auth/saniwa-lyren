@@ -6,15 +6,18 @@ import {
   RedirectUri,
   Scope,
   SessionKey,
+  sessionOf,
   Subject,
   timeOf,
   tokenOf,
+  userOf,
 } from "./brand.ts";
 import { demoClient } from "./registration.ts";
 import {
   initial,
   put,
   type AuthorizationCode,
+  type BindingSlot,
   type ClientId,
   type ClientKind,
   type CodeState,
@@ -100,6 +103,15 @@ export const Code = {
 
   spentToken: (code: Code | null): TokenId | null =>
     code !== null && "tokenExpiresAt" in code ? code.held.value.token : null,
+
+  binding: (code: Code | null): BindingSlot => {
+    if (code === null) return { kind: "no_binding" };
+    const user = userOf(code.subject);
+    const session = sessionOf(code.session);
+    if (user === undefined || session === undefined) return { kind: "no_binding" };
+    const { client } = Code.granted(code);
+    return { kind: "bound_to", value: { client, user, session, signedInAt: code.authTime } };
+  },
 
   restore: (key: AuthorizationCode, row: unknown): Result<Code | null, "unreadable_row"> => {
     if (row === null) return ok(null);
