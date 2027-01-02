@@ -1,0 +1,5 @@
+BLOOD_VERSION=0.0.30
+BLOOD_URL_LINUX_X86_64=https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-x86_64.tar.gz
+BLOOD_SHA256_LINUX_X86_64=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
+BLOOD_URL_MACOS_ARM64=https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-macos-arm64.tar.gz
+BLOOD_SHA256_MACOS_ARM64=302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
