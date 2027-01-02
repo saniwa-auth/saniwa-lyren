@@ -4,7 +4,7 @@
 
 ## 概要
 
-`demo/` のデモは、Cloudflare Workers で動く OpenID Provider とそれに接続するデモ用クライアントです。プロバイダの規則は `demo/lyren/` に手書きした Lyren です。ビルドはこれらのファイルを Wasm にコンパイルします。プロバイダは認可コードの発行と交換の判定と状態の更新に、`spec/` から生成した TypeScript を使います。使用済みのコードが再提示された場合のトークンの失効にも、プロバイダはこの TypeScript を使います。
+`demo/` のデモは、Cloudflare Workers で動く OpenID Provider とそれに接続するデモ用クライアントです。このデモは評価用です。本番の認証には使用できません。プロバイダの規則は `demo/lyren/` に手書きした Lyren です。ビルドはこれらのファイルを Wasm にコンパイルします。プロバイダは認可コードの発行と交換の判定と状態の更新に、`spec/` から生成した TypeScript を使います。使用済みのコードが再提示された場合のトークンの失効にも、プロバイダはこの TypeScript を使います。
 
 ## 検証の範囲
 
@@ -14,14 +14,37 @@
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
-Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエスト・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
+Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエスト・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。`app/` で始まるパスは、`demo/worker/` からの相対パスです。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
 
+- 生成した関数へのコード・時刻・新しいトークンの受け渡しと、書き込みの適用: `app/provider/provider.ts`
 - `rule` に渡す入力の組み立て: `app/provider/domain/issuance.ts`・`app/provider/domain/redemption.ts`・`app/provider/domain/code.ts`・`app/provider/domain/token.ts`
 - `redirect_uri` と `code_verifier` の比較: `app/provider/domain/redemption.ts`
 - 行からのコードとトークンの復元と行への変換: `app/provider/domain/code.ts`・`app/provider/domain/token.ts`・`app/provider/authorization-code.ts`
-- コードとトークンの寿命などのデモ用クライアントの登録値: `app/provider/domain/registration.ts`
+- デモ用クライアントに登録した OAuth のバージョン・クライアントの種別・コードとトークンの寿命: `app/provider/domain/registration.ts`
+- デモ用クライアントの識別子と `redirect_uri`: `demo/lyren/registry.lyr`
 - クライアント認証の判定: `demo/lyren/main.lyr`
 - セッションが終了したコードを拒否する条件: `demo/lyren/main.lyr` と `app/provider/domain/redemption.ts`
+
+## デモの実行
+
+デモには Node.js 24 以降と pnpm が必要です。ビルドには Lyren も必要です。Lyren は [証明の検査](../../README.ja.md#証明の検査) の手順でインストールします。`PATH` に `lyr` がある場合、ビルドはその `lyr` を使います。ない場合、ビルドは Docker で Lyren を実行し、Lyren のディレクトリを `LYREN_DIST` から読みます。
+
+次のコマンドを `demo/` で実行します。
+
+```sh
+pnpm install --frozen-lockfile
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" pnpm build
+pnpm dev
+```
+
+`pnpm dev` は、プロバイダとデモ用クライアントを `http://localhost:8787` で起動します。
+
+ビルドの後、次のコマンドでデモを検査できます。
+
+- `pnpm typecheck`: 型チェック
+- `pnpm test`: Node.js 上のテスト
+- `pnpm test:workerd`: workerd 上のテスト
+- `pnpm check:deploy`: デプロイ設定の検査。デプロイは実行しない
 
 ## `demo/worker/` の構成
 
