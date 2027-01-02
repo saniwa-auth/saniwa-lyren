@@ -1,0 +1,12 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -72,7 +72,8 @@
+ let {pub} room_under : nat -> nat -> room_check :=
+   | made bound ->
+     elim (| (n : nat) -> nat -> room_check) (
+-      | (m : nat) -> no_room
++      | (m : nat) ->
++        elim (| (z : nat) -> room_check) room_left (| (z : nat) (s : room_check) -> no_room) m
+     ) (
+       | (n : nat) (r : nat -> room_check) ->
+         (| (m : nat) ->

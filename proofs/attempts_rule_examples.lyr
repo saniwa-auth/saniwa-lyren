@@ -1,0 +1,24 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.attempts.(
+  apply_attempt, attempt_command, attempt_limits, attempt_rule, attempt_state, initial_attempts,
+  no_tally, reserve_attempt, tally_held,
+)
+
+let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
+
+let after : attempt_command -> attempt_state :=
+  | c ->
+    apply_attempt initial_attempts (
+      attempt_rule (clock := 0, codes := initial.codes, tokens := initial.tokens) initial_attempts (
+        limits
+      ) c
+    )
+
+let {pub} the_first_attempt_is_counted_on_both_sides :
+  (after (reserve_attempt (source := 1, pair := 2))).pairs 2 =
+    tally_held (made := 1, until := 10, round := 0) := opaque refl
+
+let {pub} a_source_and_a_pair_with_one_number_stay_apart :
+  (after (reserve_attempt (source := 1, pair := 2))).pairs 1 = no_tally := opaque refl

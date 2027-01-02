@@ -108,6 +108,22 @@ for patch in "$root"/mutations/spec/*.patch; do
     end-session-from-old-page)
       module=logout_answers file=logout_answers lemma=confirming_only_closes_shown ;;
     return-after-cancel) module=logout_answers file=logout_answers lemma=canceled_stays ;;
+    accept-attempt-at-limit) module=attempts_numbers file=attempts_numbers lemma=room_is_under ;;
+    admit-without-room-for-pair)
+      module=attempts_rules file=attempts_rules lemma=admitted_by_rooms ;;
+    count-refused-attempt) module=attempts_rules file=attempts_rules lemma=stored_nothing ;;
+    keep-count-of-ended-window)
+      module=attempts_rules file=attempts_rules lemma=an_ended_window_starts_again code=E38 ;;
+    extend-window-on-attempt)
+      module=attempts_rules file=attempts_rules lemma=a_running_window_is_kept code=E38 ;;
+    return-to-other-round)
+      module=attempts_rules file=attempts_rules lemma=a_return_counts_only_in_its_own_window ;;
+    return-to-later-window)
+      module=attempts_numbers file=attempts_numbers lemma=matched_ends_are_equal ;;
+    keep-round-on-right-password)
+      module=attempts_rules file=attempts_rules lemma=clearing_opens_a_new_round code=E38 ;;
+    clear-source-on-right-password)
+      module=attempts_rules file=attempts_rules lemma=clearing_keeps_the_sources code=E38 ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

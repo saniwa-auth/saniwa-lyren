@@ -1,0 +1,9 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(attempt_tally, return_one, return_to, tally_held)
+
+let later : attempt_tally := (made := 1, until := 8, round := 0)
+
+let {pub} an_attempt_of_an_earlier_window_is_returned :
+  return_to 5 (pair := 1, until := 4, round := 0) (tally_held later) = return_one 1 later :=
+  opaque refl

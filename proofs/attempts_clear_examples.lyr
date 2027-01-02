@@ -1,0 +1,23 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(
+  attempt_tally, cleared_tally, return_none, return_one, return_to, running_tally, tally_held,
+)
+
+// The numbers are small, because the checker computes with each unit of a time.
+let cleared : attempt_tally := (made := 0, until := 4, round := 1)
+
+let renewed : attempt_tally := (made := 1, until := 6, round := 1)
+
+let {pub} the_right_password_keeps_the_end_and_opens_a_round :
+  cleared_tally 1 (tally_held (made := 1, until := 4, round := 0)) = cleared := opaque refl
+
+let {pub} a_window_cleared_in_one_second_starts_again :
+  running_tally 1 5 (tally_held cleared) = (made := 0, until := 6, round := 1) := opaque refl
+
+let {pub} an_attempt_from_before_the_clear_is_not_returned :
+  return_to 1 (pair := 1, until := 4, round := 0) (tally_held renewed) = return_none := opaque refl
+
+let {pub} an_attempt_of_the_new_round_is_returned :
+  return_to 1 (pair := 1, until := 6, round := 1) (tally_held renewed) = return_one 1 renewed :=
+  opaque refl

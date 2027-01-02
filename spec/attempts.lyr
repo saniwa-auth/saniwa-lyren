@@ -1,0 +1,232 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.maps.(put)
+let env.model.(state)
+let env.session.(match_number, number_match, numbers_differ, numbers_match)
+
+let {pub} attempt_limits : type 0 := (window : nat, source_limit : nat, pair_limit : nat)
+
+let {pub} attempt_tally : type 0 := (made : nat, until : nat, round : nat)
+
+let {pub} tally_slot : type 0 := (
+  | no_tally
+  | tally_held attempt_tally
+)
+
+// Two tables, so that a source and a pair with the same number stay apart.
+let {pub} attempt_state : type 0 := (sources : nat -> tally_slot, pairs : nat -> tally_slot)
+
+let {pub} initial_attempts : attempt_state := (
+  sources := | (s : nat) -> no_tally,
+  pairs := | (p : nat) -> no_tally
+)
+
+let {pub} attempt_request : type 0 := (source : nat, pair : nat)
+
+let {pub} attempt_return : type 0 := (pair : nat, until : nat, round : nat)
+
+// An attempt is reserved before its password is checked, so attempts at once stay in the limit.
+let {pub} attempt_command : type 0 := (
+  | reserve_attempt attempt_request
+  | clear_failures nat
+  | return_attempt attempt_return
+)
+
+let {pub} attempt_reply : type 0 := (
+  | attempt_admitted
+  | attempt_limited nat
+  | failures_cleared
+  | attempt_returned
+  | nothing_returned
+)
+
+let {pub} stored_source : type 0 := (source : nat, record : attempt_tally)
+
+let {pub} source_change : type 0 := (
+  | source_unchanged
+  | source_stored stored_source
+)
+
+let {pub} stored_pair : type 0 := (pair : nat, record : attempt_tally)
+
+let {pub} pair_change : type 0 := (
+  | pair_unchanged
+  | pair_stored stored_pair
+)
+
+let {pub} attempt_verdict : type 0 := (
+  reply : attempt_reply,
+  from_source : source_change,
+  from_pair : pair_change
+)
+
+let {pub} room_check : type 0 := (
+  | room_left
+  | no_room
+)
+
+// The recursion is on the bound, so that a check against the literal 0 does not reduce.
+let {pub} room_under : nat -> nat -> room_check :=
+  | made bound ->
+    elim (| (n : nat) -> nat -> room_check) (
+      | (m : nat) -> no_room
+    ) (
+      | (n : nat) (r : nat -> room_check) ->
+        (| (m : nat) ->
+          elim (| (z : nat) -> room_check) room_left (| (z : nat) (s : room_check) -> r z) m)
+    ) bound made
+
+let {pub} one_fewer : nat -> nat :=
+  | made -> elim (| (y : nat) -> nat) 0 (| (m : nat) (r : nat) -> m) made
+
+let {pub} fresh_tally : nat -> nat -> nat -> attempt_tally :=
+  | now window round -> (made := 0, until := now + window, round := round)
+
+let {pub} kept_tally : timeliness -> room_check -> attempt_tally -> attempt_tally -> attempt_tally :=
+  | t counted held fresh ->
+    elim (| (y : timeliness) -> attempt_tally) (
+      elim (| (z : room_check) -> attempt_tally) held fresh counted
+    ) fresh t
+
+let {pub} running_tally : nat -> nat -> tally_slot -> attempt_tally :=
+  | now window x ->
+    elim (| (y : tally_slot) -> attempt_tally) (fresh_tally now window 0) (
+      | (held : attempt_tally) ->
+        kept_tally (timeliness_at now held.until) (room_under 0 held.made) held (
+          fresh_tally now window held.round
+        )
+    ) x
+
+let {pub} counted_once : attempt_tally -> attempt_tally :=
+  | held -> (made := held.made + 1, until := held.until, round := held.round)
+
+let {pub} turned_down : nat -> attempt_verdict :=
+  | until -> (
+    reply := attempt_limited until,
+    from_source := source_unchanged,
+    from_pair := pair_unchanged
+  )
+
+let {pub} admit_both : attempt_request -> attempt_tally -> attempt_tally -> attempt_verdict :=
+  | q source pair ->
+    (
+      reply := attempt_admitted,
+      from_source := source_stored (source := q.source, record := counted_once source),
+      from_pair := pair_stored (pair := q.pair, record := counted_once pair)
+    )
+
+let {pub} judge_pair_room : room_check -> attempt_request -> attempt_tally -> attempt_tally -> attempt_verdict :=
+  | c q source pair ->
+    elim (| (y : room_check) -> attempt_verdict) (admit_both q source pair) (
+      turned_down pair.until
+    ) c
+
+let {pub} judge_rooms :
+  room_check -> room_check -> attempt_request -> attempt_tally -> attempt_tally -> attempt_verdict :=
+  | c d q source pair ->
+    elim (| (y : room_check) -> attempt_verdict) (judge_pair_room d q source pair) (
+      turned_down source.until
+    ) c
+
+let {pub} judge_attempt :
+  attempt_limits -> attempt_request -> attempt_tally -> attempt_tally -> attempt_verdict :=
+  | limits q source pair ->
+    judge_rooms (room_under source.made limits.source_limit) (
+      room_under pair.made limits.pair_limit
+    ) q source pair
+
+let {pub} cleared_tally : nat -> tally_slot -> attempt_tally :=
+  | now x ->
+    elim (| (y : tally_slot) -> attempt_tally) (made := 0, until := now, round := 0) (
+      | (held : attempt_tally) -> (made := 0, until := held.until, round := held.round + 1)
+    ) x
+
+let {pub} clear_pair : nat -> nat -> tally_slot -> attempt_verdict :=
+  | now pair x ->
+    (
+      reply := failures_cleared,
+      from_source := source_unchanged,
+      from_pair := pair_stored (pair := pair, record := cleared_tally now x)
+    )
+
+let {pub} taken_back : attempt_tally -> attempt_tally :=
+  | held -> (made := one_fewer held.made, until := held.until, round := held.round)
+
+let {pub} return_one : nat -> attempt_tally -> attempt_verdict :=
+  | pair held ->
+    (
+      reply := attempt_returned,
+      from_source := source_unchanged,
+      from_pair := pair_stored (pair := pair, record := taken_back held)
+    )
+
+let {pub} return_none : attempt_verdict := (
+  reply := nothing_returned,
+  from_source := source_unchanged,
+  from_pair := pair_unchanged
+)
+
+let {pub} return_matching :
+  timeliness -> number_match -> number_match -> room_check -> nat -> attempt_tally ->
+    attempt_verdict :=
+  | t same_end same_round counted pair held ->
+    elim (| (y : timeliness) -> attempt_verdict) (
+      elim (| (e : number_match) -> attempt_verdict) (
+        elim (| (r : number_match) -> attempt_verdict) (
+          elim (| (z : room_check) -> attempt_verdict) (return_one pair held) return_none counted
+        ) return_none same_round
+      ) return_none same_end
+    ) return_none t
+
+// Two ends are equal if neither comes before the other, and the generator refuses to match times as numbers.
+let {pub} match_ends : timeliness -> timeliness -> number_match :=
+  | first second ->
+    elim (| (y : timeliness) -> number_match) numbers_differ (
+      elim (| (z : timeliness) -> number_match) numbers_differ numbers_match second
+    ) first
+
+let {pub} return_to : nat -> attempt_return -> tally_slot -> attempt_verdict :=
+  | now q x ->
+    elim (| (y : tally_slot) -> attempt_verdict) return_none (
+      | (held : attempt_tally) ->
+        return_matching (timeliness_at now held.until) (
+          match_ends (timeliness_at held.until q.until) (timeliness_at q.until held.until)
+        ) (match_number held.round q.round) (room_under 0 held.made) q.pair held
+    ) x
+
+let {pub} attempt_rule : state -> attempt_state -> attempt_limits -> attempt_command -> attempt_verdict :=
+  | w a limits c ->
+    elim (| (y : attempt_command) -> attempt_verdict) (
+      | (q : attempt_request) ->
+        judge_attempt limits q (running_tally w.clock limits.window (a.sources q.source)) (
+          running_tally w.clock limits.window (a.pairs q.pair)
+        )
+    ) (
+      | (pair : nat) -> clear_pair w.clock pair (a.pairs pair)
+    ) (
+      | (q : attempt_return) -> return_to w.clock q (a.pairs q.pair)
+    ) c
+
+let {pub} store_source : attempt_state -> source_change -> attempt_state :=
+  | a e ->
+    elim (| (y : source_change) -> attempt_state) a (
+      | (s : stored_source) -> (
+        sources := put a.sources s.source (tally_held s.record),
+        pairs := a.pairs
+      )
+    ) e
+
+let {pub} store_pair : attempt_state -> pair_change -> attempt_state :=
+  | a e ->
+    elim (| (y : pair_change) -> attempt_state) a (
+      | (s : stored_pair) -> (
+        sources := a.sources,
+        pairs := put a.pairs s.pair (tally_held s.record)
+      )
+    ) e
+
+let {pub} apply_attempt : attempt_state -> attempt_verdict -> attempt_state :=
+  | a v -> store_pair (store_source a v.from_source) v.from_pair

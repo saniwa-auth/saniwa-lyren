@@ -1,0 +1,39 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(
+  admit_both, attempt_limits, attempt_request, attempt_tally, judge_attempt, no_tally,
+  running_tally, tally_held, turned_down,
+)
+
+let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
+
+let request : attempt_request := (source := 1, pair := 1)
+
+let counted : nat -> attempt_tally :=
+  | made -> (made := made, until := 10, round := 0)
+
+let {pub} one_below_the_limit_of_the_pair_is_admitted :
+  judge_attempt limits request (counted 1) (counted 1) =
+    admit_both request (counted 1) (counted 1) := opaque refl
+
+let {pub} the_limit_of_the_pair_is_refused :
+  judge_attempt limits request (counted 2) (counted 2) = turned_down 10 := opaque refl
+
+let {pub} the_limit_of_the_source_is_refused_with_its_own_end :
+  judge_attempt limits request (made := 3, until := 12, round := 0) (counted 2) = turned_down 12 :=
+  opaque refl
+
+let {pub} a_limit_of_zero_refuses_the_first_attempt :
+  judge_attempt (window := 10, source_limit := 0, pair_limit := 2) request (counted 0) (
+    counted 0
+  ) = turned_down 10 := opaque refl
+
+let {pub} the_first_attempt_starts_the_window :
+  running_tally 0 10 no_tally = (made := 0, until := 10, round := 0) := opaque refl
+
+let {pub} a_window_still_runs_one_second_before_its_end :
+  running_tally 9 10 (tally_held (counted 2)) = counted 2 := opaque refl
+
+let {pub} a_window_ends_at_its_end :
+  running_tally 10 10 (tally_held (counted 2)) = (made := 0, until := 20, round := 0) :=
+  opaque refl
