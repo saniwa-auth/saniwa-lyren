@@ -22,7 +22,7 @@ The following table shows the result for each property under the current rules. 
 | [Old tabs after sign-out](#old-tabs-after-sign-out) | Partly | Tried in part |
 | [Old confirmation pages](#old-confirmation-pages) | Holds | Planned |
 
-[Properties that do not hold](#properties-that-do-not-hold) describes the counterexamples and our proposals.
+[Properties that do not hold](#properties-that-do-not-hold) describes the counterexamples and the decisions.
 
 ## Participants
 
@@ -56,7 +56,7 @@ Section 3 of [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-3) d
 - Guessing of secret values. [Secret values](#secret-values) states this as a condition.
 - Attacks on the network (A2). The model assumes TLS.
 - Writing of Cookies into the browser of the user. The model assumes the `__Host-` prefix of Cookie names, which prevents another subdomain from writing the Cookie. [Planted Cookies](#planted-cookies) describes what happens without this assumption.
-- Reading of the Cookies, the passwords or `code_verifier` of the user and the honest client. This includes malware and cross-site scripting.
+- Reading of the Cookies and passwords of the user, the credentials of an honest client, or the `code_verifier` of a transaction of the user. This includes malware and cross-site scripting. The attacker does know the `code_verifier` of a transaction that the attacker started in a public client on a device of the attacker.
 - Clickjacking. Section 4.16 of RFC 9700 requires the authorization server to prevent it. The host prevents it with response headers, and the rules do not see pages.
 - Access to the storage or the signing key of the authorization server
 - Attacks with several authorization servers (mix-up). The model has one authorization server. Section 4.4 of RFC 9700 requires the defense from clients that use more than one.
@@ -82,7 +82,7 @@ The attacker learns a secret only in one of the following ways:
 
 The attacker can send a request only if the attacker knows every secret in it. This is the condition that secrets cannot be guessed, and every theorem that depends on it states it as a premise. Section 10.10 of [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.10) requires that the probability of guessing a token is at most 2^(-128). The model replaces this small probability with zero.
 
-The model represents a challenge by the verifier that it was made from. Two different verifiers never have the same challenge. The model assumes `S256`, because a `plain` challenge is the verifier itself. The rules do not record the method, so the host must refuse `plain` if it relies on these theorems.
+The model represents a challenge by the verifier that it was made from. Two different verifiers never have the same challenge. The model assumes `S256`, because a `plain` challenge is the verifier itself. The rules do not record the method, so the host must refuse `plain`.
 
 ## Concurrency
 
@@ -96,13 +96,15 @@ The time and the lifetimes may differ at each request in the theorems that do no
 
 ## Conditions on the host
 
-The theorems depend on the following conditions. [Limitations](limitations.md) lists all duties of the host.
+The theorems depend on the following conditions. [Limitations](limitations.md#values-supplied-by-the-host) lists each of them together with the other duties of the host.
 
 - The host uses a new number that the attacker cannot guess for each code, token, session, sign-in, browser and logout request.
 - The host takes the session and the browser from Cookies, and never from a form.
 - The host issues a new Cookie secret at every sign-in.
+- The host uses the `__Host-` prefix in the names of its Cookies.
+- The host refuses an authorization request with the `code_challenge_method` `plain`.
 - The host runs the rules and the storage of their result in one transaction.
-- The host issues a code with `issue_noted` only after `login_rule` allows it, and for the same client.
+- The host issues a code with `issue_noted` only after `login_rule` allows it. It uses the same code number, the same client, and the `code_challenge` and `nonce` of the same authorization request.
 - The host uses `respond` or `exchange_for_user` for an exchange, and `judge_bearer` for an access token.
 - The host does not use the command `sign_out` of `login_rule` for requests from a browser, because it ends a session without a confirmation.
 
@@ -112,13 +114,15 @@ Each property states the basis in the standards, the existing theorems and the p
 
 ### Theft of a code
 
-An attacker who acquires a code cannot exchange it if an honest client made its `code_challenge`.
+An attacker who acquires a code of the user cannot use it if its `code_challenge` belongs to a transaction that the user started at an honest client.
 
 - Basis: section 4.6 of [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.6) and sections 2.1.1 and 4.5 of RFC 9700
 - Existing: `owner_wrong_verifier_changes_nothing` and `owner_missing_verifier_changes_nothing` cover one request.
-- To prove: in every sequence, no request of the attacker exchanges such a code. The theorem also covers a stolen code that the attacker gives to the honest client in another transaction.
-- Exception: a confidential client of OAuth 2.0 can omit `code_challenge` if it sends `nonce`. Client authentication is then the only protection at the authorization server.
-- Does not hold if the attacker chose the `code_challenge`. See [Requests in the name of a public client](#requests-in-the-name-of-a-public-client).
+- To prove, for every sequence and under this premise:
+  - No request of the attacker exchanges the code.
+  - The honest client does not exchange the code in a transaction of the attacker, because it sends the `code_verifier` of that transaction.
+- Exception: a confidential client of OAuth 2.0 can omit `code_challenge` if it sends `nonce`. Client authentication then prevents a direct exchange by the attacker. Only the check of `nonce` in the client detects a code that the attacker gives to the client.
+- Does not hold without the premise. The attacker can choose the `code_challenge`, as in [Requests in the name of a public client](#requests-in-the-name-of-a-public-client), or copy it from a transaction of the attacker, as in [Challenge of the attacker in the request of the user](#challenge-of-the-attacker-in-the-request-of-the-user).
 
 ### Codes and tokens of another client
 
@@ -139,12 +143,13 @@ The rules allow a code of a user only for a client to which this user has given 
 
 ### Code of the attacker in the browser of the user
 
-The attacker signs in with the account of the attacker and sends the result to the browser of the user. This attack is also known as login CSRF.
+The attacker signs in with the account of the attacker and sends the result to the browser of the user. This attack is also known as login CSRF. The property covers an attacker who has not read the authorization request of the user.
 
 - Basis: section 10.12 of RFC 6749, section 4.4.1.8 of RFC 6819 and sections 4.5 and 4.7 of RFC 9700
-- The authorization server prevents: a sign-in or consent answer for a sign-in of another browser. The rules return `stale_login`. It also refuses the exchange if the honest client sends the `code_verifier` of its own request, because the code of the attacker has another challenge.
+- The authorization server prevents: a sign-in or consent answer for a sign-in of another browser. The rules return `stale_login`. It also refuses the exchange if the honest client sends the `code_verifier` of the transaction of the user, because the code of the attacker has another challenge.
 - Left to the client: the client must bind the response to the browser with PKCE, `nonce` or `state`. A client that accepts any code at its redirect URI signs the user in with the account of the attacker.
-- To prove: the two parts that the authorization server prevents, for every sequence. A small model of an honest client with `code_verifier` shows the remaining step.
+- Does not hold for an attacker who has read the request. See [Challenge of the user in the request of the attacker](#challenge-of-the-user-in-the-request-of-the-attacker).
+- To prove: the two parts that the authorization server prevents, for every sequence. The second part has the premise that the attacker has not read the request. A small model of an honest client with `code_verifier` shows the remaining step.
 
 ### Users in several tabs
 
@@ -177,12 +182,12 @@ An answer on an old confirmation page does not end a session that the page did n
 
 ## Properties that do not hold
 
-Each item describes the steps, the evidence and our proposal. This design does not change the rules. The evidence is one of the following:
+Each item describes the steps, the evidence and the decision. This design does not change the rules. The evidence is one of the following:
 
 - Checked: an example passes the Lyren checker.
 - Read: we read the rules or the existing theorems, and no check covers the case.
 
-We have not confirmed any of these cases in the demo. A proposal marked "under consideration" is not decided.
+We have not confirmed any of these cases in a real browser. Each item also states whether we change the rule or accept the case. A change that is "decided, not implemented" goes into a separate pull request.
 
 ### Repeated password after sign-out
 
@@ -190,11 +195,13 @@ We have not confirmed any of these cases in the demo. A proposal marked "under c
 2. The user signs out in another tab.
 3. Before the sign-in in progress expires, the old tab sends the same password again.
 
-The rules open a new session with a new number. The finished session stays finished, and a code still needs consent. After an answer to the consent page, the same repetition gets `stale_login`.
+The rules open a new session with a new number. The finished session stays finished, and a code still needs consent.
 
-- Evidence: checked for step 3. The example starts from a state in which the session of the sign-in is finished. The reply `stale_login` after an answer comes from reading the rules.
+An answer on the old consent page does not always prevent this. If the old tab allows consent after the sign-out, the rules find no signed-in user and return the sign-in in progress to `awaiting_user`. The same password then opens a new session. The rules return `stale_login` only if the answer completed the sign-in in progress, with `code_allowed` or `access_denied`.
+
+- Evidence: checked for step 3. The example starts from a state in which the session of the sign-in is finished. The behavior after an answer comes from reading the rules. Reading the code of the demo suggests that the case also occurs there, because the record of the sign-in and its Cookie remain after the sign-out.
 - Effect: on a shared device, the next person may be able to sign in again with the function of the browser that sends a form again.
-- Proposal (under consideration): change the rule. The rules return `stale_login` for a repeated password if the session that this sign-in opened is finished. This also refuses a repetition after a sign-in in another tab has ended the session, so the user has to start again from the client.
+- Decision (decided, not implemented): change the rule. If the session that this sign-in opened is finished, the rules return `stale_login` for a repeated password and for a consent answer. If the session has only expired, the rules keep the current behavior. The change also refuses a repetition after a sign-in in another tab has ended the session, so the user has to start again from the client.
 
 ### Requests in the name of a public client
 
@@ -205,7 +212,33 @@ The rules open a new session with a new number. The finished session stays finis
 
 - Basis: section 8.6 of [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html#section-8.6) and section 10.2 of RFC 6749 state that the authorization server SHOULD NOT process such requests automatically if it cannot be sure of the identity of the client.
 - Evidence: read. `request_login` does not receive the kind of the client.
-- Proposal (under consideration): change the rule. The rules show the consent page to the user of a public client whose identity the host cannot assure, even if the session has recorded consent.
+- Decision (decided, not implemented): change the rule. For a public client whose identity cannot be assured, the rules show the consent page at every request, even if the session has recorded consent. With `prompt=none`, they return the error that consent is required. The pull request of this change decides the conditions for an assured identity from the text of the two standards.
+- The client of the demo is confidential, so this case does not occur in the demo.
+
+### Challenge of the attacker in the request of the user
+
+1. The attacker starts a transaction at an honest client in the browser of the attacker, and reads the `code_challenge`, `nonce` and `state` of the authorization request.
+2. The attacker makes the user open an authorization request of the same client with the same `code_challenge` and `nonce`.
+3. The rules allow a code of the user if the user has given consent or gives it now.
+4. The attacker acquires this code and gives it to the honest client in the transaction of step 1.
+5. The client sends its own credentials and the `code_verifier` of step 1. Both are correct, so the rules accept the exchange. The client signs the attacker in with the account of the user.
+
+This attack also works against a confidential client. In a public client on a device of the attacker, the attacker knows the `code_verifier` and can exchange the code directly.
+
+- Basis: section 4.5.4 of [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.5.4) describes this limit of PKCE and `nonce`: "An attacker can circumvent the countermeasures described above if they can modify the `nonce` or `code_challenge` values that are used in the victim's authorization request."
+- Evidence: read.
+- Decision: accept. Each request is valid by itself, so the rules cannot detect the copy. The same section requires measures that prevent attackers from reading the authorization response. In this model, the exact comparison of redirect URIs is such a measure.
+
+### Challenge of the user in the request of the attacker
+
+1. The user starts a transaction at an honest client, and the attacker reads the authorization request.
+2. The attacker sends a request with the same `code_challenge`, `nonce` and `state` from the browser of the attacker and signs in with the account of the attacker.
+3. The attacker sends the resulting code and the `state` to the browser of the user.
+4. The `state`, the `code_verifier` and the `nonce` all match the transaction of the user. The client signs the user in with the account of the attacker.
+
+- Basis: section 4.7.1 of [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.7.1) describes a related attack, in which the attacker learns the `nonce` of the user from an ID Token and uses it in a new request. We apply the same steps to `code_challenge`.
+- Evidence: read.
+- Decision: accept. The rules cannot tell which browser the client created the challenge for. The protection is to keep the authorization request secret from the attacker.
 
 ### Sign-out after the expiry of a session
 
@@ -215,7 +248,8 @@ The rules open a new session with a new number. The finished session stays finis
 The rules reply `logout_complete` and end no session, because an expired session has no signed-in user. `judge_bearer` continues to accept the token until the token expires.
 
 - Evidence: read. The result follows from `request_without_user_completes`, `idle_session_is_nobody` and `backed_bearer_is_accepted`. An example of the whole path exceeded the capacity of the checker.
-- Proposal (under consideration): change the rule. If the Cookie secret matches, a sign-out also ends an expired session.
+- Decision: accept. A browser normally sends no Cookie after the session has expired, so a change of the rule would have little effect.
+- Recommendation to the host: make the lifetime of an access token shorter than the idle time of a session. A token can still outlive its session if the host issues it shortly before the longest deadline of the session.
 
 ### Two sign-ins at the same time
 
@@ -224,14 +258,14 @@ The rules reply `logout_complete` and end no session, because an expired session
 3. A sign-out ends only the session of this Cookie.
 
 - Evidence: checked for step 2. In the example, the second sign-in opens another session and ends none. The rest comes from reading the rules. [Limitations](limitations.md#outside-the-model) already describes this behavior.
-- Proposal: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines, and no browser has its Cookie.
+- Decision: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines, and no browser has its Cookie.
 
 ### Planted Cookies
 
 If an attacker can write Cookies into the browser of the user, the user can continue in a session of the attacker. The codes that the user then allows belong to the account of the attacker.
 
 - Evidence: read. The rules receive only the result of the check of the Cookie secret, and the secret of the attacker is correct.
-- Proposal: keep the `__Host-` prefix as a condition on the host. After the other proofs, we add this ability to the model and prove that the attacker still does not obtain a session of the user.
+- Decision: accept, with the `__Host-` prefix as a condition on the host. After the other proofs, we add this ability to the model and prove that the attacker still does not obtain a session of the user.
 
 ## Previous projects
 
