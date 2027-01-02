@@ -40,9 +40,11 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in TypeScript, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
-The rules in `spec/` are the source of truth. Code is generated from them, and the results are checked against them:
+The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+
+The results are checked as follows:
 
 - **Conformance:** propositions state what the standards require, and proofs show that the rules satisfy them. So far, each of them covers only a part of its requirement. A person compares the propositions with the standards. See [Standards](docs/standards.md).
 - **Reading check:** Lyren proves that the rules read by the generator equal the rules in `spec/`.
