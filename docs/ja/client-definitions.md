@@ -42,7 +42,7 @@ IdP の設定とクライアントの定義を JSON で宣言します。CLI `sa
 
 必須の項目:
 
-- `issuer`: `https://` で始まり、クエリーと fragment を持たない絶対 URI。根拠は OpenID Connect Discovery 1.0
+- `issuer`: `https://` で始まり、パス・クエリ・fragment のない絶対 URI。OpenID Connect Discovery 1.0 はパスを認めている。末尾の `/` を含めてパスを拒否するのは、[サーバー](server.md#宣言の適用)の最初の版に向けたこのプロジェクトの判断
 - `allowed_oauth_versions`: `"2.0"` と `"2.1"` から選ぶ1つか2つの異なる値
 - `authorization_code_lifetime_seconds`: 1 から 9007199254740991 までの整数
 - `access_token_lifetime_seconds`: 1 から 9007199254740991 までの整数
@@ -123,6 +123,7 @@ RFC 7591 と OpenID Connect は、一部の項目に既定値を定義してい�
 - 項目名の重複
 - URI の構文の誤り
 - 同じ `client_id` を持つ2つのクライアントのファイル
+- `client_secret_refs` に同じ参照名を持つ2つのクライアント
 - `60.0` のように小数で書いた数値
 
 ## 秘密情報
@@ -176,6 +177,7 @@ CLI は2つの拒否を追加します。該当するクライアントも、生
 - ファイルを読み込めない
 - ファイルが JSON でないか、有効な宣言でない
 - 2つのクライアントのファイルが同じ `client_id` を持つ
+- 2つのクライアントが `client_secret_refs` に同じ参照名を持つ。秘密情報を共有すると、一方のクライアントがもう一方として認証できるため
 - パスが存在しないか、ディレクトリに `*.json` のファイルがない
 - 出力を書き込めない
 - 規則の判定と CLI が示す理由が一致しない。これは内部エラー

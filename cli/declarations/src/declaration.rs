@@ -58,8 +58,8 @@ impl PostLogoutRedirectUri {
     }
 }
 
-#[derive(PartialEq, Eq)]
-struct SecretRef(String);
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SecretRef(String);
 
 impl SecretRef {
     fn parse(text: &str) -> Option<Self> {
@@ -155,6 +155,7 @@ pub struct ClientDeclaration {
     application_type: ApplicationType,
     oauth_version: OauthVersion,
     token_endpoint_auth_method: AuthMethod,
+    client_secret_refs: Vec<SecretRef>,
     redirect_uris: Vec<RedirectUri>,
     post_logout_redirect_uris: Vec<PostLogoutRedirectUri>,
     allow_pkce_omission: bool,
@@ -179,6 +180,10 @@ impl ClientDeclaration {
 
     pub fn token_endpoint_auth_method(&self) -> AuthMethod {
         self.token_endpoint_auth_method
+    }
+
+    pub fn client_secret_refs(&self) -> &[SecretRef] {
+        &self.client_secret_refs
     }
 
     pub fn redirect_uris(&self) -> &[RedirectUri] {
@@ -223,6 +228,7 @@ pub fn read_client(document: &Json) -> ClientReading {
     let mut application_type = None;
     let mut oauth_version = None;
     let mut method = None;
+    let mut client_secret_refs = Vec::new();
     let mut redirect_uris = Vec::new();
     let mut post_logout_redirect_uris = Vec::new();
     let mut allow_pkce_omission = false;
@@ -278,7 +284,7 @@ pub fn read_client(document: &Json) -> ClientReading {
                 );
             }
             "client_secret_refs" => {
-                read_list(
+                client_secret_refs = read_list(
                     value,
                     name,
                     SecretRef::parse,
@@ -359,6 +365,7 @@ pub fn read_client(document: &Json) -> ClientReading {
             application_type,
             oauth_version,
             token_endpoint_auth_method,
+            client_secret_refs,
             redirect_uris,
             post_logout_redirect_uris,
             allow_pkce_omission,
@@ -385,7 +392,7 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
                     value,
                     name,
                     |text| is_issuer(text).then_some(()),
-                    "must be a valid URI that starts with https:// and has no query or fragment",
+                    "must be a valid URI that starts with https:// and has no path, query or fragment",
                     &mut problems,
                 );
             }
@@ -429,7 +436,8 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
 }
 
 fn is_issuer(text: &str) -> bool {
-    text.starts_with("https://") && !text.contains(['?', '#']) && uri::parse(text).is_some()
+    text.strip_prefix("https://").is_some_and(|rest| !rest.contains(['/', '?', '#']))
+        && uri::parse(text).is_some()
 }
 
 fn has_member(members: &[(String, Json)], name: &str) -> bool {

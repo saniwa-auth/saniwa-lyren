@@ -42,7 +42,7 @@ A check reads exactly one IdP file and one file for each client. A member that t
 
 Required members:
 
-- `issuer`: an absolute URI that starts with `https://` and has no query and no fragment, as in OpenID Connect Discovery 1.0
+- `issuer`: an absolute URI that starts with `https://` and has no path, no query and no fragment. OpenID Connect Discovery 1.0 permits a path. Refusing a path, including a final `/`, is a decision of this project for the first version of the [server](server.md#applying-declarations)
 - `allowed_oauth_versions`: one or two different values of `"2.0"` and `"2.1"`
 - `authorization_code_lifetime_seconds`: an integer from 1 to 9007199254740991
 - `access_token_lifetime_seconds`: an integer from 1 to 9007199254740991
@@ -123,6 +123,7 @@ A file that matches its schema can still have a problem or a refused client. The
 - duplicate member names
 - errors in the syntax of URIs
 - two client files with the same `client_id`
+- two clients with the same name in `client_secret_refs`
 - numbers written with a fraction, such as `60.0`
 
 ## Secrets
@@ -176,6 +177,7 @@ A problem means that the CLI could not complete the check. The following are exa
 - The CLI cannot read a file.
 - A file is not JSON or is not a valid declaration.
 - Two client files have the same `client_id`.
+- Two clients have the same name in `client_secret_refs`. With a shared secret, one client could authenticate as the other.
 - A path does not exist, or a directory has no `*.json` file.
 - The CLI cannot write the output.
 - The judgement of the rules and the reasons in the CLI disagree. This is an internal error.
