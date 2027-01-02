@@ -25,7 +25,7 @@ if [ "$target" != blood ]; then
   exit
 fi
 
-mkdir "$work/lyren"
+mkdir -p "$work/lyren"
 cp "$root"/codegen/lyren/*.lyr "$work/lyren/"
 for entry in main_lower main_blood; do
   (cd "$work/lyren" && lyr build --dialect full --memory 256 "$entry.lyr" --out "$entry") >&2

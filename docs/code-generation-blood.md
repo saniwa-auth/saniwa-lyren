@@ -4,7 +4,7 @@ English | [日本語](ja/code-generation-blood.md)
 
 ## Overview
 
-`generated/blood/` contains Blood generated from the Lyren rules. This repository does not contain a Blood generator yet. An earlier TypeScript version of the generator wrote `generated/blood/exchange.blood`. A generator written in Lyren is planned as a separate change. [Code generation](code-generation.md) explains the generator in this repository and the checks of the generated code.
+`generated/blood/` contains Blood generated from the Lyren rules. A generator written in Lyren writes `generated/blood/exchange.blood`. The entry point of this generator is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. The generator in TypeScript does not write Blood. [Code generation](code-generation.md) explains the generators in this repository and the checks of the generated code.
 
 The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
 
@@ -126,7 +126,7 @@ The two scripts also confirm the following:
 - `codegen/misuse/accepted.blood` uses the package correctly and must compile.
 - Each other `.blood` file in `codegen/misuse/` misuses the package, for example by passing a `ClientId` as an `AuthorizationCode`. `blood check` must reject each file with the expected error.
 
-`scripts/observe-blood.sh` writes the observation program and the proof modules from `generated/program/exchange.json`. Before that, the script confirms that this file [declares every public function](code-generation.md#declarations-in-json) of the generated Blood. The script does not run a generator. `scripts/check-codegen.sh` confirms that `exchange.json` matches the generator output.
+`scripts/observe-blood.sh` writes the observation program and the proof modules from `generated/program/exchange.json`. Before that, the script confirms that this file [declares every public function](code-generation.md#declarations-in-json) of the generated Blood. The script does not run a generator. `scripts/check-codegen.sh` confirms that `exchange.json` matches the output of the generator in TypeScript. `scripts/check-codegen.sh` also confirms that `generated/blood/exchange.blood` is identical to the output of `sh scripts/generate.sh blood`. [Development](development.md#checking-the-generator-in-lyren) explains the checks of the generator in Lyren.
 
 ## Commands
 
@@ -148,7 +148,25 @@ export PATH="$HOME/blood:$PATH"
 
 ### Regeneration
 
-This repository does not contain a Blood generator yet, so you cannot regenerate `generated/blood/exchange.blood`.
+`sh scripts/generate.sh blood` writes the Blood to standard output. The command uses Node.js 24 or later and `lyr`. The script writes the representation modules with Node.js and exports them with `lyr`. The script then uses `lyr` to build `codegen/lyren/main_lower.lyr` and `codegen/lyren/main_blood.lyr`, and runs both programs.
+
+A change that requires a new `exchange.blood` can also require new [declarations in JSON](development.md#regenerating-the-declarations-in-json).
+
+The commands write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.
+
+Regenerate on Linux x86_64:
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
+  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+```
+
+Regenerate on macOS with Docker:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
+  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+```
 
 ### Package checks
 
@@ -196,7 +214,6 @@ The container mounts only the repository and Lyren, both read-only. The output d
 
 - The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The checks do not measure whether the representative inputs run every branch of the Blood. For TypeScript, `codegen/coverage.test.ts` measures the branches.
-- No check confirms that `generated/blood/exchange.blood` is identical to the output of a generator, because this repository does not contain a Blood generator yet.
 - The checks trust `codegen/observe-blood.ts`, `codegen/observe-native.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust `codegen/inventory.ts`, the declarations in `generated/program/exchange.json`, the representative inputs and the Blood compiler.
 - The comparison of identifiers uses `==` and does not guarantee constant time.
 - `apply` clones both `Map` tables for every event.

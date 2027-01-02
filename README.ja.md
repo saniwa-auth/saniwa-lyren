@@ -13,7 +13,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 現在提供しているもの:
 
 - 認可コードの発行と交換の規則と、Lyren で検証済みの証明
-- 規則から生成した TypeScript と Rust
+- 規則から生成した TypeScript・Rust・Blood
 - 標準仕様の要求の宣言と、その一部に対する命題と証明。宣言から生成した対応表も含む
 - 評価用の OpenID Provider の[デモ](docs/ja/demo.md)。本番の認証には使用できません。デモが生成した TypeScript を使うのは、認可コードの発行と交換だけです。その他の規則は手書きで、証明の対象外です
 
@@ -23,7 +23,6 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - ID トークンなど、OpenID Connect に固有の証明付きの規則
 - 認可リクエスト・セッション・ログイン・ログアウトの証明付きの規則
 - 生成コードのライブラリと、検証用の CLI
-- Blood の生成器。以前の版の生成器で作った Blood のコードと検査は、すでにリポジトリにあります
 
 予定している作業とその順序は[ロードマップ](https://github.com/saniwa-auth/saniwa-lyren/issues/27)に記載しています。
 
@@ -44,7 +43,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ![コード生成と検証の流れ。人が標準仕様と命題を比較し、Lyren は規則の証明が命題を示すことを検査する。TypeScript で実装した生成器は規則から TypeScript と Rust を生成し、Lyren は生成器の読み取り結果と生成コードの出力を規則と照合する。](docs/images/flow.ja.svg)
 
-`spec/` の規則が正本です。`codegen/` の生成器は、Node.js で動く TypeScript のプログラムです。生成器は、Lyren の型検査器がエクスポートした規則を読み取り、TypeScript と Rust を出力します。
+`spec/` の規則が正本です。`codegen/` の生成器は、Node.js で動く TypeScript のプログラムです。生成器は、Lyren の型検査器がエクスポートした規則を読み取り、TypeScript と Rust を出力します。Blood は `codegen/lyren/` にある Lyren で書いた生成器が出力します。
 
 結果は次の方法で検査します。
 
@@ -84,7 +83,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成
-- [Blood のコード生成](docs/ja/code-generation-blood.md): API・検査
+- [Blood のコード生成](docs/ja/code-generation-blood.md): API・検査・再生成
 - [デモ](docs/ja/demo.md): OpenID Provider のデモ・実行方法・検証の範囲
 - [制限事項](docs/ja/limitations.md): モデルと検査の対象外となる事項
 - [開発](docs/ja/development.md): ディレクトリ構成・コマンド・CI

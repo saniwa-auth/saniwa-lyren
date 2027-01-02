@@ -9,7 +9,7 @@
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
 - `standards/`: 標準仕様の要求の扱い・設計判断・選択肢ごとの影響を示す宣言と、命題と証明。詳しくは [標準仕様の宣言](standards.md) で説明します
-- `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む。Blood の比較プログラムと誤用のサンプルも含むが、Blood の生成器は含まない
+- `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む。Blood の比較プログラムと誤用のサンプルも含む。`codegen/lyren/` には Lyren で書いた生成器があり、`generated/blood/` の Blood はこの生成器が出力する
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレートと、生成した Blood を含むパッケージ
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
@@ -96,6 +96,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 `scripts/check-codegen.sh` は次の点も確認します。
 
 - `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること
+- `generated/blood/exchange.blood` が Lyren 版の生成器の出力と完全に一致すること
 - `codegen/testdata/exchange.exp` と `codegen/testdata/standard.exp` が型検査器の出力と一致すること
 - `generated/program/` の3つの JSON ファイルが生成器の出力と完全に一致すること
 
@@ -107,7 +108,13 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 ## Lyren 版の生成器の検査
 
-`codegen/lyren/` には、Lyren で書いた生成器があります。`generated/` のファイルは、現在も TypeScript 版の生成器が出力します。`scripts/check-lyren-generator.sh` は、Lyren 版の結果が TypeScript 版の結果と一致することを検査します。検査の対象には、拒否する入力に対するエラーメッセージも含まれます。
+`codegen/lyren/` には、Lyren で書いた生成器があります。`generated/` の TypeScript と Rust のファイルは、現在も TypeScript 版の生成器が出力します。`generated/blood/exchange.blood` は Lyren 版の生成器が出力します。TypeScript 版の生成器には Blood の出力がありません。`scripts/check-lyren-generator.sh` の `blood` 以外の部分は、Lyren 版の結果が TypeScript 版の結果と一致することを検査します。検査の対象には、拒否する入力に対するエラーメッセージも含まれます。
+
+`blood` の部分は、Lyren 版の生成器の結果を次のものと比較します。
+
+- fixture に対する期待する出力の `codegen/lyren/fixture/expected/fixture.blood`
+- `generated/blood/exchange.blood`
+- `codegen/lyren/fixture/expected/blood/` の22件。生成器は3件で Blood を出力し、19件で入力を拒否する必要があります。拒否する入力ではエラーメッセージの全文を比較します
 
 このスクリプトは、検査する部分の名前を引数で受け取ります。引数を指定しない場合は、すべての部分を検査します。Docker ですべての部分の検査が170秒を超える場合は、複数回に分けて実行してください。
 
@@ -115,12 +122,14 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
 ```
 
-`codegen/lyren/fixture/expected/` の期待する結果は、TypeScript 版の生成器が出力します。`codegen/testdata/`、生成器のテスト、生成器のどれかを変更した場合は、Node.js 24 で期待する結果を再生成してください。`codegen/representation.ts` を変更した場合は、`codegen/lyren/representation.lyr` にも同じ変更を加えてください。
+`codegen/lyren/fixture/expected/` の期待する結果は、`fixture.blood` と `blood/` を除いて TypeScript 版の生成器が出力します。`codegen/testdata/`、生成器のテスト、生成器のどれかを変更した場合は、Node.js 24 で期待する結果を再生成してください。`codegen/representation.ts` を変更した場合は、`codegen/lyren/representation.lyr` にも同じ変更を加えてください。
 
 ```sh
 node codegen/lyren/fixture/expected.mjs
 node codegen/lyren/fixture/lower_expected.mjs
 ```
+
+`blood/` は、以前の TypeScript 版の Blood の生成器のテストについて入力と結果を記録したものです。`fixture.blood` と `blood/` は `expected.mjs` と `lower_expected.mjs` では再生成できません。Blood の出力処理を意図して変更した場合は、この期待値も手で更新してください。
 
 ## 標準仕様の宣言の検査
 
@@ -151,7 +160,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 2. `codegen/representation.ts`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
 3. `generated/typescript/exchange.ts`: [再生成](code-generation-typescript.md#再生成) します。
 4. `generated/rust/src/exchange.rs`: `sh scripts/generate.sh rust` の出力で [再生成](code-generation-rust.md#再生成) します。
-5. `generated/blood/exchange.blood`: リポジトリには Blood の生成器がまだないため、このファイルは再生成できません。このファイルは古い規則のままです。そのため変更で生成コードが変わる場合は、Blood の検査が失敗することがあります。
+5. `generated/blood/exchange.blood`: `sh scripts/generate.sh blood` の出力で [再生成](code-generation-blood.md#再生成) します。Lyren 版の生成器は宣言を `codegen/lyren/representation.lyr` から読みます。先に手順2の変更をこのファイルにも加えてください。
 6. `mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
 7. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
 8. `generated/program/`: JSON ファイルを [再生成](#宣言の-json-の再生成) します。
@@ -175,7 +184,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 `scripts/generate.sh` は、生成したコードを標準出力に出力します。このスクリプトは次の順に2つの引数を受け取ります。どちらの引数も省略できます。
 
-- `typescript` か `rust`: 生成する言語。省略した場合は `typescript`
+- `typescript`・`rust`・`blood` のいずれか: 生成する言語。省略した場合は `typescript`
 - 作業用のディレクトリ: エクスポートの出力先。省略した場合は一時ディレクトリを使用し、終了時に削除
 
 ### エクスポートの更新

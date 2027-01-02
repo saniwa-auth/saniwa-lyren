@@ -13,7 +13,7 @@ The rules cover one part of OAuth: the decision to issue an authorization code a
 Available now:
 
 - Rules for the issuance and the exchange of codes, and machine-checked proofs about them
-- TypeScript and Rust generated from the rules
+- TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
 - A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
 
@@ -23,7 +23,6 @@ Planned, but not available yet:
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for authorization requests, sessions, sign-in and logout
 - Libraries of the generated code, and a CLI for verification
-- A Blood generator. The repository already contains Blood that an earlier version of the generator wrote, and checks for that Blood
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
@@ -44,7 +43,7 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in TypeScript, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
-The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust. A generator written in Lyren, in `codegen/lyren/`, writes Blood.
 
 The results are checked as follows:
 
@@ -84,7 +83,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
-- [Blood code generation](docs/code-generation-blood.md): API and checks
+- [Blood code generation](docs/code-generation-blood.md): API, checks and regeneration
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI

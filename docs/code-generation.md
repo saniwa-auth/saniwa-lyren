@@ -12,7 +12,7 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, TypeScript and Rust can be generated. The repository does not contain a Blood generator yet. The repository contains Blood that an earlier version of the generator wrote, and checks for that Blood. The following documents describe each language:
+Go and Java are left for later work. So far, TypeScript, Rust and Blood can be generated. The generator in TypeScript writes TypeScript and Rust, and the generator written in Lyren in `codegen/lyren/` writes Blood. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
 - [Rust code generation](code-generation-rust.md)
@@ -31,7 +31,10 @@ flowchart TD
     readback --> reading["Reading check: prove equality with spec/"]
     spec --> reading
     output --> comparison["Output check: compare run results with spec/"]
-    blood["Generated Blood in the repository<br>generated/blood/"] --> comparison
+    terms --> lyrenGenerator["Generator in Lyren<br>codegen/lyren/main_lower.lyr and main_blood.lyr"]
+    lyrenDeclarations["Declarations in codegen/lyren/representation.lyr"] --> lyrenGenerator
+    lyrenGenerator --> blood["Generated Blood<br>generated/blood/"]
+    blood --> comparison
     program --> comparison
     spec --> comparison
 ```
@@ -56,7 +59,7 @@ The Lyren checker exports the checked terms through `lyr check --dependent --exp
 - `representation_fields.lyr`: functions that read record fields, used to export the terms of `spec/`
 - `representation_base.lyr`: only the standard library imports of `spec/`, used to tell standard library declarations from those of `spec/`
 
-`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript` or `rust` selects the language, and the default is `typescript`.
+`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript`, `rust` or `blood` selects the language, and the default is `typescript`. For `blood`, the script does not generate the code with `codegen/main.ts`. The script uses `lyr` to build `codegen/lyren/main_lower.lyr` and `codegen/lyren/main_blood.lyr`, and runs both programs.
 
 ## Representation declarations
 
@@ -83,7 +86,7 @@ The generator treats the following functions as primitives:
 - `timeliness_at`: compares times
 - `put`: updates a table
 
-A developer who adds a public function, constant or record to `spec/` must also declare it in this file. The generator reports an error in the following cases:
+A developer who adds a public function, constant or record to `spec/` must also declare it in this file. The generator in Lyren reads its declarations from `codegen/lyren/representation.lyr`, so the developer must make the same change in that file. The generator reports an error in the following cases:
 
 - A declaration is missing.
 - The file declares something that `spec/` does not contain.
@@ -133,12 +136,11 @@ The check fails if the comparison omits any function, constant or primitive that
 
 The check also fails if a table in a result has a key that the check does not compare. For TypeScript, the check also fails if a call changes its input.
 
-The checks also confirm that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. The following scripts confirm this:
+The checks also confirm that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. The following scripts confirm this:
 
 - TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
-
-No script confirms that `generated/blood/exchange.blood` is identical to the output of a generator, because the repository does not contain a Blood generator yet. The comparison with `spec/` still covers the generated Blood.
+- Blood: `scripts/check-codegen.sh` and `scripts/check-lyren-generator.sh`
 
 Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
 

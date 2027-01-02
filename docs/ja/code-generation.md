@@ -12,7 +12,7 @@
 2. Blood
 3. TypeScript
 
-Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript と Rust です。Blood の生成器はまだありません。リポジトリには生成器の以前の版が出力した Blood のコードと、その検査があります。言語ごとの内容は次の文書で説明します。
+Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript・Rust・Blood です。TypeScript と Rust は TypeScript で書いた生成器が出力します。Blood は `codegen/lyren/` にある Lyren で書いた生成器が出力します。言語ごとの内容は次の文書で説明します。
 
 - [TypeScript のコード生成](code-generation-typescript.md)
 - [Rust のコード生成](code-generation-rust.md)
@@ -31,7 +31,10 @@ flowchart TD
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
     spec --> reading
     output --> comparison["出力の検査: 実行結果を spec/ と比較"]
-    blood["リポジトリにある生成済みの Blood<br>generated/blood/"] --> comparison
+    terms --> lyrenGenerator["Lyren 版の生成器<br>codegen/lyren/main_lower.lyr と main_blood.lyr"]
+    lyrenDeclarations["codegen/lyren/representation.lyr の宣言"] --> lyrenGenerator
+    lyrenGenerator --> blood["生成した Blood<br>generated/blood/"]
+    blood --> comparison
     program --> comparison
     spec --> comparison
 ```
@@ -56,7 +59,7 @@ Lyren の型検査器は、検査済みの項を `lyr check --dependent --export
 - `representation_fields.lyr`: レコードのフィールドを読み取る関数のモジュール。`spec/` の項のエクスポートに使用
 - `representation_base.lyr`: `spec/` が使う標準ライブラリの import だけのモジュール。標準ライブラリの宣言と `spec/` の宣言の区別に使用
 
-`scripts/generate.sh` は `modules`・エクスポート・コードの生成を順に実行します。生成する言語は引数の `typescript` か `rust` で指定し、省略した場合は `typescript` です。
+`scripts/generate.sh` は `modules`・エクスポート・コードの生成を順に実行します。生成する言語は引数の `typescript`・`rust`・`blood` のいずれかで指定し、省略した場合は `typescript` です。`blood` の場合、このスクリプトは `codegen/main.ts` でコードを生成しません。`lyr` で `codegen/lyren/main_lower.lyr` と `codegen/lyren/main_blood.lyr` をビルドし、2つのプログラムを実行します。
 
 ## 表現の宣言
 
@@ -83,7 +86,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 - `timeliness_at`: 時刻の比較
 - `put`: 表の更新
 
-公開する関数・定数・レコードを `spec/` に追加する開発者は、このファイルにも宣言を追加する必要があります。次の場合、生成器はエラーを報告します。
+公開する関数・定数・レコードを `spec/` に追加する開発者は、このファイルにも宣言を追加する必要があります。Lyren 版の生成器は宣言を `codegen/lyren/representation.lyr` から読みます。そのため開発者は、このファイルにも同じ変更を加える必要があります。次の場合、生成器はエラーを報告します。
 
 - 宣言が不足している場合
 - `spec/` にないものをこのファイルが宣言している場合
@@ -133,12 +136,11 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 結果の表に、検査が比較しないキーがある場合も、検査は失敗します。TypeScript では、関数の呼び出しが入力を変更した場合も検査は失敗します。
 
-検査は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
+検査は、`generated/typescript/exchange.ts`・`generated/rust/src/exchange.rs`・`generated/blood/exchange.blood` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
 
 - TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
-
-リポジトリには Blood の生成器がまだないため、`generated/blood/exchange.blood` が生成器の出力と完全に一致することはどのスクリプトも確認しません。`spec/` との比較は Blood に対しても実行します。
+- Blood: `scripts/check-codegen.sh` と `scripts/check-lyren-generator.sh`
 
 `generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 

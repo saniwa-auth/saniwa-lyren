@@ -9,7 +9,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
 - `standards/`: declarations of how the repository treats the requirements of the standards, of design decisions and of the effects of choices, with propositions and proofs. See [Standards](standards.md)
-- `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples. The directory also contains the comparison program and the misuse examples of Blood, but no Blood generator
+- `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples. The directory also contains the comparison program and the misuse examples of Blood. `codegen/lyren/` holds the generator written in Lyren, which writes the Blood in `generated/blood/`
 - `generated/`: generated TypeScript, the crate that contains the generated Rust and the package that contains the generated Blood
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
@@ -96,6 +96,7 @@ The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` se
 `scripts/check-codegen.sh` also confirms the following:
 
 - `generated/rust/src/exchange.rs` is identical to the generator output.
+- `generated/blood/exchange.blood` is identical to the output of the generator in Lyren.
 - `codegen/testdata/exchange.exp` and `codegen/testdata/standard.exp` match the checker output.
 - The three JSON files in `generated/program/` are identical to the generator output.
 
@@ -107,7 +108,13 @@ See [Blood code generation](code-generation-blood.md#commands) for the commands 
 
 ## Checking the generator in Lyren
 
-`codegen/lyren/` holds a version of the generator that is written in Lyren. The generator in TypeScript still writes every file in `generated/`. `scripts/check-lyren-generator.sh` checks that the version in Lyren gives the same results as the generator in TypeScript, including the error messages for refused inputs.
+`codegen/lyren/` holds a version of the generator that is written in Lyren. The generator in TypeScript still writes the TypeScript and Rust files in `generated/`. The generator in Lyren writes `generated/blood/exchange.blood`, and the generator in TypeScript has no Blood output. In every part except `blood`, `scripts/check-lyren-generator.sh` checks that the version in Lyren gives the same results as the generator in TypeScript, including the error messages for refused inputs.
+
+The `blood` part compares the results of the generator in Lyren with the following:
+
+- `codegen/lyren/fixture/expected/fixture.blood`, the expected output for the fixture
+- `generated/blood/exchange.blood`
+- the 22 cases in `codegen/lyren/fixture/expected/blood/`. The generator must write Blood in 3 cases and must refuse the input in 19 cases. For a refused input, the part compares the whole error message
 
 The script takes the names of the parts to check. Without arguments, it checks every part. Docker needs several runs when all parts together take longer than 170 seconds.
 
@@ -115,12 +122,14 @@ The script takes the names of the parts to check. Without arguments, it checks e
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
 ```
 
-The generator in TypeScript writes the expected results in `codegen/lyren/fixture/expected/`. Write them again with Node.js 24 after you change `codegen/testdata/`, the tests of the generator or the generator itself. When you change `codegen/representation.ts`, make the same change in `codegen/lyren/representation.lyr`.
+The generator in TypeScript writes the expected results in `codegen/lyren/fixture/expected/`, except `fixture.blood` and `blood/`. Write them again with Node.js 24 after you change `codegen/testdata/`, the tests of the generator or the generator itself. When you change `codegen/representation.ts`, make the same change in `codegen/lyren/representation.lyr`.
 
 ```sh
 node codegen/lyren/fixture/expected.mjs
 node codegen/lyren/fixture/lower_expected.mjs
 ```
+
+`blood/` records the inputs and results of the tests of an earlier Blood generator in TypeScript. `expected.mjs` and `lower_expected.mjs` cannot regenerate `fixture.blood` or `blood/`. When you intentionally change how the generator writes Blood, also update these expected results by hand.
 
 ## Checking the standards
 
@@ -151,7 +160,7 @@ To add a function that will be generated, change the files in the following orde
 2. `codegen/representation.ts`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. See [Representation declarations](code-generation.md#representation-declarations).
 3. `generated/typescript/exchange.ts`: [regenerate](code-generation-typescript.md#regeneration) the file.
 4. `generated/rust/src/exchange.rs`: [regenerate](code-generation-rust.md#regeneration) the file with the output of `sh scripts/generate.sh rust`.
-5. `generated/blood/exchange.blood`: you cannot regenerate the file, because the repository does not contain a Blood generator yet. If the change alters the generated code, the Blood checks can fail because the file keeps the old rules.
+5. `generated/blood/exchange.blood`: [regenerate](code-generation-blood.md#regeneration) the file with the output of `sh scripts/generate.sh blood`. The generator in Lyren reads its declarations from `codegen/lyren/representation.lyr`, so make the change of step 2 in that file first.
 6. `mutations/typescript/`, `mutations/rust/`, `mutations/blood/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
 7. `codegen/testdata/`: [update the exports](#updating-the-exports).
 8. `generated/program/`: [regenerate](#regenerating-the-declarations-in-json) the JSON files.
@@ -175,7 +184,7 @@ Then run the checks for the rules and for code generation. The checks for code g
 
 `scripts/generate.sh` writes the generated code to standard output. It takes two optional arguments in this order:
 
-- `typescript` or `rust`: the language to generate. The default is `typescript`.
+- `typescript`, `rust` or `blood`: the language to generate. The default is `typescript`.
 - a working directory: the script writes the exports there. Without this argument, the script uses a temporary directory and deletes it on exit.
 
 ### Updating the exports
