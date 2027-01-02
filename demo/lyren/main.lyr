@@ -476,8 +476,8 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | publish_keys _ _ input   -> keys input
   | (start_request (pairs, cookie)) issuer _ input ->
     authorize (ref pairs) (ref cookie) issuer input
-  | (choose submitted_form) issuer now input ->
-    sign_in (ref submitted_form) issuer now input
+  | (choose submitted_form) issuer _ input ->
+    sign_in (ref submitted_form) issuer input
   | (answer (id, binding, _, decision, cookie)) issuer _ input ->
     answered (string.view id) (string.view binding) (ref cookie) decision issuer input
   | (leave (pairs, cookie, posted)) issuer _ input ->
