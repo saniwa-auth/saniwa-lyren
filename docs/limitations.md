@@ -130,7 +130,7 @@ The rules for the limit on sign-in attempts assume that the host does the follow
 
 - The checks compare the functions generated from the rules, such as `rule`, `judge_access`, `grant_access`, `login_rule`, `logout_rule` and `attempt_rule`, with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The demo uses `respond` to determine the claims of its ID Tokens. Hand-written code builds the input of `respond`, converts the claims into JSON, sets `iss` and signs the ID Token. No check compares this code with `spec/`.
-- The demo does not use the rules for the limit on sign-in attempts yet. Hand-written code limits its sign-in attempts.
+- The demo uses `attempt_rule` to limit its sign-in attempts. Hand-written code determines the source and the pair of an attempt, reads and writes the rows, and sets the limits and the window. No check compares this code with `spec/`.
 - The only evidence for the generated code that matches identifiers and rounds, compares times and counts, adds a duration to a time, subtracts 1 from a count and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
 - The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.
