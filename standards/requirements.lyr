@@ -71,6 +71,11 @@ let rfc7636_sections_4_4_to_4_6 := [
   ids.matching_verifier_continues,
 ]
 
+let rfc8252_sections_6_and_8_1 := [
+  ids.native_app_pkce_is_supported,
+  ids.native_app_without_pkce_is_rejected,
+]
+
 let rfc8252_sections_7_3_to_8_5 := [
   ids.loopback_redirect_port_may_vary,
   ids.native_app_is_public_client,
@@ -125,6 +130,18 @@ let openid_core_sections_3_1_3_2_and_9 := [
   ids.default_authentication_method_is_basic,
 ]
 
+let oauth21_sections_2_4_1_to_7_5_2 := [
+  ids.credentials_in_body_are_supported,
+  ids.basic_authentication_may_be_supported,
+  ids.unexpected_verifier_error,
+  ids.challenge_method_is_required,
+  ids.challenge_use_is_enforced,
+  ids.request_without_challenge_is_rejected,
+  ids.access_token_is_returned_once,
+  ids.verifier_presence_matches_challenge,
+  ids.plain_method_is_forbidden,
+]
+
 let oauth21_sections_7_5_3_and_10_2 := [
   ids.invalid_replay_keeps_tokens,
   ids.redirect_uri_compatibility,
@@ -138,12 +155,14 @@ let {pub} each_requirement : (ref requirement_id -> () / e) -> () / e :=
     slice.each f rfc6749_sections_5_2_and_10_10[0..9];
     slice.each f rfc7636_sections_4_1_to_4_3[0..6];
     slice.each f rfc7636_sections_4_4_to_4_6[0..8];
+    slice.each f rfc8252_sections_6_and_8_1[0..2];
     slice.each f rfc8252_sections_7_3_to_8_5[0..8];
     slice.each f rfc8414_section_2[0..1];
     slice.each f rfc9700_sections_2_1_and_2_1_1[0..7];
     slice.each f rfc9700_sections_2_5_to_4_1_3[0..4];
     slice.each f openid_core_sections_2_to_3_1_3_1[0..8];
     slice.each f openid_core_sections_3_1_3_2_and_9[0..8];
+    slice.each f oauth21_sections_2_4_1_to_7_5_2[0..9];
     slice.each f oauth21_sections_7_5_3_and_10_2[0..2]
   )
 
@@ -664,6 +683,30 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
       ja := "定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。",
     ),
   )
+  | ids.native_app_pkce_is_supported -> (
+    name := "native_app_pkce_is_supported",
+    document := rfc8252,
+    section := "6",
+    strength := must,
+    text := "Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients, for the reasons detailed in Section 8.1.",
+    versions := both_versions,
+    treatment := partly (
+      en := "The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.",
+      ja := "前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。",
+    ),
+  )
+  | ids.native_app_without_pkce_is_rejected -> (
+    name := "native_app_without_pkce_is_rejected",
+    document := rfc8252,
+    section := "8.1",
+    strength := should,
+    text := "Authorization servers SHOULD reject authorization requests from native apps that don't use PKCE by returning an error message, as defined in Section 4.4.1 of PKCE [RFC7636].",
+    versions := both_versions,
+    treatment := partly (
+      en := "The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.",
+      ja := "定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。",
+    ),
+  )
   | ids.loopback_redirect_port_may_vary -> (
     name := "loopback_redirect_port_may_vary",
     document := rfc8252,
@@ -1094,6 +1137,114 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     treatment := host_duty (
       en := "The rules do not receive the authentication method of the client. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.",
       ja := "規則は、クライアントの認証方式を受け取りません。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。",
+    ),
+  )
+  | ids.credentials_in_body_are_supported -> (
+    name := "credentials_in_body_are_supported",
+    document := oauth21_draft,
+    section := "2.4.1",
+    strength := must,
+    text := "To support confidential clients in possession of a client secret, the authorization server MUST support the client including the client credentials in the request content using the following parameters:",
+    versions := only_2_1,
+    treatment := host_duty (
+      en := "The rules receive only the result of client authentication and do not handle HTTP. A host that issues client secrets must accept `client_id` and `client_secret` in the request content for OAuth 2.1. Section 2.3.1 of RFC 6749 makes this support optional for OAuth 2.0.",
+      ja := "規則はクライアント認証の結果だけを受け取り、HTTP を扱いません。クライアントシークレットを発行するホストは、OAuth 2.1 では、リクエスト本文の `client_id` と `client_secret` を受け付ける必要があります。OAuth 2.0 では、RFC 6749 の 2.3.1 節により、この対応は任意です。",
+    ),
+  )
+  | ids.basic_authentication_may_be_supported -> (
+    name := "basic_authentication_may_be_supported",
+    document := oauth21_draft,
+    section := "2.4.1",
+    strength := may,
+    text := "The authorization server MAY support the HTTP Basic authentication scheme for authenticating clients that were issued a client secret.",
+    versions := only_2_1,
+    treatment := not_applicable (
+      en := "This sentence permits a behavior and does not require it. The host chooses whether to support HTTP Basic authentication for OAuth 2.1. Section 2.3.1 of RFC 6749 makes this support mandatory for OAuth 2.0.",
+      ja := "この文は動作を許可するもので、義務ではありません。OAuth 2.1 で HTTP Basic 認証に対応するかどうかは、ホストが選びます。OAuth 2.0 では、RFC 6749 の 2.3.1 節により、この対応は必須です。",
+    ),
+  )
+  | ids.unexpected_verifier_error -> (
+    name := "unexpected_verifier_error",
+    document := oauth21_draft,
+    section := "3.2.4",
+    strength := unstated,
+    text := "The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, contains a code_verifier although no code_challenge was sent in the authorization request, or is otherwise malformed.",
+    versions := only_2_1,
+    treatment := partly (
+      en := "This sentence defines `invalid_request`. This declaration covers only the case that the draft adds to RFC 6749: a `code_verifier` without a `code_challenge`. `invalid_request_error` declares the other cases. The theorems show that the rules return `invalid_request` and change nothing in this case. They cover a request from the client that received the code and that passes client authentication. The rules issue no OAuth 2.1 code without `code_challenge`, so the example of such a code uses OAuth 2.0. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.",
+      ja := "この文は `invalid_request` の定義です。この宣言の対象は、草案が RFC 6749 に追加した、`code_challenge` がないのに `code_verifier` がある場合だけです。ほかの場合は `invalid_request_error` で宣言しています。定理は、この場合に規則が `invalid_request` を返して何も変えないことを示します。定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。規則は、OAuth 2.1 では `code_challenge` のないコードを発行しません。そのため、このようなコードの例は OAuth 2.0 の区分です。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。",
+    ),
+  )
+  | ids.challenge_method_is_required -> (
+    name := "challenge_method_is_required",
+    document := oauth21_draft,
+    section := "4.1.1",
+    strength := must,
+    text := "REQUIRED. The code challenge transformation method: either S256 or a value defined by a future extension.",
+    versions := only_2_1,
+    treatment := host_duty (
+      en := "REQUIRED applies to the client, which must send `code_challenge_method`. The rules do not receive this parameter. For OAuth 2.1, the host must not treat a missing parameter as `plain`. It must return `invalid_request` if the parameter is missing or names a method that it does not support.",
+      ja := "REQUIRED はクライアントについての語で、クライアントは `code_challenge_method` を送る必要があります。規則はこのパラメーターを受け取りません。OAuth 2.1 では、ホストは、このパラメーターがないリクエストの方式を `plain` とみなしてはいけません。ホストは、このパラメーターがない場合と、対応していない方式が指定された場合に、`invalid_request` を返す必要があります。",
+    ),
+  )
+  | ids.challenge_use_is_enforced -> (
+    name := "challenge_use_is_enforced",
+    document := oauth21_draft,
+    section := "4.1.1",
+    strength := must,
+    text := "Clients MUST use code_challenge and code_verifier, and authorization servers MUST enforce their use except under the conditions described in Section 7.5.1.",
+    versions := only_2_1,
+    treatment := partly (
+      en := "The first part is a requirement on the client. For the second part, the theorems show that the rules do not accept the exchange of an OAuth 2.1 code if `code_verifier` is missing or differs. `request_without_challenge_is_rejected` declares the refusal to issue a code. The rules do not use the exception in section 7.5.1. No theorem shows for every code that the code records the OAuth version of the client. One example shows this record for one issued code. The host must supply the OAuth version, compare the values and pass the result to the rules.",
+      ja := "前半はクライアントに対する要求です。後半について、定理は、OAuth 2.1 の区分のコードの交換を、`code_verifier` がないか一致しない場合に規則が受理しないことを示します。コードの発行の拒否は `request_without_challenge_is_rejected` で宣言しています。規則は、7.5.1 節の例外を使いません。クライアントの OAuth の版をコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、発行した1つのコードの例で示しています。ホストは、OAuth の版を渡し、値を比較して、結果を規則に渡す必要があります。",
+    ),
+  )
+  | ids.request_without_challenge_is_rejected -> (
+    name := "request_without_challenge_is_rejected",
+    document := oauth21_draft,
+    section := "4.1.2.1",
+    strength := must,
+    text := "An authorization server MUST reject requests without a code_challenge from public clients, and MUST reject such requests from other clients unless there is reasonable assurance that the client mitigates authorization code injection in other ways.",
+    versions := only_2_1,
+    treatment := partly (
+      en := "The theorem shows that the rules reply with `invalid_request` and issue no code if a request for OAuth 2.1 has no `code_challenge`. This holds for every kind of client, with or without a `nonce`. The rules are therefore stricter than the draft, which permits an exception for confidential clients. The host must supply the OAuth version, report whether the request contains `code_challenge` and send the error response.",
+      ja := "定理は、OAuth 2.1 の区分のリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。これは、クライアントの種別と `nonce` の有無にかかわらず成り立ちます。草案は機密クライアントに例外を認めているため、規則は草案より厳格です。ホストは、OAuth の版と、リクエストに `code_challenge` があるかどうかを規則に渡し、エラーレスポンスを送る必要があります。",
+    ),
+  )
+  | ids.access_token_is_returned_once -> (
+    name := "access_token_is_returned_once",
+    document := oauth21_draft,
+    section := "4.1.3",
+    strength := must,
+    text := "The authorization server MUST return an access token only once for a given authorization code.",
+    versions := only_2_1,
+    treatment := partly (
+      en := "The theorems show that the history counts each accepted exchange and that the count for a code never exceeds one. The host returns the access token, so it must return one only when the rules accept the exchange. The model in `spec/` runs one command at a time and does not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.",
+      ja := "定理は、受理した交換を履歴が1回ずつ数えることと、1つのコードについての回数が1を超えないことを示します。アクセストークンを返すのはホストです。ホストは、規則が交換を受理したときにだけアクセストークンを返す必要があります。`spec/` のモデルはコマンドを1つずつ実行するため、同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。",
+    ),
+  )
+  | ids.verifier_presence_matches_challenge -> (
+    name := "verifier_presence_matches_challenge",
+    document := oauth21_draft,
+    section := "4.1.3",
+    strength := must,
+    text := "In addition to the processing rules in Section 3.2.2, the authorization server MUST: verify that the code_verifier parameter is present if and only if a code_challenge parameter was present in the authorization request",
+    versions := only_2_1,
+    treatment := partly (
+      en := "The theorems show that the rules do not accept a request in two cases. In one case, the code has a `code_challenge` and the request has no `code_verifier`. In the other case, the code has no `code_challenge` and the request has a `code_verifier`. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. Two examples show the path from the issuance, one with and one without `code_challenge`. The example without it uses OAuth 2.0, because the rules issue no such code for OAuth 2.1. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.",
+      ja := "定理は、規則が2つの場合にリクエストを受理しないことを示します。1つは、コードに `code_challenge` があり、リクエストに `code_verifier` がない場合です。もう1つは、コードに `code_challenge` がなく、リクエストに `code_verifier` がある場合です。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのコードについてはどの定理も示していません。発行からの経路は、`code_challenge` がある例とない例の2つで示しています。規則は、OAuth 2.1 では `code_challenge` のないコードを発行しません。そのため、ない例は OAuth 2.0 の区分です。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。",
+    ),
+  )
+  | ids.plain_method_is_forbidden -> (
+    name := "plain_method_is_forbidden",
+    document := oauth21_draft,
+    section := "7.5.2",
+    strength := unstated,
+    text := "The plain code challenge method, defined in [RFC7636], is explicitly forbidden in OAuth 2.1.",
+    versions := only_2_1,
+    treatment := host_duty (
+      en := "The rules do not receive `code_challenge_method`, so they cannot refuse `plain`. For OAuth 2.1, the host must return `invalid_request` for `plain` before it issues a code. Section 4.2 of RFC 7636 permits `plain` for OAuth 2.0 under certain conditions.",
+      ja := "規則は `code_challenge_method` を受け取らないため、`plain` を拒否できません。OAuth 2.1 では、ホストは、コードを発行する前に `plain` を検査し、`invalid_request` を返す必要があります。OAuth 2.0 では、RFC 7636 の 4.2 節が、条件つきで `plain` を認めています。",
     ),
   )
   | ids.invalid_replay_keeps_tokens -> (

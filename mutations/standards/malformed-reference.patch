@@ -1,0 +1,12 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
+--- a/spec/redemption.lyr
++++ b/spec/redemption.lyr
+@@ -153,7 +153,7 @@ let {pub} decide :
+                 reject_grant
+               ) t
+             ) (
+-              // standards: code_reuse_denied, code_reuse_revokes
++              // standards: code_reuse_denied code_reuse_revokes
+               report_replay
+             ) s
+           ) (
