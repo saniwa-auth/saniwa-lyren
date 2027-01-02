@@ -3,7 +3,9 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/demo/worker/generated"
-work=$(mktemp -d)
+mkdir -p "$root/.work"
+# Docker on macOS may share only the home directory with its containers, so the mount stays in the repository.
+work=$(mktemp -d "$root/.work/demo.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 sh "$root/demo/check-domain-types.sh"
