@@ -100,6 +100,8 @@ for patch in "$root"/mutations/spec/*.patch; do
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
     forget-finished-session)
       module=browser_ended_sessions file=login_endings lemma=close_keeps ;;
+    record-unshown-session)
+      module=browser_confirmations file=browser_page_origins lemma=request_is_traced ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
     consent-by-other-user)

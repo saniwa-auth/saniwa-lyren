@@ -1,0 +1,45 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(state)
+let env.login.(login_state)
+let env.logout.(
+  apply_logout, logout_answer, logout_command, logout_request, logout_rule, logout_verdict,
+)
+let env.browser_pages.(change_keeps_good, good_view, joined, seen_after, view)
+let env.browser_page_origins.(request_is_traced, traced)
+let env.browser_answer_origins.(answer_is_traced)
+
+// login_rule changes neither field of a view, so any state of sign-in stands for every command between two requests.
+let {pub} turn : type 0 := (world : state, login : login_state, lifetime : nat, command : logout_command)
+
+let {pub} asking_browser : logout_command -> nat :=
+  | c ->
+    elim (| (y : logout_command) -> nat) (| (q : logout_request) -> q.browser) (| (q : logout_answer) -> q.browser) c
+
+let {pub} verdict_of : view -> turn -> logout_verdict :=
+  | v t -> logout_rule t.world (joined t.login v) t.lifetime t.command
+
+let {pub} watch : view -> turn -> view :=
+  | v t -> (
+    logouts := (apply_logout (joined t.login v) (verdict_of v t)).logouts,
+    seen := seen_after (asking_browser t.command) (verdict_of v t).reply v.seen
+  )
+
+let command_is_traced :
+  forall (v : view) (t : turn) -> traced (asking_browser t.command) (joined t.login v) (verdict_of v t) :=
+  opaque
+    | v t ->
+      elim (
+        | (y : logout_command) ->
+          traced (asking_browser y) (joined t.login v) (logout_rule t.world (joined t.login v) t.lifetime y)
+      ) (| (q : logout_request) -> request_is_traced t.world (joined t.login v) t.lifetime q) (
+        | (q : logout_answer) -> answer_is_traced t.world (joined t.login v) t.lifetime q
+      ) t.command
+
+let {pub} watch_keeps_good : forall (v : view) (t : turn) -> good_view v -> good_view (watch v t) :=
+  opaque
+    | v t good ->
+      change_keeps_good (asking_browser t.command) t.login v (verdict_of v t).reply (verdict_of v t).closing (
+        verdict_of v t
+      ).change good (command_is_traced v t)
