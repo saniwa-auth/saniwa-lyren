@@ -1,0 +1,7 @@
+{
+  "kind": "drop",
+  "declarations": [
+    "gen_initial",
+    "same_initial"
+  ]
+}

@@ -242,7 +242,8 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - [代表的な入力](code-generation.md#代表的な入力) が分岐に届かない場合か、誤りの検出を強めたい場合は、`codegen/cases.ts` に入力を手書きします。TypeScript の分岐のうち入力が実行しないものは、`codegen/coverage.test.ts` が報告します。
 - `codegen/cases.ts` の手書きの入力が型に合わなくなる場合は、入力を更新します。手書きの入力が作るレコードにフィールドを追加する場合が該当します。ただし、引数を持たないコンストラクターだけの直和型のフィールドは除きます。手書きの入力が列挙する直和型にコンストラクターを追加する場合も該当します。
 - `generated/blood/exchange_tests.blood` が作るレコードにフィールドを追加する場合は、このファイルのレコードのリテラルを更新します。このファイルは手書きであり、照合の検査はこのファイルをコンパイルしません。
-- `mutations/` のパッチが適用できなくなる場合は、パッチを作り直します。検査スクリプトは、`mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/` のパッチを `git apply` で新しい生成コードに適用します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることを確認します。適用できないと `scripts/check.sh` が停止します。
+- `mutations/` のパッチが適用できなくなる場合は、パッチを作り直します。検査スクリプトは、`mutations/typescript/`・`mutations/rust/`・`mutations/blood/` のパッチを `git apply` で新しい生成コードに適用します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることを確認します。適用できないと `scripts/check.sh` が停止します。
+- `mutations/readback/` の変異が適用できなくなる場合は、そのファイルを更新します。指定された宣言か式がちょうど1つ見つからないと、`scripts/check-codegen.sh` が停止します。束縛変数の番号が変わっただけの場合、更新は不要です。
 
 新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は生成器を変更してから、`generate` を再び実行します。
 
