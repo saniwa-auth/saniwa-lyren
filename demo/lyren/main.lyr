@@ -17,7 +17,7 @@ let env.std.(
 let env.clock
 let env.form
 let env.grant
-let env.grant.(access, active, revoked)
+let env.grant.(access, ruling, token_accepted, token_refused)
 let env.locale
 let env.locale.(language)
 let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
@@ -467,7 +467,7 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
     logout.requested_leave (ref pairs) (ref cookie) posted issuer now input
   | (confirm_leave given) _ now input -> logout.answered_leave (ref given) now input
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
-  | (read_user _) _ now input              -> user_info now input
+  | (read_user _) _ _ input                -> user_info input
 
 let listed : str -> json / alloc, fail oom :=
   | value -> items (cons (text "${value}", nil))
@@ -737,19 +737,31 @@ let issuance : ref json -> str -> ref instant -> ref json -> json / alloc, fail 
       )
       | _                    -> broken ()
 
-let held_subject : ref instant -> ref json -> option subject / alloc, fail oom :=
-  | now input -> match member_at "rows" 0 input with
+let held_subject : ruling -> ref json -> option subject / alloc, fail oom :=
+  | said input -> match member_at "rows" 0 input with
     | none     -> none
     | some row -> match rows.access_from_row row with
       | none      -> none
-      | some held -> grant.holder (ref held) (access_standing (ref held) input) now
+      | some held -> (
+        let from := held_session 1 input;
+        grant.holder (ref held) said (session.owned_by (ref from) (ref held.subject))
+      )
 
-let access_standing : ref access -> ref json -> backing / alloc, fail oom :=
-  | revoked _ -> unbacked
-  | (active (_, who, _, _, from)) input -> behind from who input
+let ruling_of : ref json -> ruling / alloc, fail oom :=
+  | ruled -> match wire.string_of "reply" ruled with
+    | none      -> token_refused
+    | some said -> match string.view said with
+      | "access_accepted" -> token_accepted
+      | _                 -> token_refused
 
-let user_info : ref instant -> ref json -> json / alloc, fail oom :=
-  | now input -> match held_subject now input with
+// Wasm holds no rule for accepting a token, so the first call asks the host for the ruling.
+let user_info : ref json -> json / alloc, fail oom :=
+  | input -> match wire.member "ruled" input with
+    | none       -> unchanged (members (cons (("access", members nil), nil)))
+    | some ruled -> user_answer (ruling_of ruled) input
+
+let user_answer : ruling -> ref json -> json / alloc, fail oom :=
+  | said input -> match held_subject said input with
     | some who -> (
       let body := members (cons (wire.field "sub" (subject_text (ref who)), nil));
       unchanged (reply.data 200 nil body)

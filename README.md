@@ -15,7 +15,7 @@ Available now:
 - Rules for the issuance and the exchange of codes, and machine-checked proofs about them
 - TypeScript and Rust generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
-- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
+- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes and for the decision to accept an access token. The other rules are hand-written, and the proofs do not cover them
 
 Planned, but not available yet:
 
