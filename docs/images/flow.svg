@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 524" width="880" height="524" role="img" aria-labelledby="title desc" lang="en">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 544" width="880" height="544" role="img" aria-labelledby="title desc" lang="en">
   <title id="title">How saniwa-lyren generates and checks code</title>
-  <desc id="desc">A person compares the standards with the propositions. Proofs in Lyren show that the rules satisfy the propositions. The generator turns the rules into TypeScript and Rust. A reading check compares what the generator read with the rules, and an output check compares the results of the generated code with the rules. The demo uses the generated TypeScript.</desc>
+  <desc id="desc">A person compares the standards with the propositions. Proofs in Lyren show that the rules satisfy the propositions. The generator, which is written in TypeScript, turns the rules into TypeScript and Rust. A reading check compares what the generator read with the rules, and an output check compares the results of the generated code with the rules. The demo uses the generated TypeScript.</desc>
   <defs>
     <marker id="flow" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#7d858b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
     <marker id="check" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#3d7a80" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
@@ -20,7 +20,7 @@
     .check { stroke: #3d7a80; stroke-dasharray: 6 5; }
     .person { stroke: #7d858b; stroke-dasharray: 0.1 5; stroke-width: 2.2; }
   </style>
-  <rect class="canvas" x="0.5" y="0.5" width="879" height="523" rx="14"/>
+  <rect class="canvas" x="0.5" y="0.5" width="879" height="543" rx="14"/>
   <path class="person" d="M248 94H332" marker-end="url(#flow)"/>
   <text class="label" x="290" y="84" text-anchor="middle">compare</text>
   <path class="flow" d="M548 94H632" marker-end="url(#flow)"/>
@@ -34,10 +34,10 @@
   <text class="checked" x="138" y="364" text-anchor="start">reading check</text>
   <path class="check" d="M440 384V330Q440 320 430 320H218Q208 320 208 310V296" marker-end="url(#check)"/>
   <text class="checked" x="324" y="312" text-anchor="middle">output check</text>
-  <path class="flow" d="M248 430H332" marker-end="url(#flow)"/>
-  <text class="label" x="290" y="420" text-anchor="middle">generate</text>
-  <path class="flow" d="M548 430H632" marker-end="url(#flow)"/>
-  <text class="label" x="590" y="420" text-anchor="middle">use</text>
+  <path class="flow" d="M248 440H332" marker-end="url(#flow)"/>
+  <text class="label" x="290" y="430" text-anchor="middle">generate</text>
+  <path class="flow" d="M548 440H632" marker-end="url(#flow)"/>
+  <text class="label" x="590" y="430" text-anchor="middle">use</text>
   <g>
     <rect class="node" x="40" y="56" width="200" height="76" rx="10"/>
     <text class="name" x="140" y="89">Standards</text>
@@ -60,23 +60,26 @@
   </g>
   <g>
     <rect class="node" x="340" y="212" width="200" height="76" rx="10"/>
-    <text class="name" x="440" y="245">Proofs</text>
+    <text class="name" x="440" y="245">Proofs in Lyren</text>
     <text class="path" x="440" y="267">proofs/</text>
   </g>
   <g>
-    <rect class="node" x="40" y="392" width="200" height="76" rx="10"/>
+    <rect class="node" x="40" y="392" width="200" height="96" rx="10"/>
     <text class="name" x="140" y="425">Generator</text>
     <text class="path" x="140" y="447">codegen/</text>
+    <text class="note" x="140" y="468">Written in TypeScript</text>
   </g>
   <g>
-    <rect class="node" x="340" y="392" width="200" height="76" rx="10"/>
-    <text class="name" x="440" y="425">TypeScript and Rust</text>
+    <rect class="node" x="340" y="392" width="200" height="96" rx="10"/>
+    <text class="name" x="440" y="425">Generated code</text>
     <text class="path" x="440" y="447">generated/</text>
+    <text class="note" x="440" y="468">TypeScript and Rust</text>
   </g>
   <g>
-    <rect class="node" x="640" y="392" width="200" height="76" rx="10"/>
+    <rect class="node" x="640" y="392" width="200" height="96" rx="10"/>
     <text class="name" x="740" y="425">Demo</text>
-    <text class="path" x="740" y="447">demo/ (TypeScript)</text>
+    <text class="path" x="740" y="447">demo/</text>
+    <text class="note" x="740" y="468">Uses the generated TypeScript</text>
   </g>
   <path class="flow" d="M640 220H678" marker-end="url(#flow)"/>
   <text class="label" x="692" y="224" text-anchor="start">Generation and use</text>
