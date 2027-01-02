@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -154,7 +154,7 @@
+           omission_discouraged
+         ) (
+           // standards: public_client_uses_pkce. Refusing the registration is our decision.
+-          omission_refused
++          omission_discouraged
+         ) k
+       ) (
+         // standards: request_without_challenge_is_rejected. Refusing the registration is our decision.

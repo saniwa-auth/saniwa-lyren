@@ -98,6 +98,20 @@ describe("the exchange of a code in the domain", () => {
     assert.equal(result.tokenExpiresAt, 2600);
   });
 
+  test("the claims come from the code, its session and the time of the exchange", () => {
+    const claims = {
+      subject: "hanako",
+      audience: client.clientId,
+      nonce: { kind: "nonce_of", value: "nonce-1" },
+      issuedAt: 2000,
+      expiresAt: 2600,
+      authenticatedAt: 1000,
+      session: stored.session,
+    };
+    assert.deepEqual(exchanged().result.claims, claims);
+    assert.deepEqual(exchanged({ ...stored, nonce: null }).result.claims, { ...claims, nonce: { kind: "no_nonce" } });
+  });
+
   const revoked = { status: "revoked", key: "token-1", expiresAt: 2600 };
 
   test("a replay revokes the token, also one that is revoked already", () => {
@@ -286,6 +300,51 @@ describe("the exchange of a code by the provider", () => {
     assert.equal((await exchange(code, verifier)).status, 200);
   });
 
+  const payloadOf = async (response: Response): Promise<string> => {
+    assert.equal(response.status, 200);
+    const { id_token }: { id_token: string } = await response.json();
+    return Buffer.from(id_token.split(".")[1] ?? "", "base64url").toString();
+  };
+
+  test("the ID Token has the same claims in the same order with and without a nonce", async () => {
+    const signedIn = second();
+    const first = await client.start(send);
+    assert.equal((await client.login(send, first, "taro")).status, 200);
+    const cookie = client.sessionCookie(await client.consent(send, first));
+    for (const nonce of ["nonce \"é花😀", ""]) {
+      now += 20_000;
+      const { verifier, challenge } = client.pkce();
+      const path = client.authorizePath({ ...client.authorizationRequest(challenge), nonce });
+      const issued = await send(path, { redirect: "manual", headers: { cookie } });
+      assert.equal(issued.status, 303);
+      const code = client.location(issued).searchParams.get("code") ?? "";
+      const { session } = (await valueOf("code", code)) as { session: string };
+      now += 30_000;
+      const claims = {
+        iss: issuer,
+        sub: "taro",
+        aud: client.clientId,
+        exp: second() + 600,
+        iat: second(),
+        auth_time: signedIn,
+        ...(nonce === "" ? {} : { nonce }),
+        sid: session,
+      };
+      assert.equal(await payloadOf(await exchange(code, verifier)), JSON.stringify(claims));
+    }
+  });
+
+  test("a code of the earlier form keeps its nonce, and one without the field has none", async () => {
+    await keep("session", "session-1", sessionRow());
+    const sid = await sha256("session-1");
+    for (const [name, nonce] of [["code-1", "nonce-1"], ["code-2", null], ["code-3", undefined]] as const) {
+      const { verifier } = client.pkce();
+      await keep("code", name, { ...(await earlier(verifier)), session: sid, nonce });
+      const { nonce: answered, sid: session } = JSON.parse(await payloadOf(await exchange(name, verifier)));
+      assert.deepEqual({ answered, session }, { answered: nonce ?? undefined, session: sid });
+    }
+  });
+
   test("an unused code of the earlier form is exchanged and then replayed", async () => {
     const { verifier } = client.pkce();
     const before = { ...(await earlier(verifier)), session: await sha256("session-1") };
@@ -425,6 +484,25 @@ describe("the exchange of a code by the provider", () => {
     }
     host = { ...host, core };
     assert.equal((await exchange(code, verifier)).status, 200);
+  });
+
+  test("the core writes the ruled claims and decides none of them", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const before = everyRow();
+    const ruledBy = (change: (ruled: Record<string, unknown>) => unknown): Core => (name, input) => {
+      const asked = input as Record<string, unknown>;
+      return name === "decide" && "ruled" in asked
+        ? core(name, { ...asked, ruled: change(asked["ruled"] as Record<string, unknown>) })
+        : core(name, input);
+    };
+    const claims = { sub: "s", aud: "a", exp: 3, iat: 1, auth_time: 2, nonce: "n", sid: "i" };
+    for (const name of ["sub", "aud", "exp", "iat", "auth_time", "sid"]) {
+      host = { ...host, core: ruledBy((ruled) => ({ ...ruled, claims: { ...claims, [name]: null } })) };
+      assert.equal((await exchange(code, verifier)).status, 500, name);
+      assert.deepEqual(everyRow(), before);
+    }
+    host = { ...host, core: ruledBy((ruled) => ({ ...ruled, claims })) };
+    assert.equal(await payloadOf(await exchange(code, verifier)), JSON.stringify({ iss: issuer, ...claims }));
   });
 
   test("a replay keeps the revocation when the second decision fails", async () => {

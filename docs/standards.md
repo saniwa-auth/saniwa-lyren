@@ -19,7 +19,7 @@ The files in `standards/` have the following roles:
 - `claims/vocabulary.lyr`: the terms that the propositions use, such as `changes_nothing`, `not_accepted` and `presented_by_owner`
 - `words.lyr` and `render.lyr`: the wording and the structure of the table
 - `emit.lyr`: the lists of identifiers, treatments and supports that the check reads
-- `main.lyr`: the program that prints the table and these lists
+- `print_en.lyr`, `print_ja.lyr`, `print_items.lyr` and `print_treatments.lyr`: the programs that print the English table, the Japanese table and the two lists
 - `uncited.txt`: the rules and theorems that no claim uses, each with the reason
 
 `standards/` does not build on its own. `render.lyr` imports the theorem names of the table from the module `cited`. `scripts/check-standards.sh` reads these names from the files in `standards/claims/` and generates `cited.lyr` in a temporary directory.
@@ -138,7 +138,7 @@ The only declared effect is the omission of `redirect_uri` in the token request.
 - The list of OAuth versions in `standards/ids.lyr` is the same as in `spec/redemption.lyr`. The program that generates the table cannot import `spec/`, so the list is written in both places.
 - Every name in a `// standards:` comment in `spec/` is the identifier of a requirement, a design decision or an effect, and the comment has the form that [References from the rules](#references-from-the-rules) describes.
 - Every definition in `spec/` and every public theorem in `proofs/` is used by a claim or listed in `standards/uncited.txt`. [Rules and theorems without a claim](#rules-and-theorems-without-a-claim) describes this check.
-- The tables in `generated/standards/` are identical to the output of the program.
+- The tables in `generated/standards/` are identical to the output of the programs.
 
 The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `references` stage checks the `// standards:` comments in `spec/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. The `theorems` and `evidence` stages cover requirements, design decisions and effects. The `citations` stage finds the rules and theorems that no claim uses.
 
@@ -229,7 +229,9 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
 
    The arrays are divided by document and section. For example, `rfc7636_sections_4_1_to_4_3` holds the requirements of sections 4.1 to 4.3 of RFC 7636. `each_requirement` processes the arrays in order. Choose the array that matches the document and the section.
 
-   Keep each array to 10 items or fewer. If an array would have more than 10 items, split it and add the new array to `each_requirement`. The limit on the length of an array falls as the total number of requirements grows. In a measurement with 10 items or fewer in each array, `lyr build` passed with up to 94 requirements in total. The measurement used copies of the declaration of `code_reuse_denied`, so the length and the shape of the declarations can change the limit. When a program reaches the limit, `lyr check` passes, and `lyr build` prints `Not compiled: the generator's limit on text literals was reached` and `limit steps`.
+   `scripts/check-standards.sh` runs each printing program in the evaluator with `lyr run --interpret`. With Lyren `nightly-2027-01-02.1`, every program passed with up to 235 requirements in total. With 238 requirements, the programs stopped with `Not checked: the checker's steps limit was reached`. Arrays with more than 10 items did not lower this limit. The measurement added copies of the existing declarations of all documents, so the length of new declarations can change the limit. The evaluator also limits the size of the output, so each program prints one table or one list.
+
+   Do not replace the evaluator with `lyr build`. In the same measurement, one native program that printed everything passed with 92 requirements and failed with 102. `lyr build` then printed `Not compiled: the generator's limit on text literals was reached`. Dividing `requirements.lyr` into one module for each document did not change this result.
 
    If the document is new, create an array for the document and add the array to `each_requirement`. To add a requirement of a declared document, you do not edit `render.lyr` or `emit.lyr`.
 
