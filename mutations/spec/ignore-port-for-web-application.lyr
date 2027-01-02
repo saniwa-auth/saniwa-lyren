@@ -1,0 +1,13 @@
+let env.core.proof.(refl)
+let env.registration.(http_scheme, loopback_address, web_application)
+let env.request.(
+  check_request, known_client_id, may_redirect, only_port_differs, redirect_uri_sent,
+)
+
+let {pub} web_application_redirects_to_another_port :
+  check_request (
+    client := known_client_id web_application,
+    redirect := redirect_uri_sent (
+      difference := only_port_differs, scheme := http_scheme, host := loopback_address
+    )
+  ) = may_redirect := opaque refl

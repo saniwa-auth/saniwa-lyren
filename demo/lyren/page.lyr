@@ -177,6 +177,15 @@ let {pub} signout_screen :
     document shown (words.signout_title shown) (string.view body)
   )
 
+let {pub} signout_failure : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let tag   := locale.tag shown;
+    let text  := words.invalid_signout shown;
+    let again := words.signout_again shown;
+    let body  := "<p>${text}</p><p><a href=\"/logout?ui_locales=${tag}\">${again}</a></p>";
+    document shown (words.refused_title shown) (string.view body)
+  )
+
 let {pub} signed_out_screen : ref language -> string / alloc, fail oom :=
   | shown -> (
     let text := words.signed_out_text shown;

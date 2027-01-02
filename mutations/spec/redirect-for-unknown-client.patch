@@ -1,0 +1,10 @@
+--- a/spec/request.lyr
++++ b/spec/request.lyr
+@@ -66,6 +66,6 @@
+
+ let {pub} check_request : authorization_request -> request_check :=
+   | q ->
+-    elim (| (c0 : requested_client) -> request_check) client_refused client_refused client_refused (
++    elim (| (c0 : requested_client) -> request_check) client_refused client_refused may_redirect (
+       | (a : application_type) -> check_requested_redirect a q.redirect
+     ) q.client

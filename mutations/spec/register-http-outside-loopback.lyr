@@ -1,0 +1,13 @@
+let env.core.proof.(refl)
+let env.registration.(
+  absolute_uri, http_scheme, judge_uri, native_application, nothing_found, other_host,
+  without_fragment, without_wildcard,
+)
+
+let {pub} http_uri_outside_loopback_is_registered :
+  judge_uri nothing_found native_application (
+    absolute_uri (
+      scheme := http_scheme, host := other_host, fragment := without_fragment,
+      wildcard := without_wildcard
+    )
+  ) = nothing_found := opaque refl

@@ -18,6 +18,7 @@
 - `logoutRule`: コマンド `request_logout`・`answer_logout` によるサインアウトの要求と確認画面への回答の判定。終了するセッションと保存するサインアウトも決める
 - `rule` と `apply`: 認可コードの発行の判定と状態の更新
 - `exchangeForUser` と `apply`: コードの交換の判定と状態の更新。使用済みのコードが再提示された場合のトークンの失効も判定する
+- `presenceAt`: Cookie が継続中のセッションを証明するかの判定。確認画面への回答を拒否する画面に、`/logout` へのリンクを表示するかを決める
 - `judgeBearer`: アクセストークンを受理するかの判定
 
 `loginRule` は、保存するセッション・終了するセッション・コードの対応も決めます。コードの対応は、コードのクライアント・利用者・セッション・サインインの時刻の記録です。
@@ -47,7 +48,7 @@
 
 認可リクエストの場合、デモは `generated/typescript/exchange.ts` の `checkRequest` を使ってリクエストの `redirect_uri` へのリダイレクトの可否を判定します。Wasm モジュールがリクエストの `client_id` と `redirect_uri` を返し、手書きの TypeScript がこれらを登録値と文字列で比較します。Web アプリケーションには、規則がポート番号の違いを許可しません。そのためデモは `only_port_differs` を渡しません。デモは `judge_client` と `judge_uri` を使いません。そのためデモ用クライアントの登録は、規則で判定していません。理由は、規則が Web アプリケーションの `http` のリダイレクト URI を拒否することです。登録を規則で判定すると、`http://localhost` で動く開発環境が使えなくなります。
 
-生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が `rule`・`apply`・`loginRule`・`applyLogin`・`logoutRule`・`exchangeForUser`・`judgeBearer` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。`readPrompt` の4つの引数はそれぞれ2値なので、このスクリプトは全16通りの入力で関数を比較します。詳しくは [制限](limitations.md) を参照してください。
+生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が `rule`・`apply`・`loginRule`・`applyLogin`・`logoutRule`・`presenceAt`・`exchangeForUser`・`judgeBearer` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。`readPrompt` の4つの引数はそれぞれ2値なので、このスクリプトは全16通りの入力で関数を比較します。詳しくは [制限](limitations.md) を参照してください。
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
@@ -98,6 +99,7 @@ TypeScript の契約の[適合テスト](plugin-verification.md#適合テスト)
 - 確認画面は、示したセッションの番号を隠しフィールド `shown` に持ちます。
 - サインアウトを確認する回答で、確認画面が示したセッションと記録したセッションが異なる場合、プロバイダはセッションを終了せず、もう一度確認します。Cookie が、記録したセッションとは別の継続中のセッションを証明する場合も、プロバイダは同じ動作をします。
 - 利用者がサインアウトを取り消した場合、プロバイダは利用者をクライアントに戻しません。
+- 期限切れの回答など、確認画面への回答を拒否する場合、プロバイダはステータス 400 を返します。Cookie が継続中のセッションを証明する場合だけ、画面に `/logout` へのリンクを表示します。プロバイダはもう一度確認するので、リンクを開くだけではセッションは終了しません。証明するセッションがない場合は、`/logout` がセッションを終了せずにサインアウトの完了を表示するため、リンクを表示しません。
 - サインアウトの番号が使用中の場合、プロバイダはステータス 500 を返します。
 
 ## デモの実行
@@ -252,6 +254,8 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 - Lyren は、同じパラメーターが重複する要求と回答を拒否します。
 - `/logout` への POST にセッションの Cookie がない場合、Lyren は同じパラメーターを持つ `/logout` への GET にブラウザをリダイレクトします。
 - 回答の場合、Lyren は `request`・`binding`・`shown`・`decision` と、`binding` が指す Cookie を要求します。Lyren は `binding` が `request` に対応することも確認します。
+
+この確認を通らない回答では、1回目の `decide` がセッションの Cookie を `logout_refusal` として返します。`app/provider/logout-flow.ts` がセッションを読み取り、`app/provider/domain/logout.ts` が `presenceAt` を呼び出し、2回目の `decide` がエラー画面を組み立てます。
 
 この確認を通った要求と回答では、1回目の `decide` が事実を `logout` か `logout_answer` として返します。続いて同じトランザクションの中で次の手順を実行します。
 

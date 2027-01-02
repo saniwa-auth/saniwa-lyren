@@ -159,7 +159,7 @@ describe("the row of a sign-out in the domain", () => {
     ];
     for (const row of unreadable) {
       assert.equal(Logout.restore(logoutId, row), null, JSON.stringify(row));
-      assert.deepEqual(answer(row), { kind: "refused", language: null });
+      assert.deepEqual(answer(row), { kind: "refused", language: null, presence: "signed_in" });
     }
   });
 });
@@ -184,14 +184,14 @@ describe("the request to sign out", () => {
         { aud: "other-client" },
       ].map((wrong) => hintOf({ ...claims, ...wrong })),
     ];
-    for (const hint of untrusted) assert.deepEqual(request({ hint }), { kind: "refused", language: "ja" });
+    for (const hint of untrusted) assert.deepEqual(request({ hint }), { kind: "refused", language: "ja", presence: "signed_in" });
   });
 
   test("refuses another client and an unregistered URI", () => {
     const hint = hintOf(null);
     const other = wantedOf({ client_id: "other-client" });
     const elsewhere = wantedOf({ post_logout_redirect_uri: `${signedOut}/` });
-    const refused = { kind: "refused", language: "ja" };
+    const refused = { kind: "refused", language: "ja", presence: "signed_in" };
     assert.deepEqual(request({ hint, wanted: other }), refused);
     assert.deepEqual(request({ hint, wanted: elsewhere }), refused);
     assert.deepEqual(request({ wanted: other }), refused);
@@ -278,7 +278,7 @@ describe("the answer to a confirmation", () => {
     assert.equal(outcome.kind, "canceled");
     assert.deepEqual(sessionWrites(outcome), []);
     assert.equal((rowOf(outcome) as { progress: string }).progress, "kept_signed_in");
-    assert.deepEqual(answer(rowOf(outcome)), { kind: "refused", language: "ja" });
+    assert.deepEqual(answer(rowOf(outcome)), { kind: "refused", language: "ja", presence: "signed_in" });
   });
 
   test("stays when canceled without a session", () => {
@@ -290,10 +290,10 @@ describe("the answer to a confirmation", () => {
 
   test("is refused from another browser and after the confirmation expired", () => {
     const row = asked();
-    assert.deepEqual(answer(row, { browser: otherBrowser }), { kind: "refused", language: "ja" });
-    assert.deepEqual(answer(row, { now: later(600) }), { kind: "refused", language: "ja" });
+    assert.deepEqual(answer(row, { browser: otherBrowser }), { kind: "refused", language: "ja", presence: "signed_in" });
+    assert.deepEqual(answer(row, { now: later(600) }), { kind: "refused", language: "ja", presence: "signed_in" });
     assert.equal(answer(row, { now: later(599) }).kind, "completed");
-    assert.deepEqual(answer(null), { kind: "refused", language: null });
+    assert.deepEqual(answer(null), { kind: "refused", language: null, presence: "signed_in" });
   });
 
   test("shows the new session instead of ending it after another user signed in", () => {
@@ -328,10 +328,11 @@ describe("the answer to a confirmation", () => {
     assert.ok(repeated.kind === "completed");
     assert.deepEqual([repeated.back, repeated.session], [back, "session_untouched"]);
     assert.deepEqual(sessionWrites(repeated), []);
-    assert.deepEqual(answer(done, { current: asTaro }), { kind: "refused", language: "ja" });
+    assert.deepEqual(answer(done, { current: asTaro }), { kind: "refused", language: "ja", presence: "signed_in" });
     assert.deepEqual(answer(done, { decision: "logout_canceled", current: anonymous }), {
       kind: "refused",
       language: "ja",
+      presence: "nobody",
     });
   });
 });

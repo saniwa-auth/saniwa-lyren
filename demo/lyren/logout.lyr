@@ -41,8 +41,23 @@ let rejected : ref language -> json / alloc, fail oom :=
   | shown ->
     unchanged (error_page (locale.copy_language shown) (words.invalid_signout shown))
 
-let {pub} unreadable_signout : language -> json / alloc, fail oom :=
-  | shown -> error_page shown (words.invalid_signout (ref shown))
+let refused_answer : ref json -> ref language -> json / alloc, fail oom :=
+  | ruled shown -> match wire.string_of "presence" ruled with
+    | none -> rejected shown
+    | some presence -> match string.view presence with
+      | "signed_in" -> unchanged (reply.page 400 nil (page.signout_failure shown))
+      | _           -> rejected shown
+
+let {pub} refused_leave : ref (option string) -> ref json -> json / alloc, fail oom :=
+  | held input -> match wire.member "ruled" input with
+    | none -> (
+      let facts := members (cons (("cookie", cookie_fact held), nil));
+      unchanged (members (cons (("logout_refusal", facts), nil)))
+    )
+    | some ruled -> (
+      let shown := fallback input;
+      refused_answer ruled (ref shown)
+    )
 
 let {pub} requested_leave :
   ref (option (list (string, string))) -> ref (option string) -> bool -> str ->
@@ -204,10 +219,7 @@ let {pub} answered_leave : ref signout_form -> ref json -> json / alloc, fail oo
   | given input -> match digest_at 0 input with
     | none -> broken ()
     | some key -> match names_request (string.view given.binding) (string.view key) with
-      | false -> (
-        let shown := fallback input;
-        rejected (ref shown)
-      )
+      | false -> refused_leave (ref given.session) input
       | true  -> match wire.member "ruled" input with
         | none       -> answer_facts given
         | some ruled -> confirmation_answer ruled given input
@@ -234,7 +246,7 @@ let confirmation_answer : ref json -> ref signout_form -> ref json -> json / all
     match wire.string_of "reply" ruled with
       | none -> broken ()
       | some said -> match string.view said with
-        | "refused"      -> rejected (ref shown)
+        | "refused"      -> refused_answer ruled (ref shown)
         | "confirmation" ->
           confirmation_page ruled (ref shown) (string.view given.request) (
             string.view given.binding

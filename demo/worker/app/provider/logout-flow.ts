@@ -7,6 +7,7 @@ import {
   Current,
   Logout,
   LogoutFacts,
+  RefusalFacts,
   RequestKeys,
   type LogoutFailure,
   type LogoutOutcome,
@@ -60,4 +61,21 @@ export const logoutAnswerFlow = (
   const target =
     held === null ? null : Session.restore(held.record.target, readRow(sql, "session", held.record.target));
   return ruled(Logout.answer({ now: time, logout, row, browser, shown, decision, current, target }));
+};
+
+export const logoutRefusalFlow = (
+  sql: Sql,
+  facts: unknown,
+  drawn: Parameters<typeof AnswerKeys.parse>,
+  now: unknown,
+): Ruled => {
+  const read = RefusalFacts.parse(facts);
+  const keys = AnswerKeys.parse(...drawn);
+  const time = timeOf(now);
+  if (read.kind === "err" || keys.kind === "err" || time === undefined) {
+    throw new Error("the refused answer to the logout cannot be read");
+  }
+  const { session, presented } = keys.value;
+  const held = Session.restore(session, readRow(sql, "session", session));
+  return Logout.ruled(Logout.refusal(Current.of(session, held, read.value.cookie, presented), time));
 };
