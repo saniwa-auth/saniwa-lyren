@@ -1,0 +1,16 @@
+[package]
+name = "saniwa-lyren-plugin-postgres"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+postgres = "=0.19.15"
+saniwa-lyren-plugin = { path = "../contract" }
+
+[build-dependencies]
+saniwa-lyren-plugin = { path = "../contract" }
+
+[lints]
+workspace = true
