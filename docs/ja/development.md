@@ -15,7 +15,7 @@
 - `generated/standards/`: `standards/` から生成した対応表
 - `packages/`: Rust と npm のパッケージの手書きの部分。詳しくは [ライブラリ](libraries.md) で説明します
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
-- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある。`plugins/typescript/` には TypeScript の契約とその適合テストがある
+- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある。`plugins/typescript/` には TypeScript の契約、その適合テスト、デモの保存のプラグインの変異パッチがある。デモはこのプラグインを workerd で検証する
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
   - 規則
   - 生成器が逆変換した規則
@@ -186,7 +186,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 ## プラグインの検査
 
-`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。`scripts/check-plugins-typescript.sh` は [TypeScript の契約](plugin-verification.md#typescript-の契約) の節で説明します。
+`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。`scripts/check-plugins-typescript.sh` は [TypeScript の契約](plugin-verification.md#typescript-の契約) の節で説明します。デモの保存のプラグインの workerd での検証と、`demo/scripts/check-plugin-mutations.sh` の変異の検査も、同じ節で説明します。
 
 ## CI
 
@@ -196,7 +196,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
-- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
+- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。ビルドは保存のプラグインを workerd で検証する。その後 `demo/scripts/check-plugin-mutations.sh` の変異の検査を実行し、最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
 - `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。Node.js 24 で `scripts/observe-blood.sh` を実行し、その後 Lyren をインストールして `scripts/check-blood.sh` を実行
 - `plugins-typescript`: Node.js 24 と依存パッケージをインストールし、型チェックと `scripts/check-plugins-typescript.sh` を実行

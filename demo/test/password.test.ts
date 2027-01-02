@@ -7,7 +7,7 @@ import { derive } from "../worker/plugins/password.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import { createSchema, maximumRows } from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
-import { core, database } from "./harness.ts";
+import { core, database, hashing } from "./harness.ts";
 
 const source = (name: string): string => readFileSync(new URL(`../lyren/${name}.lyr`, import.meta.url), "utf8");
 const text = (file: string, name: string): string =>
@@ -63,6 +63,7 @@ describe("the records that passwords are checked against", () => {
       issuer,
       now: Date.now,
       maximumRows,
+      codes: hashing.codes,
       derive: async (input) => derive(input),
       equal: timingSafeEqual,
     };

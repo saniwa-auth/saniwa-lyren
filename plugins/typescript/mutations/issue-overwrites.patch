@@ -1,0 +1,10 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -57,7 +57,6 @@
+     find,
+ 
+     issue: ({ code, granted }) => {
+-      if (readRow(context.sql, "code", code) !== null) return ok("already_registered");
+       const written = write(context, [writeOf("code", code, codec.unusedRow(granted))]);
+       return written.kind === "ok" ? ok("saved") : written;
+     },

@@ -111,6 +111,9 @@ jobs:
       - name: Test on workerd
         working-directory: demo
         run: pnpm test:workerd
+      - name: Check that broken plugins are detected
+        working-directory: demo
+        run: sh scripts/check-plugin-mutations.sh
       - name: Check the deployment settings
         working-directory: demo
         run: pnpm check:deploy

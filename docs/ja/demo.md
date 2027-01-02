@@ -16,12 +16,12 @@ userinfo エンドポイントでは、デモは `generated/typescript/exchange.
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
-Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエスト・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。`app/` で始まるパスは、`demo/worker/` からの相対パスです。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
+Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエスト・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。`app/` か `plugins/` で始まるパスは、`demo/worker/` からの相対パスです。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
 
-- 生成した関数へのコード・時刻・新しいトークンの受け渡しと、書き込みの適用: `app/provider/provider.ts`
+- 生成した関数へのコード・時刻・新しいトークンの受け渡しと、書き込みの適用: `app/provider/provider.ts`・`app/provider/authorization-code.ts`・`plugins/authorization-code.ts`
 - `rule` に渡す入力の組み立て: `app/provider/domain/issuance.ts`・`app/provider/domain/redemption.ts`・`app/provider/domain/code.ts`・`app/provider/domain/token.ts`
 - `redirect_uri` と `code_verifier` の比較: `app/provider/domain/redemption.ts`
-- 行からのコードとトークンの復元と行への変換: `app/provider/domain/code.ts`・`app/provider/domain/token.ts`・`app/provider/authorization-code.ts`
+- 行からのコードとトークンの復元と行への変換: `app/provider/domain/code.ts`・`app/provider/domain/token.ts`・`app/provider/code-storage.ts`・`plugins/authorization-code.ts`
 - デモ用クライアントに登録した OAuth のバージョン・クライアントの種別・コードとトークンの寿命: `app/provider/domain/registration.ts`
 - デモ用クライアントの識別子と `redirect_uri`: `demo/lyren/registry.lyr`
 - クライアント認証の判定: `demo/lyren/main.lyr`
@@ -29,6 +29,8 @@ Wasm に残る規則を `spec/` の証明と照合する検査はありません
 - `judgeAccess` を呼び出す関数への、userinfo のリクエストの行と時刻の受け渡し: `app/provider/provider.ts`・`app/provider/access-token.ts`
 - アクセストークンの行とセッションの行から規則の状態への変換: `app/provider/domain/access.ts`・`app/provider/domain/token.ts`
 - アクセストークンの利用者とセッションの利用者の比較: `demo/lyren/session.lyr`・`demo/lyren/grant.lyr`
+
+TypeScript の契約の[適合テスト](plugin-verification.md#適合テスト)は、認可コードの保存を、選んだ入力について生成した規則と比較してテストします。このテストは、認可コードの保存を `spec/` と比較しません。
 
 ## デモの実行
 
@@ -43,6 +45,8 @@ pnpm dev
 ```
 
 `pnpm dev` は、プロバイダとデモ用クライアントを `http://localhost:8787` で起動します。
+
+`pnpm build` は、最後の手順で[保存のプラグインの検証](plugin-verification.md#実行記録)を実行します。検証は、現在のソースに対する実行記録を書きます。プラグイン、契約、認可コードのドメインのファイルを変更した場合は、`pnpm verify:plugin` を再実行してください。実行記録の対象の全ファイルは、`node scripts/verify-plugin.ts inputs` で確認できます。実行記録が古い間、`pnpm dev` はリクエストに応答せず、デプロイは失敗します。`pnpm verify:plugin` が新しい実行記録を書くと、実行中の `pnpm dev` は応答を再開します。wrangler は `demo/` で実行してください。`worker/wrangler.jsonc` の `build.command` のパスが、現在のディレクトリからの相対パスだからです。
 
 ビルドの後、次のコマンドでデモを検査できます。
 
@@ -63,7 +67,8 @@ demo/worker/
 │   ├── index.ts                   入口
 │   ├── provider/                  Wasm の呼び出し、コードの発行と交換、userinfo
 │   │   ├── access-token.ts        アクセストークンの判定
-│   │   ├── authorization-code.ts  コードとトークンの書き込みの作成
+│   │   ├── authorization-code.ts  保存の契約への判定の受け渡し
+│   │   ├── code-storage.ts        コードと行の変換
 │   │   └── domain/                発行・交換・アクセスの判定と状態の更新
 │   └── client/                    デモ用クライアント
 ├── public/                        静的ファイル
@@ -73,7 +78,7 @@ demo/worker/
 
 ### 生成されたコード
 
-`demo/worker/generated/` にあるのはビルドの出力です。`demo/build.sh` は `demo/lyren/*.lyr` からこのディレクトリに `idp.wasm` と `idp.abi.json` を作ります。これらのファイルは Git で管理しません。手で編集しないでください。規則を変える場合は、`demo/lyren/` を編集して `demo/` で `pnpm build` を実行します。
+`demo/worker/generated/` にあるのはビルドの出力です。`demo/build.sh` は `demo/lyren/*.lyr` からこのディレクトリに `idp.wasm` と `idp.abi.json` を作ります。`demo/scripts/verify-plugin.ts` は、同じディレクトリに実行記録 `code-storage.verification.json` を書きます。これらのファイルは Git で管理しません。手で編集しないでください。規則を変える場合は、`demo/lyren/` を編集して `demo/` で `pnpm build` を実行します。
 
 リポジトリのルートの `generated/typescript/` には、`spec/` から生成した TypeScript の `exchange.ts` があります。このファイルは Git で管理します。手で編集しないでください。再生成の方法は [TypeScript のコード生成](code-generation-typescript.md) で説明します。
 
@@ -86,17 +91,19 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 - `keys.ts`: 署名鍵と秘密の値の生成と保存
 - `password.ts`: パスワードのハッシュ化
 - `durable-object.ts`: Durable Object の SQLite を使う保存の実装と、パスワードのハッシュ化を担う Durable Object
+- `authorization-code.ts`: 認可コードとトークンを保存するプラグイン
 
-`plugins/` のコードが [プラグインの検証](plugin-verification.md) の要件を満たすことを確認する検査はありません。この要件の対象は、認可コードの保存方式のモデルです。
+[TypeScript の契約](plugin-verification.md#typescript-の契約)の適合テストは、`authorization-code.ts` による認可コードの保存をテストします。このテストは、ログインやセッションなどのほかの保存と、暗号の処理を対象にしません。`plugins/` のコードと [プラグインの検証](plugin-verification.md) の Lyren のモデルとの対応を確認する検査はありません。
 
 ### `app/`
 
 `app/` には、`plugins/` 以外の手書きの TypeScript があります。
 
-- `index.ts`: `demo/worker/generated/` の Wasm とプラグインを接続する入口
+- `index.ts`: `demo/worker/generated/` の Wasm とプラグインを接続する入口。認可コードの保存のプラグインは、実行記録と合わせて接続する
 - `provider/`: Wasm を呼び出し、プラグインに処理を渡す
 - `provider/access-token.ts`: アクセストークンの行とセッションの行を `domain/access.ts` に渡して応答の種類を返す。読み取れないトークンの行には `invalid_token` を返す
-- `provider/authorization-code.ts`: Wasm が返す `issue` の値からコードの行の書き込みを作る。交換ではコードとトークンの行を読み取り、その行の書き込みを作る
+- `provider/authorization-code.ts`: 発行と交換の判定を保存の契約に渡す。発行の判定は、Wasm が返す `issue` の値を使う。交換の判定は、トークンの行を読み取る
+- `provider/code-storage.ts`: コードやトークンと行を変換し、`plugins/authorization-code.ts` から保存のプラグインを作る
 - `provider/domain/`: コードの発行と交換を判定して状態を更新し、アクセストークンを受理するかを判定する
   - `rules.ts`: 生成した TypeScript を再 export する
   - `access.ts`: アクセストークンの行とセッションの行を規則の状態に変換して `judgeAccess` を呼び出す
@@ -113,6 +120,17 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 
 `public/` には、CSS や画像などの静的ファイルがあります。`cloudflare.d.ts` は Cloudflare Workers の型と `demo/worker/generated/` のファイルの型を宣言します。`wrangler.jsonc` は Cloudflare Workers の設定です。
 
+### `demo/verification/` と `demo/scripts/`
+
+この2つのディレクトリは `demo/worker/` の外にあり、保存のプラグインを検証するコードを含みます。
+
+- `verification/worker.ts`: Durable Object の中で適合テストを実行する Worker
+- `verification/subject.ts`: 適合テストとプラグインの接続
+- `verification/wrangler.jsonc`: この Worker の設定
+- `scripts/verify-plugin.ts`: 実行記録の書き込みと、実行記録とソースの照合
+- `scripts/check-plugin-mutations.sh`: パッチで加えた誤りを適合テストが検出することの確認
+- `scripts/conform-on-node.ts`: `node:sqlite` での適合テストの実行
+
 ## プロバイダがリクエストを処理する流れ
 
 1. `app/index.ts` がリクエストを受け取ります。`app/entry.ts` の `enter` はレート制限を適用し、パスに応じてクライアントかプロバイダを選びます。プロバイダの場合は、`app/index.ts` の Durable Object `Provider` が `app/provider/provider.ts` の `handle` を呼び出します。
@@ -121,18 +139,18 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 4. `app/provider/provider.ts` は1つのトランザクションの中で、`plugins/store.ts` を使って行を読み取り、Wasm モジュールの `decide` を呼び出します。`decide` は書き込みと結果を決めます。`app/provider/provider.ts` は同じトランザクションの中で、`plugins/store.ts` を使って書き込みを適用します。認可コードの交換では、後で説明するとおり TypeScript が書き込みを決めます。userinfo エンドポイントでは、後で説明するとおり TypeScript がアクセストークンを受理するかを判定します。
 5. 結果が署名を必要とする場合、`app/provider/provider.ts` は `plugins/crypto.ts` で署名を作って Wasm モジュールの `complete` に渡します。`complete` は応答を組み立てます。それ以外の場合は、`decide` の結果が応答です。
 
-コードを発行する場合、Wasm の `decide` は発行に必要な値を `issue` として返します。`app/provider/provider.ts` は同じトランザクションの中で、`issue` を `app/provider/authorization-code.ts` に渡します。このファイルは `app/provider/domain/issuance.ts` を通じて生成コードの `rule` と `apply` を呼び出し、コードの行の書き込みを作ります。`app/provider/provider.ts` はコードの行を `decide` の書き込みより前に書きます。
+コードを発行する場合、Wasm の `decide` は発行に必要な値を `issue` として返します。`app/provider/provider.ts` は同じトランザクションの中で、`issue` を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `issue` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定は `app/provider/domain/issuance.ts` を通じて生成コードの `rule` と `apply` を呼び出します。その後、契約はプラグインでコードの行を保存します。プラグインは、`app/provider/provider.ts` が `decide` の書き込みを適用する前にコードの行を書きます。
 
 `rule` が発行を拒否した場合と `issue` を読み取れない場合、`app/provider/provider.ts` はトランザクション全体を取り消してステータス 500 を返します。
 
 認可コードを交換する場合、`app/provider/provider.ts` は Wasm の `decide` を2回呼び出します。トークンリクエストの形式の誤りかクライアントの認証情報の欠落があると、1回目の呼び出しがエラーの応答を返して処理は終わります。それ以外の場合は、次の手順を1つのトランザクションの中で実行します。
 
 1. 1回目の `decide` は、判定に必要な事実を `exchange` として返します。事実はクライアント ID・クライアント認証の結果・`redirect_uri`・`code_verifier` のハッシュ・コードのサインインのセッションが有効かどうかです。
-2. `app/provider/provider.ts` は事実を `app/provider/authorization-code.ts` に渡します。このファイルはコードとトークンの行を読み取り、`app/provider/domain/redemption.ts` を通じて `rule` と `apply` を呼び出します。このファイルは応答の種類とトークンの有効期限を `ruled` として返し、行の書き込みも返します。
-3. 2回目の `decide` は `ruled` を受け取って応答を組み立てます。
-4. `app/provider/provider.ts` は TypeScript が作った書き込みを適用します。拒否の場合も、トークンの失効のような書き込みがあります。
+2. `app/provider/provider.ts` は事実を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `exchange` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定はトークンの行を読み取り、`app/provider/domain/redemption.ts` を通じて `rule` と `apply` を呼び出します。
+3. 契約は、判定の結果をプラグインで書き込みます。交換を受け付けた場合、プラグインはコードとトークンの行を書きます。トークンを失効させる拒否の場合、プラグインは失効を書きます。Lyren のモジュールが応答を作れない場合も、デモはこの失効を commit してからステータス 500 を返します。
+4. `app/provider/authorization-code.ts` は、応答の種類とトークンの有効期限を `ruled` として返します。2回目の `decide` は `ruled` を受け取って応答を組み立てます。
 
-このトランザクションの中でエラーが発生した場合、`app/provider/provider.ts` はトランザクション全体を取り消します。そのため、未使用だったコードは未使用のまま残ります。成功の応答には署名が必要です。`app/provider/provider.ts` はトランザクションの確定後に署名を作ります。そのため署名が失敗した場合、コードは使用済みのままです。
+このトランザクションの中でほかのエラーが発生した場合、`app/provider/provider.ts` はトランザクション全体を取り消します。そのため、未使用だったコードは未使用のまま残ります。成功の応答には署名が必要です。`app/provider/provider.ts` はトランザクションの確定後に署名を作ります。そのため署名が失敗した場合、コードは使用済みのままです。
 
 userinfo エンドポイントへのリクエストに Bearer トークンがない場合、1回目の `decide` がステータス 401 の応答を返して処理は終わります。それ以外の場合、`app/provider/provider.ts` は Wasm の `decide` を2回呼び出し、次の手順を1つのトランザクションの中で実行します。
 
@@ -146,10 +164,13 @@ userinfo エンドポイントへのリクエストに Bearer トークンがな
 
 ## 依存の向き
 
-`demo/worker/` のコードの import は、次の3つの規則に従います。
+`demo/worker/` のコードの import は、次の4つの規則に従います。
 
 - `demo/worker/generated/` を import するのは `app/index.ts` だけである。
 - リポジトリのルートの `generated/typescript/` を import するのは `app/provider/domain/rules.ts` だけである。
 - `plugins/` は `app/` も2つの生成コードのディレクトリも import しない。
+- どのファイルも、リポジトリのルートの `plugins/typescript/contract/development.ts` を import しない。
 
 `demo/check-layout.sh` は、ビルド時にこれらの規則を検査します。コードがいずれかの規則に違反すると、ビルドは失敗します。
+
+`plugins/authorization-code.ts` と `app/` のファイルは、リポジトリのルートの `plugins/typescript/contract/` から保存の契約を import します。

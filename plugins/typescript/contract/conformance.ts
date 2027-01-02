@@ -1,5 +1,6 @@
 import { advance, Finding, LIMITS, Settled, type HostError, type Port, type Step } from "./flow.ts";
 import { exchange, exchangePort, issue } from "./host.ts";
+import { DEFAULT_RUNS, ITEM_NAMES, type ItemName } from "./items.ts";
 import { err, ok, type Result } from "./result.ts";
 import { judgeExchange, judgeIssue, type Binding, type Refusal } from "./rule-judge.ts";
 import {
@@ -77,7 +78,7 @@ export const InvalidOptions = {
 } as const;
 
 export type ReportItem = Readonly<{
-  name: string;
+  name: ItemName;
   runs: number;
   violations: readonly string[];
   violated: number;
@@ -87,12 +88,8 @@ export type ReportItem = Readonly<{
 export type Report = Readonly<{ items: readonly ReportItem[] }>;
 
 const CONNECTIONS = 8;
-const ISSUE_TRIALS = 200;
 const ISSUE_RETRIES = 5;
-const CONCURRENT_TRIALS = 200;
-const REPLAY_TRIALS = 500;
 const REPLAY_DELAY_MILLISECONDS = 4;
-const ROUNDS = 60;
 const STEPS = 30;
 const SEED = 0x4e495741;
 const ORDER_LIMIT = 10_000;
@@ -238,7 +235,7 @@ type Tally = Readonly<{
 }>;
 
 const Tally = {
-  open: (name: string): Tally => {
+  open: (name: ItemName): Tally => {
     let runs = 0;
     let violated = 0;
     let unsettled = 0;
@@ -557,7 +554,7 @@ const sequential: Check = async ({ connect, binding }, tally, options) => {
   const random = Random.seeded(SEED);
   const replies = new Set<Reply>();
   const events = new Set<string>();
-  for (let round = 0; round < (options.rounds ?? ROUNDS); round += 1) {
+  for (let round = 0; round < (options.rounds ?? DEFAULT_RUNS.sequential); round += 1) {
     const codeAt = (index: number) => codeOf(`sequential-${round}-code-${index}`);
     const tokenAt = (index: number) => tokenOf(`sequential-${round}-token-${index}`);
     const codes: [AuthorizationCode, ...AuthorizationCode[]] = [codeAt(0), codeAt(1), codeAt(2)];
@@ -628,7 +625,7 @@ const issueRepeated = async <Granted, Spent>(
 const concurrentIssue: Check = async ({ connect, binding }, tally, options) => {
   const pool = await openPool(connect);
   const [first] = pool;
-  for (let trial = 0; trial < (options.issueTrials ?? ISSUE_TRIALS); trial += 1) {
+  for (let trial = 0; trial < (options.issueTrials ?? DEFAULT_RUNS.concurrent_issue); trial += 1) {
     const label = `issue-${trial}`;
     const code = codeOf(`${label}-code`);
     const requests = pool.map(({ storage }, index) => ({
@@ -805,7 +802,7 @@ const race = async <Granted, Spent>(
 const concurrentExchange: Check = async ({ connect, binding }, tally, options) => {
   const pool = await openPool(connect);
   const [first] = pool;
-  for (let trial = 0; trial < (options.concurrentTrials ?? CONCURRENT_TRIALS); trial += 1) {
+  for (let trial = 0; trial < (options.concurrentTrials ?? DEFAULT_RUNS.concurrent_exchange); trial += 1) {
     tally.trial(await race(pool, first, binding, `concurrent-${trial}`, []));
   }
   tally.requireSettledTrial();
@@ -815,7 +812,7 @@ const replayDuringExchange: Check = async ({ connect, binding }, tally, options)
   const first = await connect();
   const pool = [first, await connect()];
   const random = Random.seeded(SEED);
-  for (let trial = 0; trial < (options.replayTrials ?? REPLAY_TRIALS); trial += 1) {
+  for (let trial = 0; trial < (options.replayTrials ?? DEFAULT_RUNS.replay_during_exchange); trial += 1) {
     const late = random.below(REPLAY_DELAY_MILLISECONDS);
     const delays = trial % 2 === 0 ? [0, late] : [late, 0];
     tally.trial(await race(pool, first, binding, `replay-${trial}`, delays));
@@ -912,26 +909,26 @@ const identifiers: Check = async ({ connect, binding }, tally) => {
   }
 };
 
-const CHECKS: readonly (readonly [string, Check])[] = [
-  ["operations", operations],
-  ["sequential", sequential],
-  ["concurrent_issue", concurrentIssue],
-  ["interleavings", interleavings],
-  ["concurrent_exchange", concurrentExchange],
-  ["replay_during_exchange", replayDuringExchange],
-  ["expiry_and_reread", expiryAndReread],
-  ["identifiers", identifiers],
-];
+const CHECKS: Readonly<Record<ItemName, Check>> = {
+  operations,
+  sequential,
+  concurrent_issue: concurrentIssue,
+  interleavings,
+  concurrent_exchange: concurrentExchange,
+  replay_during_exchange: replayDuringExchange,
+  expiry_and_reread: expiryAndReread,
+  identifiers,
+};
 
 export const passed = (report: Report): boolean =>
-  report.items.length === CHECKS.length &&
-  CHECKS.every(([name]) => report.items.filter((item) => item.name === name).length === 1) &&
+  report.items.length === ITEM_NAMES.length &&
+  ITEM_NAMES.every((name) => report.items.filter((item) => item.name === name).length === 1) &&
   report.items.every((item) => item.runs >= 1 && item.violated === 0);
 
 const OPTION_NAMES: readonly (keyof Options)[] = ["rounds", "issueTrials", "concurrentTrials", "replayTrials"];
 
 const runCheck = async <Granted, Spent>(
-  [name, check]: readonly [string, Check],
+  name: ItemName,
   subject: Subject<Granted, Spent>,
   options: Options,
 ): Promise<ReportItem> => {
@@ -943,7 +940,7 @@ const runCheck = async <Granted, Spent>(
     return connection;
   };
   try {
-    await check({ connect, binding: subject.binding }, tally, options);
+    await CHECKS[name]({ connect, binding: subject.binding }, tally, options);
   } catch (thrown) {
     tally.thrown(`threw ${String(thrown)}`);
   } finally {
@@ -968,6 +965,6 @@ export const conform = async <Granted, Spent>(
   });
   if (invalid.length > 0) return err(InvalidOptions.of(invalid));
   const items: ReportItem[] = [];
-  for (const check of CHECKS) items.push(await runCheck(check, subject, options));
+  for (const name of ITEM_NAMES) items.push(await runCheck(name, subject, options));
   return ok({ items });
 };
