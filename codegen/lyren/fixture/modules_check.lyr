@@ -1,0 +1,92 @@
+let env.core.(
+  effect.(attempt, diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  list,
+  list.(cons, list, nil),
+  host.(argument, exit, failure, print, print_error, reason, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.ids.(module_name)
+let env.modules.(
+  base_module, field_module, scanned_spec, spec_files, spec_module, spec_name,
+)
+let env.representation.(declared_representation)
+
+let named : str -> result module_name codegen_error / alloc, fail oom :=
+  | file -> (
+    let outcome := with attempt codegen_error
+      spec_name file;
+    outcome
+  )
+
+let scanned : module_name -> str -> result spec_module codegen_error / alloc, diverge, fail oom :=
+  | name source -> (
+    let outcome := with attempt codegen_error
+      scanned_spec name source;
+    outcome
+  )
+
+let entry_added : list string -> fs.file_type -> str -> list string / alloc, fail oom :=
+  | made _ name -> cons ("${name}", made)
+
+let modules_of : str -> list spec_module -> ref (list string) ->
+    result (list spec_module) string / alloc, diverge, fail oom, fs.read :=
+  | _ made nil -> ok (list.reverse made)
+  | directory made (cons (file, rest)) -> match named (string.view file) with
+    | err cause -> err "${error_text (ref cause)}"
+    | ok name -> (
+      let path := "${directory}/${file}";
+      match fs.read_to_string (ref path) with
+        | err cause -> err "cannot read ${path}: ${reason cause}"
+        | ok source -> match scanned name (string.view source) with
+          | err cause -> err "${error_text (ref cause)}"
+          | ok held   -> modules_of directory (cons (held, made)) rest
+    )
+
+let written : str -> ref (list spec_module) -> exit / alloc, diverge, fail oom, io :=
+  | command modules -> (
+    let output := match command with
+      | "fields" -> (
+        let declared := declared_representation ();
+        field_module modules (ref declared)
+      )
+      | _ -> base_module modules;
+    match print (ref output) with
+      | ok _  -> success
+      | err _ -> failure 1
+  )
+
+let refused : str -> exit / io :=
+  | message -> (
+    let _ := print_error "codegen: ${message}\n";
+    failure 1
+  )
+
+let run : str -> str -> exit / alloc, diverge, fail oom, fs.read, io :=
+  | command directory -> (
+    let path := "${directory}";
+    match fs.read_dir (ref path) with
+      | err cause -> (
+        let message := "cannot list ${directory}: ${reason cause}";
+        refused (string.view message)
+      )
+      | ok found -> (
+        let entries := fs.entries entry_added nil (ref found);
+        let files := spec_files entries;
+        match modules_of directory nil (ref files) with
+          | err message -> refused (string.view message)
+          | ok modules  -> written command (ref modules)
+      )
+  )
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom :=
+  | () -> match (argument 0, argument 1) with
+    | (some command, some directory) -> run (string.view command) (string.view directory)
+    | _                              -> refused "usage: modules_check fields|base SPEC"

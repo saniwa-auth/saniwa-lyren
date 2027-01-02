@@ -1,9 +1,463 @@
-let env.core.(text.(string))
-let env.std.(list.(list))
-let env.ids.(module_name)
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u8, u32),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(bytes, str, string),
+)
+let env.std.(
+  cmp.(ordering, words),
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.ids.(
+  copy_module_name, field_view, module_name, module_name_of, module_view, name_view, record_view,
+)
+let env.representation.(
+  field, field_type, named_field, number_field, record_representation, representation, table_field,
+)
 
 let {pub} spec_module := (
   name : module_name,
   names : list string,
   imports : list (module_name, list string),
 )
+
+let {pub} record_index := (
+  | record_index_of u32
+)
+
+let {pub} field_index := (
+  | field_index_of u32
+)
+
+let {pub} fields_name : () -> str :=
+  | () -> "representation_fields"
+
+let {pub} base_name : () -> str :=
+  | () -> "representation_base"
+
+let {pub} readback_name : () -> str :=
+  | () -> "readback"
+
+// JavaScript sorts by UTF-16 code units, which puts U+E000 to U+FFFF behind the higher code points.
+let utf16_rank : u8 -> u32 :=
+  | 238  -> 250
+  | 239  -> 251
+  | byte -> u32 byte
+
+let ordered_from : u32 -> bytes -> bytes -> ordering / diverge :=
+  | at left right when at < slice.len left && at < slice.len right -> (
+    let first  := utf16_rank left[at];
+    let second := utf16_rank right[at];
+    match decide_bool (first = second) with
+      | true  -> ordered_from (at + 1) left right
+      | false -> words first second
+  )
+  | _ left right -> words (slice.len left) (slice.len right)
+
+let {pub} js_order : ref string -> ref string -> ordering / diverge :=
+  | left right ->
+    ordered_from 0 (str.bytes (string.view left)) (str.bytes (string.view right))
+
+let repeated : ref string -> ref (list string) -> bool :=
+  | _ nil -> false
+  | name (cons (head, _)) -> text.equal (string.view name) (string.view head)
+
+// The generator runs out of stack on long lists if a choice like this stands in the recursion.
+let kept : string -> list string -> list string / alloc, fail oom :=
+  | name made -> match repeated (ref name) (ref made) with
+    | true  -> made
+    | false -> cons (name, made)
+
+let unique : list string -> list string -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> unique (kept head made) rest
+
+let {pub} sorted_unique : list string -> list string / alloc, diverge, fail oom :=
+  | names -> unique nil (list.sort js_order names)
+
+let {pub} import_line : str -> ref (list string) -> string :=
+  | held names -> (
+    let joined := text.join ", " names;
+    "let env.${held}.(\n  ${joined},\n)"
+  )
+
+let byte_at : u32 -> bytes -> u8 :=
+  | at data when at < slice.len data -> data[at]
+  | _ _ -> 0
+
+let rest_of : u32 -> str -> str :=
+  | at source -> match str.slice at (str.len source) source with
+    | ok rest -> rest
+    | err _   -> ""
+
+let head_of : u32 -> str -> str :=
+  | end source -> match str.slice 0 end source with
+    | ok head -> head
+    | err _   -> ""
+
+// These end a line for the multiline flag of a JavaScript regular expression.
+let break_at : u32 -> bytes -> u32 :=
+  | at data -> match byte_at at data with
+    | 10  -> 1
+    | 13  -> 1
+    | 226 -> (
+      match (byte_at (at + 1) data, byte_at (at + 2) data) with
+        | (128, 168) -> 3
+        | (128, 169) -> 3
+        | _          -> 0
+    )
+    | _ -> 0
+
+let next_line : u32 -> str -> u32 / diverge :=
+  | at source when at < str.len source -> (
+    match break_at at (str.bytes source) with
+      | 0     -> next_line (at + 1) source
+      | found -> at + found
+  )
+  | _ source -> str.len source
+
+let lower_case : u8 -> bool :=
+  | byte -> byte - 97 < 26
+
+let word_byte : u8 -> bool :=
+  | byte -> lower_case byte || byte - 48 < 10 || decide_bool (byte = 95)
+
+let module_byte : u8 -> bool :=
+  | byte -> word_byte byte || decide_bool (byte = 46)
+
+let run_end : (u8 -> bool) -> u32 -> bytes -> u32 / diverge :=
+  | test at data when at < slice.len data -> (
+    match test data[at] with
+      | true  -> run_end test (at + 1) data
+      | false -> at
+  )
+  | _ at _ -> at
+
+// String.prototype.trim removes more than the blanks of text.trim.
+let wide_blank : u8 -> u8 -> u32 :=
+  | 128 third when third - 128 < 11 -> 3
+  | 128 168                         -> 3
+  | 128 169                         -> 3
+  | 128 175                         -> 3
+  | 129 159                         -> 3
+  | _ _                             -> 0
+
+let blank_at : u32 -> bytes -> u32 :=
+  | at data -> (
+    let second := byte_at (at + 1) data;
+    let third  := byte_at (at + 2) data;
+    match byte_at at data with
+      | 32  -> 1
+      | 194 -> (
+        match second with
+          | 160 -> 2
+          | _   -> 0
+      )
+      | 225 -> (
+        match (second, third) with
+          | (154, 128) -> 3
+          | _          -> 0
+      )
+      | 226 -> wide_blank second third
+      | 227 -> (
+        match (second, third) with
+          | (128, 128) -> 3
+          | _          -> 0
+      )
+      | 239 -> (
+        match (second, third) with
+          | (187, 191) -> 3
+          | _          -> 0
+      )
+      | other when other - 9 < 5 -> 1
+      | _                        -> 0
+  )
+
+let blank_end : u32 -> bytes -> u32 / diverge :=
+  | at data -> match blank_at at data with
+    | 0     -> at
+    | width -> blank_end (at + width) data
+
+let content_end : u32 -> u32 -> bytes -> u32 / diverge :=
+  | at end data when at < slice.len data -> (
+    match blank_at at data with
+      | 0     -> content_end (at + 1) (at + 1) data
+      | width -> content_end (at + width) end data
+  )
+  | _ end _ -> end
+
+let trimmed : str -> str / diverge :=
+  | source -> (
+    let rest := rest_of (blank_end 0 (str.bytes source)) source;
+    head_of (content_end 0 0 (str.bytes rest)) rest
+  )
+
+let item_added : list string -> str -> list string / alloc, diverge, fail oom :=
+  | made part -> (
+    let item := trimmed part;
+    match str.len item with
+      | 0 -> made
+      | _ -> cons ("${item}", made)
+  )
+
+let items_of : str -> list string / alloc, diverge, fail oom :=
+  | source -> (
+    let made := text.split "," item_added nil source;
+    list.reverse made
+  )
+
+let declared_at : str -> option str / diverge :=
+  | line -> match text.drop_start "let {pub} " line with
+    | none       -> none
+    | some after -> (
+      let data := str.bytes after;
+      match lower_case (byte_at 0 data) with
+        | true  -> some (head_of (run_end word_byte 0 data) after)
+        | false -> none
+    )
+
+let import_at : str -> option (string, list string, u32) / alloc, diverge, fail oom :=
+  | line -> match text.drop_start "let env." line with
+    | none       -> none
+    | some after -> (
+      let data := str.bytes after;
+      let end  := run_end module_byte 0 data;
+      let shaped := 1 < end && lower_case (byte_at 0 data)
+        && decide_bool (byte_at (end - 1) data = 46) && decide_bool (byte_at end data = 40);
+      match shaped with
+        | true  -> listed_at end after
+        | false -> none
+    )
+
+let listed_at : u32 -> str -> option (string, list string, u32) / alloc, diverge, fail oom :=
+  | end after -> (
+    let opened := rest_of (end + 1) after;
+    match text.find ")" opened with
+      | none        -> none
+      | some closed -> (
+        let items := items_of (head_of closed opened);
+        let held := "${head_of (end - 1) after}";
+        some (held, items, 8 + end + 1 + closed + 1)
+      )
+  )
+
+let declared_from : u32 -> str -> list string -> list string / alloc, diverge, fail oom :=
+  | at source made when at < str.len source -> (
+    let next := match declared_at (rest_of at source) with
+      | some name -> cons ("${name}", made)
+      | none      -> made;
+    declared_from (next_line at source) source next
+  )
+  | _ _ made -> list.reverse made
+
+let holds : str -> ref (list (module_name, list string)) -> bool :=
+  | _ nil -> false
+  | wanted (cons ((held, _), rest)) -> match text.equal wanted (module_view held) with
+    | true  -> true
+    | false -> holds wanted rest
+
+let replaced : module_name -> list string -> list (module_name, list string) ->
+    list (module_name, list string) -> list (module_name, list string) / alloc, fail oom :=
+  | _ _ seen nil -> list.reverse seen
+  | name items seen (cons ((held, old), rest)) ->
+    match text.equal (module_view (ref name)) (module_view (ref held)) with
+      | true  -> list.append (cons ((held, items), rest)) (list.reverse seen)
+      | false -> replaced name items (cons ((held, old), seen)) rest
+
+// The list is newest first. As in Map, a repeated module keeps its place and takes the last list.
+let put : module_name -> list string -> list (module_name, list string) ->
+    list (module_name, list string) / alloc, fail oom :=
+  | name items made -> (
+    let found := holds (module_view (ref name)) (ref made);
+    match found with
+      | true  -> replaced name items nil made
+      | false -> cons ((name, items), made)
+  )
+
+let imports_from : u32 -> str -> list (module_name, list string) ->
+    list (module_name, list string) / alloc, diverge, fail oom :=
+  | at source made when at < str.len source -> (
+    match import_at (rest_of at source) with
+      | none -> imports_from (next_line at source) source made
+      | some (held, items, length) -> (
+        let next := put (module_name_of held) items made;
+        imports_from (next_line (at + length) source) source next
+      )
+  )
+  | _ _ made -> list.reverse made
+
+let is_spec : ref string -> bool :=
+  | file -> text.ends ".lyr" (string.view file)
+
+// Sorted with the extension, as codegen/modules.ts sorts the file names.
+let {pub} spec_files : list string -> list string / alloc, diverge, fail oom :=
+  | entries -> list.sort js_order (list.filter is_spec entries)
+
+let taken : str -> module_name / alloc, fail oom, fail codegen_error :=
+  | name -> (
+    let message := "module name \"${name}\" is used by the generator";
+    fail (codegen_error_of message)
+  )
+
+let unreserved : str -> module_name / alloc, fail oom, fail codegen_error :=
+  | "representation_fields" -> taken "representation_fields"
+  | "representation_base"   -> taken "representation_base"
+  | "readback"              -> taken "readback"
+  | name                    -> module_name_of "${name}"
+
+let {pub} spec_name : str -> module_name / alloc, fail oom, fail codegen_error :=
+  | file -> match text.drop_end ".lyr" file with
+    | some name -> unreserved name
+    | none      -> (
+      let message := "file \"${file}\" is not a module";
+      fail (codegen_error_of message)
+    )
+
+let {pub} scanned_spec : module_name -> str ->
+    spec_module / alloc, diverge, fail oom, fail codegen_error :=
+  | name source -> (
+    let names := declared_from 0 source nil;
+    match list.size (ref names) with
+      | 0 -> (
+        let message := "module \"${module_view (ref name)}\" declares no public name";
+        fail (codegen_error_of message)
+      )
+      | _ -> (
+        let imports := imports_from 0 source nil;
+        spec_module (name := name, names := names, imports := imports,)
+      )
+  )
+
+let local : str -> ref (list spec_module) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (module_view (ref head.name)) with
+    | true  -> true
+    | false -> local wanted rest
+
+let prepended : list string -> ref string -> list string / alloc, fail oom :=
+  | made name -> cons ("${name}", made)
+
+let joined_to : ref module_name -> ref (list string) -> list (module_name, list string) ->
+    list (module_name, list string) -> list (module_name, list string) / alloc, fail oom :=
+  | _ _ seen nil -> list.reverse seen
+  | key names seen (cons ((held, known), rest)) ->
+    match text.equal (module_view key) (module_view (ref held)) with
+      | true -> (
+        let joined := list.look prepended known names;
+        list.append (cons ((held, joined), rest)) (list.reverse seen)
+      )
+      | false -> joined_to key names (cons ((held, known), seen)) rest
+
+let extended : ref module_name -> ref (list string) -> list (module_name, list string) ->
+    list (module_name, list string) / alloc, fail oom :=
+  | key names made -> (
+    let found := holds (module_view key) (ref made);
+    match found with
+      | true -> joined_to key names nil made
+      | false -> (
+        let copied := list.look prepended nil names;
+        cons ((copy_module_name key, copied), made)
+      )
+  )
+
+let added_one : ref (list spec_module) -> ref module_name -> ref (list string) ->
+    list (module_name, list string) -> list (module_name, list string) / alloc, fail oom :=
+  | modules held names made -> match local (module_view held) modules with
+    | true  -> made
+    | false -> extended held names made
+
+let added : ref (list spec_module) -> list (module_name, list string) ->
+    ref (list (module_name, list string)) ->
+    list (module_name, list string) / alloc, fail oom :=
+  | _ made nil -> made
+  | modules made (cons ((held, names), rest)) ->
+    added modules (added_one modules held names made) rest
+
+let merged_into : ref (list spec_module) -> list (module_name, list string) ->
+    ref (list spec_module) -> list (module_name, list string) / alloc, fail oom :=
+  | _ made nil -> made
+  | modules made (cons (head, rest)) ->
+    merged_into modules (added modules made (ref head.imports)) rest
+
+let standard_line : ref module_name -> ref (list string) ->
+    string / alloc, diverge, fail oom :=
+  | held names -> (
+    let sorted := sorted_unique (list.look prepended nil names);
+    import_line (module_view held) (ref sorted)
+  )
+
+let standard_lines : list string -> ref (list (module_name, list string)) ->
+    list string / alloc, diverge, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons ((held, names), rest)) ->
+    standard_lines (cons (standard_line held names, made)) rest
+
+let {pub} base_module : ref (list spec_module) -> string / alloc, diverge, fail oom :=
+  | modules -> (
+    let known := cons ("${"nat"}", nil);
+    let first := cons ((module_name_of "${"core.num"}", known), nil);
+    let merged := list.reverse (merged_into modules first modules);
+    let lines := standard_lines nil (ref merged);
+    let joined := text.join "\n" (ref lines);
+    "${joined}\n"
+  )
+
+let {pub} accessor_name : record_index -> field_index -> string :=
+  | (record_index_of held) (field_index_of position) ->
+    "representation_field_${held}_${position}"
+
+let field_source : ref field_type -> string :=
+  | (number_field _)          -> "${"nat"}"
+  | (named_field name)        -> "${name_view name}"
+  | (table_field (_, value)) -> "nat -> ${name_view value}"
+
+let module_lines : list string -> ref (list spec_module) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let line := import_line (module_view (ref head.name)) (ref head.names);
+    module_lines (cons (line, made)) rest
+  )
+
+let accessor_line : record_index -> field_index -> ref record_representation -> ref field ->
+    string / alloc, fail oom :=
+  | held position owner member -> (
+    let name    := accessor_name held position;
+    let written := field_source (ref member.type);
+    let head := "let {pub} ${name} : ${record_view (ref owner.name)} -> ${written}";
+    "${head} := | r -> r.${field_view (ref member.name)}"
+  )
+
+let field_lines : u32 -> ref record_representation -> u32 -> list string -> ref (list field) ->
+    list string / alloc, fail oom :=
+  | _ _ _ made nil -> made
+  | index owner position made (cons (head, rest)) -> (
+    let line := accessor_line (record_index_of index) (field_index_of position) owner head;
+    field_lines index owner (position + 1) (cons (line, made)) rest
+  )
+
+let record_lines : u32 -> list string -> ref (list record_representation) ->
+    list string / alloc, fail oom :=
+  | _ made nil -> made
+  | index made (cons (head, rest)) -> (
+    let next := field_lines index head 0 made (ref head.fields);
+    record_lines (index + 1) next rest
+  )
+
+let {pub} field_module : ref (list spec_module) -> ref representation ->
+    string / alloc, fail oom :=
+  | modules declared -> (
+    let first   := cons ("${"let env.core.num.(nat)"}", nil);
+    let headed  := module_lines first modules;
+    let written := record_lines 0 headed (ref declared.records);
+    let lines   := list.reverse written;
+    let joined  := text.join "\n" (ref lines);
+    "${joined}\n"
+  )
