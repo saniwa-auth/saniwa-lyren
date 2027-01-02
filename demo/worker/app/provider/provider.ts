@@ -1,4 +1,4 @@
-import { authorizationCodeExchange, authorizationCodeWrite } from "./authorization-code.ts";
+import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations } from "./authorization-code.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -12,6 +12,7 @@ import { rateKey, siteKey } from "../rate.ts";
 export type Host = {
   readonly core: Core;
   readonly sql: Sql;
+  readonly codes: CodeOperations;
   readonly setup: Setup;
   readonly issuer: string;
   readonly now: () => number;
@@ -133,24 +134,15 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           },
         }) as Decision;
       const made = judge({});
+      const context = { sql: host.sql, limits: host.maximumRows, now, source: site };
       if ("exchange" in made.result) {
-        const { ruled, writes } = authorizationCodeExchange(
-          host.sql,
-          made.result.exchange,
-          digests[1],
-          fresh[0]?.digest,
-          now,
-        );
+        const ruled = exchangeAuthorizationCode(host.codes, context, made.result.exchange, digests[1], fresh[0]?.digest);
         const answered = judge({ ruled }).result;
         if (ruled.reply === "accepted" && !("sign" in answered)) throw new Error("the exchange cannot be answered");
-        applyWrites(host.sql, writes, host.maximumRows, now, site);
         return answered;
       }
-      const writes =
-        made.issue === undefined
-          ? made.writes
-          : [authorizationCodeWrite(host.sql, made.issue, fresh[0]?.digest, now), ...made.writes];
-      applyWrites(host.sql, writes, host.maximumRows, now, site);
+      if (made.issue !== undefined) issueAuthorizationCode(host.codes, context, made.issue, fresh[0]?.digest);
+      applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return made.result;
     });
 

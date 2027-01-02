@@ -1,0 +1,11 @@
+--- a/demo/worker/app/provider/code-storage.ts
++++ b/demo/worker/app/provider/code-storage.ts
+@@ -15,7 +15,7 @@
+   },
+ 
+   unusedRow: (code) => {
+-    const row = Code.row(code);
++    const row = { ...Code.row(code), expires_at: 100 };
+     return { value: row, expiresAt: row.expires_at };
+   },
+ 
