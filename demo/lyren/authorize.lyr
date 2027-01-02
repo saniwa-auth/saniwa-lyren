@@ -1,5 +1,5 @@
 let env.core.(
-  bool.(bool, decide_bool, false, true),
+  bool.(bool, false, true),
   effect.(fail, state),
   failure.(oom),
   mem.(alloc, ref),
@@ -65,15 +65,6 @@ let entrance := (
   | at_consent (subject, instant, option subject)
 )
 
-let is_only : str -> str -> ref (list (string, string)) -> bool / alloc, fail oom :=
-  | name expected pairs -> match form.count name pairs with
-    | 1 -> matches expected (form.value_of name pairs)
-    | _ -> false
-
-let matches : str -> option string -> bool :=
-  | _ none                -> false
-  | expected (some value) -> decide_bool (string.view value = expected)
-
 let echoed : ref (list (string, string)) -> option client_state / alloc, fail oom :=
   | pairs -> match form.count "state" pairs with
     | 1 -> state_of (form.value_of "state" pairs)
@@ -90,22 +81,22 @@ let {pub} authorize :
     let locales := form.value_of "ui_locales" pairs;
     let header  := accept_of input;
     let shown   := locale.chosen (ref locales) (ref header);
-    match is_only "client_id" registry.client_name pairs with
-      | false -> unchanged (error_page shown (words.unregistered_client (ref shown)))
-      | true  -> (
-        let registered := registry.redirect_uri issuer;
-        match is_only "redirect_uri" (string.view registered) pairs with
-          | false ->
-            unchanged (error_page shown (words.unregistered_redirect (ref shown)))
-          | true  -> (
-            let state := echoed pairs;
-            match flaw pairs with
-              | some error ->
-                unchanged (returned "error" (string.view error) (ref state) issuer nil)
-              | none ->
-                hinted_request pairs state cookie issuer shown now input
-          )
-      )
+    match wire.string_of "request_check" input with
+      | none -> broken ()
+      | some checked -> match string.view checked with
+        | "client_refused" ->
+          unchanged (error_page shown (words.unregistered_client (ref shown)))
+        | "redirect_refused" ->
+          unchanged (error_page shown (words.unregistered_redirect (ref shown)))
+        | "may_redirect" -> (
+          let state := echoed pairs;
+          match flaw pairs with
+            | some error ->
+              unchanged (returned "error" (string.view error) (ref state) issuer nil)
+            | none ->
+              hinted_request pairs state cookie issuer shown now input
+        )
+        | _ -> broken ()
   )
 
 let flaw : ref (list (string, string)) -> option string / alloc, fail oom :=

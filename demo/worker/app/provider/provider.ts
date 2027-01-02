@@ -1,5 +1,6 @@
 import { accessTokenReply } from "./access-token.ts";
 import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations } from "./authorization-code.ts";
+import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -32,6 +33,7 @@ type Plan = {
   readonly digests: readonly string[];
   readonly lookups: readonly Lookup[];
   readonly verify?: string;
+  readonly authorization?: unknown;
   readonly password?: {
     readonly value: string;
     readonly salt: string;
@@ -122,6 +124,8 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     source,
   };
   const plan = host.core("plan", asked) as Plan;
+  const requestCheck =
+    plan.authorization === undefined ? undefined : authorizationRequestCheck(plan.authorization, host.issuer);
   const digests = await Promise.all(plan.digests.map(sha256));
   const fresh = await Promise.all(
     [randomValue(), randomValue(), randomValue()].map(async (value) => ({ value, digest: await sha256(value) })),
@@ -141,6 +145,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           digests,
           rows,
           hint_signed: hintSigned,
+          request_check: requestCheck,
           ...verified,
           ...ruled,
           env: {

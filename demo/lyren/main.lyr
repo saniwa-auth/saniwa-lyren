@@ -402,6 +402,27 @@ let authorization_plan :
       )
     )
 
+let parameter_kind : str -> json / alloc, fail oom :=
+  | kind -> members (cons (wire.field "kind" kind, nil))
+
+let parameter_fact : str -> ref (list (string, string)) -> json / alloc, fail oom :=
+  | name pairs -> match form.count name pairs with
+    | 0 -> parameter_kind "missing"
+    | 1 -> match form.value_of name pairs with
+      | none       -> parameter_kind "missing"
+      | some value ->
+        members (cons (wire.field "kind" "sent", cons (("value", text value), nil)))
+    | _ -> parameter_kind "repeated"
+
+let requested_facts : ref (list (string, string)) -> json / alloc, fail oom :=
+  | pairs ->
+    members (
+      cons (
+        ("client_id", parameter_fact "client_id" pairs),
+        cons (("redirect_uri", parameter_fact "redirect_uri" pairs), nil)
+      )
+    )
+
 let hint_in :
   ref (option (list (string, string))) -> list (string, json) / alloc, fail oom :=
   | none         -> nil
@@ -414,7 +435,10 @@ let optional_word : option string -> list json / alloc, fail oom :=
 let planned : intent -> json / alloc, fail oom :=
   | (start_request (pairs, held)) ->
     authorization_plan (
-      verification (form.value_of "id_token_hint" (ref pairs))
+      cons (
+        ("authorization", requested_facts (ref pairs)),
+        verification (form.value_of "id_token_hint" (ref pairs))
+      )
     ) held
   | (choose given) -> sign_in_plan (ref given)
   | (answer (id, _, browser, _, held)) -> after_request id browser held

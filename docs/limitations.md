@@ -62,7 +62,8 @@ The project also does not verify the string comparisons of the host.
 - A kind is declared once for each field name. A field of a new record that has an existing name therefore gets that kind automatically. A number with another meaning needs another name.
 - The automatic representative inputs contain every pair of the chosen argument values. They do not guarantee finding an error that appears only when three or more conditions hold together. If an entry of a table has two or more times, the inputs do not guarantee an entry for which only one of them has passed.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
-- The demo does not use `judge_client`, `judge_uri` or `check_request` yet. It checks `client_id` and `redirect_uri` of an authorization request with hand-written code, and no check compares this code with `spec/`.
+- The demo uses `check_request` to check `client_id` and `redirect_uri` of an authorization request. The code that extracts the facts from the request and the code that compares the URIs are hand-written. No check compares this code with `spec/`.
+- The demo does not use `judge_client` or `judge_uri`, so it does not judge the registration of its client with the rules. The rules refuse an `http` redirect URI of a web application. Such a judgement would therefore make the development environment at `http://localhost` unusable.
 
 The following documents describe the limitations of their own subjects:
 
