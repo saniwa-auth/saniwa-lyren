@@ -4,26 +4,31 @@ English | [日本語](ja/demo.md)
 
 ## Overview
 
-The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The demo is for evaluation. You cannot use it for production authentication. The rules of the provider are hand-written Lyren in `demo/lyren/`. The build compiles these files to Wasm. For the issue and the exchange of an authorization code, the provider uses TypeScript that is generated from `spec/` to judge the request and to update the state. The provider also uses this TypeScript to revoke a token when a client presents a used code again. At the userinfo endpoint, the provider uses this TypeScript to judge whether to accept an access token.
+The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The demo is for evaluation. You cannot use it for production authentication. The rules of the provider are hand-written Lyren in `demo/lyren/`. The build compiles these files to Wasm. For the issue and the exchange of an authorization code, the provider uses TypeScript that is generated from `spec/` to judge the request and to update the state. The provider also uses this TypeScript to revoke a token when a client presents a used code again. At the userinfo endpoint, the provider uses this TypeScript to judge whether to accept an access token. For an authorization request, the provider uses this TypeScript to check `client_id` and `redirect_uri`.
 
 ## Scope of verification
 
 For the issue and the exchange of an authorization code, the demo uses `rule` and `apply` of `generated/typescript/exchange.ts` to judge the request and to update the state. These two functions also judge the revocation of a token when a client presents a used code again. The Wasm module does not contain the exchange rules. For an exchange, the Wasm module checks the form of the token request, judges the client authentication and checks the sign-in session of the code. The Wasm module also builds the response from the reply of `rule`. The demo does not use the generated Rust.
 
+For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
+
 At the userinfo endpoint, the demo uses `judgeAccess` of `generated/typescript/exchange.ts` to judge whether to accept an access token. `judgeAccess` accepts a token only when the token is not revoked, the current time is before the expiry time of the token and the session of the token is ongoing. The rules in `spec/` do not handle users. The Wasm module therefore compares the user of the token with the user of the session in hand-written Lyren. The demo does not use `grantAccess` or `applyGrant`. Hand-written code still computes the expiry time of a token and writes the token row.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare the state transitions `rule` and `apply` and the function `judgeAccess` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare the state transitions `rule` and `apply` and the function `judgeAccess` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
-No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. Paths that start with `app/` or `plugins/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
+No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the rest of the authorization request, login, consent, sessions, the ID token, logout and other processing. Paths that start with `app/` or `plugins/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
 
 - passing the code, the time and the new token to the generated functions, and applying the writes: `app/provider/provider.ts`, `app/provider/authorization-code.ts` and `plugins/authorization-code.ts`
 - building the inputs of `rule`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts` and `app/provider/domain/token.ts`
 - comparing `redirect_uri` and `code_verifier`: `app/provider/domain/redemption.ts`
 - restoring a code or a token from a row and converting it to a row: `app/provider/domain/code.ts`, `app/provider/domain/token.ts`, `app/provider/code-storage.ts` and `plugins/authorization-code.ts`
-- the OAuth version, the client kind and the lifetimes of a code and a token that are registered for the demo client: `app/provider/domain/registration.ts`
-- the identifier and the `redirect_uri` of the demo client: `demo/lyren/registry.lyr`
+- extracting `client_id` and `redirect_uri` of an authorization request as facts: `demo/lyren/main.lyr`
+- comparing these facts with the registered values and converting them into the input of `checkRequest`: `app/provider/authorization-request.ts` and `app/provider/domain/authorization-request.ts`
+- passing the result of `checkRequest` to `decide` and branching on the result: `app/provider/provider.ts` and `demo/lyren/authorize.lyr`
+- the application type, the OAuth version, the client kind and the lifetimes of a code and a token that are registered for the demo client: `app/provider/domain/registration.ts`
+- the identifier and the `redirect_uri` of the demo client, which are recorded in two places: `demo/lyren/registry.lyr` and `app/provider/domain/registration.ts`
 - judging the client authentication: `demo/lyren/main.lyr`
 - the condition that rejects a code whose session has ended: `demo/lyren/main.lyr` and `app/provider/domain/redemption.ts`
 - passing the rows and the time of a userinfo request to the function that calls `judgeAccess`: `app/provider/provider.ts` and `app/provider/access-token.ts`
@@ -61,19 +66,20 @@ The demo has generated code in two places: `demo/worker/generated/` and `generat
 
 ```
 demo/worker/
-├── generated/                     build output
-├── plugins/                       hand-written TypeScript for storage and cryptography
-├── app/                           the rest of the hand-written TypeScript
-│   ├── index.ts                   entry point
-│   ├── provider/                  calls to Wasm, issue and exchange of codes, userinfo
-│   │   ├── access-token.ts        judgement of access tokens
-│   │   ├── authorization-code.ts  judgements passed to the storage contract
-│   │   ├── code-storage.ts        conversion between codes and rows
-│   │   └── domain/                judgement of issue, exchange and access, update of the state
-│   └── client/                    demo client
-├── public/                        static files
-├── cloudflare.d.ts                type declarations
-└── wrangler.jsonc                 Cloudflare Workers settings
+├── generated/                        build output
+├── plugins/                          hand-written TypeScript for storage and cryptography
+├── app/                              the rest of the hand-written TypeScript
+│   ├── index.ts                      entry point
+│   ├── provider/                     calls to Wasm, authorization requests, issue and exchange of codes, userinfo
+│   │   ├── access-token.ts           judgement of access tokens
+│   │   ├── authorization-code.ts     judgements passed to the storage contract
+│   │   ├── authorization-request.ts  check of client_id and redirect_uri
+│   │   ├── code-storage.ts           conversion between codes and rows
+│   │   └── domain/                   judgement of authorization requests, issue, exchange and access, update of the state
+│   └── client/                       demo client
+├── public/                           static files
+├── cloudflare.d.ts                   type declarations
+└── wrangler.jsonc                    Cloudflare Workers settings
 ```
 
 ### Generated code
@@ -103,13 +109,15 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
 - `provider/`: calls Wasm and passes work to the plugins
 - `provider/access-token.ts`: passes the rows of an access token and its session to `domain/access.ts` and returns the reply. It returns `invalid_token` for a token row that cannot be read
 - `provider/authorization-code.ts`: passes the judgements of the issue and the exchange to the storage contract. The judgement of an issue uses the `issue` value that Wasm returns. The judgement of an exchange reads the rows of the tokens
+- `provider/authorization-request.ts`: passes the facts that `plan` returns as `authorization` and the issuer to `domain/authorization-request.ts` and returns the result of `checkRequest`. It throws an error for facts that cannot be read
 - `provider/code-storage.ts`: converts between codes or tokens and rows, and creates the storage plugin from `plugins/authorization-code.ts`
-- `provider/domain/`: judges the issue and the exchange of a code, updates the state and judges whether to accept an access token
+- `provider/domain/`: checks `client_id` and `redirect_uri` of an authorization request, judges the issue and the exchange of a code, updates the state and judges whether to accept an access token
   - `rules.ts`: re-exports the generated TypeScript
+  - `authorization-request.ts`: reads the facts about an authorization request, compares them with the registered values and calls `checkRequest`
   - `access.ts`: converts the rows of an access token and a session into the state of the rules and calls `judgeAccess`
   - `issuance.ts`: checks the values in `issue` and calls `rule` and `apply`
   - `redemption.ts`: checks the facts about an exchange, compares `redirect_uri` and `code_verifier`, calls `rule` and `apply`, and rejects a code whose session has ended
-  - `registration.ts`: defines the OAuth version and the client kind of the demo client and the lifetimes of a code and a token
+  - `registration.ts`: defines the identifier, the application type, the redirect URI, the OAuth version and the client kind of the demo client and the lifetimes of a code and a token
   - `code.ts`: restores a code from a row, builds the state that `rule` receives and converts a code to a row
   - `token.ts`: restores a token from a row, adds it to the state that `rule` and `judgeAccess` receive and converts a token to a row
   - `brand.ts`: defines the types of the values and the functions that check them
@@ -134,9 +142,9 @@ These directories are outside `demo/worker/` and contain the code for the verifi
 ## How the provider handles a request
 
 1. `app/index.ts` receives the request. `enter` in `app/entry.ts` applies the rate limit and uses the path to choose between the client and the provider. For the provider, the `Provider` Durable Object in `app/index.ts` calls `handle` in `app/provider/provider.ts`.
-2. `app/provider/provider.ts` calls `plan` of the Wasm module. `plan` returns the strings to hash and the rows to read. When needed, `plan` also returns a token whose signature must be verified and the data for password verification.
+2. `app/provider/provider.ts` calls `plan` of the Wasm module. `plan` returns the strings to hash and the rows to read. When needed, `plan` also returns a token whose signature must be verified and the data for password verification. For an authorization request, `plan` also returns facts about `client_id` and `redirect_uri` as `authorization`. Each fact says that the parameter is missing or repeated, or it holds the sent value. A parameter that is sent once with an empty value counts as missing. `app/provider/provider.ts` passes `authorization` to `app/provider/authorization-request.ts`, which returns the result of `checkRequest`.
 3. `app/provider/provider.ts` uses `plugins/crypto.ts` to compute the hashes, generate random values and verify the signature.
-4. In one transaction, `app/provider/provider.ts` reads the rows with `plugins/store.ts` and calls `decide` of the Wasm module. `decide` determines the writes and the result. `app/provider/provider.ts` applies the writes with `plugins/store.ts` in the same transaction. For an exchange of an authorization code, TypeScript determines the writes instead, as described below. For the userinfo endpoint, TypeScript judges whether to accept the access token, as described below.
+4. In one transaction, `app/provider/provider.ts` reads the rows with `plugins/store.ts` and calls `decide` of the Wasm module. `decide` determines the writes and the result. `app/provider/provider.ts` applies the writes with `plugins/store.ts` in the same transaction. For an exchange of an authorization code, TypeScript determines the writes instead, as described below. For the userinfo endpoint, TypeScript judges whether to accept the access token, as described below. For an authorization request, `decide` receives the result of `checkRequest` as `request_check`. `demo/lyren/authorize.lyr` returns a refusal page for `client_refused` and `redirect_refused`, and continues the processing for `may_redirect`. It returns status 500 if `request_check` is missing or unknown.
 5. If the result requires a signature, `app/provider/provider.ts` creates the signature with `plugins/crypto.ts` and passes it to `complete` of the Wasm module. `complete` builds the response. Otherwise, the result of `decide` is the response.
 
 When the provider issues a code, the `decide` function of Wasm returns the values that the issue needs as `issue`. In the same transaction, `app/provider/provider.ts` passes `issue` to `app/provider/authorization-code.ts`. That file calls `issue` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement uses `app/provider/domain/issuance.ts` to call `rule` and `apply` of the generated code. The contract then saves the code row with the plugin. The plugin writes the code row before `app/provider/provider.ts` applies the writes of `decide`.
