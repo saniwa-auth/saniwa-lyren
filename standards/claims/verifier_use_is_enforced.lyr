@@ -1,0 +1,49 @@
+let env.core.universe.(type)
+let env.redemption.(no_verifier, verifier_differs, with_challenge)
+let env.model.(grant, presentation)
+let env.history.(world)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(
+  owner_missing_verifier_changes_nothing, owner_wrong_verifier_changes_nothing,
+)
+let env.refusals.(unchanged_is_not_accepted)
+let env.vocabulary.(changes_nothing, code_was_issued_as, never, not_accepted)
+
+let {pub} refused : world -> presentation -> type 0 :=
+  | w p -> (unchanged : changes_nothing w p, rejected : not_accepted w p)
+
+let {pub} verifier_use_is_enforced_claim : type 0 := (
+  omitted_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.challenge = with_challenge -> p.verifier = no_verifier ->
+      refused w p,
+  differing_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.challenge = with_challenge -> p.verifier = verifier_differs ->
+      refused w p
+)
+
+let {pub} verifier_use_is_enforced_evidence : verifier_use_is_enforced_claim := (
+  omitted_verifier := | w p g issued challenged missing ->
+    (| (same : changes_nothing w p) ->
+      (unchanged := same, rejected := unchanged_is_not_accepted w p same)
+    ) (
+      owner_or_stranger p g (changes_nothing w p) (
+        | (own : p.client = g.client) ->
+          owner_missing_verifier_changes_nothing w p g issued own challenged missing
+      ) (
+        | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+      )
+    ),
+  differing_verifier := | w p g issued challenged differs ->
+    (| (same : changes_nothing w p) ->
+      (unchanged := same, rejected := unchanged_is_not_accepted w p same)
+    ) (
+      owner_or_stranger p g (changes_nothing w p) (
+        | (own : p.client = g.client) ->
+          owner_wrong_verifier_changes_nothing w p g issued own differs
+      ) (
+        | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+      )
+    )
+)

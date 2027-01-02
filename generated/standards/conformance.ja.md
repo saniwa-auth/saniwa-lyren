@@ -539,6 +539,151 @@
 
 残る部分: 定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。
 
+## RFC 9700
+
+- 題名: Best Current Practice for OAuth 2.0 Security
+- 版: RFC 9700, 2025-01
+- 成熟度: 公開済み
+- URL: <https://www.rfc-editor.org/rfc/rfc9700>
+
+### 2.1 節 MUST: `redirect_uri_is_compared_exactly`
+
+> When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前に、この URI と登録済みの URI を文字列として比較する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。
+
+### 2.1.1 節 MUST: `public_client_uses_pkce`
+
+> Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: Public clients MUST use PKCE [RFC7636] to this end, as motivated in Section 4.5.3.1.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。規則は、`code_challenge` のない公開クライアントにはコードを発行しません。このエラーは `missing_challenge_error` で宣言しています。
+
+### 2.1.1 節 SHOULD: `confidential_client_uses_pkce`
+
+> Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: For confidential clients, the use of PKCE [RFC7636] is RECOMMENDED, as it provides strong protection against misuse and injection of authorization codes as described in Section 4.5.3.1.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。OAuth 2.0 では、認可リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。OAuth 2.1 では、規則は `code_challenge` を必須にします。
+
+### 2.1.1 節 MUST: `pkce_is_supported`
+
+> Authorization servers MUST support PKCE [RFC7636].
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`pkce_is_supported.lyr`](../../standards/claims/pkce_is_supported.lyr)
+
+引用した定理:
+
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+
+残る部分: 定理が示すのは3つの例で、すべての状態ではありません。機密クライアントと公開クライアントは、一致する `code_verifier` で交換できます。`code_verifier` のない交換は拒否されます。規則は `code_challenge` と `code_challenge_method` と `code_verifier` を受け取りません。ホストは、値を保存し、方式を適用して比較し、比較の結果を規則に渡す必要があります。
+
+### 2.1.1 節 MUST: `verifier_use_is_enforced`
+
+> If a client sends a valid PKCE code_challenge parameter in the authorization request, the authorization server MUST enforce the correct usage of code_verifier at the token endpoint.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`verifier_use_is_enforced.lyr`](../../standards/claims/verifier_use_is_enforced.lyr)
+
+引用した定理:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+
+残る部分: 定理は、`code_challenge` のあるコードについて、`code_verifier` がないか一致しないリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、どの定理も示していません。ホストは、`code_challenge` が有効であることを確認し、値を比較して、結果を規則に渡す必要があります。
+
+### 2.1.1 節 MUST: `pkce_downgrade_is_rejected`
+
+> Authorization servers MUST mitigate PKCE downgrade attacks by ensuring that a token request containing a code_verifier parameter is accepted only if a code_challenge parameter was present in the authorization request; see Section 4.8.2 for details.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`pkce_downgrade_is_rejected.lyr`](../../standards/claims/pkce_downgrade_is_rejected.lyr)
+
+引用した定理:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`oauth_2_0_accepts_nonce_instead_of_pkce`](../../proofs/examples.lyr)
+
+残る部分: 定理は、`code_challenge` のないコードについて、`code_verifier` を含むリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのリクエストについてはどの定理も示していません。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。
+
+### 2.1.1 節 MUST: `pkce_support_is_detectable`
+
+> Authorization servers MUST provide a way to detect their support for PKCE.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はメタデータを公開しません。ホストは、認可サーバーのメタデータで `code_challenge_methods_supported` を公開するなど、対応を検出する手段を提供する必要があります。
+
+### 2.5 節 SHOULD: `client_authentication_is_enforced`
+
+> Authorization servers SHOULD enforce client authentication if it is feasible, in the particular deployment, to establish a process for issuance/registration of credentials for clients and ensuring the confidentiality of those credentials.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`client_authentication_is_enforced.lyr`](../../standards/claims/client_authentication_is_enforced.lyr)
+
+引用した定理:
+
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+残る部分: 定理は、規則が認証の失敗を拒否することと、機密クライアントのコードを認証情報のないリクエストでは交換しないことを示します。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントを `confidential` として渡し、認証情報を検証して、結果を規則に渡す必要があります。
+
+### 2.6 節 MUST NOT: `authorization_response_is_encrypted`
+
+> Authorization responses MUST NOT be transmitted over unencrypted network connections.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は通信を扱わず、認可レスポンスも組み立てません。ホストは、認可コードを含むレスポンスを暗号化した接続で送る必要があります。ループバックインターフェースの例外は `http_redirect_uri_is_not_allowed` で宣言しています。
+
+### 2.6 節 MUST NOT: `http_redirect_uri_is_not_allowed`
+
+> To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、クライアントの登録時と認可リクエストの処理時に、`http` の URI を拒否する必要があります。ループバックインターフェースを使うネイティブアプリは例外です。
+
+### 4.1.3 節 MUST: `native_app_localhost_port_may_vary`
+
+> The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリの localhost の URI を登録済みの URI と比較するときに、ポート番号を無視する必要があります。
+
 ## OAuth 2.1 の草案
 
 - 題名: The OAuth 2.1 Authorization Framework

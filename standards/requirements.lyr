@@ -1,7 +1,7 @@
 let env.core.mem.(ref)
 let env.std.slice
 let env.ids
-let env.ids.(document_id, oauth21_draft, requirement_id, rfc6749, rfc7636)
+let env.ids.(document_id, oauth21_draft, requirement_id, rfc6749, rfc7636, rfc9700)
 let env.types.(
   both_versions, host_duty, may, must, must_not, not_applicable, only_2_0, only_2_1, partly,
   requirement, should, should_not, treatment, unaddressed, unstated,
@@ -68,6 +68,23 @@ let rfc7636_sections_4_4_to_4_6 := [
   ids.matching_verifier_continues,
 ]
 
+let rfc9700_sections_2_1_and_2_1_1 := [
+  ids.redirect_uri_is_compared_exactly,
+  ids.public_client_uses_pkce,
+  ids.confidential_client_uses_pkce,
+  ids.pkce_is_supported,
+  ids.verifier_use_is_enforced,
+  ids.pkce_downgrade_is_rejected,
+  ids.pkce_support_is_detectable,
+]
+
+let rfc9700_sections_2_5_to_4_1_3 := [
+  ids.client_authentication_is_enforced,
+  ids.authorization_response_is_encrypted,
+  ids.http_redirect_uri_is_not_allowed,
+  ids.native_app_localhost_port_may_vary,
+]
+
 let oauth21_sections_7_5_3_and_10_2 := [
   ids.invalid_replay_keeps_tokens,
   ids.redirect_uri_compatibility,
@@ -81,6 +98,8 @@ let {pub} each_requirement : (ref requirement_id -> () / e) -> () / e :=
     slice.each f rfc6749_sections_5_2_and_10_10[0..9];
     slice.each f rfc7636_sections_4_1_to_4_3[0..6];
     slice.each f rfc7636_sections_4_4_to_4_6[0..8];
+    slice.each f rfc9700_sections_2_1_and_2_1_1[0..7];
+    slice.each f rfc9700_sections_2_5_to_4_1_3[0..4];
     slice.each f oauth21_sections_7_5_3_and_10_2[0..2]
   )
 
@@ -599,6 +618,138 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     treatment := partly (
       en := "The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.",
       ja := "定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。",
+    ),
+  )
+  | ids.redirect_uri_is_compared_exactly -> (
+    name := "redirect_uri_is_compared_exactly",
+    document := rfc9700,
+    section := "2.1",
+    strength := must,
+    text := "When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).",
+    versions := both_versions,
+    treatment := host_duty (
+      en := "The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must compare the URI with the registered URIs as strings before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.",
+      ja := "規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前に、この URI と登録済みの URI を文字列として比較する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。",
+    ),
+  )
+  | ids.public_client_uses_pkce -> (
+    name := "public_client_uses_pkce",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := must,
+    text := "Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: Public clients MUST use PKCE [RFC7636] to this end, as motivated in Section 4.5.3.1.",
+    versions := both_versions,
+    treatment := not_applicable (
+      en := "This is a requirement on the client. The rules issue no code to a public client without `code_challenge`, and `missing_challenge_error` declares that error.",
+      ja := "これはクライアントに対する要求です。規則は、`code_challenge` のない公開クライアントにはコードを発行しません。このエラーは `missing_challenge_error` で宣言しています。",
+    ),
+  )
+  | ids.confidential_client_uses_pkce -> (
+    name := "confidential_client_uses_pkce",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := should,
+    text := "Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: For confidential clients, the use of PKCE [RFC7636] is RECOMMENDED, as it provides strong protection against misuse and injection of authorization codes as described in Section 4.5.3.1.",
+    versions := both_versions,
+    treatment := not_applicable (
+      en := "This is a requirement on the client. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the authorization request has a `nonce`. For OAuth 2.1, the rules require `code_challenge`.",
+      ja := "これはクライアントに対する要求です。OAuth 2.0 では、認可リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。OAuth 2.1 では、規則は `code_challenge` を必須にします。",
+    ),
+  )
+  | ids.pkce_is_supported -> (
+    name := "pkce_is_supported",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := must,
+    text := "Authorization servers MUST support PKCE [RFC7636].",
+    versions := both_versions,
+    treatment := partly (
+      en := "The theorems show three examples and not every state: the exchange of a confidential client and of a public client with a matching `code_verifier` is accepted, and an exchange without `code_verifier` is refused. The rules do not receive `code_challenge`, `code_challenge_method` or `code_verifier`. The host must store the values, apply the method, compare the result and pass the result of the comparison to the rules.",
+      ja := "定理が示すのは3つの例で、すべての状態ではありません。機密クライアントと公開クライアントは、一致する `code_verifier` で交換できます。`code_verifier` のない交換は拒否されます。規則は `code_challenge` と `code_challenge_method` と `code_verifier` を受け取りません。ホストは、値を保存し、方式を適用して比較し、比較の結果を規則に渡す必要があります。",
+    ),
+  )
+  | ids.verifier_use_is_enforced -> (
+    name := "verifier_use_is_enforced",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := must,
+    text := "If a client sends a valid PKCE code_challenge parameter in the authorization request, the authorization server MUST enforce the correct usage of code_verifier at the token endpoint.",
+    versions := both_versions,
+    treatment := partly (
+      en := "The theorems show that a request for a code with a `code_challenge` changes nothing and is not accepted if `code_verifier` is missing or differs. No theorem shows that the code records whether the authorization request contained `code_challenge`. The host must check that `code_challenge` is valid, compare the values and pass the results to the rules.",
+      ja := "定理は、`code_challenge` のあるコードについて、`code_verifier` がないか一致しないリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、どの定理も示していません。ホストは、`code_challenge` が有効であることを確認し、値を比較して、結果を規則に渡す必要があります。",
+    ),
+  )
+  | ids.pkce_downgrade_is_rejected -> (
+    name := "pkce_downgrade_is_rejected",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := must,
+    text := "Authorization servers MUST mitigate PKCE downgrade attacks by ensuring that a token request containing a code_verifier parameter is accepted only if a code_challenge parameter was present in the authorization request; see Section 4.8.2 for details.",
+    versions := both_versions,
+    treatment := partly (
+      en := "The theorems show that a request with `code_verifier` for a code without a `code_challenge` changes nothing and is not accepted. No theorem shows for every request that the code records whether the authorization request contained `code_challenge`. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.",
+      ja := "定理は、`code_challenge` のないコードについて、`code_verifier` を含むリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのリクエストについてはどの定理も示していません。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。",
+    ),
+  )
+  | ids.pkce_support_is_detectable -> (
+    name := "pkce_support_is_detectable",
+    document := rfc9700,
+    section := "2.1.1",
+    strength := must,
+    text := "Authorization servers MUST provide a way to detect their support for PKCE.",
+    versions := both_versions,
+    treatment := host_duty (
+      en := "The rules do not publish metadata. The host must provide the way to detect the support, for example by publishing `code_challenge_methods_supported` in its Authorization Server Metadata.",
+      ja := "規則はメタデータを公開しません。ホストは、認可サーバーのメタデータで `code_challenge_methods_supported` を公開するなど、対応を検出する手段を提供する必要があります。",
+    ),
+  )
+  | ids.client_authentication_is_enforced -> (
+    name := "client_authentication_is_enforced",
+    document := rfc9700,
+    section := "2.5",
+    strength := should,
+    text := "Authorization servers SHOULD enforce client authentication if it is feasible, in the particular deployment, to establish a process for issuance/registration of credentials for clients and ensuring the confidentiality of those credentials.",
+    versions := both_versions,
+    treatment := partly (
+      en := "The theorems show that the rules refuse a failed authentication, and that they do not exchange the code of a confidential client for a request without credentials. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials, verify the credentials and pass the result to the rules.",
+      ja := "定理は、規則が認証の失敗を拒否することと、機密クライアントのコードを認証情報のないリクエストでは交換しないことを示します。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントを `confidential` として渡し、認証情報を検証して、結果を規則に渡す必要があります。",
+    ),
+  )
+  | ids.authorization_response_is_encrypted -> (
+    name := "authorization_response_is_encrypted",
+    document := rfc9700,
+    section := "2.6",
+    strength := must_not,
+    text := "Authorization responses MUST NOT be transmitted over unencrypted network connections.",
+    versions := both_versions,
+    treatment := host_duty (
+      en := "The rules do not handle connections or build the authorization response. The host must send the response, which contains the authorization code, over an encrypted connection. `http_redirect_uri_is_not_allowed` declares the exception for the loopback interface.",
+      ja := "規則は通信を扱わず、認可レスポンスも組み立てません。ホストは、認可コードを含むレスポンスを暗号化した接続で送る必要があります。ループバックインターフェースの例外は `http_redirect_uri_is_not_allowed` で宣言しています。",
+    ),
+  )
+  | ids.http_redirect_uri_is_not_allowed -> (
+    name := "http_redirect_uri_is_not_allowed",
+    document := rfc9700,
+    section := "2.6",
+    strength := must_not,
+    text := "To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].",
+    versions := both_versions,
+    treatment := host_duty (
+      en := "The rules do not receive the redirection URI. The host must refuse an `http` URI when it registers a client and when it handles an authorization request, except for a native app that uses the loopback interface.",
+      ja := "規則はリダイレクト URI を受け取りません。ホストは、クライアントの登録時と認可リクエストの処理時に、`http` の URI を拒否する必要があります。ループバックインターフェースを使うネイティブアプリは例外です。",
+    ),
+  )
+  | ids.native_app_localhost_port_may_vary -> (
+    name := "native_app_localhost_port_may_vary",
+    document := rfc9700,
+    section := "4.1.3",
+    strength := must,
+    text := "The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].",
+    versions := both_versions,
+    treatment := host_duty (
+      en := "The rules do not receive the redirection URI. The host must ignore the port number when it compares a localhost URI of a native app with the registered URI.",
+      ja := "規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリの localhost の URI を登録済みの URI と比較するときに、ポート番号を無視する必要があります。",
     ),
   )
   | ids.invalid_replay_keeps_tokens -> (
