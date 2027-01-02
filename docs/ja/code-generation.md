@@ -12,10 +12,11 @@
 2. Blood
 3. TypeScript
 
-Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript と Rust です。Blood には未対応です。言語ごとの内容は次の文書で説明します。
+Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript と Rust です。Blood の生成器はまだありません。リポジトリには生成器の以前の版が出力した Blood のコードと、その検査があります。言語ごとの内容は次の文書で説明します。
 
 - [TypeScript のコード生成](code-generation-typescript.md)
 - [Rust のコード生成](code-generation-rust.md)
+- [Blood のコード生成](code-generation-blood.md)
 
 ## 全体の流れ
 
@@ -30,11 +31,12 @@ flowchart TD
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
     spec --> reading
     output --> comparison["出力の検査: 実行結果を spec/ と比較"]
+    blood["リポジトリにある生成済みの Blood<br>generated/blood/"] --> comparison
     program --> comparison
     spec --> comparison
 ```
 
-2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。コマンドは [開発](development.md) で説明します。
+2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。Blood の出力の検査は `scripts/observe-blood.sh` と `scripts/check-blood.sh` が実行します。コマンドは [開発](development.md) で説明します。
 
 ## 生成器の入力と出力
 
@@ -133,6 +135,8 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 - TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
 
+リポジトリには Blood の生成器がまだないため、`generated/blood/exchange.blood` が生成器の出力と完全に一致することはどのスクリプトも確認しません。`spec/` との比較は Blood に対しても実行します。
+
 ### 宣言の JSON
 
 実行結果を比較するプログラムは、生成器を import しません。これらのプログラムは、型・関数のシグネチャ・表を `generated/program/` の JSON ファイルから読みます。生成コードの中の名前も、`codegen/names.ts` で独自に導きます。リポジトリは次のファイルをコミットします。
@@ -150,11 +154,12 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 - TypeScript: JSON が宣言していない値をモジュールが export している場合、検査は失敗します。識別子と時刻の作成関数は例外です
 - Rust: JSON が宣言していない公開関数、未知の公開項目、未知の公開メソッドのどれかがコードにある場合、検査は失敗します。関数が `Result` を返すかどうかがコードと JSON で異なる場合も、検査は失敗します
+- Blood: JSON が宣言していない公開関数か未知の形の項目がコードにある場合、検査は失敗します。識別子と時刻の作成関数と値を読む関数は例外です。関数が失敗しうるかどうかがコードと JSON で異なる場合も、検査は失敗します。失敗しうる関数は、コードでは `fails` を持ちます
 
-この2つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。
+この3つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。
 
 コマンドは [宣言の JSON の再生成](development.md#宣言の-json-の再生成) で説明します。
 
-`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。
+`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

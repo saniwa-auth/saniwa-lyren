@@ -156,26 +156,30 @@ sh scripts/observe-rust.sh .work/rust
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-rust.sh .work/rust
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
 
 ```sh
 sh scripts/observe-rust.sh .work/rust
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust decision-mutations
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust rule-mutations
 ```
+
+`scripts/check-rust.sh` の第2引数は、実行する検査の範囲を指定します。
+
+- `correct`: 生成した Rust を検査
+- `mutations`: 誤りを加えたすべての Rust を検査
+- `decision-mutations`: 名前が `rule-` と `apply-` のどちらでも始まらないパッチを検査
+- `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
+
+第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
-
-`toolchain/docker.sh` は、170秒を超えるとコマンドを停止します。実行が遅い環境では、検査を2つに分けて実行してください。引数 `correct` は生成した Rust を検査し、引数 `mutations` は誤りを加えた Rust を検査します。
-
-```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust mutations
-```
 
 ## 制限事項
 
 - 検査は、`rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 検査は、代表的な入力が Rust の全分岐を実行するかを測定していません。TypeScript の分岐は `codegen/coverage.test.ts` が測定します。
-- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` と `codegen/proofs.ts` が正しいことを前提とします。`codegen/inventory.ts`、`generated/program/exchange.json` の宣言、代表的な入力、`rustc` が正しいことも前提とします。
+- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts`・`codegen/observe-native.ts`・`codegen/proofs.ts` が正しいことを前提とします。`codegen/inventory.ts`、`generated/program/exchange.json` の宣言、代表的な入力、`rustc` が正しいことも前提とします。
 - 識別子の比較は定数時間ではありません。
 - `apply` は、イベントのたびに2つのテーブル全体を複製します。

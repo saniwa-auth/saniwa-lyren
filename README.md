@@ -21,7 +21,7 @@ Planned, but not available yet:
 - Rules specific to OpenID Connect, such as ID tokens
 - Rules for authorization requests, sessions, sign-in and logout
 - Libraries of the generated code, and a CLI for verification
-- Generated code for Blood
+- A Blood generator. The repository already contains Blood that an earlier version of the generator wrote, and checks for that Blood
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
@@ -80,6 +80,7 @@ The mutation tests print errors on purpose. The check passes if the last line is
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
+- [Blood code generation](docs/code-generation-blood.md): API and checks
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

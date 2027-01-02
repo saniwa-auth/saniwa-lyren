@@ -9,8 +9,8 @@
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
 - `standards/`: 標準仕様の要求の扱いを示す宣言。詳しくは [標準仕様の宣言](standards.md) で説明します
-- `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
-- `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
+- `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む。Blood の比較プログラムと誤用のサンプルも含むが、Blood の生成器は含まない
+- `generated/`: 生成した TypeScript と、生成した Rust を含むクレートと、生成した Blood を含むパッケージ
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
@@ -20,9 +20,10 @@
   - 生成器が逆変換した規則
   - 生成した TypeScript
   - 生成した Rust
+  - 生成した Blood
   - `standards/` の宣言と、そこから生成した対応表
 - `scripts/`: 検査スクリプトと生成スクリプト
-- `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
+- `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
 - `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。構成は [デモ](demo.md) で説明します
 
@@ -57,7 +58,7 @@
 
 ## コード生成の検査
 
-検査の内容は [コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md) で説明します。
+検査の内容は [コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md)・[Blood のコード生成](code-generation-blood.md) で説明します。
 
 ### 型チェックと生成器のテスト
 
@@ -99,19 +100,24 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
+### 生成した Blood の検査
+
+生成した Blood を検査するコマンドは [Blood のコード生成](code-generation-blood.md#手順) で説明します。
+
 ## プラグインの検査
 
 `scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の5つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の6つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
+- `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。Node.js 24 で `scripts/observe-blood.sh` を実行し、その後 Lyren をインストールして `scripts/check-blood.sh` を実行
 
 ## `spec/` に関数を追加する場合
 
@@ -121,14 +127,15 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 2. `codegen/representation.ts`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
 3. `generated/typescript/exchange.ts`: [再生成](code-generation-typescript.md#再生成) します。
 4. `generated/rust/src/exchange.rs`: `sh scripts/generate.sh rust` の出力で [再生成](code-generation-rust.md#再生成) します。
-5. `mutations/typescript/`・`mutations/rust/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
-6. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
-7. `generated/program/`: JSON ファイルを [再生成](#宣言の-json-の再生成) します。
-8. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript と Rust の検査で共通です。
-9. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
-10. `codegen/representation.test.ts`: テストが期待する関数名の一覧に、追加した関数を加えます。
+5. `generated/blood/exchange.blood`: リポジトリには Blood の生成器がまだないため、このファイルは再生成できません。このファイルは古い規則のままです。そのため変更で生成コードが変わる場合は、Blood の検査が失敗することがあります。
+6. `mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/`: すべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
+7. `codegen/testdata/`: [エクスポートを更新](#エクスポートの更新) します。
+8. `generated/program/`: JSON ファイルを [再生成](#宣言の-json-の再生成) します。
+9. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript・Rust・Blood の検査で共通です。
+10. `codegen/main.test.ts`: テストが期待する証明の件数を更新します。
+11. `codegen/representation.test.ts`: テストが期待する関数名の一覧に、追加した関数を加えます。
 
-手順8から10は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
+手順9から11は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
 
 `spec/redemption.lyr` に関数を追加する場合は、次の内容も更新します。
 
@@ -140,7 +147,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 `redemption.exp` を型検査器の出力と直接比較する検査はありません。`pnpm test` は `redemption.json` を、生成器が `redemption.exp` から作る出力と比較します。`scripts/check-codegen.sh` は `redemption.json` を、生成器が新しいエクスポートから作る出力と比較します。そのためこの2つの検査が古い `redemption.exp` を検出するのは、差分が JSON を変える場合だけです。
 
-変更後は、規則の検査とコード生成の検査を実行してください。コード生成の検査には、Rust の [照合の実行](code-generation-rust.md#照合の実行) も含まれます。
+変更後は、規則の検査とコード生成の検査を実行してください。コード生成の検査には、Rust の [照合の実行](code-generation-rust.md#照合の実行) と Blood の [照合の実行](code-generation-blood.md#照合の実行) も含まれます。
 
 `scripts/generate.sh` は、生成したコードを標準出力に出力します。このスクリプトは次の順に2つの引数を受け取ります。どちらの引数も省略できます。
 

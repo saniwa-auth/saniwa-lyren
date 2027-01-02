@@ -43,7 +43,7 @@
 - 検査は、`codegen/representation.ts` が各フィールドと各引数に正しい種類の識別子を割り当てていることを確認できません。`codegen/representation.ts` の宣言は、人がレビューする必要があります。
 - `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` が検査するのは、宣言された型に合う入力だけです。生成した TypeScript がそれ以外の値をどう処理するかは、証明の対象外です。
 
-Rust に固有の制限は [Rust のコード生成](code-generation-rust.md#制限事項) に記載しています。
+Rust に固有の制限は [Rust のコード生成](code-generation-rust.md#制限事項) に記載しています。Blood に固有の制限は [Blood のコード生成](code-generation-blood.md#制限事項) に記載しています。
 
 ## 検証が前提とするもの
 

@@ -156,26 +156,30 @@ sh scripts/observe-rust.sh .work/rust
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-rust.sh .work/rust
 ```
 
-On macOS, run the observation on the host and the check in Docker:
+On macOS, run the observation on the host and the check in Docker. `toolchain/docker.sh` stops a command after 170 seconds, so run the check in three parts:
 
 ```sh
 sh scripts/observe-rust.sh .work/rust
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust decision-mutations
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust rule-mutations
 ```
+
+The second argument of `scripts/check-rust.sh` selects the part of the check:
+
+- `correct`: checks the generated Rust
+- `mutations`: checks all broken versions
+- `decision-mutations`: checks the patches whose names start with neither `rule-` nor `apply-`
+- `rule-mutations`: checks only the patches whose names start with `rule-` or `apply-`
+
+Without the second argument, the script runs the checks of `correct` and `mutations`.
 
 The container mounts only the repository and Lyren, both read-only. The output directory must therefore be inside the repository, and you must pass a relative path.
-
-`toolchain/docker.sh` stops the command after 170 seconds. On a slow machine, run the two parts of the check separately. The argument `correct` checks the generated Rust, and the argument `mutations` checks the broken versions:
-
-```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust mutations
-```
 
 ## Limitations
 
 - The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The checks do not measure whether the representative inputs run every branch of the Rust. For TypeScript, `codegen/coverage.test.ts` measures the branches.
-- The checks trust `codegen/observe-rust.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust `codegen/inventory.ts`, the declarations in `generated/program/exchange.json`, the representative inputs and `rustc`.
+- The checks trust `codegen/observe-rust.ts`, `codegen/observe-native.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust `codegen/inventory.ts`, the declarations in `generated/program/exchange.json`, the representative inputs and `rustc`.
 - The comparison of identifiers does not run in constant time.
 - `apply` copies both tables in full for every event.

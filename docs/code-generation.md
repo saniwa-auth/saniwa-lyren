@@ -12,10 +12,11 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, TypeScript and Rust can be generated. Blood is not supported yet. The following documents describe each language:
+Go and Java are left for later work. So far, TypeScript and Rust can be generated. The repository does not contain a Blood generator yet. The repository contains Blood that an earlier version of the generator wrote, and checks for that Blood. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
 - [Rust code generation](code-generation-rust.md)
+- [Blood code generation](code-generation-blood.md)
 
 ## Overview
 
@@ -30,11 +31,12 @@ flowchart TD
     readback --> reading["Reading check: prove equality with spec/"]
     spec --> reading
     output --> comparison["Output check: compare run results with spec/"]
+    blood["Generated Blood in the repository<br>generated/blood/"] --> comparison
     program --> comparison
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. `scripts/observe-blood.sh` and `scripts/check-blood.sh` run the output check of Blood. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
@@ -133,6 +135,8 @@ The checks also confirm that `generated/typescript/exchange.ts` and `generated/r
 - TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
 
+No script confirms that `generated/blood/exchange.blood` is identical to the output of a generator, because the repository does not contain a Blood generator yet. The comparison with `spec/` still covers the generated Blood.
+
 ### Declarations in JSON
 
 The programs that compare the run results do not import the generator. They read the types, the signatures of the functions and the tables from the JSON files in `generated/program/`. The programs also derive the names in the generated code on their own, in `codegen/names.ts`. The repository commits the following files:
@@ -150,11 +154,12 @@ The generator could omit a declaration from the JSON. The programs for the compa
 
 - TypeScript: the check fails if the module exports a value that the JSON does not declare. The functions that create identifiers and times are exceptions
 - Rust: the check fails if the code has a public function that the JSON does not declare, an unknown public item or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
+- Blood: the check fails if the code has a public function that the JSON does not declare or an item of an unknown form. The functions that create identifiers and times and the functions that read their values are exceptions. The check also fails if the code and the JSON disagree on whether a function can fail, which the code expresses with `fails`
 
 These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code.
 
 See [Regenerating the declarations in JSON](development.md#regenerating-the-declarations-in-json) for the commands.
 
-Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
+Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.
