@@ -13,7 +13,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/`: generated TypeScript, the crate that contains the generated Rust and the package that contains the generated Blood
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
-- `packages/`: hand-written parts of the Rust and npm packages. See [Libraries](libraries.md)
+- `packages/`: hand-written parts of the Rust and npm packages, and the README and the example of the Blood package. See [Libraries](libraries.md)
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations. `plugins/typescript/` holds the TypeScript contract, its conformance tests and the mutations of the demo's storage plugin. The demo verifies this plugin on workerd
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
@@ -23,6 +23,8 @@ This document explains the directory layout and how to run the checks. It also l
   - the generated Rust
   - the generated Blood
   - the declarations in `standards/` and the tables generated from them
+- `declarations/`: JSON Schemas, examples and test data of the IdP and client declarations. See [Client definitions](client-definitions.md)
+- `cli/`: the CLI `saniwa`, which checks client definitions
 - `scripts/`: scripts for the checks, the generation and the packages
 - `toolchain/`: pinned Lyren version with install and Docker scripts, and pinned Blood version with an install script
 - `docs/`: detailed documentation
@@ -139,7 +141,13 @@ Check on macOS with Docker:
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
 ```
 
-`toolchain/docker.sh` stops a command after 170 seconds. Each part of `scripts/check-codegen-rules.sh` takes longer than that, so run `scripts/check-codegen-rules.sh` on Linux x86_64 or let CI run it. For the same reason, `sh scripts/codegen.sh check` does not finish on macOS with Docker.
+`toolchain/docker.sh` stops a command after 170 seconds. Each part of `scripts/check-codegen-rules.sh` takes longer than that, so run it on Linux x86_64, let CI run it, or split a part into shards. The second argument `I/N` checks every Nth module or patch from the Ith one:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/4
+```
+
+`sh scripts/codegen.sh check` runs each part without a shard, so it does not finish on macOS with Docker.
 
 ### Check the generated Rust
 
@@ -186,20 +194,32 @@ The files in the repository are the authoritative expected results. Most of them
 
 See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`. The [Rust contract](plugin-verification.md#rust-contract) section explains `scripts/check-plugins-rust.sh`. The [TypeScript contract](plugin-verification.md#typescript-contract) section explains `scripts/check-plugins-typescript.sh`. The same section explains the verification of the demo's storage plugin on workerd and the mutation check in `demo/scripts/check-plugin-mutations.sh`.
 
+## Checking the CLI
+
+`scripts/check-cli.sh` checks the CLI in `cli/`. The script needs rustup and Cargo. The script does not need Lyren.
+
+```sh
+sh scripts/check-cli.sh
+```
+
 ## CI
 
-GitHub Actions runs the following ten jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following fourteen jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
-- `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
+- `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh`
+- `codegen-rules`: installs Node.js 24 and Lyren and runs `scripts/check-codegen-rules.sh`. The job runs `correct` in three shards and `mutations` in three shards
 - `codegen-lyren`: installs Lyren and runs each part of `scripts/check-lyren-generator.sh` in a separate run of the job
-- `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
+- `codegen-rust`: runs Clippy and the tests of the Rust crate
+- `codegen-rust-rules`: runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`. The job runs `correct` in three shards and `mutations` in six shards
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. The build verifies the storage plugin on workerd. The job then runs the mutation check in `demo/scripts/check-plugin-mutations.sh` and checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
-- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
+- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/check-blood-package.sh`, which fetches the package from a local Git tag
+- `codegen-blood-rules`: installs Blood, runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`. The job runs `correct` in three shards and `mutations` in six shards
 - `plugins-typescript`: installs Node.js 24 and the dependencies, then runs the type check and `scripts/check-plugins-typescript.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 - `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
+- `cli`: installs Rust and runs `scripts/check-cli.sh`
 
 `.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 

@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-rust.md)
 
 The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for TypeScript, Rust and Blood. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/lyren/representation.lyr` declares.
 
-The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
+The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_client`, `judge_uri` and `check_request`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
 
 The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish a crate with this name. The `saniwa-oauth` crate, which is not published yet, is planned to contain the generated `exchange.rs`. See [Libraries](libraries.md).
 
@@ -176,6 +176,8 @@ The second argument of `scripts/check-rust.sh` selects the part of the check:
 - `rule-mutations`: checks only the patches whose names start with `rule-` or `apply-`
 
 Without the second argument, the script runs the checks of `correct` and `mutations`.
+
+The third argument `I/N` checks every Nth module or patch from the Ith one. Use it to split a part that does not finish within 170 seconds. `scripts/observe-rust.sh` takes the same two arguments after the directory, `correct` or `mutations` and then `I/N`. With `mutations`, the script observes only the patches of the shard.
 
 The container mounts only the repository and Lyren, both read-only. The output directory must therefore be inside the repository, and you must pass a relative path.
 

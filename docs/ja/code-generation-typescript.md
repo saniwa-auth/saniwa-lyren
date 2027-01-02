@@ -19,6 +19,8 @@
 - `judgeAccess`: アクセストークンを受理するかどうかを判定する関数
 - `grantAccess` と `applyGrant`: アクセストークンの有効期間を制限する関数と、有効条件を記録する関数
 - `initialAccess`: 有効条件とセッションの初期状態
+- `judgeClient` と `judgeUri`: クライアントの登録を判定する関数。規則での名前は `judge_client` と `judge_uri`
+- `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
 - `loginRule` と `applyLogin` と `initialLogin`: ログインと同意の規則の判定、その結果の適用、初期状態
 - `exchangeForUser` と `judgeBearer`: 利用者がセッションと一致しないコードとトークンを拒否する関数
 - `matchNumber`: 同じ種類の2つの識別子の一致を判定する関数
@@ -58,7 +60,7 @@
 
 比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
 
-`scripts/check-codegen-rules.sh` は引数を1つ受け取ります。この引数は省略できます。引数 `correct` は生成した TypeScript を検査し、引数 `mutations` は誤りを加えた TypeScript を検査します。省略した場合は両方を実行します。
+`scripts/check-codegen-rules.sh` は引数を1つ受け取ります。この引数は省略できます。引数 `correct` は生成した TypeScript を検査し、引数 `mutations` は誤りを加えた TypeScript を検査します。省略した場合は両方を実行します。第2引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。
 

@@ -1,12 +1,14 @@
 #!/bin/sh
 set -eu
 
-target=${1:?usage: sh scripts/check-observed.sh rust|blood DIR [correct|mutations|decision-mutations|rule-mutations]}
+target=${1:?usage: sh scripts/check-observed.sh rust|blood DIR [correct|mutations|decision-mutations|rule-mutations] [I/N]}
 shift
-usage="usage: sh scripts/check-$target.sh DIR [correct|mutations|decision-mutations|rule-mutations]"
+usage="usage: sh scripts/check-$target.sh DIR [correct|mutations|decision-mutations|rule-mutations] [I/N]"
 root=$(cd "$(dirname "$0")/.." && pwd)
 observed=$(cd "${1:?$usage}" && pwd)
 part=${2:-all}
+shard=${3:-1/1}
+. "$root/scripts/check-cases.sh"
 case $part in
   all | correct | mutations | decision-mutations | rule-mutations) ;;
   *)
@@ -14,6 +16,10 @@ case $part in
     exit 2
     ;;
 esac
+valid_shard "$shard" || {
+  echo "$usage" >&2
+  exit 2
+}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -21,8 +27,6 @@ fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
-
-. "$root/scripts/check-cases.sh"
 
 only_mismatches() {
   grep -q "error\[E3[78]\] .* mismatch" "$1" || return 1
@@ -47,18 +51,28 @@ cp -R "$observed/correct" "$work/correct"
 case $part in
   all | correct)
     echo "== agreement"
+    number=0
+    checked=0
     while read -r module; do
+      number=$((number + 1))
+      in_shard "$number" "$shard" || continue
       check_cases "$work/correct" "$module" "$work/agreement.log" || {
         cat "$work/agreement.log"
         fail "$module does not agree"
       }
+      checked=$((checked + 1))
     done <"$work/correct/cases.list"
+    [ "$checked" -gt 0 ] || fail "no module was checked"
+    echo "agreed: $checked of $number modules"
     ;;
 esac
 
 if [ "$part" != correct ]; then
+  number=0
   checked=0
   for patch in "$root"/mutations/"$target"/*.patch; do
+    number=$((number + 1))
+    in_shard "$number" "$shard" || continue
     name=$(basename "$patch" .patch)
     case $part:$name in
       decision-mutations:rule-* | decision-mutations:apply-*) continue ;;

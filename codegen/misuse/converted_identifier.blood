@@ -1,6 +1,6 @@
 namespace consumer
 
-fn usage(client: saniwa_lyren_exchange.ClientId) -> str {
-    let converted: saniwa_lyren_exchange.AuthorizationCode = client.clone()
+fn usage(client: saniwa_oauth.ClientId) -> str {
+    let converted: saniwa_oauth.AuthorizationCode = client.clone()
     "$converted"
 }

@@ -228,6 +228,170 @@ describe("authorization requests that are refused", () => {
     assert.equal(rows("login"), 0);
   });
 
+  const unregisteredClient = /The client is not registered\./;
+  const unregisteredRedirect = /This redirect_uri is not registered for the client\./;
+
+  const stored = (): unknown[] => sql.all("SELECT * FROM rows ORDER BY tbl, key");
+
+  const assertRefusedAs = async (reason: RegExp, sent: client.Form, answering = ask): Promise<void> => {
+    const label = JSON.stringify(sent).slice(0, 300);
+    const before = stored();
+    const response = await answering(sent);
+    assert.equal(response.status, 400, label);
+    assert.equal(response.headers.get("location"), null, label);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/html/, label);
+    const page = await response.text();
+    assert.match(page, /Request refused/, label);
+    assert.match(page, reason, label);
+    assert.deepEqual(stored(), before, label);
+  };
+
+  const posted = (form: client.Form): Promise<Response> => client.post(send, "/authorize", form);
+
+  test("client_id is refused when it is missing, empty, repeated or unknown", async () => {
+    const cases: client.Form[] = [
+      request({ client_id: undefined }),
+      request({ client_id: "" }),
+      [...request({ client_id: "" }), ["client_id", client.clientId]],
+      [...request({}), ["client_id", ""]],
+      [...request({ client_id: "" }), ["client_id", ""]],
+      [...request({}), ["client_id", client.clientId]],
+      request({ client_id: "other" }),
+      request({ client_id: client.clientId.toUpperCase() }),
+      request({ client_id: `${client.clientId} ` }),
+    ];
+    for (const parameters of cases) await assertRefusedAs(unregisteredClient, parameters);
+  });
+
+  test("redirect_uri is refused unless it is sent once as the registered string", async () => {
+    const cases: client.Form[] = [
+      request({ redirect_uri: undefined }),
+      request({ redirect_uri: "" }),
+      [...request({ redirect_uri: "" }), ["redirect_uri", client.redirectUri]],
+      [...request({}), ["redirect_uri", ""]],
+      [...request({ redirect_uri: "" }), ["redirect_uri", ""]],
+      [...request({}), ["redirect_uri", client.redirectUri]],
+      request({ redirect_uri: `${issuer}:8443/client/callback` }),
+      request({ redirect_uri: `${issuer}:443/client/callback` }),
+      request({ redirect_uri: "https://OP.example/client/callback" }),
+      request({ redirect_uri: "http://op.example/client/callback" }),
+      request({ redirect_uri: `${client.redirectUri}?next=1` }),
+      request({ redirect_uri: `${client.redirectUri}#part` }),
+    ];
+    for (const parameters of cases) await assertRefusedAs(unregisteredRedirect, parameters);
+  });
+
+  test("client_id is judged before redirect_uri", async () => {
+    const evil = "https://evil.example/callback";
+    const cases: client.Form[] = [
+      request({ client_id: undefined, redirect_uri: undefined }),
+      request({ client_id: "", redirect_uri: "" }),
+      request({ client_id: "other", redirect_uri: evil }),
+      request({ client_id: "other", redirect_uri: undefined }),
+      [...request({}), ["client_id", client.clientId], ["redirect_uri", client.redirectUri]],
+    ];
+    for (const parameters of cases) await assertRefusedAs(unregisteredClient, parameters);
+  });
+
+  test("a POST with an unregistered client or redirect URI is refused", async () => {
+    await assertRefusedAs(unregisteredClient, request({ client_id: "other" }), posted);
+    await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: "https://evil.example/callback" }), posted);
+    await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: `${issuer}:8443/client/callback` }), posted);
+    await assertRefusedAs(unregisteredClient, request({ client_id: "other", redirect_uri: "x" }), posted);
+  });
+
+  test("a client_id or redirect_uri as long as a request may be is refused", async () => {
+    const long = "a".repeat(7000);
+    await assertRefusedAs(unregisteredClient, request({ client_id: long }));
+    await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: `${client.redirectUri}${long}` }));
+    const body = (change: Record<string, string | undefined>, ...raw: string[]): string =>
+      [new URLSearchParams(request(change)).toString(), ...raw].join("&");
+    for (const filler of ["a", '"', "\u0001"]) {
+      const whole = filler.repeat(16_000);
+      const half = filler.repeat(8_000);
+      await assertRefusedAs(unregisteredClient, body({ client_id: undefined }, `client_id=${whole}`), posted);
+      await assertRefusedAs(unregisteredRedirect, body({ redirect_uri: undefined }, `redirect_uri=${whole}`), posted);
+      const both = body({ client_id: undefined, redirect_uri: undefined }, `client_id=${half}`, `redirect_uri=${half}`);
+      await assertRefusedAs(unregisteredClient, both, posted);
+    }
+  });
+
+  test("a development issuer on plain http accepts its registered URI and no other port", async () => {
+    for (const local of ["http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787"]) {
+      const here = { ...host, issuer: local };
+      const asked = (parameters: client.Form): Promise<Response> =>
+        handle(new Request(`${local}${client.authorizePath(parameters)}`), here);
+      const accepted = await asked(request({ redirect_uri: `${local}/client/callback` }));
+      assert.equal(accepted.status, 200, local);
+      const elsewhere = `${local.replace("8787", "9999")}/client/callback`;
+      await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: elsewhere }), asked);
+    }
+  });
+
+  const assertUnanswered = async (altered: Host["core"], label: string): Promise<void> => {
+    for (const parameters of [request({}), request({ response_type: "token" })]) {
+      const before = stored();
+      const path = client.authorizePath(parameters);
+      const response = await handle(new Request(`${issuer}${path}`), { ...host, core: altered });
+      assert.equal(response.status, 500, label);
+      assert.equal(response.headers.get("location"), null, label);
+      assert.equal(response.headers.get("set-cookie"), null, label);
+      assert.deepEqual(stored(), before, label);
+    }
+  };
+
+  test("a decide without a known request_check is answered 500 and does not redirect", async () => {
+    const checkedAs =
+      (checked: unknown): Host["core"] =>
+      (name, input) =>
+        core(name, name === "decide" ? { ...(input as object), request_check: checked } : input);
+    for (const checked of [undefined, null, "", "accepted", "may_redirect ", true]) {
+      await assertUnanswered(checkedAs(checked), String(checked));
+    }
+    const control = await handle(new Request(`${issuer}${client.authorizePath(request({}))}`), {
+      ...host,
+      core: checkedAs("may_redirect"),
+    });
+    assert.equal(control.status, 200);
+  });
+
+  test("facts that the host cannot read are answered 500 and do not redirect", async () => {
+    const sent = { kind: "sent", value: client.clientId };
+    const cases: unknown[] = [
+      undefined,
+      null,
+      {},
+      { client_id: sent },
+      { client_id: sent, redirect_uri: { kind: "sent" } },
+      { client_id: sent, redirect_uri: { kind: "sent", value: "" } },
+      { client_id: { kind: "other" }, redirect_uri: sent },
+    ];
+    for (const facts of cases) {
+      const altered: Host["core"] = (name, input) => {
+        const made = core(name, input);
+        return name === "plan" ? { ...(made as object), authorization: facts } : made;
+      };
+      await assertUnanswered(altered, JSON.stringify(facts) ?? "undefined");
+    }
+  });
+
+  test("parameters named request_check or authorization are not judged", async () => {
+    const forged = JSON.stringify({
+      client_id: { kind: "sent", value: client.clientId },
+      redirect_uri: { kind: "sent", value: client.redirectUri },
+    });
+    const claimed = { request_check: "may_redirect", authorization: forged };
+    await assertRefusedAs(unregisteredClient, request({ client_id: "other", ...claimed }));
+    await assertRefusedAs(unregisteredClient, request({ client_id: "other", ...claimed }), posted);
+    const evil = "https://evil.example/callback";
+    await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: evil, ...claimed }));
+    await assertRefusedAs(unregisteredRedirect, request({ redirect_uri: evil, ...claimed }), posted);
+    for (const extra of [{ request_check: "client_refused" }, { request_check: "x", authorization: "{}" }]) {
+      assert.equal((await ask(request(extra))).status, 200);
+      assert.equal((await posted(request(extra))).status, 200);
+    }
+  });
+
   test("errors go to the redirect URI with state and iss", async () => {
     const cases: [Record<string, string | undefined>, string][] = [
       [{ code_challenge: undefined, code_challenge_method: undefined }, "invalid_request"],
@@ -689,7 +853,9 @@ describe("hostile input", () => {
       return made.result.body;
     };
     const query = new URLSearchParams(client.authorizationRequest(client.pkce().challenge)).toString();
-    const signIn = call({ ...asked, method: "GET", path: "/authorize", query }, [], hostile);
+    const signIn = call({ ...asked, method: "GET", path: "/authorize", query }, [], hostile, {
+      request_check: "may_redirect",
+    });
     const consentPage = call(
       {
         ...asked,

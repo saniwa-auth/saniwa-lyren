@@ -6,7 +6,7 @@
 
 生成器は Lyren の規則から Rust のコードを生成します。TypeScript・Rust・Blood の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/lyren/representation.lyr` の宣言も同じ文書で説明しています。
 
-`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
+`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
 
 生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトは、この名前のクレートを公開しません。まだ公開していない `saniwa-oauth` クレートが、生成した `exchange.rs` を含む予定です。詳しくは[ライブラリ](libraries.md)で説明しています。
 
@@ -176,6 +176,8 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 - `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
 
 第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
+
+第3引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。170秒以内に終わらない検査は、この引数で分割してください。`scripts/observe-rust.sh` は、ディレクトリの後に同じ2つの引数 `correct` か `mutations`、続けて `I/N` を受け取ります。`mutations` を指定すると、この分割に含まれるパッチだけを観測します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 

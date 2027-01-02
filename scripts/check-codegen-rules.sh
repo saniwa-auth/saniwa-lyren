@@ -1,9 +1,11 @@
 #!/bin/sh
 set -eu
 
-usage="usage: sh scripts/check-codegen-rules.sh [correct|mutations]"
+usage="usage: sh scripts/check-codegen-rules.sh [correct|mutations] [I/N]"
 root=$(cd "$(dirname "$0")/.." && pwd)
 part=${1:-all}
+shard=${2:-1/1}
+. "$root/scripts/check-cases.sh"
 case $part in
   all | correct | mutations) ;;
   *)
@@ -11,6 +13,10 @@ case $part in
     exit 2
     ;;
 esac
+valid_shard "$shard" || {
+  echo "$usage" >&2
+  exit 2
+}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -18,8 +24,6 @@ fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
-
-. "$root/scripts/check-cases.sh"
 
 only_mismatches() {
   grep -q "error\[E3[78]\] .* mismatch" "$1" || return 1
@@ -39,16 +43,28 @@ observe "$work/base" "$root/generated/typescript/exchange.ts"
 
 if [ "$part" != mutations ]; then
   echo "== agreement"
+  number=0
+  checked=0
   while read -r module; do
+    number=$((number + 1))
+    in_shard "$number" "$shard" || continue
     check_cases "$work/base" "$module" "$work/agreement.log" || {
       cat "$work/agreement.log"
       fail "$module does not agree"
     }
+    checked=$((checked + 1))
   done <"$work/base/cases.list"
+  [ "$checked" -gt 0 ] || fail "no module was checked"
+  echo "agreed: $checked of $number modules"
 fi
 
 if [ "$part" != correct ]; then
+  number=0
+  checked=0
   for patch in "$root"/mutations/typescript/rule-*.patch "$root"/mutations/typescript/apply-*.patch; do
+    number=$((number + 1))
+    in_shard "$number" "$shard" || continue
+    checked=$((checked + 1))
     name=$(basename "$patch" .patch)
     dir="$work/$name"
     log="$dir/agreement.log"
@@ -78,6 +94,8 @@ if [ "$part" != correct ]; then
     [ -n "$rejected" ] || fail "$name: the agreement check accepted the mutation"
     echo "rejected: $name ($rejected)"
   done
+  [ "$checked" -gt 0 ] || fail "no mutation was checked"
+  echo "checked: $checked of $number mutations"
 fi
 
 echo "OK"

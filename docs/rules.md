@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, sessions, sign-in and consent. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, sessions, sign-in and consent. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -18,6 +18,8 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/prompts.lyr`](../spec/prompts.lyr): the [decision for a request](#decision-for-a-request)
 - [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
 - [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
+- [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
+- [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
 The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
 
@@ -218,7 +220,7 @@ The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draf
 
 ## Access tokens
 
-[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generated TypeScript and Rust contain them.
+[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generated TypeScript, Rust and Blood contain them.
 
 ### State
 
@@ -355,3 +357,140 @@ The expiry of a session alone does not make these functions refuse a token. A to
 A user may sign in again with the Cookie of their session. Within the deadlines of the session, the number stays the same, so the sign-in does not make these functions refuse the earlier codes and tokens. After a deadline, the sign-in ends the previous session, so the functions refuse them.
 
 `grant_access` takes an `access_state`, so the host passes it the result of `access_view` for the session of the grant.
+
+## Client registration
+
+The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings. The generated TypeScript, Rust and Blood contain these rules.
+
+### Results
+
+`judge_client` and `judge_uri` return one of three values of the type `severity`:
+
+- `nothing_found`: the rules found no problem
+- `warned`: the host can register the client, but the declaration contains a discouraged choice
+- `refused`: the host must not register the client
+
+### Use by the host
+
+The host judges a client in this order:
+
+1. The host passes the declaration of the client to `judge_client`.
+2. For each URI to register, the host calls `judge_uri` with the latest result, the application type and the URI. A later call never improves the result.
+3. The host registers the client only if the final result is not `refused`.
+
+The declaration contains these values:
+
+- `kind`: `confidential` or `public`
+- `application`: `web_application` or `native_application`
+- `version`: `oauth_2_0` or `oauth_2_1`
+- `pkce`: `pkce_required` or `pkce_optional`
+- `method`: the authentication method, which is `client_secret`, `client_key` or `no_client_authentication`
+- `redirects`: `no_redirect_uris` or `some_redirect_uris`. The host states only whether the client has a URI to register
+
+The host parses each URI. The host passes `relative_uri` for a URI that is not absolute. For an absolute URI, the host passes `absolute_uri` with these values:
+
+- `scheme`: `https_scheme`, `http_scheme`, `scheme_with_period` or `scheme_without_period`. The last two values describe any other scheme, with or without a period in its name
+- `host`: `loopback_address` for a loopback IP address such as `127.0.0.1` or `[::1]`, `localhost_name` for `localhost`, or `other_host`
+- `fragment`: `with_fragment` or `without_fragment`
+- `wildcard`: `with_wildcard` or `without_wildcard`. The host passes `with_wildcard` if the URI contains `*` anywhere. `*` is a valid URI character, so the rules also refuse a URI that contains a literal `*`
+
+### Refused URIs
+
+- A URI that is not absolute.
+  - Result: `uri_not_absolute`
+  - Basis: RFC 6749 section 3.1.2, MUST. Not declared in `standards/`
+- A URI with a fragment.
+  - Result: `fragment_refused`
+  - Basis: RFC 6749 section 3.1.2, MUST NOT. Not declared in `standards/`
+- A URI with a wildcard. In the documents that we checked, no requirement with MUST NOT names wildcards in a registered URI.
+  - Result: `wildcard_refused`
+  - Basis: a decision of this project, which follows from the exact comparison of redirect URIs that RFC 9700 section 2.1 requires with MUST. RFC 9700 section 4.1.1 describes attacks on wildcard patterns. OAuth 2.1 draft section 7.3.2 says that authorization servers restrict redirect URIs to a fixed set and so prevent the use of wildcards, but it does not state this as a requirement. Declared in `standards/` as `redirect_uri_is_compared_exactly`
+- An `http` URI, unless a native application uses it with a loopback address or `localhost`. A web application therefore cannot register a loopback `http` URI, even in a development environment.
+  - Result: `http_refused`
+  - Basis: RFC 9700 section 2.6, MUST NOT. Declared in `standards/` as `http_redirect_uri_is_not_allowed`
+- A URI whose scheme is neither `https` nor `http` and has no period.
+  - Result: `scheme_refused`
+  - Basis: RFC 8252 section 8.4, SHOULD. Declared in `standards/` as `private_use_scheme_without_period_is_rejected`
+
+### Refused declarations
+
+The standards give the reason for these refusals:
+
+- The client has no redirect URI. `check_request` allows a redirect only to a registered URI.
+  - Result: `no_redirect_uris`
+  - Basis: RFC 6749 section 3.1.2.2 requires the registration with MUST for public clients and for confidential clients that use the implicit grant type, and with SHOULD for all clients. OAuth 2.1 draft section 2.3.1 requires it with MUST. Refusing a confidential OAuth 2.0 client that uses the authorization code grant type is a decision of this project. Not declared in `standards/`
+
+The following refusals are decisions of this project:
+
+- The declaration allows a public client to omit PKCE with `pkce_optional`.
+  - Result: `omission_refused`
+  - Basis: a decision of this project. In the standards that we checked, no sentence requires the server to refuse this registration. The decision follows from RFC 9700 section 2.1.1, which requires public clients to use PKCE with MUST. Declared in `standards/` as `public_client_uses_pkce`
+- The declaration allows an OAuth 2.1 client to omit PKCE with `pkce_optional`.
+  - Result: `omission_refused`
+  - Basis: a decision of this project. In the standards that we checked, no sentence requires the server to refuse this registration. The decision follows from OAuth 2.1 draft section 4.1.2.1, which requires the server to reject an authorization request without `code_challenge` with MUST. The draft permits an exception, and not using it is also a decision of this project. Declared in `standards/` as `request_without_challenge_is_rejected`
+- A public client uses `client_secret` or `client_key`. The exchange rules do not require a public client to authenticate, so this client could exchange a code without the credential. An app that contains one secret common to all its instances must be registered as `public` with `no_client_authentication`. The server must not use that secret to identify the app. RFC 8252 section 8.5 requires with MUST that the server treats such a native app as a public client and does not accept the secret as proof of its identity. Declared in `standards/` as `shared_secret_does_not_identify_app`. The host must not change `kind` to `confidential` because the rules refused the declaration. A native application can be `confidential` only if credentials are issued to each instance, as RFC 8252 section 8.4 describes.
+  - Result: `secret_of_public_client` for `client_secret`, and `key_of_public_client` for `client_key`
+  - Basis: a decision of this project. RFC 6749 section 2.3 says that the authorization server MAY establish an authentication method with public clients, so this refusal is stricter than RFC 6749. The related requirement is RFC 6749 section 3.2.1, MUST. Declared in `standards/` as `clients_with_credentials_authenticate`
+- A confidential client has no authentication method. A confidential client must authenticate at the token endpoint, so this client could not exchange a code.
+  - Result: `method_missing`
+  - Basis: a decision of this project. The related requirement is RFC 6749 section 4.1.3, MUST. Declared in `standards/` as `client_authentication_is_required`
+
+### Warnings
+
+- The host of a URI is `localhost`. The rules warn about an `https` URI and about an `http` URI of a native application.
+  - Result: `localhost_discouraged`
+  - Basis: RFC 8252 section 8.3 says that the use of `localhost` in an `http` redirect URI is NOT RECOMMENDED. Warning about an `https` URI with `localhost` is a decision of this project. Not declared in `standards/`
+- A URI of a web application has a scheme that is neither `https` nor `http` and has a period.
+  - Result: `private_scheme_discouraged`
+  - Basis: a decision of this project. The project has found no standard that forbids such a URI
+- The declaration allows a confidential OAuth 2.0 client to omit PKCE with `pkce_optional`. `check_issue` refuses to issue a code for a request of this client that has neither `code_challenge` nor `nonce`.
+  - Result: `omission_discouraged`
+  - Basis: RFC 9700 section 2.1.1, SHOULD. Declared in `standards/` as `confidential_client_uses_pkce`
+- A confidential native application uses `client_secret` or `client_key`. RFC 6749 section 10.1 permits a credential for a specific installation on a specific device. A native application can be `confidential` only if credentials are issued to each instance. If all instances share one secret, the host must register the app again as `public` with `no_client_authentication`.
+  - Result: `native_credentials_discouraged`
+  - Basis: RFC 8252 section 8.4, MUST. Declared in `standards/` as `native_app_is_public_client`. The requirement has an exception for a secret that is provisioned for each instance. The declaration does not show whether the exception applies, so warning instead of refusing is a decision of this project
+
+### Native applications with `https` URIs
+
+The rules find no problem in an `https` redirect URI of a native application if the URI has no fragment and no wildcard and its host is not `localhost`. OpenID Connect Dynamic Client Registration defines `application_type`, and the definition says that native applications MUST register only URIs with a custom scheme or `http` loopback URIs. RFC 8252 section 7.2 permits claimed `https` URIs for native apps. The rules follow RFC 8252, and this choice is a decision of this project.
+
+## Authorization request
+
+Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`. The generated TypeScript, Rust and Blood contain this rule.
+
+### Results
+
+- `may_redirect`: the host may use the URI
+- `client_refused`: the rules refuse `client_id`
+- `redirect_refused`: the rules refuse `redirect_uri`
+
+`may_redirect` does not accept the whole request. It means that the host can use the URI for the remaining checks and for their error responses.
+
+After `client_refused` or `redirect_refused`, the host must not redirect, not even to report an error. RFC 6749 section 4.1.2.1 says that the server MUST NOT automatically redirect the user agent to an invalid redirect URI.
+
+### Judgement of `client_id`
+
+The rules return `client_refused` in these cases, whatever `redirect_uri` contains:
+
+- `client_id` is missing.
+- `client_id` is repeated.
+- No registered client has the `client_id`.
+
+For a registered client, the host passes `known_client_id` with its application type.
+
+### Judgement of `redirect_uri`
+
+For a registered client, the rules judge `redirect_uri` as follows:
+
+- The rules return `redirect_refused` if `redirect_uri` is missing or repeated, or if it matches no registered URI. The rules assume OpenID Connect, so they refuse a missing `redirect_uri` for both OAuth versions.
+- The rules return `may_redirect` if `redirect_uri` equals a registered URI.
+- If only the port number differs, the rules return `may_redirect` only for a native application whose URI uses `http` with a loopback address or `localhost`. RFC 8252 section 7.3 requires this for loopback IP addresses, and RFC 9700 section 4.1.3 requires it for `localhost`. Every other case gets `redirect_refused`.
+
+### Responsibilities of the host
+
+- The host passes a parameter with an empty value as missing. RFC 6749 section 3.1 requires this treatment.
+- The host compares URIs as strings. The host passes `same_uri` if the requested URI equals a registered URI.
+- If only the port number differs from a registered URI and everything else matches exactly, the host passes `only_port_differs` for any kind of URI. The host must not pass it in any other case. The rules decide with `check_port` whether they allow the port difference. The host also passes the kinds of the scheme and the host of the URI.
+- The host must not pass a client that was refused at registration as `known_client_id`.
+- The host must judge every URI with `judge_uri` at registration. `check_request` does not check the scheme again, so it returns `may_redirect` for any URI that equals a registered URI.
+- If a client that is registered with `pkce_required` sends an authorization request without `code_challenge`, the host must reject the request and must not issue a code. The issuance rules do not receive the registered policy. `check_issue` allows a confidential OAuth 2.0 client to get a code without PKCE if the request has a `nonce`.

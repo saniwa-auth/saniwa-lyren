@@ -9,7 +9,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
-- The model does not handle an authorization request without `redirect_uri`.
+- The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
+- The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
+- `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
@@ -51,6 +53,15 @@ This document lists what the model does not cover and what the checks do not gua
 - the expected user
 - the answer of the user on the consent page
 
+The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
+
+- the application type, the PKCE policy and the authentication method of a client
+- whether a client has a redirect URI to register
+- whether a URI is absolute, the kinds of its scheme and host, and whether it contains a fragment or a wildcard
+- whether `client_id` is missing, repeated, unknown or registered
+- whether `redirect_uri` is missing, repeated or sent once
+- the result of the comparison of `redirect_uri` with the registered URIs
+
 The project also does not verify the string comparisons of the host.
 
 The rules for sign-in also assume that the host does the following:
@@ -79,6 +90,8 @@ The host must run `issue_code` only when `login_rule` allows a code. The host mu
 - A kind is declared once for each field name. A field of a new record that has an existing name therefore gets that kind automatically. A number with another meaning needs another name.
 - The automatic representative inputs contain every pair of the chosen argument values. They do not guarantee finding an error that appears only when three or more conditions hold together. If an entry of a table has two or more times, the inputs do not guarantee an entry for which only one of them has passed.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
+- The demo uses `check_request` to check `client_id` and `redirect_uri` of an authorization request. The code that extracts the facts from the request and the code that compares the URIs are hand-written. No check compares this code with `spec/`.
+- The demo does not use `judge_client` or `judge_uri`, so it does not judge the registration of its client with the rules. The rules refuse an `http` redirect URI of a web application. Such a judgement would therefore make the development environment at `http://localhost` unusable.
 
 The following documents describe the limitations of their own subjects:
 
@@ -87,6 +100,7 @@ The following documents describe the limitations of their own subjects:
 - [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
 - [Plugin verification](plugin-verification.md#limitations): the model of storage methods
 - [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`
+- [Client definitions](client-definitions.md#what-the-check-does-not-guarantee): the check of client definitions
 
 ## Assumptions of the checks
 

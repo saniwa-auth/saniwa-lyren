@@ -39,7 +39,7 @@ let env.walk.(
 )
 
 let namespace_name : () -> str :=
-  | () -> "saniwa_lyren_exchange"
+  | () -> "saniwa_oauth"
 
 let reserved : () -> list string / alloc, fail oom :=
   | () -> text.parts " " "Self String Substring _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout bool dbg f16 f32 f64 i16 i32 i64 i8 main std str u16 u32 u64 u8 Atomic Box Clone Copy Default Discard Eq Gen Hash Malformed Map Mutex NotFound Option Ord Ordering Portable Result Set Shareable Shared Show Storable Vec"

@@ -1,5 +1,5 @@
 namespace consumer
 
-fn usage(code: saniwa_lyren_exchange.AuthorizationCode) -> str {
+fn usage(code: saniwa_oauth.AuthorizationCode) -> str {
     "${code.text}"
 }

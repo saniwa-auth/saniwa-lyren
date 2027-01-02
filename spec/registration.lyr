@@ -1,0 +1,217 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(client_kind, oauth_version)
+
+let {pub} application_type : type 0 := (
+  | web_application
+  | native_application
+)
+
+let {pub} uri_scheme : type 0 := (
+  | https_scheme
+  | http_scheme
+  | scheme_with_period
+  | scheme_without_period
+)
+
+let {pub} uri_host : type 0 := (
+  | loopback_address
+  | localhost_name
+  | other_host
+)
+
+let {pub} fragment_presence : type 0 := (
+  | with_fragment
+  | without_fragment
+)
+
+let {pub} wildcard_presence : type 0 := (
+  | with_wildcard
+  | without_wildcard
+)
+
+let {pub} uri_parts : type 0 := (
+  scheme : uri_scheme,
+  host : uri_host,
+  fragment : fragment_presence,
+  wildcard : wildcard_presence
+)
+
+let {pub} declared_uri : type 0 := (
+  | relative_uri
+  | absolute_uri uri_parts
+)
+
+let {pub} uri_check : type 0 := (
+  | uri_accepted
+  | localhost_discouraged
+  | private_scheme_discouraged
+  | uri_not_absolute
+  | fragment_refused
+  | wildcard_refused
+  | http_refused
+  | scheme_refused
+)
+
+let {pub} pkce_policy : type 0 := (
+  | pkce_required
+  | pkce_optional
+)
+
+let {pub} pkce_check : type 0 := (
+  | pkce_accepted
+  | omission_discouraged
+  | omission_refused
+)
+
+let {pub} authentication_method : type 0 := (
+  | client_secret
+  | client_key
+  | no_client_authentication
+)
+
+let {pub} method_check : type 0 := (
+  | method_accepted
+  | native_credentials_discouraged
+  | secret_of_public_client
+  | key_of_public_client
+  | method_missing
+)
+
+let {pub} redirect_count : type 0 := (
+  | no_redirect_uris
+  | some_redirect_uris
+)
+
+let {pub} severity : type 0 := (
+  | nothing_found
+  | warned
+  | refused
+)
+
+let {pub} client_declaration : type 0 := (
+  kind : client_kind,
+  application : application_type,
+  version : oauth_version,
+  pkce : pkce_policy,
+  method : authentication_method,
+  redirects : redirect_count
+)
+
+let {pub} check_http : application_type -> uri_host -> uri_check :=
+  | a h ->
+    elim (| (a0 : application_type) -> uri_check) (
+      // standards: http_redirect_uri_is_not_allowed
+      http_refused
+    ) (
+      elim (| (h0 : uri_host) -> uri_check) uri_accepted localhost_discouraged http_refused h
+    ) a
+
+let {pub} check_host : uri_host -> uri_check :=
+  | h ->
+    elim (| (h0 : uri_host) -> uri_check) uri_accepted (
+      // RFC 8252 section 8.3 discourages localhost for http. Warning about https as well is our decision.
+      localhost_discouraged
+    ) uri_accepted h
+
+let {pub} check_scheme : application_type -> uri_scheme -> uri_host -> uri_check :=
+  | a s h ->
+    elim (| (s0 : uri_scheme) -> uri_check) (check_host h) (check_http a h) (
+      elim (| (a0 : application_type) -> uri_check) (
+        // No standard forbids this. Warning a web application is our decision.
+        private_scheme_discouraged
+      ) uri_accepted a
+    ) (
+      // standards: private_use_scheme_without_period_is_rejected
+      scheme_refused
+    ) s
+
+let {pub} check_parts : application_type -> uri_parts -> uri_check :=
+  | a p ->
+    elim (| (f0 : fragment_presence) -> uri_check) (
+      // RFC 6749 section 3.1.2: the URI must not include a fragment.
+      fragment_refused
+    ) (
+      elim (| (w0 : wildcard_presence) -> uri_check) (
+        // Refusing wildcards is our decision, because RFC 9700 section 2.1 requires an exact comparison.
+        wildcard_refused
+      ) (check_scheme a p.scheme p.host) p.wildcard
+    ) p.fragment
+
+let {pub} check_uri : application_type -> declared_uri -> uri_check :=
+  | a u ->
+    elim (| (u0 : declared_uri) -> uri_check) (
+      // RFC 6749 section 3.1.2: the URI must be absolute.
+      uri_not_absolute
+    ) (| (p : uri_parts) -> check_parts a p) u
+
+let {pub} check_pkce : oauth_version -> client_kind -> pkce_policy -> pkce_check :=
+  | o k p ->
+    elim (| (p0 : pkce_policy) -> pkce_check) pkce_accepted (
+      elim (| (o0 : oauth_version) -> pkce_check) (
+        elim (| (k0 : client_kind) -> pkce_check) (
+          // standards: confidential_client_uses_pkce
+          omission_discouraged
+        ) (
+          // standards: public_client_uses_pkce. Refusing the registration is our decision.
+          omission_refused
+        ) k
+      ) (
+        // standards: request_without_challenge_is_rejected. Refusing the registration is our decision.
+        omission_refused
+      ) o
+    ) p
+
+let {pub} check_credentials_holder : application_type -> method_check :=
+  | a ->
+    elim (| (a0 : application_type) -> method_check) method_accepted (
+      // standards: native_app_is_public_client, shared_secret_does_not_identify_app. The declaration does not show whether each instance gets its own credentials.
+      native_credentials_discouraged
+    ) a
+
+let {pub} check_method :
+  client_kind -> application_type -> authentication_method -> method_check :=
+  | k a m ->
+    elim (| (m0 : authentication_method) -> method_check) (
+      elim (| (k0 : client_kind) -> method_check) (check_credentials_holder a) secret_of_public_client
+        k
+    ) (
+      elim (| (k0 : client_kind) -> method_check) (check_credentials_holder a) key_of_public_client k
+    ) (
+      elim (| (k0 : client_kind) -> method_check) (
+        // standards: client_authentication_is_required
+        method_missing
+      ) method_accepted k
+    ) m
+
+let {pub} uri_severity : uri_check -> severity :=
+  | c ->
+    elim (| (c0 : uri_check) -> severity) nothing_found warned warned refused refused refused
+      refused refused c
+
+let {pub} pkce_severity : pkce_check -> severity :=
+  | c -> elim (| (c0 : pkce_check) -> severity) nothing_found warned refused c
+
+let {pub} method_severity : method_check -> severity :=
+  | c ->
+    elim (| (c0 : method_check) -> severity) nothing_found warned refused refused refused c
+
+let {pub} count_severity : redirect_count -> severity :=
+  | n -> elim (| (n0 : redirect_count) -> severity) refused nothing_found n
+
+let {pub} worse : severity -> severity -> severity :=
+  | x y ->
+    elim (| (x0 : severity) -> severity) y (
+      elim (| (y0 : severity) -> severity) warned warned refused y
+    ) refused x
+
+let {pub} judge_client : client_declaration -> severity :=
+  | d ->
+    worse (pkce_severity (check_pkce d.version d.kind d.pkce)) (
+      worse (method_severity (check_method d.kind d.application d.method)) (
+        count_severity d.redirects
+      )
+    )
+
+let {pub} judge_uri : severity -> application_type -> declared_uri -> severity :=
+  | s a u -> worse s (uri_severity (check_uri a u))

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1175,7 +1175,7 @@
+         case "localhost_name":
+           return "localhost_discouraged";
+         case "other_host":
+-          return "http_refused";
++          return "uri_accepted";
+         default:
+           return unexpected(uriHost, "UriHost");
+       }

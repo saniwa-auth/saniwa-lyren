@@ -811,6 +811,159 @@ pub enum Bearer {
     BearerUser(UserId),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ApplicationType {
+    WebApplication,
+    NativeApplication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriScheme {
+    HttpsScheme,
+    HttpScheme,
+    SchemeWithPeriod,
+    SchemeWithoutPeriod,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriHost {
+    LoopbackAddress,
+    LocalhostName,
+    OtherHost,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FragmentPresence {
+    WithFragment,
+    WithoutFragment,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WildcardPresence {
+    WithWildcard,
+    WithoutWildcard,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriParts {
+    pub scheme: UriScheme,
+    pub host: UriHost,
+    pub fragment: FragmentPresence,
+    pub wildcard: WildcardPresence,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum DeclaredUri {
+    RelativeUri,
+    AbsoluteUri(UriParts),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriCheck {
+    UriAccepted,
+    LocalhostDiscouraged,
+    PrivateSchemeDiscouraged,
+    UriNotAbsolute,
+    FragmentRefused,
+    WildcardRefused,
+    HttpRefused,
+    SchemeRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkcePolicy {
+    PkceRequired,
+    PkceOptional,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkceCheck {
+    PkceAccepted,
+    OmissionDiscouraged,
+    OmissionRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AuthenticationMethod {
+    ClientSecret,
+    ClientKey,
+    NoClientAuthentication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MethodCheck {
+    MethodAccepted,
+    NativeCredentialsDiscouraged,
+    SecretOfPublicClient,
+    KeyOfPublicClient,
+    MethodMissing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RedirectCount {
+    NoRedirectUris,
+    SomeRedirectUris,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Severity {
+    NothingFound,
+    Warned,
+    Refused,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ClientDeclaration {
+    pub kind: ClientKind,
+    pub application: ApplicationType,
+    pub version: OauthVersion,
+    pub pkce: PkcePolicy,
+    pub method: AuthenticationMethod,
+    pub redirects: RedirectCount,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriDifference {
+    SameUri,
+    OnlyPortDiffers,
+    UriDiffers,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriComparison {
+    pub difference: UriDifference,
+    pub scheme: UriScheme,
+    pub host: UriHost,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedClient {
+    NoClientId,
+    RepeatedClientId,
+    UnknownClientId,
+    KnownClientId(ApplicationType),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedRedirect {
+    RedirectUriAbsent,
+    RedirectUriRepeated,
+    RedirectUriSent(UriComparison),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AuthorizationRequest {
+    pub client: RequestedClient,
+    pub redirect: RequestedRedirect,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RequestCheck {
+    MayRedirect,
+    ClientRefused,
+    RedirectRefused,
+}
+
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
     previous.0.checked_add(1).map(Time).ok_or(TimeOverflow)
 }
@@ -4297,4 +4450,255 @@ pub fn judge_bearer(
         login_state,
         token,
     )
+}
+
+#[must_use]
+pub fn check_http(application_type: &ApplicationType, uri_host: &UriHost) -> UriCheck {
+    match application_type {
+        ApplicationType::WebApplication => UriCheck::HttpRefused,
+        ApplicationType::NativeApplication => match uri_host {
+            UriHost::LoopbackAddress => UriCheck::UriAccepted,
+            UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+            UriHost::OtherHost => UriCheck::HttpRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_host(uri_host: &UriHost) -> UriCheck {
+    match uri_host {
+        UriHost::LoopbackAddress => UriCheck::UriAccepted,
+        UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+        UriHost::OtherHost => UriCheck::UriAccepted,
+    }
+}
+
+#[must_use]
+pub fn check_scheme(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        UriScheme::HttpsScheme => check_host(uri_host),
+        UriScheme::HttpScheme => check_http(application_type, uri_host),
+        UriScheme::SchemeWithPeriod => match application_type {
+            ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+            ApplicationType::NativeApplication => UriCheck::UriAccepted,
+        },
+        UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
+    }
+}
+
+#[must_use]
+pub fn check_parts(application_type: &ApplicationType, uri_parts: &UriParts) -> UriCheck {
+    match uri_parts.fragment {
+        FragmentPresence::WithFragment => UriCheck::FragmentRefused,
+        FragmentPresence::WithoutFragment => match uri_parts.wildcard {
+            WildcardPresence::WithWildcard => UriCheck::WildcardRefused,
+            WildcardPresence::WithoutWildcard => {
+                check_scheme(application_type, &uri_parts.scheme, &uri_parts.host)
+            }
+        },
+    }
+}
+
+#[must_use]
+pub fn check_uri(application_type: &ApplicationType, declared_uri: &DeclaredUri) -> UriCheck {
+    match declared_uri {
+        DeclaredUri::RelativeUri => UriCheck::UriNotAbsolute,
+        DeclaredUri::AbsoluteUri(uri_parts) => check_parts(application_type, uri_parts),
+    }
+}
+
+#[must_use]
+pub fn check_pkce(
+    oauth_version: &OauthVersion,
+    client_kind: &ClientKind,
+    pkce_policy: &PkcePolicy,
+) -> PkceCheck {
+    match pkce_policy {
+        PkcePolicy::PkceRequired => PkceCheck::PkceAccepted,
+        PkcePolicy::PkceOptional => match oauth_version {
+            OauthVersion::Oauth20 => match client_kind {
+                ClientKind::Confidential => PkceCheck::OmissionDiscouraged,
+                ClientKind::Public => PkceCheck::OmissionRefused,
+            },
+            OauthVersion::Oauth21 => PkceCheck::OmissionRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_credentials_holder(application_type: &ApplicationType) -> MethodCheck {
+    match application_type {
+        ApplicationType::WebApplication => MethodCheck::MethodAccepted,
+        ApplicationType::NativeApplication => MethodCheck::NativeCredentialsDiscouraged,
+    }
+}
+
+#[must_use]
+pub fn check_method(
+    client_kind: &ClientKind,
+    application_type: &ApplicationType,
+    authentication_method: &AuthenticationMethod,
+) -> MethodCheck {
+    match authentication_method {
+        AuthenticationMethod::ClientSecret => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::SecretOfPublicClient,
+        },
+        AuthenticationMethod::ClientKey => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::KeyOfPublicClient,
+        },
+        AuthenticationMethod::NoClientAuthentication => match client_kind {
+            ClientKind::Confidential => MethodCheck::MethodMissing,
+            ClientKind::Public => MethodCheck::MethodAccepted,
+        },
+    }
+}
+
+#[must_use]
+pub fn uri_severity(uri_check: &UriCheck) -> Severity {
+    match uri_check {
+        UriCheck::UriAccepted => Severity::NothingFound,
+        UriCheck::LocalhostDiscouraged => Severity::Warned,
+        UriCheck::PrivateSchemeDiscouraged => Severity::Warned,
+        UriCheck::UriNotAbsolute => Severity::Refused,
+        UriCheck::FragmentRefused => Severity::Refused,
+        UriCheck::WildcardRefused => Severity::Refused,
+        UriCheck::HttpRefused => Severity::Refused,
+        UriCheck::SchemeRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn pkce_severity(pkce_check: &PkceCheck) -> Severity {
+    match pkce_check {
+        PkceCheck::PkceAccepted => Severity::NothingFound,
+        PkceCheck::OmissionDiscouraged => Severity::Warned,
+        PkceCheck::OmissionRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn method_severity(method_check: &MethodCheck) -> Severity {
+    match method_check {
+        MethodCheck::MethodAccepted => Severity::NothingFound,
+        MethodCheck::NativeCredentialsDiscouraged => Severity::Warned,
+        MethodCheck::SecretOfPublicClient => Severity::Refused,
+        MethodCheck::KeyOfPublicClient => Severity::Refused,
+        MethodCheck::MethodMissing => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn count_severity(redirect_count: &RedirectCount) -> Severity {
+    match redirect_count {
+        RedirectCount::NoRedirectUris => Severity::Refused,
+        RedirectCount::SomeRedirectUris => Severity::NothingFound,
+    }
+}
+
+#[must_use]
+pub fn worse(severity1: &Severity, severity2: &Severity) -> Severity {
+    match severity1 {
+        Severity::NothingFound => *severity2,
+        Severity::Warned => match severity2 {
+            Severity::NothingFound => Severity::Warned,
+            Severity::Warned => Severity::Warned,
+            Severity::Refused => Severity::Refused,
+        },
+        Severity::Refused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn judge_client(client_declaration: &ClientDeclaration) -> Severity {
+    worse(
+        &pkce_severity(&check_pkce(
+            &client_declaration.version,
+            &client_declaration.kind,
+            &client_declaration.pkce,
+        )),
+        &worse(
+            &method_severity(&check_method(
+                &client_declaration.kind,
+                &client_declaration.application,
+                &client_declaration.method,
+            )),
+            &count_severity(&client_declaration.redirects),
+        ),
+    )
+}
+
+#[must_use]
+pub fn judge_uri(
+    severity: &Severity,
+    application_type: &ApplicationType,
+    declared_uri: &DeclaredUri,
+) -> Severity {
+    worse(severity, &uri_severity(&check_uri(application_type, declared_uri)))
+}
+
+#[must_use]
+pub fn check_port(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> RequestCheck {
+    match application_type {
+        ApplicationType::WebApplication => RequestCheck::RedirectRefused,
+        ApplicationType::NativeApplication => match uri_scheme {
+            UriScheme::HttpsScheme => RequestCheck::RedirectRefused,
+            UriScheme::HttpScheme => match uri_host {
+                UriHost::LoopbackAddress => RequestCheck::MayRedirect,
+                UriHost::LocalhostName => RequestCheck::MayRedirect,
+                UriHost::OtherHost => RequestCheck::RedirectRefused,
+            },
+            UriScheme::SchemeWithPeriod => RequestCheck::RedirectRefused,
+            UriScheme::SchemeWithoutPeriod => RequestCheck::RedirectRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_comparison(
+    application_type: &ApplicationType,
+    uri_comparison: &UriComparison,
+) -> RequestCheck {
+    match uri_comparison.difference {
+        UriDifference::SameUri => RequestCheck::MayRedirect,
+        UriDifference::OnlyPortDiffers => {
+            check_port(application_type, &uri_comparison.scheme, &uri_comparison.host)
+        }
+        UriDifference::UriDiffers => RequestCheck::RedirectRefused,
+    }
+}
+
+#[must_use]
+pub fn check_requested_redirect(
+    application_type: &ApplicationType,
+    requested_redirect: &RequestedRedirect,
+) -> RequestCheck {
+    match requested_redirect {
+        RequestedRedirect::RedirectUriAbsent => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriRepeated => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriSent(uri_comparison) => {
+            check_comparison(application_type, uri_comparison)
+        }
+    }
+}
+
+#[must_use]
+pub fn check_request(authorization_request: &AuthorizationRequest) -> RequestCheck {
+    match &authorization_request.client {
+        RequestedClient::NoClientId => RequestCheck::ClientRefused,
+        RequestedClient::RepeatedClientId => RequestCheck::ClientRefused,
+        RequestedClient::UnknownClientId => RequestCheck::ClientRefused,
+        RequestedClient::KnownClientId(application_type) => {
+            check_requested_redirect(application_type, &authorization_request.redirect)
+        }
+    }
 }

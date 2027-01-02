@@ -15,3 +15,17 @@ check_cases() (
     check_cases "$1" "$2_$half" "$3" || return $?
   done
 )
+
+# A shard I/N takes every Nth item from the Ith one, counting from 1.
+valid_shard() {
+  case $1 in
+    *[!0-9/]* | */*/*) return 1 ;;
+    [1-9]*/[1-9]*) [ "${1%/*}" -le "${1#*/}" ] ;;
+    *) return 1 ;;
+  esac
+}
+
+# in_shard NUMBER SHARD
+in_shard() {
+  [ "$((($1 - 1) % ${2#*/}))" -eq "$((${2%/*} - 1))" ]
+}

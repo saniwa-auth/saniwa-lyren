@@ -48,8 +48,34 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated code
         run: sh scripts/check-codegen.sh
+  codegen-rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - correct 1/3
+          - correct 2/3
+          - correct 3/3
+          - mutations 1/3
+          - mutations 2/3
+          - mutations 3/3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated rules
-        run: sh scripts/check-codegen-rules.sh
+        run: sh scripts/check-codegen-rules.sh $PART
+        env:
+          PART: ${{ matrix.part }}
   codegen-lyren:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -126,9 +152,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
       - name: Install Rust
         working-directory: generated/rust
         run: rustup toolchain install
@@ -138,14 +161,44 @@ jobs:
       - name: Test
         working-directory: generated/rust
         run: cargo test --locked
+  codegen-rust-rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - correct 1/3
+          - correct 2/3
+          - correct 3/3
+          - mutations 1/6
+          - mutations 2/6
+          - mutations 3/6
+          - mutations 4/6
+          - mutations 5/6
+          - mutations 6/6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Rust
+        working-directory: generated/rust
+        run: rustup toolchain install
       - name: Observe generated Rust
-        run: sh scripts/observe-rust.sh "$RUNNER_TEMP/observed"
+        run: sh scripts/observe-rust.sh "$RUNNER_TEMP/observed" $PART
+        env:
+          PART: ${{ matrix.part }}
       - name: Install Lyren
         run: |
           sh toolchain/install.sh "$RUNNER_TEMP/lyren"
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated Rust
-        run: sh scripts/check-rust.sh "$RUNNER_TEMP/observed"
+        run: sh scripts/check-rust.sh "$RUNNER_TEMP/observed" $PART
+        env:
+          PART: ${{ matrix.part }}
   plugins:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -166,9 +219,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
       - name: Install Blood
         run: |
           sh toolchain/install-blood.sh "$RUNNER_TEMP/blood"
@@ -183,14 +233,47 @@ jobs:
         run: |
           blood test --dev
           blood test --release
+      - name: Check the Blood package as a dependency
+        run: sh scripts/check-blood-package.sh
+  codegen-blood-rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - correct 1/3
+          - correct 2/3
+          - correct 3/3
+          - mutations 1/6
+          - mutations 2/6
+          - mutations 3/6
+          - mutations 4/6
+          - mutations 5/6
+          - mutations 6/6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Blood
+        run: |
+          sh toolchain/install-blood.sh "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
       - name: Observe generated Blood
-        run: sh scripts/observe-blood.sh "$RUNNER_TEMP/observed"
+        run: sh scripts/observe-blood.sh "$RUNNER_TEMP/observed" $PART
+        env:
+          PART: ${{ matrix.part }}
       - name: Install Lyren
         run: |
           sh toolchain/install.sh "$RUNNER_TEMP/lyren"
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated Blood
-        run: sh scripts/check-blood.sh "$RUNNER_TEMP/observed"
+        run: sh scripts/check-blood.sh "$RUNNER_TEMP/observed" $PART
+        env:
+          PART: ${{ matrix.part }}
   plugins-typescript:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -267,3 +350,15 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        working-directory: cli
+        run: rustup toolchain install
+      - name: Check the CLI
+        run: sh scripts/check-cli.sh

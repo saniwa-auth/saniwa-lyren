@@ -1,14 +1,32 @@
-import { Seconds } from "./brand.ts";
-import type { ClientKind, OauthVersion } from "./rules.ts";
+import { clientOf, RedirectUri, Seconds, type Issuer } from "./brand.ts";
+import type { ApplicationType, ClientId, ClientKind, OauthVersion } from "./rules.ts";
 
 export type Registration = Readonly<{
+  id: ClientId;
+  application: ApplicationType;
+  redirectUri: (issuer: Issuer) => RedirectUri;
   version: OauthVersion;
   kind: ClientKind;
   codeLifetime: Seconds;
   tokenLifetime: Seconds;
 }>;
 
+const identifier = (): ClientId => {
+  const id = clientOf("demo-client");
+  if (id === undefined) throw new Error("the demo client has no identifier");
+  return id;
+};
+
+const callbackOf = (issuer: Issuer): RedirectUri => {
+  const uri = RedirectUri(`${issuer}/client/callback`);
+  if (uri === undefined) throw new Error("the demo client has no redirect URI");
+  return uri;
+};
+
 export const demoClient: Registration = {
+  id: identifier(),
+  application: "web_application",
+  redirectUri: callbackOf,
   version: "oauth_2_1",
   kind: "confidential",
   codeLifetime: Seconds(60),

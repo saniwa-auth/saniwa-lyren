@@ -13,7 +13,7 @@
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレートと、生成した Blood を含むパッケージ
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
-- `packages/`: Rust と npm のパッケージの手書きの部分。詳しくは [ライブラリ](libraries.md) で説明します
+- `packages/`: Rust と npm のパッケージの手書きの部分と、Blood のパッケージの README と利用例。詳しくは [ライブラリ](libraries.md) で説明します
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
 - `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある。`plugins/typescript/` には TypeScript の契約、その適合テスト、デモの保存のプラグインの変異パッチがある。デモはこのプラグインを workerd で検証する
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
@@ -23,6 +23,8 @@
   - 生成した Rust
   - 生成した Blood
   - `standards/` の宣言と、そこから生成した対応表
+- `declarations/`: IdP とクライアントの宣言の JSON Schema・例・テストデータ。詳しくは [クライアントの定義](client-definitions.md) で説明します
+- `cli/`: クライアントの定義を検査する CLI `saniwa`
 - `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -139,7 +141,13 @@ macOS で Docker を使って検査します。
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
 ```
 
-`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。`scripts/check-codegen-rules.sh` はどちらの検査も170秒を超えるため、Linux x86_64 で実行するか、CI で実行してください。同じ理由で、macOS の Docker では `sh scripts/codegen.sh check` が完走しません。
+`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。`scripts/check-codegen-rules.sh` はどちらの検査も170秒を超えるため、Linux x86_64 で実行するか、CI で実行するか、検査を分割して実行してください。第2引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/4
+```
+
+`sh scripts/codegen.sh check` は分割せずに実行するため、macOS の Docker では完走しません。
 
 ### 生成した Rust の検査
 
@@ -186,20 +194,32 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 `scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。`scripts/check-plugins-typescript.sh` は [TypeScript の契約](plugin-verification.md#typescript-の契約) の節で説明します。デモの保存のプラグインの workerd での検証と、`demo/scripts/check-plugin-mutations.sh` の変異の検査も、同じ節で説明します。
 
+## CLI の検査
+
+`scripts/check-cli.sh` は `cli/` の CLI を検査します。このスクリプトには rustup と Cargo が必要です。Lyren は不要です。
+
+```sh
+sh scripts/check-cli.sh
+```
+
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の10個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の14個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
-- `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
+- `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` を実行
+- `codegen-rules`: Node.js 24 と Lyren をインストールして `scripts/check-codegen-rules.sh` を実行。`correct` を3分割、`mutations` を3分割して実行
 - `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
-- `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
+- `codegen-rust`: Rust のクレートの Clippy とテストを実行
+- `codegen-rust-rules`: Node.js 24 で `scripts/observe-rust.sh` を実行し、その後 Lyren をインストールして `scripts/check-rust.sh` を実行。`correct` を3分割、`mutations` を6分割して実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。ビルドは保存のプラグインを workerd で検証する。その後 `demo/scripts/check-plugin-mutations.sh` の変異の検査を実行し、最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
-- `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。Node.js 24 で `scripts/observe-blood.sh` を実行し、その後 Lyren をインストールして `scripts/check-blood.sh` を実行
+- `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。次に、ローカルの Git のタグからパッケージを取得する `scripts/check-blood-package.sh` を実行
+- `codegen-blood-rules`: Blood をインストールし、Node.js 24 で `scripts/observe-blood.sh` を実行。その後 Lyren をインストールして `scripts/check-blood.sh` を実行。`correct` を3分割、`mutations` を6分割して実行
 - `plugins-typescript`: Node.js 24 と依存パッケージをインストールし、型チェックと `scripts/check-plugins-typescript.sh` を実行
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
 - `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
+- `cli`: Rust をインストールして `scripts/check-cli.sh` を実行
 
 `.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 

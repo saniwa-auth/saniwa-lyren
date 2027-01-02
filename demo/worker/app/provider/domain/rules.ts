@@ -1,6 +1,7 @@
 export {
   apply,
   authorizationCode,
+  checkRequest,
   clientId,
   initial,
   initialAccess,
@@ -18,6 +19,7 @@ export {
 export type {
   AccessReply,
   AccessState,
+  ApplicationType,
   AuthorizationCode,
   ClientAuthentication,
   ClientId,
@@ -31,6 +33,9 @@ export type {
   Presentation,
   RedirectMatch,
   Reply,
+  RequestCheck,
+  RequestedClient,
+  RequestedRedirect,
   SessionId,
   SessionStatus,
   State,
@@ -38,6 +43,9 @@ export type {
   Time,
   TokenId,
   TokenSlot,
+  UriComparison,
+  UriHost,
+  UriScheme,
   Verdict,
   VerifierMatch,
 } from "../../../../../generated/typescript/exchange.ts";
