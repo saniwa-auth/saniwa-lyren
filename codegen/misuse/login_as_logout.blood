@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(state: saniwa_oauth.LogoutState, login: saniwa_oauth.LoginId) -> str {
+    "${saniwa_oauth.logout_state_logouts_at(state.logouts, login)}"
+}

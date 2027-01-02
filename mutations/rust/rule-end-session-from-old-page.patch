@@ -1,0 +1,13 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -4755,7 +4755,9 @@
+         NumberMatch::NumbersMatch => {
+             confirm_shown(presence, session_slot, logout_answer, logout_record)
+         }
+-        NumberMatch::NumbersDiffer => ask_unshown(presence, logout_answer, logout_record),
++        NumberMatch::NumbersDiffer => {
++            confirm_shown(presence, session_slot, logout_answer, logout_record)
++        }
+     }
+ }
+ 

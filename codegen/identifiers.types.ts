@@ -4,6 +4,7 @@ import {
   checkLifetime,
   loginStateLoginsAt,
   loginStateSessionsAt,
+  logoutStateLogoutsAt,
   matchClient,
   matchNumber,
   sessionRecordConsentsAt,
@@ -17,6 +18,8 @@ import {
   type Duration,
   type LoginId,
   type LoginState,
+  type LogoutId,
+  type LogoutState,
   type SessionRecord,
   type SessionId,
   type State,
@@ -89,4 +92,13 @@ export const numberMixUps = (
   loginStateSessionsAt(state.sessions, login);
   // @ts-expect-error
   loginStateLoginsAt(state.logins, browser);
+};
+
+export const logoutMixUps = (state: LogoutState, login: LoginId, logout: LogoutId): void => {
+  matchNumber(logout, logout);
+  logoutStateLogoutsAt(state.logouts, logout);
+  // @ts-expect-error
+  logoutStateLogoutsAt(state.logouts, login);
+  // @ts-expect-error
+  matchNumber(logout, login);
 };

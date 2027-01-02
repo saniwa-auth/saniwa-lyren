@@ -13,6 +13,8 @@ fn usage(
     login_state: saniwa_oauth.LoginState,
     user: saniwa_oauth.UserId,
     login: saniwa_oauth.LoginId,
+    logout_state: saniwa_oauth.LogoutState,
+    logout: saniwa_oauth.LogoutId,
     browser: saniwa_oauth.BrowserId,
 ) -> str fails { saniwa_oauth.TimeOverflow } {
     let matched = saniwa_oauth.match_client(client, client)
@@ -25,9 +27,11 @@ fn usage(
     let consent = saniwa_oauth.session_record_consents_at(record.consents, client)
     let slot = saniwa_oauth.login_state_sessions_at(login_state.sessions, session)
     let held = saniwa_oauth.login_state_logins_at(login_state.logins, login)
+    let asked = saniwa_oauth.logout_state_logouts_at(logout_state.logouts, logout)
+    let logouts = saniwa_oauth.match_number(logout, logout)
     let users = saniwa_oauth.match_number(user, user)
     let logins = saniwa_oauth.match_number(login, login)
     let browsers = saniwa_oauth.match_number(browser, browser)
-    let numbers = "$consent $slot $held $users $logins $browsers ${user.as_str()} ${browser.as_str()}"
+    let numbers = "$consent $slot $held $users $logins $logouts $asked $browsers ${logout.as_str()} ${user.as_str()} ${browser.as_str()}"
     "$numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }

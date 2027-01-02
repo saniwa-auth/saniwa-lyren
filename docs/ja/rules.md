@@ -2,7 +2,7 @@
 
 [English](../rules.md) | 日本語
 
-この文書では、`spec/` の規則の構造を説明します。コードの発行、交換のリクエスト、アクセストークンの利用、セッション、ログインと同意を処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
+この文書では、`spec/` の規則の構造を説明します。コードの発行、交換のリクエスト、アクセストークンの利用、セッション、ログインと同意、ログアウトを処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
 
 ## 構造
 
@@ -18,10 +18,12 @@
 - [`spec/prompts.lyr`](../../spec/prompts.lyr): [リクエストの判断](#リクエストの判断)
 - [`spec/login.lyr`](../../spec/login.lyr): [ログインと同意](#ログインと同意)の関数 `login_rule`
 - [`spec/ownership.lyr`](../../spec/ownership.lyr): [コードとトークンの利用者](#コードとトークンの利用者)の確認
+- [`spec/departure.lyr`](../../spec/departure.lyr): [ログアウト後の戻り先](#ログアウト後の戻り先)を決める関数 `choose_departure`
+- [`spec/logout.lyr`](../../spec/logout.lyr): [ログアウト](#ログアウト)の関数 `logout_rule`
 - [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client` と `judge_uri`。`rule` はこの2つを呼び出さない
 - [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
 
-生成した TypeScript・Rust・Blood は、`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
+生成した TypeScript・Rust・Blood は、`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/departure.lyr`・`spec/logout.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
 
 `apply` はイベントに応じて状態を次のように変更します。
 
@@ -358,6 +360,113 @@ RFC 6750 の 5.2 節は有効期間の制限を求め、5.3 節は1時間以内�
 利用者は、自分のセッションの Cookie を持ってサインインし直すことがあります。セッションが期限内であれば番号が変わらないため、このサインインを理由にこれらの関数が以前のコードとトークンを拒否することはありません。期限切れの後は、サインインが前のセッションを終了するため、これらの関数は以前のコードとトークンを拒否します。
 
 `grant_access` は `access_state` を受け取るため、ホストは記録するセッションについての `access_view` の戻り値を渡します。
+
+## ログアウト
+
+ログアウトの規則は、ログアウトのリクエストを判定します。利用者にサインアウトを確認してから、セッションを終了します。[`spec/departure.lyr`](../../spec/departure.lyr) は関数 `choose_departure` を定義します。この関数は、リクエストを受け付けるかどうかと戻り先を決めます。[`spec/logout.lyr`](../../spec/logout.lyr) は関数 `logout_rule` を定義します。この関数は、ログアウトのリクエストと確認画面の回答を処理します。
+
+[`login_rule`](#ログインと同意) には操作 `sign_out` が残っています。`sign_out` は、利用者の確認が済んだかどうかを調べずにセッションを終了します。そのためホストは、利用者への確認に `logout_rule` を使います。
+
+### 状態
+
+型 `logout_state` は2つのフィールドを持ちます。最初の状態は `initial_logout` です。
+
+- `login`: ログインの状態 `login_state`。`logout_rule` はこのフィールドのセッションを参照して終了するため、ホストはセッションを二重に持ちません。
+- `logouts`: 確認画面に進んだログアウトのリクエストの表
+
+`logouts` の記録は、ブラウザー、終了するセッション、戻り先、確認の有効期限、進行状況を持ちます。進行状況は `awaiting_answer`・`logout_done`・`kept_signed_in` のいずれかです。終了するセッションは、そのログアウトのリクエストに対して直近の `confirmation_page` が示したセッションです。
+
+`logout_rule` は、`rule` の状態、`logout_state`、確認の有効期間、コマンドを受け取ります。`rule` の状態から読み取るのは現在の時刻だけです。戻り値は、応答、終了するセッション、`logouts` の変更です。終了するセッションと変更は、関数 `apply_logout` が状態に適用します。
+
+`logout_rule` の操作は `request_logout` と `answer_logout` の2つです。応答は次のとおりです。
+
+- `logout_refused`: ログアウトのリクエストの拒否
+- `logout_complete`: 応答が持つ戻り先への移動。戻り先はプロバイダーの画面にとどまる `stays` か、クライアントを指定する `returns_to`
+- `confirmation_page`: セッションについての確認画面の表示。応答はそのセッションの番号を持ちます。ホストはその番号を画面に含め、回答と一緒に受け取ります
+- `cancel_page`: サインアウトを取り消した画面の表示
+- `stale_logout`: 回答を受け付けないことを示す値
+- `logout_number_in_use`: ログアウトのリクエストの番号が使用済みであることを示す値
+
+### `id_token_hint` の確認
+
+ホストは `id_token_hint` を `no_hint`・`unreadable_hint`・`readable_hint` のいずれかとして渡します。`readable_hint` の場合、ホストは6つの事実を渡します。規則がヒントを信頼するのは、次の条件をすべて満たす場合だけです。
+
+- 署名が検証済みである。値は `signature_verified`。
+- 署名アルゴリズムが想定したものである。値は `expected_algorithm`。
+- 鍵がプロバイダーの鍵である。値は `own_key`。
+- 発行者がプロバイダーである。値は `own_issuer`。
+- ヒントに `sub` がある。値は `with_subject`。
+- 対象者が1つのクライアントを示す。値は `single_audience` で、`unusable_audience` ではない。
+
+どれか1つでも満たさない場合と、ヒントを読み取れない場合、`choose_departure` は `departure_refused` を返します。このとき規則は、ログアウトのリクエスト全体を拒否します。
+
+規則は、有効期限が切れたヒントを拒否しません。RP-Initiated Logout 1.0 の2節は、最近のセッションの ID Token をプロバイダーが期限切れでも受け入れるべきと定めています。そのため、ヒントの事実は有効期限を含みません。規則は、ヒントのセッションが最近のものかどうかを確認しません。
+
+### ログアウト後の戻り先
+
+`choose_departure` は、次の4つのフィールドを持つ `departure_request` を受け取ります。
+
+- `hint`: `id_token_hint` の事実
+- `asked`: `client_id`。値は `client_omitted` か、クライアントを指定する `client_asked`
+- `registered`: ホストが URI の比較に使った登録のクライアント
+- `uri`: 比較の結果。値は `return_uri_absent`・`return_uri_registered`・`return_uri_unregistered` のいずれか
+
+戻り値は `departure_refused` か `departure_allowed` です。`departure_allowed` は `stays` か `returns_to` を持ちます。
+
+規則が利用者をクライアントに戻すのは、次の条件をすべて満たす場合だけです。
+
+- リクエストに信頼できるヒントがある。
+- `client_id` が省略されているか、ヒントの対象者と一致する。
+- URI が `return_uri_registered` である。
+- `registered` がヒントの対象者である。
+
+ヒントを信頼できない場合に加えて、規則は次の場合にリクエストを拒否します。
+
+- URI が `return_uri_unregistered` である。
+- 信頼できるヒントがあり、`client_id` がその対象者と違う。
+- 信頼できるヒントと登録済みの URI があり、`registered` が対象者と違う。
+- ヒントがなく、`client_id` が `registered` と違う。
+
+それ以外の場合、利用者はプロバイダーの画面にとどまります。登録済みの URI があってもヒントがないリクエストは、この場合に含まれます。RP-Initiated Logout 1.0 の3節が、ヒントなどで対象を確認できないリダイレクトを認めないためです。
+
+ヒントがない場合、規則はリクエストに URI がなくても `client_id` と `registered` を比較します。そのためホストは、この場合も `client_id` のクライアントを `registered` として渡す必要があります。
+
+### ログアウトのリクエスト
+
+`request_logout` でホストは、`departure_request`、Cookie が持つセッションの番号、`session_proof`、ログアウトのリクエストの番号、ブラウザーの番号を渡します。有効なセッションとは、規則が利用者をログイン中と扱うセッションです。条件は[期限](#期限)で説明しています。
+
+`logout_rule` は次の順で判定します。
+
+1. `choose_departure` がリクエストを拒否すれば、応答は `logout_refused` です。
+2. 有効なセッションがなければ、応答は戻り先を持つ `logout_complete` です。規則は確認せず、セッションも終了しません。
+3. ログアウトのリクエストの番号が使用済みであれば、応答は `logout_number_in_use` です。
+4. それ以外の場合、応答はリクエストのセッションを示す `confirmation_page` です。規則はブラウザー、セッション、戻り先、有効期限を記録します。有効期限は、現在の時刻に確認の有効期間を足した時刻です。
+
+有効なセッションがある場合、規則はヒントの有無にかかわらず必ず利用者に確認します。RP-Initiated Logout 1.0 は、ヒントのないリクエストなどで確認を必須としています。現在のセッションのヒントがある場合も確認するのは、このプロジェクトの設計判断です。ログアウトのリクエストだけでは、セッションは終了しません。
+
+### 確認画面の回答
+
+`answer_logout` でホストは、ログアウトのリクエストの番号、ブラウザーの番号、`shown`、回答、Cookie が持つセッションの番号、`session_proof` を渡します。`shown` は、回答した確認画面が示していたセッションの番号です。回答は `logout_confirmed` か `logout_canceled` です。
+
+次の場合、応答は `stale_logout` で、何も変わりません。
+
+- ログアウトのリクエストの番号を持つ記録がない。
+- 回答が別のブラウザーから届いた。
+- 現在の時刻が確認の有効期限に達している。
+
+`awaiting_answer` の記録に対する `logout_confirmed` は、次のように処理します。
+
+- `shown` が記録のセッションと違う場合、どのセッションも終了せず、規則はもう一度 `confirmation_page` を返します。回答に有効なセッションがあれば、規則はそのセッションを終了対象として記録し、画面はそのセッションを示します。なければ、画面は記録のセッションを示します。有効期限は変わりません。
+- `shown` が記録のセッションで、回答の有効なセッションが記録のセッションと違う場合、どのセッションも終了しません。規則は回答のセッションを終了対象として記録し、そのセッションを示す `confirmation_page` を返します。有効期限は変わりません。
+- それ以外の場合、規則は記録のセッションが継続中であれば終了します。期限を過ぎたセッションも終了します。応答は、記録した戻り先を持つ `logout_complete` です。そのセッションの Cookie がない場合も同じです。確認画面を返した時点で、ブラウザーがそのセッションを証明しているためです。
+
+`awaiting_answer` の記録に対する `logout_canceled` は、どのセッションも終了せず利用者をクライアントに戻しません。有効なセッションがあれば、応答は `cancel_page` です。なければ、応答は `stays` を持つ `logout_complete` です。
+
+ブラウザーは、確認の有効期限より前に回答を再送する場合があります。
+
+- 確認の後に確認を再送すると、有効なセッションがない場合の応答は同じ戻り先を持つ `logout_complete` です。有効なセッションがある場合の応答は `stale_logout` です。
+- 取り消しの後に取り消しを再送すると、有効なセッションがある場合の応答は `cancel_page` です。ない場合の応答は `stays` を持つ `logout_complete` です。
+- 逆の回答を送る場合、応答は `stale_logout` です。
 
 ## クライアントの登録
 

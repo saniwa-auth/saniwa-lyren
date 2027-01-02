@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1618,7 +1618,7 @@
+           return unexpected(algorithmMatch, "AlgorithmMatch");
+       }
+     case "signature_unverified":
+-      return { kind: "untrusted" };
++      return trustAudience(hintAudience);
+     default:
+       return unexpected(hintSignature, "HintSignature");
+   }

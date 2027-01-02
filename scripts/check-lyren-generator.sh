@@ -508,23 +508,27 @@ standalone_row() {
   drop=
 }
 
-# misplaced EXPORT ACCESSOR: the accessor reads the second position, in $work/case.exp.
+# misplaced EXPORT RECORD: the accessor of the first field of RECORD reads the second position, in $work/case.exp.
 misplaced() {
-  awk -v name="$2" '
+  awk -v record="$2" '
     { held[NR] = $0 }
-    $1 == "def" && $4 == name { value = $3 }
+    $1 == "def" && $4 == record { type = $3 }
+    $1 == "def" && $4 ~ /^representation_field_[0-9]+_0$/ { values[++count] = $3 }
     END {
-      if (!value) exit 1
-      if (split(held[value + 1], lambda, " ") != 4 || lambda[1] != "lam") exit 1
-      at = lambda[4] + 1
+      if (type == "") exit 1
+      for (i = 1; i <= count; i++) {
+        if (split(held[values[i] + 1], lambda, " ") != 4 || lambda[1] != "lam") exit 1
+        if (lambda[3] == type) { found++; at = lambda[4] + 1 }
+      }
+      if (found != 1) exit 1
       if (split(held[at], node, " ") != 3 || node[1] != "proj" || node[3] != "0") exit 1
       held[at] = "proj " node[2] " 1"
       for (i = 1; i <= NR; i++) print held[i]
     }
-  ' "$(input_file "$1")" >"$work/case.exp" || fail "$2 of $1 does not read the first position"
+  ' "$(input_file "$1")" >"$work/case.exp" || fail "no accessor of $2 in $1 reads the first position"
 }
 
-# NAME EXPORT BASE STATUS EXPECTED [ACCESSOR]
+# NAME EXPORT BASE STATUS EXPECTED [RECORD]
 represented_row() {
   if [ "$#" -gt 5 ]; then
     misplaced "$2" "$6"

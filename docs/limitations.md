@@ -18,8 +18,12 @@ This document lists what the model does not cover and what the checks do not gua
 - `judge_access` alone does not compare the user of a token with the user of its session. The host must use `judge_bearer`.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 - The sign-in rules do not limit the number of attempts with a wrong password.
-- The rules do not handle the destination after sign-out.
-- The rules do not verify `id_token_hint`.
+- The rules do not verify the signature of `id_token_hint`, parse or compare URLs, or read client registrations. `choose_departure` takes the results from the host.
+- The rules do not compare `sid` or `sub` of `id_token_hint` with the current session or user. `choose_departure` checks only that the hint has `sub`.
+- `choose_departure` accepts an expired hint and does not check that the hint belongs to a recent session.
+- The rules do not notify other relying parties of a sign-out. They cover neither front-channel logout nor back-channel logout.
+- The rules do not handle the `state` parameter of a logout request. The host must return `state` to the client.
+- No requirement of RP-Initiated Logout 1.0 is declared for the sign-out rules yet.
 - The rules do not handle the deletion of session rows.
 - Only `request_login` checks `max_age` and `prompt`. `answer_consent` does not check them again.
 - A user may sign in again while the session of the Cookie is ongoing and within its deadlines. The rules then start a new session with the same number, and the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in. After a deadline, the sign-in ends the previous session, so the rules refuse its codes and tokens.
@@ -47,11 +51,15 @@ This document lists what the model does not cover and what the checks do not gua
 - the longest lifetime of an access token
 - the result of the password check
 - the session number in the Cookie and the result of the Cookie secret check, `session_proof`
-- the numbers of sessions, sign-ins and browsers
-- the lifetimes of a session and of a sign-in in progress
+- the numbers of sessions, sign-ins, browsers and logout requests
+- the lifetimes of a session, of a sign-in in progress and of a sign-out confirmation
 - the values of `prompt` and `max_age`
 - the expected user
 - the answer of the user on the consent page
+- the results of the checks of `id_token_hint`, including its audience
+- the client in `client_id`, the client `registered` and the result of the URI comparison
+- the answer of the user on the sign-out confirmation page
+- the number of the session that the answered sign-out confirmation page showed, `shown`
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -64,11 +72,14 @@ The project also does not verify how the host determines the following values fo
 
 The project also does not verify the string comparisons of the host.
 
-The rules for sign-in also assume that the host does the following:
+The rules for sign-in and sign-out also assume that the host does the following:
 
 - issues a new Cookie secret at every sign-in
-- chooses numbers that cannot be guessed for sessions, sign-ins, browsers and codes
-- reads and changes the state in one transaction
+- chooses numbers that cannot be guessed for sessions, sign-ins, browsers, codes and logout requests
+- passes as `registered` the client whose registration it used to compare the URI of a logout request
+- uses `logout_rule` to ask the user to confirm a sign-out
+- includes in the confirmation page the session number that `confirmation_page` holds and passes it with the answer as `shown`, because the rules cannot check which session the answered page showed
+- stores the state, and reads and changes it in one transaction
 - passes as the expected user the user of a verified `id_token_hint`
 - calls `read_prompt` and rejects `prompt_conflict`
 - uses `exchange_for_user` for an exchange request
@@ -81,7 +92,7 @@ The host must run `issue_code` only when `login_rule` allows a code. The host mu
 
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
-- The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The checks compare the functions generated from the rules, such as `rule`, `judge_access`, `grant_access`, `login_rule` and `logout_rule`, with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
 - The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.

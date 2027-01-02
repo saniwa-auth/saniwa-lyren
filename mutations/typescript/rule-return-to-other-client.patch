@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1701,7 +1701,7 @@
+     case "same_client":
+       return { kind: "departure_allowed", value: { kind: "returns_to", value: client } };
+     case "different_client":
+-      return { kind: "departure_refused" };
++      return { kind: "departure_allowed", value: { kind: "returns_to", value: client } };
+     default:
+       return unexpected(clientMatch, "ClientMatch");
+   }
