@@ -6,7 +6,7 @@
 
 `demo/` のデモは、Cloudflare Workers で動く OpenID Provider とそれに接続するデモ用クライアントです。このデモは評価用です。本番の認証には使用できません。
 
-プロバイダは、`spec/` から生成した TypeScript を手書きの Lyren と手書きの TypeScript に組み合わせています。生成した TypeScript は、認可リクエスト・サインイン・同意・サインアウト・認可コードの発行と交換・アクセストークンの受理を判定します。手書きのコードは、リクエストの構文の検査・パスワードの照合・画面の組み立てを担当します。ビルドは `demo/lyren/` の手書きの Lyren を Wasm にコンパイルします。
+プロバイダは、`spec/` から生成した TypeScript を手書きの Lyren と手書きの TypeScript に組み合わせています。生成した TypeScript は、認可リクエスト・サインイン・同意・サインアウト・サインインの試行回数の制限・認可コードの発行と交換・アクセストークンの受理を判定します。手書きのコードは、リクエストの構文の検査・パスワードの照合・画面の組み立てを担当します。ビルドは `demo/lyren/` の手書きの Lyren を Wasm にコンパイルします。
 
 ## 検証の範囲
 
@@ -16,6 +16,7 @@
 - `readPrompt`: `prompt` の値の解釈
 - `loginRule` と `applyLogin`: コマンド `request_login`・`answer_consent`・`sign_in` による認可リクエスト・同意の回答・サインインの判定と状態の更新
 - `logoutRule`: コマンド `request_logout`・`answer_logout` によるサインアウトの要求と確認画面への回答の判定。終了するセッションと保存するサインアウトも決める
+- `attemptRule` と `applyAttempt`: コマンド `reserve_attempt`・`clear_failures`・`return_attempt` によるサインインの試行の受付の判定と、回数の更新
 - `issueNoted` と `applyNoted`: 認可コードの発行の判定と状態の更新。状態はコードの `nonce` を含む
 - `respond` と `applyResponse`: コードの交換の判定、ID トークンのクレームの決定、状態の更新。使用済みのコードが再提示された場合のトークンの失効も判定する
 - `presenceAt`: Cookie が継続中のセッションを証明するかの判定。確認画面への回答を拒否する画面に、`/logout` へのリンクを表示するかを決める
@@ -45,13 +46,13 @@
 - フォームと Cookie の解析
 - `id_token_hint` の署名の検証、トークンの解析、発行者・鍵・アルゴリズムの比較。`/logout` では、トークンを信頼するかを `logoutRule` が判断する。認可リクエストの `id_token_hint` は、引き続き手書きの Lyren が `demo/lyren/hint.lyr` の `read` で判断する
 - クライアント認証
-- パスワードの照合と試行回数の制限
+- パスワードの照合
 - 画面とヘッダーの組み立て
 - ID トークンの `iss` の設定・JSON の作成・署名
 
 認可リクエストの場合、デモは `generated/typescript/exchange.ts` の `checkRequest` を使ってリクエストの `redirect_uri` へのリダイレクトの可否を判定します。Wasm モジュールがリクエストの `client_id` と `redirect_uri` を返し、手書きの TypeScript がこれらを登録値と文字列で比較します。Web アプリケーションには、規則がポート番号の違いを許可しません。そのためデモは `only_port_differs` を渡しません。デモは `judge_client` と `judge_uri` を使いません。そのためデモ用クライアントの登録は、規則で判定していません。理由は、規則が Web アプリケーションの `http` のリダイレクト URI を拒否することです。登録を規則で判定すると、`http://localhost` で動く開発環境が使えなくなります。
 
-生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が `loginRule`・`applyLogin`・`logoutRule`・`presenceAt`・`issueNoted`・`applyNoted`・`respond`・`applyResponse`・`judgeBearer` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。`readPrompt` の4つの引数はそれぞれ2値なので、このスクリプトは全16通りの入力で関数を比較します。詳しくは [制限](limitations.md) を参照してください。
+生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が `loginRule`・`applyLogin`・`logoutRule`・`attemptRule`・`applyAttempt`・`presenceAt`・`issueNoted`・`applyNoted`・`respond`・`applyResponse`・`judgeBearer` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。`readPrompt` の4つの引数はそれぞれ2値なので、このスクリプトは全16通りの入力で関数を比較します。詳しくは [制限](limitations.md) を参照してください。
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
@@ -71,6 +72,9 @@
 - `readPrompt` と `loginRule` に渡す事実のリクエストからの取り出し: `demo/lyren/authorize.lyr`・`demo/lyren/signin.lyr`
 - パスワードの照合と、サインインする利用者の決定: `demo/lyren/signin.lyr`
 - パスワードのハッシュの計算前に行う、サインイン画面が有効かの確認: `app/provider/domain/login.ts`・`app/provider/login-flow.ts`
+- 送信元と、送信元とユーザー名の組を識別する文字列の決定: `demo/lyren/signin.lyr`
+- サインインの試行の上限と期間、行と `attemptRule` の入力と結果の変換: `app/provider/domain/attempts.ts`
+- 回数の行の読み取りと、ステータス 429 の応答の組み立て: `app/provider/login-flow.ts`・`app/provider/provider.ts`・`demo/lyren/signin.lyr`
 - セッションと進行中のサインインの有効期間: `app/provider/domain/session.ts`
 - 行の読み取り・番号の選択・`loginRule` に渡す入力の組み立て: `app/provider/login-flow.ts`・`app/provider/domain/authorize.ts`・`app/provider/domain/consent.ts`・`app/provider/domain/sign-in.ts`・`app/provider/domain/login-rule.ts`
 - 行からのセッションと進行中のサインインの復元と、Cookie の秘密の照合: `app/provider/domain/session.ts`・`app/provider/domain/login.ts`
@@ -185,7 +189,7 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 - `provider/authorization-code.ts`: 発行と交換の判定を保存の契約に渡す。発行の判定は、`domain/login-rule.ts` が組み立てた発行の要求を使う。交換の判定は、トークンの行とセッションの行を読み取る
 - `provider/authorization-request.ts`: `plan` が `authorization` として返す事実と issuer を `domain/authorization-request.ts` に渡し、`checkRequest` の結果を返す。読み取れない事実にはエラーを投げる
 - `provider/code-storage.ts`: コードやトークンと行を変換し、`plugins/authorization-code.ts` から保存のプラグインを作る
-- `provider/login-flow.ts`: 行を読み取り、事実と一緒に `domain/authorize.ts`・`domain/consent.ts`・`domain/sign-in.ts` のいずれかに渡す。サインインでは `Login.gate` も呼び出す
+- `provider/login-flow.ts`: 行を読み取り、事実と一緒に `domain/authorize.ts`・`domain/consent.ts`・`domain/sign-in.ts` のいずれかに渡す。サインインでは `Login.gate` も呼び出す。試行の予約と返却では、回数の行を `domain/attempts.ts` に渡す
 - `provider/logout-flow.ts`: 行を読み取り、事実と一緒に `domain/logout.ts` に渡す
 - `provider/domain/`: 生成した規則でリクエストを判定して状態を更新する
   - `rules.ts`: 生成した TypeScript を再 export する
@@ -197,6 +201,7 @@ Wasm モジュールは import を持ちません。そのためモジュール�
   - `authorize.ts`: `readPrompt` を呼び出し、`request_login` で認可リクエストを判定する
   - `consent.ts`: `answer_consent` で同意の回答を判定する
   - `sign-in.ts`: `sign_in` でサインインを判定する
+  - `attempts.ts`: サインインの試行の上限と期間を定義する。`attemptRule` と `applyAttempt` を呼び出し、結果を行に変換する
   - `logout.ts`: `logoutRule` でサインアウトの要求と回答を判定し、結果を行に変換する
   - `issuance.ts`: コードの対応から発行の要求を組み立て、`issueNoted` と `applyNoted` を呼び出す
   - `redemption.ts`: 交換の事実を検証して `redirect_uri` と `code_verifier` を比較する。`respond` と `applyResponse` を呼び出す
@@ -249,11 +254,11 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 パスワードによるサインインでは、`app/provider/provider.ts` は2つのトランザクションを使います。パスワードのハッシュは、この2つの間にトランザクションの外で計算します。
 
 1. 1つ目のトランザクションで `app/provider/provider.ts` は `app/provider/login-flow.ts` を通じて `Login.gate` を呼び出します。その結果は `login_gate` として `decide` に渡します。`Login.gate` が受け付けるサインインは、未完了で期限内のそのブラウザのサインインだけです。
-2. `Login.gate` がサインインを受け付けない場合、`decide` は古い画面を知らせるページを返します。受け付ける場合の `decide` は、試行を数えてパスワードのハッシュの計算を求めます。試行回数が上限を超えている場合、`decide` は代わりにステータス 429 を返します。
+2. `Login.gate` がサインインを受け付けない場合、`decide` は古い画面を知らせるページを返します。受け付ける場合、`decide` は `attempt` を返し、`app/provider/domain/attempts.ts` が `reserve_attempt` で試行を判定します。規則が試行を受け付けると、`app/provider/provider.ts` は送信元の回数と、送信元とユーザー名の組の回数を保存します。規則が試行を拒否した場合は、2回目の `decide` が待ち時間を `ruled` として受け取り、ステータス 429 を返します。このとき回数は変わりません。
 3. `app/provider/provider.ts` は `plugins/durable-object.ts` の Durable Object に計算を依頼します。この Durable Object は `plugins/password.ts` を使います。
-4. 2つ目のトランザクションでは、1回目の `decide` がパスワードの一致の有無を受け取って事実を `sign_in` として返します。続きの処理は [認可リクエスト・同意・サインイン](#認可リクエスト同意サインイン) の手順です。
+4. 2つ目のトランザクションでは、1回目の `decide` がパスワードの一致の有無を受け取って事実を `sign_in` として返します。続きの処理は [認可リクエスト・同意・サインイン](#認可リクエスト同意サインイン) の手順です。パスワードが正しい場合は、同じトランザクションで `clear_failures` が組の回数を0にします。送信元の回数は変わりません。
 
-ハッシュの計算が失敗した場合、`app/provider/provider.ts` は `decide` を呼び出します。この呼び出しは、ユーザー名と送信元の組について数えた試行を取り消します。
+ハッシュの計算が失敗した場合、`app/provider/provider.ts` は別のトランザクションで `return_attempt` を使い、試行を返却します。返却は組の回数だけを減らします。期間が終わった後と、組の正しいパスワードの後の返却は、回数を変えません。
 
 ### サインアウト
 
