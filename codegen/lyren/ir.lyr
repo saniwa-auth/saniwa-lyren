@@ -58,6 +58,8 @@ let {pub} expression := (
   | time_literal  time_value
   | successor     expression
   | time_after       (expression, expression)
+  | zero_number      meaning
+  | number_next      (meaning, expression)
 )
 
 let {pub} branch := (

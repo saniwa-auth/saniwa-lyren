@@ -439,6 +439,11 @@ check_text() {
   broken "line $found: unknown operation \"match\""
   set_line $((found + 1)) time
   broken "line $((found + 1)): unknown identifier \"time\""
+  for tally in zero next; do
+    found=$(at "$tally")
+    set_line $((found + 1)) time
+    broken "line $((found + 1)): unknown tally \"time\""
+  done
 
   refuses 'cannot read none.txt: there is no such file' "$src/text_rewrite" none.txt
 }

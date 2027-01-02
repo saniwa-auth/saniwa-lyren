@@ -12,6 +12,10 @@ export type UserId = string & { readonly [brand]: "UserId" };
 
 export type Time = number & { readonly [brand]: "Time" };
 
+export type Count = number & { readonly [brand]: "Count" };
+
+export type Round = number & { readonly [brand]: "Round" };
+
 export type Parsed<Value> =
   | { readonly kind: "ok"; readonly value: Value }
   | { readonly kind: "rejected" };
@@ -45,6 +49,18 @@ const isTime = (value: number): value is Time =>
 
 export const time = (value: number): Parsed<Time> =>
   isTime(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isCount = (value: number): value is Count =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const count = (value: number): Parsed<Count> =>
+  isCount(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isRound = (value: number): value is Round =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const round = (value: number): Parsed<Round> =>
+  isRound(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 export type Color = "red" | "green" | "blue";
 
@@ -81,6 +97,13 @@ export type Archive = {
   readonly latest: Holder;
 };
 
+export type RoomCheck = "room_left" | "no_room";
+
+export type Tally = {
+  readonly made: Count;
+  readonly round: Round;
+};
+
 const unexpected = (_value: never, type: string): never => {
   throw new TypeError(`unexpected ${type}`);
 };
@@ -91,6 +114,20 @@ const requireTime = (value: number): Time => {
 };
 
 const nextTime = (previous: Time): Time => requireTime(previous + 1);
+
+const requireCount = (value: number): Count => {
+  if (!isCount(value)) throw new RangeError("not a count");
+  return value;
+};
+
+const nextCount = (previous: Count): Count => requireCount(previous + 1);
+
+const requireRound = (value: number): Round => {
+  if (!isRound(value)) throw new RangeError("not a round");
+  return value;
+};
+
+const nextRound = (previous: Round): Round => requireRound(previous + 1);
 
 export const storeSlotsAt = (
   table: ReadonlyMap<AuthorizationCode, Held>,
@@ -285,7 +322,8 @@ export const matchNumber: {
   (identifier1: ClientId, identifier2: ClientId): NumberMatch;
   (identifier1: TokenId, identifier2: TokenId): NumberMatch;
   (identifier1: UserId, identifier2: UserId): NumberMatch;
-} = (identifier1: string, identifier2: string): NumberMatch =>
+  (identifier1: Round, identifier2: Round): NumberMatch;
+} = (identifier1: string | number, identifier2: string | number): NumberMatch =>
   identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
 
 export const holds = (
@@ -329,3 +367,49 @@ export const secondColor: Color = ((): Color => {
 })();
 
 export const emptyArchive: Archive = { kept: { clock: requireTime(0), slots: new Map() }, latest: { kind: "nobody_holds" } };
+
+export const roomUnder = (currentCount: Count, limit: Count): RoomCheck =>
+  currentCount < limit ? "room_left" : "no_room";
+
+export const oneFewer = (previous: Count): Count =>
+  requireCount(previous === 0 ? 0 : previous - 1);
+
+export const countedOnce = (
+  tally: Tally,
+): Tally => {
+  return { made: nextCount(tally.made), round: tally.round };
+};
+
+export const cleared = (
+  tally: Tally,
+): Tally => {
+  return { made: requireCount(0), round: nextRound(tally.round) };
+};
+
+export const takenBack = (
+  tally: Tally,
+): Tally => {
+  return { made: oneFewer(tally.made), round: tally.round };
+};
+
+export const anyMade = (
+  tally: Tally,
+): RoomCheck => {
+  return roomUnder(requireCount(0), tally.made);
+};
+
+export const roomFor = (
+  tally: Tally,
+  currentCount: Count,
+): RoomCheck => {
+  return roomUnder(tally.made, currentCount);
+};
+
+export const sameRound = (
+  tally: Tally,
+  currentRound: Round,
+): NumberMatch => {
+  return matchNumber(tally.round, currentRound);
+};
+
+export const firstTally: Tally = { made: requireCount(0), round: requireRound(0) };

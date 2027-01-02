@@ -24,12 +24,16 @@ let {pub} identifier_meaning := (
   | login_id
   | logout_id
   | browser_id
+  | attempt_source
+  | attempt_pair
 )
 
 let {pub} meaning := (
   | identified identifier_meaning
   | time_meaning
   | duration_meaning
+  | count_meaning
+  | round_meaning
 )
 
 let {pub} field_type := (
@@ -53,6 +57,8 @@ let {pub} operation := (
   | same_kind_match  (constructor_name, constructor_name)
   | time_before      (constructor_name, constructor_name)
   | table_update
+  | count_below      (constructor_name, constructor_name)
+  | count_previous
 )
 
 let {pub} primitive_representation := (

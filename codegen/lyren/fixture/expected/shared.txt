@@ -65,6 +65,22 @@ constant second_color color
 body second_color 5 false
 constant empty_archive archive
 body empty_archive 5 true
+enumeration room_check true
+fields tally 2
+takes counted_once tally gives tally
+body counted_once 6 false
+takes cleared tally gives tally
+body cleared 5 false
+takes taken_back tally gives tally
+body taken_back 6 false
+takes any_made tally gives room_check
+body any_made 4 false
+takes room_for tally count gives room_check
+body room_for 4 false
+takes same_round tally round gives number_match
+body same_round 4 false
+constant first_tally tally
+body first_tally 3 false
 sum_of held 2
 record_of store 2
 table_of store.slots vacant
