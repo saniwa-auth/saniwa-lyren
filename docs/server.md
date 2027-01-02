@@ -45,6 +45,8 @@ The first version supports the following features:
 
 The discovery document includes `RS256` in `id_token_signing_alg_values_supported`. [OpenID Connect Discovery 1.0, section 3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) states that this member MUST include `RS256`.
 
+The server refuses an authorization request without `code_challenge` unless the client declares `allow_pkce_omission`. `check_issue` does not know the PKCE policy of a client, so the server makes this check itself, as [Limitations](limitations.md) describes.
+
 The first version does not support the following features:
 
 - Refresh tokens, because no rule covers them
@@ -86,11 +88,15 @@ The rules assume one judgement against one state. Concurrent requests and severa
 
 The server reads the rows that form the input of a rule, calls the rule and writes the result in one `SERIALIZABLE` transaction. Every transaction that reads or updates a state table uses `SERIALIZABLE`. On SQLSTATE `40001` or a deadlock, the server retries the transaction from the beginning. When the retries reach the limit, the server permits nothing and returns a server error. The server generates random values, signs and calls the password check service outside the transaction. Several processes can run with the same database, and a process keeps no state in memory.
 
-When a client presents a used code again, the server commits the revocation of the tokens and then returns the refusal. If the connection breaks during a commit, the result is unknown. The server then returns an error without a retry, and the client starts again from authorization. The server keeps the record of a used code until the tokens that it issued from the code expire. A command that is separate from startup changes the schema. If the version of the tables does not match the version of the executable, the server does not start.
+When a client presents a used code again, the server commits the revocation of the tokens and then returns the refusal. If the connection breaks during a commit, the result is unknown. The server then returns an error without a retry, and the client starts again from authorization. The revocation is the exception. A repeated revocation gives the same result, so the server connects again and retries it. If the retries reach the limit, the server returns a server error, issues nothing and writes the failure to the log. The tokens then stay valid until they expire or until a client presents the code again.
+
+The server judges expiry with the time of the database, which it reads inside the transaction. The clocks of the hosts therefore do not affect a judgement. The server keeps the record of a used code, the row that links the code to the user and the row of the session until the last token that it issued from them expires. Without these rows, the rules would refuse a valid token.
+
+A command that is separate from startup changes the schema. The server compares the version of the tables with the version of the executable at startup and in every transaction, and it does not start or does not write if the versions differ. In the first version, the operator stops all processes before a change of the schema.
 
 The [PostgreSQL documentation](https://www.postgresql.org/docs/current/transaction-iso.html) explains that concurrent `SERIALIZABLE` transactions that commit successfully give the same result as transactions that run one at a time. `READ COMMITTED` with `SELECT FOR UPDATE` locks only the rows that the query returns. A separate unique constraint would therefore have to protect a judgement about a row that does not exist. A reviewer would also have difficulty finding a missing lock.
 
-PostgreSQL has to monitor the dependencies between transactions, and the server has to repeat work after a conflict. Both add load. The whole server stops when PostgreSQL stops.
+PostgreSQL has to monitor the dependencies between transactions, and the server has to repeat work after a conflict. Both add load. The whole server stops when PostgreSQL stops. A change of the schema interrupts the service.
 
 ### User authentication
 
@@ -98,7 +104,7 @@ The server has to authenticate users, but [RFC 6749, section 3.1](https://www.rf
 
 The server owns the sign-in screen, the consent screen, the sign-in state and the session. An HTTP service that the operator provides finds users and checks passwords. The server sends the username and the password to the service over TLS, and the service returns the identifier of the user on success. The section [Network boundary](#network-boundary) describes the exception for a connection within one host. The server authenticates itself to the service. The server stores neither passwords nor password hashes, and the server does not write them to logs. If the service returns an error or does not respond, the server does not complete the sign-in and does not count the attempt as a wrong password.
 
-The server uses the identifier of the user as the `sub` for all clients, which is the public subject type. [OpenID Connect Core 1.0, section 2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) defines `sub` as an identifier that is never reassigned, and states that `sub` MUST NOT exceed 255 ASCII characters. The service must not return a value that can be reassigned to another person, such as an email address. After a client stores a `sub`, a change to the code of the server cannot repair a wrong value.
+The server uses the identifier of the user as the `sub` for all clients, which is the public subject type. [OpenID Connect Core 1.0, section 2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) defines `sub` as an identifier that is never reassigned, and states that `sub` MUST NOT exceed 255 ASCII characters. The server refuses the sign-in if the identifier is empty, is longer than 255 characters or contains a character outside ASCII. The server compares identifiers exactly and does not normalize them. The service must not return a value that can be reassigned to another person, such as an email address. After a client stores a `sub`, a change to the code of the server cannot repair a wrong value.
 
 A server that holds users would also need registration, password reset and migration of users. [Ory Hydra](https://github.com/ory/docs/blob/master/docs/oauth2-oidc/custom-login-consent/flow.mdx) delegates the sign-in screen and the consent screen themselves to an external application. That delegation makes multi-factor authentication easier to support. However, the current sign-in rule takes the result of the password check as an input, so the project would have to change the rule first.
 
@@ -108,11 +114,11 @@ The operator has to build the service, and plaintext passwords pass through the 
 
 The declarations that a review approved and the settings that a running server uses can differ. The project has to decide how declarations reach the server.
 
-The operator includes the declaration files in the deployment. The server reads the files only once, at startup, and runs the same check as the CLI. If there is even one refused client or one problem, the server exits without accepting connections. The server writes warnings to the log and starts. The server also checks that each secret exists and is long enough, which the CLI does not check. If a secret is missing or too short, the server does not start. The server does not reload the declarations while it runs, and the server has no API that changes the declarations.
+The operator includes the declaration files in the deployment. The server reads the files only once, at startup, and runs the same check as the CLI. If there is even one refused client or one problem, or if there is no client, the server exits without accepting connections. The server writes warnings to the log and starts. The server also checks that each secret exists and is long enough, which the CLI does not check. If a secret is missing or too short, the server does not start. The same applies if two references in the declarations have the same name, because one client could then authenticate as another client. The CLI gains the same check of the names. The server does not reload the declarations while it runs, and the server has no API that changes the declarations.
 
 The IdP declaration does not yet have the expiry of a session or the lifetime of an ID token. The project adds them as required members before the implementation. The pull request of the implementation decides their names.
 
-For each request, the server checks that the client of a code or a token exists in the declarations of the server, and the server refuses the request otherwise. After the deployment replaces all processes, `/userinfo` refuses the tokens of a removed client. An operator must not reuse the `client_id` of a removed client for another application. Existing clients refuse an ID token whose `iss` does not match, so an operator must treat the issuer as a value that does not change after the server goes into operation.
+For each request, the server checks that the client of a code or a token exists in the declarations of the server, and the server refuses the request otherwise. After the deployment replaces all processes, `/userinfo` refuses the tokens of a removed client. An operator must not reuse the `client_id` of a removed client for another application. Existing clients refuse an ID token whose `iss` does not match, so an operator must treat the issuer as a value that does not change after the server goes into operation. The first version accepts only an issuer without a path, including a final `/`. [OpenID Connect Discovery 1.0, section 4](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) places the discovery document below the path of the issuer, and the server provides it only at the root.
 
 The declarations become the only source of client definitions, and the running definitions match the reviewed definitions. The startup import of Keycloak [skips a realm that already exists](https://github.com/keycloak/keycloak/blob/26.8.4/docs/guides/server/importExport.adoc), so the file and the running settings can differ. Dex supports [static clients in its configuration file](https://github.com/dexidp/dex/blob/v2.46.1/examples/config-dev.yaml).
 
@@ -130,7 +136,7 @@ The administration endpoint returns the overall digest, the digest of the IdP, t
 - `1`: a difference
 - `2`: the command cannot compare
 
-The response contains the list of clients. The server therefore provides the endpoint on a listening address that is separate from the public address, and requires authentication with a bearer secret. The default listening address is loopback.
+The response contains the list of clients. The server therefore provides the endpoint on a listening address that is separate from the public address, and requires authentication with a bearer secret. The default listening address is loopback. On any other address, the server requires TLS for this endpoint and does not start without a certificate. The server also does not start if the bearer secret is shorter than 32 characters.
 
 The digests let an operator compare declarations without receiving their contents. The separate address prevents a wrong proxy setting from publishing the endpoint. The authentication prevents another process on the same network from reading the response.
 
@@ -140,20 +146,28 @@ A response shows only the declarations of the one process that answered, so the 
 
 The server needs client secrets and a signing key. The declarations, the logs and the digests must not expose the values of secrets.
 
-The operator places secrets as files in one directory, and the server reads the files at startup. A client secret is in a file with the same name as the name in `client_secret_refs`. Declarations, logs, digests and error messages do not contain the values of secrets. The database holds SHA-256 digests of authorization codes, access tokens and session secrets instead of their values, so a person who reads the database cannot present them to the server. If a client secret is shorter than 32 characters, the server does not start. The length check does not prove that a secret is hard to guess, so the operator generates secrets from random values.
+The operator places secrets as files, and the server reads the files at startup. A client secret is in a file with the same name as the name in `client_secret_refs`. The client secrets are in their own directory. The signing keys and the secrets of the server itself are in another directory, so a declaration cannot refer to them. Declarations, logs, digests and error messages do not contain the values of secrets. The database holds only SHA-256 digests of authorization codes, access tokens and every secret value that a browser presents. These values include the ones that identify a session, a sign-in in progress and a sign-out in progress. The digests replace the values, so a person who reads the database cannot present them to the server. If a client secret is shorter than 32 characters, the server does not start. The length check does not prove that a secret is hard to guess, so the operator generates secrets from random values.
 
 While a client has two reference names, the server accepts both secrets. To rotate a client secret, the operator adds the new reference and deploys, switches the client to the new secret, and then removes the old reference and deploys.
 
-The operator generates an RSA key and gives it to the server, and the server does not generate keys. The settings of the server specify one key for signing and the keys that the JWKS only publishes. These settings belong to the server and not to the declarations. The server computes the `kid` of a key from the public key with the method of [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638).
+The operator generates an RSA key and gives it to the server, and the server does not generate keys. If any key is not an RSA key of 2048 bits or more, the server does not start. [RFC 7518, section 3.3](https://www.rfc-editor.org/rfc/rfc7518#section-3.3) requires this size for `RS256` with MUST. The settings of the server specify one key for signing and the keys that the JWKS only publishes. These settings belong to the server and not to the declarations. The server computes the `kid` of a key from the public key with the method of [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638).
 
 The operator rotates a signing key as follows:
 
 1. Deploy the new key to all processes as a key that is only published.
 2. Wait at least for the period in the `Cache-Control` of the JWKS response.
 3. Deploy settings that use the new key for signing and only publish the old key.
-4. Keep the old key published at least until the lifetime of the last ID token that the old key signed has passed, and then remove the old key.
+4. Keep the old key published for longer than both the maximum lifetime of a session and the lifetime of an ID token, counted from the last signature with the old key. Then remove the old key.
 
-[OpenID Connect Core 1.0, section 10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys) states that an old key SHOULD remain for a reasonable period, but the section does not define the period. The server cannot verify an `id_token_hint` that a removed key signed, so the server does not trust that hint. If a key leaks, the operator removes the key without waiting. The verification of valid ID tokens that the leaked key signed then fails. Access tokens do not use a signing key, so the removal does not affect access tokens.
+[OpenID Connect Core 1.0, section 10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys) states that an old key SHOULD remain for a reasonable period, but the section does not define the period. A client can send an expired ID token as `id_token_hint` at sign-out. The server cannot verify a hint that a removed key signed, and the rules refuse a sign-out request with such a hint. The old key therefore has to remain while a session that used it can continue.
+
+If a signing key leaks, the operator does the following:
+
+1. Stop all processes, so that no process signs with the leaked key or publishes it.
+2. Start all processes with a new signing key and without the leaked key.
+3. Ask the operators of the clients to discard their cached JWKS and to end the sessions that they started since the leak.
+
+The `Cache-Control` of the JWKS response has a `max-age` of 300 seconds. A client that cached the leaked key can accept forged ID tokens until its cache expires, and the server cannot shorten this period. A client that ignores `Cache-Control` can accept them for longer. After the removal, the verification of valid ID tokens that the leaked key signed also fails, and the server refuses sign-out requests with these tokens as hints. Access tokens do not use a signing key, so the removal does not affect access tokens.
 
 Child processes inherit environment variables, and diagnostic output can easily include environment variables. The server therefore does not use environment variables for secrets. Several processes have to use the same signing key, so the operator provides the key instead of the server.
 
@@ -165,15 +179,17 @@ The server has to protect passwords and client secrets against guessing, and the
 
 The server counts password attempts and failed client authentications, stores the counts in PostgreSQL and shares the counts among all processes. A reverse proxy in front of the server limits the overall request rate and the number of connections.
 
-A rule in `spec/` judges the number of attempts of a user. This rule is in progress and is not yet on `main`. The project starts the pull request for sign-in of the server after the merge of the rule. The project decides the limit together with the rule.
+A rule in `spec/` judges the number of password attempts. The rule counts the attempts of each source and the attempts of each pair of source and username. The server does not count by username alone, because an attacker could then lock out another person. This rule is in progress and is not yet on `main`. The project starts the pull request for sign-in of the server after the merge of the rule. The project decides the limit together with the rule.
 
-The server records an attempt in one transaction before it calls the password check service, and records the result in another transaction. Concurrent attempts therefore cannot exceed the limit while the service is checking a password. If the service returns an error or does not respond, the server removes the recorded attempt. If the process stops between the two transactions, the attempt remains counted.
+The server records an attempt in one transaction before it calls the password check service, and records the result in another transaction. Concurrent attempts therefore cannot exceed the limit while the service is checking a password. If the service returns an error or does not respond, the server gives the attempt back to the count of the pair. The count of the source keeps the attempt. If the process stops between the two transactions, both counts keep the attempt.
+
+For the count, the server normalizes the username with Unicode NFKC and converts it to lowercase. The server sends the username to the service as the user entered it. Two usernames that only the service treats as the same user, such as an email address with and without a tag, still have separate counts.
 
 The server counts failed client authentications for each pair of source and `client_id`. A stop by `client_id` alone would let an attacker stop a legitimate client. The server uses the address of the connection as the source address. Only for a connection from a proxy that the settings trust, the server uses the forwarding header.
 
-A proxy does not know whether a password was correct. [RFC 6749, section 2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) states that the authorization server MUST protect an endpoint that uses a client password against brute force attacks. [NIST SP 800-63B-4, section 3.2.2](https://pages.nist.gov/800-63-4/sp800-63b.html), a guideline for government information systems, limits consecutive failed attempts with one authenticator to 100 or fewer.
+A proxy does not know whether a password was correct. [RFC 6749, section 2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) states that the authorization server MUST protect an endpoint that uses a client password against brute force attacks. [NIST SP 800-63B-4, section 3.2.2](https://pages.nist.gov/800-63-4/sp800-63b.html), a guideline for government information systems, limits consecutive failed attempts with one authenticator on one account to 100 or fewer. The first version does not count by account, so it does not meet this limit.
 
-The limit on client authentication cannot fully stop an attack from many sources, and protection against such an attack depends on the length of the secret. If the trust setting for proxies is wrong, all users can appear to have the same source, or an attacker can forge the source.
+An attacker with many sources can continue to guess the password of one user. The project accepts this risk in the first version, and the password check service can add a limit by account. The limit on client authentication also cannot fully stop an attack from many sources, and protection against such an attack depends on the length of the secret. If the trust setting for proxies is wrong, all users can appear to have the same source, or an attacker can forge the source.
 
 ### Network boundary
 
@@ -200,16 +216,17 @@ The project could apply declarations to a running server through an API. This al
 Each item is one pull request.
 
 1. Add the rule that judges `post_logout_redirect_uris`, its proofs, the generated code and the judgement in the CLI. The CLI currently checks only the syntax, and this pull request does not depend on the code of the server.
-2. Move the parsing and judging of declarations from the CLI into a library crate. The behavior does not change.
-3. Add the expiry members to the IdP declaration, and add the computation of digests and their output in the CLI.
-4. Add the startup of the server: settings, the check of declarations, the reading of secrets and keys, discovery, JWKS and health monitoring.
-5. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
-6. Add authorization requests and sign-in, the password check service and the limit on attempts.
-7. Add consent and the issue of codes.
-8. Add the token endpoint, client authentication and ID tokens.
-9. Add `/userinfo` and sign-out.
-10. Add the administration endpoint and the command of the CLI that shows differences.
-11. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
+2. Move the reading of directories and the parsing and judging of declarations from the CLI into a library crate. The behavior does not change.
+3. Refuse two references with the same name in `client_secret_refs` across the declarations, and refuse an issuer with a path.
+4. Add the expiry members to the IdP declaration, and add the computation of digests and their output in the CLI.
+5. Add the startup of the server: settings, the check of declarations, the reading of secrets and keys, discovery, JWKS and health monitoring.
+6. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
+7. Add authorization requests and sign-in, the password check service and the limit on attempts.
+8. Add consent and the issue of codes.
+9. Add the token endpoint, client authentication and ID tokens.
+10. Add `/userinfo` and sign-out.
+11. Add the administration endpoint and the command of the CLI that shows differences.
+12. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
 
 Until the last of these pull requests is complete, the documentation does not state that the server is usable in production.
 
@@ -227,6 +244,7 @@ Standards:
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
 - [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518)
 - [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)
 - [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)
 - [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html)
