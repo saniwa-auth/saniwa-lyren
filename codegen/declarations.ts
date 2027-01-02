@@ -10,13 +10,17 @@ export const IDENTIFIER_MEANINGS = [
   "login_id",
   "logout_id",
   "browser_id",
+  "attempt_source",
+  "attempt_pair",
 ] as const;
-export const NUMBER_MEANINGS = ["time", "duration"] as const;
+export const NUMBER_MEANINGS = ["time", "duration", "count", "round"] as const;
 export const MEANINGS = [...IDENTIFIER_MEANINGS, ...NUMBER_MEANINGS] as const;
+export const MATCHED_MEANINGS = [...IDENTIFIER_MEANINGS, "round"] as const;
 
 export type IdentifierMeaning = (typeof IDENTIFIER_MEANINGS)[number];
 export type NumberMeaning = (typeof NUMBER_MEANINGS)[number];
 export type Meaning = (typeof MEANINGS)[number];
+export type MatchedMeaning = (typeof MATCHED_MEANINGS)[number];
 
 export const isNumberMeaning = (meaning: Meaning): meaning is NumberMeaning =>
   NUMBER_MEANINGS.some((known) => known === meaning);
@@ -53,7 +57,9 @@ export type Operation =
     }
   | { readonly kind: "same_kind_match"; readonly same: string; readonly different: string }
   | { readonly kind: "time_before"; readonly before: string; readonly otherwise: string }
-  | { readonly kind: "table_update" };
+  | { readonly kind: "table_update" }
+  | { readonly kind: "count_below"; readonly below: string; readonly otherwise: string }
+  | { readonly kind: "count_previous" };
 
 export type Declaration =
   | ({ readonly kind: "type" } & SumType)
@@ -188,8 +194,17 @@ const operationOf = (value: unknown, at: string): Operation => {
       };
     }
     case "table_update":
+    case "count_previous":
       objectOf(value, ["kind"], at);
       return { kind };
+    case "count_below": {
+      const { below, otherwise } = objectOf(value, ["kind", "below", "otherwise"], at);
+      return {
+        kind,
+        below: nameOf(below, `${at}.below`),
+        otherwise: nameOf(otherwise, `${at}.otherwise`),
+      };
+    }
     default:
       throw reject(at, `has an unknown kind ${JSON.stringify(kind)}`);
   }
@@ -338,12 +353,20 @@ const assertReferences = ({ declarations, tables }: Program): void => {
           if (result !== null) throw reject(at, "updates a table and must have no result");
           break;
         }
+        if (operation.kind === "count_previous") {
+          if (result?.kind !== "number" || result.meaning !== "count") {
+            throw reject(at, "must give a count");
+          }
+          break;
+        }
         if (result?.kind !== "sum") throw reject(at, "must give a sum type");
         resolve(result, at);
         const values =
           operation.kind === "time_before"
             ? [operation.before, operation.otherwise]
-            : [operation.same, operation.different];
+            : operation.kind === "count_below"
+              ? [operation.below, operation.otherwise]
+              : [operation.same, operation.different];
         for (const value of values) nullary(result.name, value, at);
         break;
       }

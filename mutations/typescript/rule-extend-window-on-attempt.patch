@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1938,7 +1938,7 @@
+     case "in_time":
+       switch (roomCheck) {
+         case "room_left":
+-          return attemptTally1;
++          return { made: attemptTally1.made, until: attemptTally2.until, round: attemptTally1.round };
+         case "no_room":
+           return attemptTally2;
+         default:

@@ -73,10 +73,18 @@ const adapter = (program: Program, generated: Generated) => {
         return accept(generated.logoutId(identifier(number)));
       case "browser_id":
         return accept(generated.browserId(identifier(number)));
+      case "attempt_source":
+        return accept(generated.attemptSource(identifier(number)));
+      case "attempt_pair":
+        return accept(generated.attemptPair(identifier(number)));
       case "time":
         return accept(generated.time(number));
       case "duration":
         return accept(generated.duration(number));
+      case "count":
+        return accept(generated.count(number));
+      case "round":
+        return accept(generated.round(number));
     }
   };
 

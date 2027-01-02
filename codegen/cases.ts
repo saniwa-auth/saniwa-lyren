@@ -1,8 +1,9 @@
+import { attemptCases } from "./attempt-cases.ts";
 import { constantNamed, natural, PROBES, record, table, tagged, type Datum } from "./data.ts";
 import {
-  IDENTIFIER_MEANINGS,
+  MATCHED_MEANINGS,
   type Declaration,
-  type IdentifierMeaning,
+  type MatchedMeaning,
   type Program,
   type Table,
   type Type,
@@ -17,7 +18,7 @@ export type Case =
       readonly kind: "call";
       readonly name: string;
       readonly arguments: readonly Datum[];
-      readonly identifier?: IdentifierMeaning;
+      readonly identifier?: MatchedMeaning;
     }
   | {
       readonly kind: "update";
@@ -63,7 +64,7 @@ const updates = (
 const subjectOf = ({ record, field }: TableName): string => `${record}.${field}`;
 
 // The generated code has a type for a kind only if the program uses it.
-const usedIdentifiers = (program: Program): readonly IdentifierMeaning[] => {
+const usedMatched = (program: Program): readonly MatchedMeaning[] => {
   const types: readonly Type[] = program.declarations.flatMap((declaration) => {
     switch (declaration.kind) {
       case "type":
@@ -80,7 +81,7 @@ const usedIdentifiers = (program: Program): readonly IdentifierMeaning[] => {
     ...types.flatMap((type) => (type.kind === "number" ? [type.meaning] : [])),
     ...program.tables.map((table) => table.key),
   ]);
-  return IDENTIFIER_MEANINGS.filter((meaning) => used.has(meaning));
+  return MATCHED_MEANINGS.filter((meaning) => used.has(meaning));
 };
 
 const vocabulary = (program: Program) => {
@@ -1163,13 +1164,15 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
     calls("match_client", pairs(OPERANDS.map(natural), OPERANDS.map(natural))),
     [
       "match_number",
-      usedIdentifiers(program).flatMap((identifier) =>
+      usedMatched(program).flatMap((identifier) =>
         pairs(naturals(1, 2, 3), naturals(1, 2, 3)).map(
           (operands): Case => ({ kind: "call", name: "match_number", identifier, arguments: operands }),
         ),
       ),
     ],
     calls("timeliness_at", pairs(OPERANDS.map(natural), OPERANDS.map(natural))),
+    calls("room_under", pairs(OPERANDS.map(natural), OPERANDS.map(natural))),
+    calls("one_fewer", OPERANDS.map((made) => [natural(made)])),
     [
       "state.codes",
       updates({ record: "state", field: "codes" }, codesOf(pkce20, pkce21), UPDATE_KEYS, codeStates),
@@ -1195,6 +1198,7 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
     ),
     ...sessionCases(program),
     ...identityCases(program),
+    ...attemptCases(one, automaticCases(program)),
   ]);
 };
 

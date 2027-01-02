@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2017,7 +2017,7 @@
+     case "room_left":
+       return admitBoth(attemptRequest, attemptTally1, attemptTally2);
+     case "no_room":
+-      return turnedDown(attemptTally2.until);
++      return admitBoth(attemptRequest, attemptTally1, attemptTally2);
+     default:
+       return unexpected(roomCheck, "RoomCheck");
+   }

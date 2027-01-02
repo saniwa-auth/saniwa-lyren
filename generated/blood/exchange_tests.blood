@@ -68,6 +68,20 @@ test "time overflow is a failure" {
     assert check_lifetime(now, limit, Duration.new(1))? == LifetimeCheck.LifetimeAllowed
 }
 
+test "count and round overflow is a failure" {
+    let full = AttemptTally { made: Count.new(std.u64.MAX), until: Time.new(1), round: Round.new(0) }
+    assert (try counted_once(full)) is .Err(_)
+    let next_to_full = AttemptTally {
+        made: Count.new(std.u64.MAX - 1),
+        until: Time.new(1),
+        round: Round.new(0),
+    }
+    assert counted_once(next_to_full)?.made == Count.new(std.u64.MAX)
+
+    let last = AttemptTally { made: Count.new(0), until: Time.new(1), round: Round.new(std.u64.MAX) }
+    assert (try cleared_tally(Time.new(0), TallySlot.TallyHeld(last))) is .Err(_)
+}
+
 test "shown values and errors hide identifiers" {
     assert "${sample_code()?}" == "AuthorizationCode(..)"
     assert "${sample_client()?}" == "ClientId(..)"

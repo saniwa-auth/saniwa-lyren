@@ -292,10 +292,12 @@ check_readback() {
   refuses 'usage: lyren-readback SPEC WORK PROGRAM' "$src/main_readback"
 }
 
-# meant FUNCTION: the field names that representation.lyr gives a meaning
+# meant FUNCTION...: the field names that representation.lyr gives a meaning
 meant() {
-  sed -n "/^let {pub} $1 /,/^\$/s/.*(meant \"\([a-z0-9_]*\)\".*/\1/p" \
-    "$root/codegen/lyren/representation.lyr"
+  for definition in "$@"; do
+    sed -n "/^let \({pub} \)\{0,1\}$definition /,/^\$/s/.*(meant \"\([a-z0-9_]*\)\".*/\1/p" \
+      "$root/codegen/lyren/representation.lyr"
+  done
 }
 
 check_modules() {
@@ -307,7 +309,7 @@ check_modules() {
   refuses 'module "a" declares no public name' "$src/main_modules" "$work/unnamed" "$out"
   refuses 'usage: lyren-modules SPEC WORK' "$src/main_modules"
 
-  numbers=$(meant number_meanings | sed 's/$/ : nat/' | paste -s -d , -)
+  numbers=$(meant spec_numbers attempt_numbers | sed 's/$/ : nat/' | paste -s -d , -)
   keys=$(meant key_meanings | sed 's/$/ : nat -> side/' | paste -s -d , -)
   [ -n "$numbers" ] && [ -n "$keys" ] || fail "no meaning is found in representation.lyr"
 

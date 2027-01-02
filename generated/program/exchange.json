@@ -1583,6 +1583,1234 @@
     },
     {
       "kind": "type",
+      "name": "number_match",
+      "constructors": [
+        {
+          "name": "numbers_match",
+          "argument": null
+        },
+        {
+          "name": "numbers_differ",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_proof",
+      "constructors": [
+        {
+          "name": "session_proven",
+          "argument": null
+        },
+        {
+          "name": "session_unproven",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "consent_mark",
+      "constructors": [
+        {
+          "name": "not_consented",
+          "argument": null
+        },
+        {
+          "name": "consented",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "session_limits",
+      "fields": [
+        {
+          "name": "idle",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        },
+        {
+          "name": "longest",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        },
+        {
+          "name": "login_lifetime",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "session_record",
+      "fields": [
+        {
+          "name": "user",
+          "type": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        },
+        {
+          "name": "signed_in_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "idle_until",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "consents",
+          "type": {
+            "kind": "table",
+            "record": "session_record",
+            "field": "consents"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_slot",
+      "constructors": [
+        {
+          "name": "no_session",
+          "argument": null
+        },
+        {
+          "name": "session_running",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        },
+        {
+          "name": "session_finished",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "presence",
+      "constructors": [
+        {
+          "name": "nobody",
+          "argument": null
+        },
+        {
+          "name": "signed_in",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_session",
+      "fields": [
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_change",
+      "constructors": [
+        {
+          "name": "session_unchanged",
+          "argument": null
+        },
+        {
+          "name": "session_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_session"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "closing",
+      "constructors": [
+        {
+          "name": "closes_nothing",
+          "argument": null
+        },
+        {
+          "name": "closes_session",
+          "argument": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "primitive",
+      "name": "match_number",
+      "operation": {
+        "kind": "same_kind_match",
+        "same": "numbers_match",
+        "different": "numbers_differ"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "status_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_status"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "start_session",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "touch_session",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "add_consent",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "session_record"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "both_in_time",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "session_standing",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presented_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_proof"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_within",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_of",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_at",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "session_proof"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "finished_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "record",
+      "name": "attempt_limits",
+      "fields": [
+        {
+          "name": "window",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        },
+        {
+          "name": "source_limit",
+          "type": {
+            "kind": "number",
+            "meaning": "count"
+          }
+        },
+        {
+          "name": "pair_limit",
+          "type": {
+            "kind": "number",
+            "meaning": "count"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "attempt_tally",
+      "fields": [
+        {
+          "name": "made",
+          "type": {
+            "kind": "number",
+            "meaning": "count"
+          }
+        },
+        {
+          "name": "until",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "round",
+          "type": {
+            "kind": "number",
+            "meaning": "round"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "tally_slot",
+      "constructors": [
+        {
+          "name": "no_tally",
+          "argument": null
+        },
+        {
+          "name": "tally_held",
+          "argument": {
+            "kind": "record",
+            "name": "attempt_tally"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "attempt_state",
+      "fields": [
+        {
+          "name": "sources",
+          "type": {
+            "kind": "table",
+            "record": "attempt_state",
+            "field": "sources"
+          }
+        },
+        {
+          "name": "pairs",
+          "type": {
+            "kind": "table",
+            "record": "attempt_state",
+            "field": "pairs"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial_attempts",
+      "type": {
+        "kind": "record",
+        "name": "attempt_state"
+      }
+    },
+    {
+      "kind": "record",
+      "name": "attempt_request",
+      "fields": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "number",
+            "meaning": "attempt_source"
+          }
+        },
+        {
+          "name": "pair",
+          "type": {
+            "kind": "number",
+            "meaning": "attempt_pair"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "attempt_return",
+      "fields": [
+        {
+          "name": "pair",
+          "type": {
+            "kind": "number",
+            "meaning": "attempt_pair"
+          }
+        },
+        {
+          "name": "until",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "round",
+          "type": {
+            "kind": "number",
+            "meaning": "round"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "attempt_command",
+      "constructors": [
+        {
+          "name": "reserve_attempt",
+          "argument": {
+            "kind": "record",
+            "name": "attempt_request"
+          }
+        },
+        {
+          "name": "clear_failures",
+          "argument": {
+            "kind": "number",
+            "meaning": "attempt_pair"
+          }
+        },
+        {
+          "name": "return_attempt",
+          "argument": {
+            "kind": "record",
+            "name": "attempt_return"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "attempt_reply",
+      "constructors": [
+        {
+          "name": "attempt_admitted",
+          "argument": null
+        },
+        {
+          "name": "attempt_limited",
+          "argument": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "failures_cleared",
+          "argument": null
+        },
+        {
+          "name": "attempt_returned",
+          "argument": null
+        },
+        {
+          "name": "nothing_returned",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_source",
+      "fields": [
+        {
+          "name": "source",
+          "type": {
+            "kind": "number",
+            "meaning": "attempt_source"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "attempt_tally"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "source_change",
+      "constructors": [
+        {
+          "name": "source_unchanged",
+          "argument": null
+        },
+        {
+          "name": "source_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_source"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_pair",
+      "fields": [
+        {
+          "name": "pair",
+          "type": {
+            "kind": "number",
+            "meaning": "attempt_pair"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "attempt_tally"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "pair_change",
+      "constructors": [
+        {
+          "name": "pair_unchanged",
+          "argument": null
+        },
+        {
+          "name": "pair_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_pair"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "attempt_verdict",
+      "fields": [
+        {
+          "name": "reply",
+          "type": {
+            "kind": "sum",
+            "name": "attempt_reply"
+          }
+        },
+        {
+          "name": "from_source",
+          "type": {
+            "kind": "sum",
+            "name": "source_change"
+          }
+        },
+        {
+          "name": "from_pair",
+          "type": {
+            "kind": "sum",
+            "name": "pair_change"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "room_check",
+      "constructors": [
+        {
+          "name": "room_left",
+          "argument": null
+        },
+        {
+          "name": "no_room",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "primitive",
+      "name": "room_under",
+      "operation": {
+        "kind": "count_below",
+        "below": "room_left",
+        "otherwise": "no_room"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "room_check"
+      }
+    },
+    {
+      "kind": "primitive",
+      "name": "one_fewer",
+      "operation": {
+        "kind": "count_previous"
+      },
+      "result": {
+        "kind": "number",
+        "meaning": "count"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "fresh_tally",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "number",
+          "meaning": "round"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "kept_tally",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "room_check"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "running_tally",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "sum",
+          "name": "tally_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "counted_once",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "turned_down",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "admit_both",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_request"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "judge_pair_room",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "room_check"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_request"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "judge_rooms",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "room_check"
+        },
+        {
+          "kind": "sum",
+          "name": "room_check"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_request"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "judge_attempt",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_limits"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_request"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "cleared_tally",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "tally_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "clear_pair",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "attempt_pair"
+        },
+        {
+          "kind": "sum",
+          "name": "tally_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "taken_back",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_tally"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "return_one",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "attempt_pair"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "constant",
+      "name": "return_none",
+      "type": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "return_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "room_check"
+        },
+        {
+          "kind": "number",
+          "meaning": "attempt_pair"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "match_ends",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "return_to",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_return"
+        },
+        {
+          "kind": "sum",
+          "name": "tally_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "attempt_rule",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_state"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_limits"
+        },
+        {
+          "kind": "sum",
+          "name": "attempt_command"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "store_source",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_state"
+        },
+        {
+          "kind": "sum",
+          "name": "source_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "store_pair",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_state"
+        },
+        {
+          "kind": "sum",
+          "name": "pair_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply_attempt",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "attempt_state"
+        },
+        {
+          "kind": "record",
+          "name": "attempt_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "attempt_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
       "name": "hint_signature",
       "constructors": [
         {
@@ -2056,435 +3284,6 @@
       "result": {
         "kind": "sum",
         "name": "departure_check"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "type",
-      "name": "number_match",
-      "constructors": [
-        {
-          "name": "numbers_match",
-          "argument": null
-        },
-        {
-          "name": "numbers_differ",
-          "argument": null
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "session_proof",
-      "constructors": [
-        {
-          "name": "session_proven",
-          "argument": null
-        },
-        {
-          "name": "session_unproven",
-          "argument": null
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "consent_mark",
-      "constructors": [
-        {
-          "name": "not_consented",
-          "argument": null
-        },
-        {
-          "name": "consented",
-          "argument": null
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "session_limits",
-      "fields": [
-        {
-          "name": "idle",
-          "type": {
-            "kind": "number",
-            "meaning": "duration"
-          }
-        },
-        {
-          "name": "longest",
-          "type": {
-            "kind": "number",
-            "meaning": "duration"
-          }
-        },
-        {
-          "name": "login_lifetime",
-          "type": {
-            "kind": "number",
-            "meaning": "duration"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "session_record",
-      "fields": [
-        {
-          "name": "user",
-          "type": {
-            "kind": "number",
-            "meaning": "user_id"
-          }
-        },
-        {
-          "name": "signed_in_at",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        },
-        {
-          "name": "idle_until",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        },
-        {
-          "name": "expires_at",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        },
-        {
-          "name": "consents",
-          "type": {
-            "kind": "table",
-            "record": "session_record",
-            "field": "consents"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "session_slot",
-      "constructors": [
-        {
-          "name": "no_session",
-          "argument": null
-        },
-        {
-          "name": "session_running",
-          "argument": {
-            "kind": "record",
-            "name": "session_record"
-          }
-        },
-        {
-          "name": "session_finished",
-          "argument": null
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "presence",
-      "constructors": [
-        {
-          "name": "nobody",
-          "argument": null
-        },
-        {
-          "name": "signed_in",
-          "argument": {
-            "kind": "record",
-            "name": "session_record"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "stored_session",
-      "fields": [
-        {
-          "name": "session",
-          "type": {
-            "kind": "number",
-            "meaning": "session_id"
-          }
-        },
-        {
-          "name": "record",
-          "type": {
-            "kind": "record",
-            "name": "session_record"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "session_change",
-      "constructors": [
-        {
-          "name": "session_unchanged",
-          "argument": null
-        },
-        {
-          "name": "session_stored",
-          "argument": {
-            "kind": "record",
-            "name": "stored_session"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "closing",
-      "constructors": [
-        {
-          "name": "closes_nothing",
-          "argument": null
-        },
-        {
-          "name": "closes_session",
-          "argument": {
-            "kind": "number",
-            "meaning": "session_id"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "primitive",
-      "name": "match_number",
-      "operation": {
-        "kind": "same_kind_match",
-        "same": "numbers_match",
-        "different": "numbers_differ"
-      },
-      "result": {
-        "kind": "sum",
-        "name": "number_match"
-      }
-    },
-    {
-      "kind": "function",
-      "name": "status_of",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "session_status"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "start_session",
-      "parameters": [
-        {
-          "kind": "number",
-          "meaning": "time"
-        },
-        {
-          "kind": "record",
-          "name": "session_limits"
-        },
-        {
-          "kind": "number",
-          "meaning": "user_id"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "session_record"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "touch_session",
-      "parameters": [
-        {
-          "kind": "number",
-          "meaning": "time"
-        },
-        {
-          "kind": "record",
-          "name": "session_limits"
-        },
-        {
-          "kind": "record",
-          "name": "session_record"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "session_record"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "add_consent",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "session_record"
-        },
-        {
-          "kind": "number",
-          "meaning": "client_id"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "session_record"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "both_in_time",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "timeliness"
-        },
-        {
-          "kind": "sum",
-          "name": "timeliness"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "timeliness"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "session_standing",
-      "parameters": [
-        {
-          "kind": "number",
-          "meaning": "time"
-        },
-        {
-          "kind": "record",
-          "name": "session_record"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "timeliness"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "presented_slot",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "session_proof"
-        },
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "session_slot"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "presence_within",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "timeliness"
-        },
-        {
-          "kind": "record",
-          "name": "session_record"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "presence"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "presence_of",
-      "parameters": [
-        {
-          "kind": "number",
-          "meaning": "time"
-        },
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "presence"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "presence_at",
-      "parameters": [
-        {
-          "kind": "number",
-          "meaning": "time"
-        },
-        {
-          "kind": "sum",
-          "name": "session_proof"
-        },
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "presence"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "finished_slot",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "session_slot"
       },
       "fallible": false
     },
@@ -7918,6 +8717,26 @@
         "name": "consent_mark"
       },
       "empty": "not_consented"
+    },
+    {
+      "record": "attempt_state",
+      "field": "sources",
+      "key": "attempt_source",
+      "value": {
+        "kind": "sum",
+        "name": "tally_slot"
+      },
+      "empty": "no_tally"
+    },
+    {
+      "record": "attempt_state",
+      "field": "pairs",
+      "key": "attempt_pair",
+      "value": {
+        "kind": "sum",
+        "name": "tally_slot"
+      },
+      "empty": "no_tally"
     },
     {
       "record": "login_state",
