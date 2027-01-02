@@ -284,10 +284,10 @@ The type `identity_state` contains the state of `rule` and a table with the nonc
 
 The host uses these functions:
 
-1. `issue_noted` judges the issuance of a code together with its nonce. It derives the presence of the nonce from the nonce itself and ignores the field `nonce` of `issuance`.
-2. `apply_noted` applies the verdict and records the nonce in one step.
+1. `issue_noted` judges the issuance of a code together with its nonce. It derives the presence of the nonce from the nonce itself and ignores the field `nonce` of `issuance`. The result contains the verdict and the nonce.
+2. `apply_noted` takes this result, applies the verdict and records the nonce in one step. It does not take the nonce separately, so the recorded nonce is the one that `issue_noted` judged.
 3. `respond` judges an exchange.
-4. `apply_response` applies the result of `respond`.
+4. `apply_response` applies the result of `respond`. It does not take a nonce.
 
 ### Responsibilities of the host
 

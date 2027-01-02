@@ -23,6 +23,9 @@ let {pub} initial_identity : identity_state :=
 
 let {pub} noted_issuance : type 0 := (issuance : issuance, nonce : nonce_slot)
 
+// The judgement and the recording must use the same nonce, so the verdict carries the one that was judged.
+let {pub} noted_verdict : type 0 := (verdict : verdict, nonce : nonce_slot)
+
 let {pub} identity_request : type 0 := (
   presentation : presentation,
   expires_at : nat,
@@ -61,8 +64,8 @@ let {pub} issuance_noted : noted_issuance -> issuance :=
       nonce := presence_of_nonce q.nonce
     )
 
-let {pub} issue_noted : state -> noted_issuance -> verdict :=
-  | w q -> rule w (issue_code (issuance_noted q))
+let {pub} issue_noted : state -> noted_issuance -> noted_verdict :=
+  | w q -> (verdict := rule w (issue_code (issuance_noted q)), nonce := q.nonce)
 
 let {pub} apply_noted_event : identity_state -> nonce_slot -> event -> identity_state :=
   | t n e ->
@@ -83,11 +86,11 @@ let {pub} apply_noted_event : identity_state -> nonce_slot -> event -> identity_
       )
     ) (current := apply t.current time_passed, nonces := t.nonces) e
 
-let {pub} apply_noted : identity_state -> nonce_slot -> verdict -> identity_state :=
-  | t n v ->
+let {pub} apply_noted : identity_state -> noted_verdict -> identity_state :=
+  | t v ->
     elim (| (y : outcome) -> identity_state) t (
-      | (e : event) -> apply_noted_event t n e
-    ) v.outcome
+      | (e : event) -> apply_noted_event t v.nonce e
+    ) v.verdict.outcome
 
 let {pub} claims_of : identity_state -> identity_request -> exchange_record -> identity_claims :=
   | t q r ->
@@ -141,5 +144,7 @@ let {pub} respond : identity_state -> identity_request -> token_response :=
 let {pub} apply_response : identity_state -> token_response -> identity_state :=
   | t x ->
     elim (| (y : token_response) -> identity_state) t (
-      | (v : verdict) -> apply_noted t no_nonce v
-    ) (| (i : issued_response) -> apply_noted t no_nonce i.verdict) x
+      | (v : verdict) -> apply_noted t (verdict := v, nonce := no_nonce)
+    ) (
+      | (i : issued_response) -> apply_noted t (verdict := i.verdict, nonce := no_nonce)
+    ) x

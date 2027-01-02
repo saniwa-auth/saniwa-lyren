@@ -23,7 +23,7 @@ let asked : nonce_slot -> noted_issuance :=
   )
 
 let issued_with : nonce_slot -> identity_state :=
-  | n -> apply_noted initial_identity n (issue_noted initial_identity.current (asked n))
+  | n -> apply_noted initial_identity (issue_noted initial_identity.current (asked n))
 
 let presented : verifier_match -> presentation :=
   | v -> (

@@ -23,7 +23,9 @@ let {pub} noted_command : type 0 := (
 let {pub} noted_step : identity_state -> noted_command -> identity_state :=
   | t m ->
     elim (| (y : noted_command) -> identity_state) (
-      | (p : plain_command) -> apply_noted t p.nonce (rule t.current p.command)
+      | (p : plain_command) -> apply_noted t (
+        verdict := rule t.current p.command, nonce := p.nonce
+      )
     ) (| (q : identity_request) -> apply_response t (respond t q)) m
 
 let {pub} noted_after : identity_state -> (nat -> noted_command) -> nat -> identity_state :=
@@ -86,16 +88,16 @@ let held_nonce_reaches_id_token :
 let {pub} requested_nonce_reaches_id_token :
   forall (t : identity_state) (q : noted_issuance) (commands : nat -> noted_command) (k : nat)
     (r : identity_request) (x : issued_response) ->
-    (issue_noted t.current q).reply = accepted -> r.presentation.code = q.issuance.code ->
+    (issue_noted t.current q).verdict.reply = accepted -> r.presentation.code = q.issuance.code ->
     respond (
-      noted_after (apply_noted t q.nonce (issue_noted t.current q)) commands k
+      noted_after (apply_noted t (issue_noted t.current q)) commands k
     ) r = response_issued x -> x.claims.nonce = q.nonce :=
   opaque
     | t q commands k r x ok ->
       held_nonce_reaches_id_token (
-        noted_after (apply_noted t q.nonce (issue_noted t.current q)) commands k
+        noted_after (apply_noted t (issue_noted t.current q)) commands k
       ) q.issuance.code q.nonce r x (
         history_keeps_nonce q.issuance.code q.nonce (
-          apply_noted t q.nonce (issue_noted t.current q)
+          apply_noted t (issue_noted t.current q)
         ) commands k (accepted_issue_notes_nonce t q ok)
       )

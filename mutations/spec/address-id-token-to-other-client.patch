@@ -1,6 +1,6 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -93,7 +93,7 @@
+@@ -96,7 +96,7 @@
    | t q r ->
      (
        // OpenID Connect Core section 2: aud must contain the client_id of the Relying Party.

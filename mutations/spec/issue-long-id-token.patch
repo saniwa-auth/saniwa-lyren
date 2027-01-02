@@ -1,6 +1,6 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -106,7 +106,7 @@
+@@ -109,7 +109,7 @@
        response_issued (verdict := v, claims := k)
      ) response_withheld (
        // OpenID Connect Core sets no limit. Limiting the lifetime is our decision.

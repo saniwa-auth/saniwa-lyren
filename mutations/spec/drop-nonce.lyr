@@ -12,7 +12,7 @@ let env.redemption.(
 let env.rules.(rule)
 
 let issued : identity_state :=
-  apply_noted initial_identity (nonce_of 7) (
+  apply_noted initial_identity (
     issue_noted initial_identity.current (
       issuance := (
         code := 1, client := 2, expires_at := 5, version := oauth_2_1,

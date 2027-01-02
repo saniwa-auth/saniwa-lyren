@@ -65,6 +65,8 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=identity_claims file=identity_claims lemma=nonce_is_noted_one code=E38 ;;
     forget-noted-nonce)
       module=identity_nonces file=identity_nonces lemma=issued_code_holds_nonce ;;
+    return-other-nonce)
+      module=identity_nonces file=identity_nonces lemma=accepted_issue_notes_nonce code=E38 ;;
     address-id-token-to-other-client)
       module=identity_claims file=identity_claims lemma=audience_is_granted_client code=E38 ;;
     date-id-token-at-expiry)

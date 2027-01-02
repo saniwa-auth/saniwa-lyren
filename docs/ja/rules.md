@@ -285,10 +285,10 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 ホストは次の関数を使用します。
 
-1. `issue_noted` は、コードの発行を nonce とともに判定します。nonce の有無は nonce の値から決定し、`issuance` のフィールド `nonce` は使用しません。
-2. `apply_noted` は、判定の適用と nonce の記録を1回で行います。
+1. `issue_noted` は、コードの発行を nonce とともに判定します。nonce の有無は nonce の値から決定し、`issuance` のフィールド `nonce` は使用しません。結果は、判定と nonce を含みます。
+2. `apply_noted` は、この結果を受け取り、判定の適用と nonce の記録を1回で行います。nonce を別の引数で受け取らないため、記録する nonce は `issue_noted` が判定した値と同じです。
 3. `respond` は、交換を判定します。
-4. `apply_response` は、`respond` の結果を適用します。
+4. `apply_response` は、`respond` の結果を適用します。nonce は受け取りません。
 
 ### ID トークンについてのホストの責任
 

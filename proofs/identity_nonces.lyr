@@ -98,20 +98,20 @@ let event_keeps_nonce :
 let outcome_keeps_nonce :
   forall (t : identity_state) (c : nat) (m n : nonce_slot) (r : reply) (o : outcome) ->
     all_of (allowed t.current) o -> holds_nonce c n t ->
-    holds_nonce c n (apply_noted t m (reply := r, outcome := o)) :=
+    holds_nonce c n (apply_noted t (verdict := (reply := r, outcome := o), nonce := m)) :=
   opaque
     | t c m n r o ->
       elim (
         | (y : outcome) ->
           all_of (allowed t.current) y -> holds_nonce c n t ->
-            holds_nonce c n (apply_noted t m (reply := r, outcome := y))
+            holds_nonce c n (apply_noted t (verdict := (reply := r, outcome := y), nonce := m))
       ) (
         | (fine : all_of (allowed t.current) no_event) (held : holds_nonce c n t) -> held
       ) (| (e : event) -> event_keeps_nonce t c m n e) o
 
 let {pub} command_keeps_nonce :
   forall (t : identity_state) (c : nat) (m n : nonce_slot) (k : command) ->
-    holds_nonce c n t -> holds_nonce c n (apply_noted t m (rule t.current k)) :=
+    holds_nonce c n t -> holds_nonce c n (apply_noted t (verdict := rule t.current k, nonce := m)) :=
   opaque
     | t c m n k ->
       outcome_keeps_nonce t c m n (rule t.current k).reply (rule t.current k).outcome (
@@ -172,7 +172,7 @@ let {pub} response_keeps_nonce :
           (same : x.verdict = rule t.current (exchange_code q.presentation)) ->
           elim (
             | (v : verdict) (e : rule t.current (exchange_code q.presentation) = v) ->
-              holds_nonce c n (apply_noted t no_nonce v)
+              holds_nonce c n (apply_noted t (verdict := v, nonce := no_nonce))
           ) (command_keeps_nonce t c no_nonce n (exchange_code q.presentation) held) (symm same)
       )
 
@@ -210,8 +210,8 @@ let accepted_check_issues :
       ) k
 
 let accepted_issue_happens :
-  forall (w : state) (q : noted_issuance) -> (issue_noted w q).reply = accepted ->
-    (issue_noted w q).outcome = happened (code_issued (issuance_noted q)) :=
+  forall (w : state) (q : noted_issuance) -> (issue_noted w q).verdict.reply = accepted ->
+    (issue_noted w q).verdict.outcome = happened (code_issued (issuance_noted q)) :=
   opaque
     | w q ok ->
       accepted_check_issues (issuance_noted q) (
@@ -222,16 +222,14 @@ let accepted_issue_happens :
 
 let {pub} accepted_issue_notes_nonce :
   forall (t : identity_state) (q : noted_issuance) ->
-    (issue_noted t.current q).reply = accepted ->
-    holds_nonce q.issuance.code q.nonce (
-      apply_noted t q.nonce (issue_noted t.current q)
-    ) :=
+    (issue_noted t.current q).verdict.reply = accepted ->
+    holds_nonce q.issuance.code q.nonce (apply_noted t (issue_noted t.current q)) :=
   opaque
     | t q ok ->
       elim (
         | (o : outcome) (e : happened (code_issued (issuance_noted q)) = o) ->
           holds_nonce q.issuance.code q.nonce (
-            apply_noted t q.nonce (reply := accepted, outcome := o)
+            apply_noted t (verdict := (reply := accepted, outcome := o), nonce := q.nonce)
           )
       ) (issued_code_holds_nonce t q.nonce (issuance_noted q)) (
         symm (accepted_issue_happens t.current q ok)
