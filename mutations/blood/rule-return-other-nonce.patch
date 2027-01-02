@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1691,7 +1691,7 @@
+                 state_codes_at(state.codes, noted_issuance.issuance.code),
+             )),
+         ),
+-        nonce: noted_issuance.nonce.clone(),
++        nonce: NonceSlot.NoNonce,
+     }
+ }
+ 

@@ -1,0 +1,103 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.model.(accepted, command)
+let env.rules.(rule)
+let env.identity.(
+  apply_noted, apply_response, identity_request, identity_state, issue_noted, issued_response,
+  nonce_slot, noted_issuance, respond, response_issued,
+)
+let env.identity_claims.(id_token_has_noted_nonce)
+let env.identity_nonces.(
+  accepted_issue_notes_nonce, command_keeps_nonce, holds_nonce, response_keeps_nonce,
+)
+
+let {pub} plain_command : type 0 := (command : command, nonce : nonce_slot)
+
+let {pub} noted_command : type 0 := (
+  | run_command plain_command
+  | answer_exchange identity_request
+)
+
+let {pub} noted_step : identity_state -> noted_command -> identity_state :=
+  | t m ->
+    elim (| (y : noted_command) -> identity_state) (
+      | (p : plain_command) -> apply_noted t (
+        verdict := rule t.current p.command, nonce := p.nonce
+      )
+    ) (| (q : identity_request) -> apply_response t (respond t q)) m
+
+let {pub} noted_after : identity_state -> (nat -> noted_command) -> nat -> identity_state :=
+  | t commands k ->
+    elim (| (j : nat) -> identity_state) t (
+      | (j : nat) (v : identity_state) -> noted_step v (commands j)
+    ) k
+
+let step_keeps_nonce :
+  forall (c : nat) (n : nonce_slot) (t : identity_state) (m : noted_command) ->
+    holds_nonce c n t -> holds_nonce c n (noted_step t m) :=
+  opaque
+    | c n t m held ->
+      elim (| (y : noted_command) -> holds_nonce c n (noted_step t y)) (
+        | (p : plain_command) -> command_keeps_nonce t c p.nonce n p.command held
+      ) (| (q : identity_request) -> response_keeps_nonce t c n q held) m
+
+// Stated for any carrier, because the checker exceeds its capacity when it unfolds the rules in the induction.
+let steps_keep :
+  forall (carrier item : type 0) (first : carrier) (next : carrier -> item -> carrier)
+    (goal : carrier -> type 0) -> goal first ->
+    (forall (s : carrier) (m : item) -> goal s -> goal (next s m)) ->
+    forall (items : nat -> item) (k : nat) ->
+      goal (elim (| (j : nat) -> carrier) first (
+        | (j : nat) (s : carrier) -> next s (items j)
+      ) k) :=
+  opaque
+    | carrier item first next goal base keeps items k ->
+      elim (
+        | (i : nat) -> goal (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (items j)
+          ) i)
+      ) base (
+        | (i : nat)
+          (r : goal (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (items j)
+          ) i)) ->
+          keeps (elim (| (j : nat) -> carrier) first (
+            | (j : nat) (s : carrier) -> next s (items j)
+          ) i) (items i) r
+      ) k
+
+let {pub} history_keeps_nonce :
+  forall (c : nat) (n : nonce_slot) (t : identity_state) (commands : nat -> noted_command)
+    (k : nat) -> holds_nonce c n t -> holds_nonce c n (noted_after t commands k) :=
+  opaque
+    | c n t commands k held ->
+      steps_keep identity_state noted_command t noted_step (holds_nonce c n) held (
+        step_keeps_nonce c n
+      ) commands k
+
+let held_nonce_reaches_id_token :
+  forall (t : identity_state) (c : nat) (n : nonce_slot) (r : identity_request)
+    (x : issued_response) -> holds_nonce c n t -> r.presentation.code = c ->
+    respond t r = response_issued x -> x.claims.nonce = n :=
+  opaque
+    | t c n r x held same issued ->
+      trans (id_token_has_noted_nonce t r x issued) (trans (cong t.nonces same) held.nonce)
+
+let {pub} requested_nonce_reaches_id_token :
+  forall (t : identity_state) (q : noted_issuance) (commands : nat -> noted_command) (k : nat)
+    (r : identity_request) (x : issued_response) ->
+    (issue_noted t.current q).verdict.reply = accepted -> r.presentation.code = q.issuance.code ->
+    respond (
+      noted_after (apply_noted t (issue_noted t.current q)) commands k
+    ) r = response_issued x -> x.claims.nonce = q.nonce :=
+  opaque
+    | t q commands k r x ok ->
+      held_nonce_reaches_id_token (
+        noted_after (apply_noted t (issue_noted t.current q)) commands k
+      ) q.issuance.code q.nonce r x (
+        history_keeps_nonce q.issuance.code q.nonce (
+          apply_noted t (issue_noted t.current q)
+        ) commands k (accepted_issue_notes_nonce t q ok)
+      )

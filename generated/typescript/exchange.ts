@@ -8,6 +8,8 @@ export type ClientId = string & { readonly [brand]: "ClientId" };
 
 export type TokenId = string & { readonly [brand]: "TokenId" };
 
+export type NonceValue = string & { readonly [brand]: "NonceValue" };
+
 export type SessionId = string & { readonly [brand]: "SessionId" };
 
 export type UserId = string & { readonly [brand]: "UserId" };
@@ -43,6 +45,12 @@ const isTokenId = (value: string): value is TokenId =>
 
 export const tokenId = (value: string): Parsed<TokenId> =>
   isTokenId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isNonceValue = (value: string): value is NonceValue =>
+  value !== "";
+
+export const nonceValue = (value: string): Parsed<NonceValue> =>
+  isNonceValue(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 const isSessionId = (value: string): value is SessionId =>
   value !== "";
@@ -289,6 +297,48 @@ export type Departure =
 export type DepartureCheck =
   | { readonly kind: "departure_refused" }
   | { readonly kind: "departure_allowed"; readonly value: Departure };
+
+export type NonceSlot =
+  | { readonly kind: "no_nonce" }
+  | { readonly kind: "nonce_of"; readonly value: NonceValue };
+
+export type IdentityState = {
+  readonly current: State;
+  readonly nonces: ReadonlyMap<AuthorizationCode, NonceSlot>;
+};
+
+export type NotedIssuance = {
+  readonly issuance: Issuance;
+  readonly nonce: NonceSlot;
+};
+
+export type NotedVerdict = {
+  readonly verdict: Verdict;
+  readonly nonce: NonceSlot;
+};
+
+export type IdentityRequest = {
+  readonly presentation: Presentation;
+  readonly expiresAt: Time;
+  readonly longest: Duration;
+};
+
+export type IdentityClaims = {
+  readonly audience: ClientId;
+  readonly nonce: NonceSlot;
+  readonly issuedAt: Time;
+  readonly expiresAt: Time;
+};
+
+export type IssuedResponse = {
+  readonly verdict: Verdict;
+  readonly claims: IdentityClaims;
+};
+
+export type TokenResponse =
+  | { readonly kind: "response_withheld" }
+  | { readonly kind: "response_refused"; readonly value: Verdict }
+  | { readonly kind: "response_issued"; readonly value: IssuedResponse };
 
 export type NumberMatch = "numbers_match" | "numbers_differ";
 
@@ -684,6 +734,11 @@ export const accessStateSessionsAt = (
   table: ReadonlyMap<SessionId, SessionStatus>,
   key: SessionId,
 ): SessionStatus => table.get(key) ?? "unknown_session";
+
+export const identityStateNoncesAt = (
+  table: ReadonlyMap<AuthorizationCode, NonceSlot>,
+  key: AuthorizationCode,
+): NonceSlot => table.get(key) ?? { kind: "no_nonce" };
 
 export const sessionRecordConsentsAt = (
   table: ReadonlyMap<ClientId, ConsentMark>,
@@ -1764,10 +1819,324 @@ export const chooseDeparture = (
   return depart(trustHint(departureRequest.hint), departureRequest);
 };
 
+export const initialIdentity: IdentityState = { current: { clock: requireTime(0), codes: new Map(), tokens: new Map() }, nonces: new Map() };
+
+export const presenceOfNonce = (
+  nonceSlot: NonceSlot,
+): NoncePresence => {
+  switch (nonceSlot.kind) {
+    case "no_nonce":
+      return "without_nonce";
+    case "nonce_of":
+      return "with_nonce";
+    default:
+      return unexpected(nonceSlot, "NonceSlot");
+  }
+};
+
+export const issuanceNoted = (
+  notedIssuance: NotedIssuance,
+): Issuance => {
+  return {
+    code: notedIssuance.issuance.code,
+    client: notedIssuance.issuance.client,
+    expiresAt: notedIssuance.issuance.expiresAt,
+    version: notedIssuance.issuance.version,
+    challenge: notedIssuance.issuance.challenge,
+    kind: notedIssuance.issuance.kind,
+    nonce: presenceOfNonce(notedIssuance.nonce),
+  };
+};
+
+export const issueNoted = (
+  state: State,
+  notedIssuance: NotedIssuance,
+): NotedVerdict => {
+  return {
+    verdict: issueChecked(
+      checkIssue(
+        notedIssuance.issuance.version,
+        notedIssuance.issuance.kind,
+        notedIssuance.issuance.challenge,
+        presenceOfNonce(notedIssuance.nonce),
+      ),
+      numbered(
+        issueAt(
+          issuanceNoted(notedIssuance),
+          stateCodesAt(state.codes, notedIssuance.issuance.code),
+        ),
+      ),
+    ),
+    nonce: notedIssuance.nonce,
+  };
+};
+
+export const applyNotedEvent = (
+  identityState: IdentityState,
+  nonceSlot: NonceSlot,
+  event: Event,
+): IdentityState => {
+  switch (event.kind) {
+    case "code_issued": {
+      const issuance = event.value;
+      return {
+        current: {
+          clock: identityState.current.clock,
+          codes: put(
+            identityState.current.codes,
+            issuance.code,
+            {
+              kind: "unused",
+              value: {
+                client: issuance.client,
+                expiresAt: issuance.expiresAt,
+                version: issuance.version,
+                challenge: issuance.challenge,
+                kind: issuance.kind,
+              },
+            },
+          ),
+          tokens: identityState.current.tokens,
+        },
+        nonces: put(identityState.nonces, issuance.code, nonceSlot),
+      };
+    }
+    case "code_exchanged": {
+      const exchangeRecord = event.value;
+      return {
+        current: {
+          clock: identityState.current.clock,
+          codes: put(
+            identityState.current.codes,
+            exchangeRecord.code,
+            {
+              kind: "used",
+              value: { granted: exchangeRecord.granted, token: exchangeRecord.token },
+            },
+          ),
+          tokens: put(
+            identityState.current.tokens,
+            exchangeRecord.token,
+            {
+              kind: "token_of",
+              value: { code: exchangeRecord.code, client: exchangeRecord.granted.client, status: "active" },
+            },
+          ),
+        },
+        nonces: identityState.nonces,
+      };
+    }
+    case "replay_detected": {
+      const replayRecord = event.value;
+      return {
+        current: {
+          clock: identityState.current.clock,
+          codes: identityState.current.codes,
+          tokens: put(
+            identityState.current.tokens,
+            replayRecord.token,
+            revoke(stateTokensAt(identityState.current.tokens, replayRecord.token)),
+          ),
+        },
+        nonces: identityState.nonces,
+      };
+    }
+    case "time_passed":
+      return {
+        current: {
+          clock: nextTime(identityState.current.clock),
+          codes: identityState.current.codes,
+          tokens: identityState.current.tokens,
+        },
+        nonces: identityState.nonces,
+      };
+    default:
+      return unexpected(event, "Event");
+  }
+};
+
+export const applyNoted = (
+  identityState: IdentityState,
+  notedVerdict: NotedVerdict,
+): IdentityState => {
+  switch (notedVerdict.verdict.outcome.kind) {
+    case "no_event":
+      return identityState;
+    case "happened": {
+      const event = notedVerdict.verdict.outcome.value;
+      return applyNotedEvent(identityState, notedVerdict.nonce, event);
+    }
+    default:
+      return unexpected(notedVerdict.verdict.outcome, "Outcome");
+  }
+};
+
+export const claimsOf = (
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+  exchangeRecord: ExchangeRecord,
+): IdentityClaims => {
+  return {
+    audience: exchangeRecord.granted.client,
+    nonce: identityStateNoncesAt(identityState.nonces, exchangeRecord.code),
+    issuedAt: identityState.current.clock,
+    expiresAt: identityRequest.expiresAt,
+  };
+};
+
+export const respondWithin = (
+  lifetimeCheck: LifetimeCheck,
+  verdict: Verdict,
+  identityClaims: IdentityClaims,
+): TokenResponse => {
+  switch (lifetimeCheck) {
+    case "lifetime_allowed":
+      return { kind: "response_issued", value: { verdict, claims: identityClaims } };
+    case "lifetime_empty":
+      return { kind: "response_withheld" };
+    case "lifetime_too_long":
+      return { kind: "response_withheld" };
+    default:
+      return unexpected(lifetimeCheck, "LifetimeCheck");
+  }
+};
+
+export const respondEvent = (
+  event: Event,
+  verdict: Verdict,
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+): TokenResponse => {
+  switch (event.kind) {
+    case "code_issued":
+      return { kind: "response_refused", value: verdict };
+    case "code_exchanged": {
+      const exchangeRecord = event.value;
+      return respondWithin(
+        checkLifetime(
+          identityState.current.clock,
+          identityRequest.expiresAt,
+          identityRequest.longest,
+        ),
+        verdict,
+        claimsOf(identityState, identityRequest, exchangeRecord),
+      );
+    }
+    case "replay_detected":
+      return { kind: "response_refused", value: verdict };
+    case "time_passed":
+      return { kind: "response_refused", value: verdict };
+    default:
+      return unexpected(event, "Event");
+  }
+};
+
+export const respondOutcome = (
+  outcome: Outcome,
+  verdict: Verdict,
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+): TokenResponse => {
+  switch (outcome.kind) {
+    case "no_event":
+      return { kind: "response_refused", value: verdict };
+    case "happened": {
+      const event = outcome.value;
+      return respondEvent(event, verdict, identityState, identityRequest);
+    }
+    default:
+      return unexpected(outcome, "Outcome");
+  }
+};
+
+export const respondReply = (
+  reply: Reply,
+  verdict: Verdict,
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+): TokenResponse => {
+  switch (reply) {
+    case "accepted":
+      return respondOutcome(verdict.outcome, verdict, identityState, identityRequest);
+    case "invalid_client":
+      return { kind: "response_refused", value: verdict };
+    case "invalid_grant":
+      return { kind: "response_refused", value: verdict };
+    case "host_reused_number":
+      return { kind: "response_refused", value: verdict };
+    case "invalid_request":
+      return { kind: "response_refused", value: verdict };
+    default:
+      return unexpected(reply, "Reply");
+  }
+};
+
+export const respondVerdict = (
+  verdict: Verdict,
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+): TokenResponse => {
+  return respondReply(verdict.reply, verdict, identityState, identityRequest);
+};
+
+export const respond = (
+  identityState: IdentityState,
+  identityRequest: IdentityRequest,
+): TokenResponse => {
+  return respondVerdict(
+    presentAt(
+      identityState.current,
+      identityRequest.presentation,
+      stateCodesAt(identityState.current.codes, identityRequest.presentation.code),
+    ),
+    identityState,
+    identityRequest,
+  );
+};
+
+export const applyResponse = (
+  identityState: IdentityState,
+  tokenResponse: TokenResponse,
+): IdentityState => {
+  switch (tokenResponse.kind) {
+    case "response_withheld":
+      return identityState;
+    case "response_refused": {
+      const verdict = tokenResponse.value;
+      switch (verdict.outcome.kind) {
+        case "no_event":
+          return identityState;
+        case "happened": {
+          const event = verdict.outcome.value;
+          return applyNotedEvent(identityState, { kind: "no_nonce" }, event);
+        }
+        default:
+          return unexpected(verdict.outcome, "Outcome");
+      }
+    }
+    case "response_issued": {
+      const issuedResponse = tokenResponse.value;
+      switch (issuedResponse.verdict.outcome.kind) {
+        case "no_event":
+          return identityState;
+        case "happened": {
+          const event2 = issuedResponse.verdict.outcome.value;
+          return applyNotedEvent(identityState, { kind: "no_nonce" }, event2);
+        }
+        default:
+          return unexpected(issuedResponse.verdict.outcome, "Outcome");
+      }
+    }
+    default:
+      return unexpected(tokenResponse, "TokenResponse");
+  }
+};
+
 export const matchNumber: {
   (identifier1: AuthorizationCode, identifier2: AuthorizationCode): NumberMatch;
   (identifier1: ClientId, identifier2: ClientId): NumberMatch;
   (identifier1: TokenId, identifier2: TokenId): NumberMatch;
+  (identifier1: NonceValue, identifier2: NonceValue): NumberMatch;
   (identifier1: SessionId, identifier2: SessionId): NumberMatch;
   (identifier1: UserId, identifier2: UserId): NumberMatch;
   (identifier1: LoginId, identifier2: LoginId): NumberMatch;

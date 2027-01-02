@@ -78,6 +78,7 @@ if [ "$part" != mutations ]; then
       string_as_client | number_as_time) code=E0308 ;;
       token_as_session | session_as_token | time_as_duration | duration_as_time) code=E0308 ;;
       user_as_client | login_as_session | login_as_logout | browser_as_login | mixed_numbers) code=E0308 ;;
+      nonce_as_code) code=E0308 ;;
       converted_identifier | matched_times) code=E0277 ;;
       read_identifier_field | read_time_field) code=E0616 ;;
       built_identifier) code=E0423 ;;

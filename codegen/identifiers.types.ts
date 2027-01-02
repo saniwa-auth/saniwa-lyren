@@ -2,6 +2,7 @@ import {
   accessStateSessionsAt,
   accessStateTermsAt,
   checkLifetime,
+  identityStateNoncesAt,
   loginStateLoginsAt,
   loginStateSessionsAt,
   logoutStateLogoutsAt,
@@ -16,10 +17,12 @@ import {
   type BrowserId,
   type ClientId,
   type Duration,
+  type IdentityState,
   type LoginId,
   type LoginState,
   type LogoutId,
   type LogoutState,
+  type NonceValue,
   type SessionRecord,
   type SessionId,
   type State,
@@ -92,6 +95,11 @@ export const numberMixUps = (
   loginStateSessionsAt(state.sessions, login);
   // @ts-expect-error
   loginStateLoginsAt(state.logins, browser);
+};
+
+export const nonceMixUps = (nonce: NonceValue, state: IdentityState): void => {
+  // @ts-expect-error
+  identityStateNoncesAt(state.nonces, nonce);
 };
 
 export const logoutMixUps = (state: LogoutState, login: LoginId, logout: LogoutId): void => {

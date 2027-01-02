@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -65,7 +65,7 @@
+     )
+ 
+ let {pub} issue_noted : state -> noted_issuance -> noted_verdict :=
+-  | w q -> (verdict := rule w (issue_code (issuance_noted q)), nonce := q.nonce)
++  | w q -> (verdict := rule w (issue_code (issuance_noted q)), nonce := no_nonce)
+ 
+ let {pub} apply_noted_event : identity_state -> nonce_slot -> event -> identity_state :=
+   | t n e ->

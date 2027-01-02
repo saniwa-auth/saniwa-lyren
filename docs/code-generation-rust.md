@@ -14,7 +14,7 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
@@ -42,6 +42,9 @@ The functions generated from the rules take references as arguments and return n
 - `logout_rule` takes a state, a sign-out state, the lifetime of a sign-out confirmation and a sign-out command and returns a `LogoutVerdict`. `logout_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
 - `apply_logout` takes a sign-out state and a `LogoutVerdict` and returns a new sign-out state.
 - `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
+- `issue_noted` takes a state and a `NotedIssuance` and returns a `NotedVerdict`, which holds the verdict and the nonce. `apply_noted` takes an identity state and a `NotedVerdict` and returns a new identity state.
+- `respond` takes an identity state and an `IdentityRequest` and returns a `TokenResponse`. `respond` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
+- `initial_identity` returns an identity state with an initial `State` and an empty `BTreeMap` of nonces. A missing key means `NonceSlot::NoNonce`.
 
 ### Example
 

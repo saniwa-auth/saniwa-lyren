@@ -36,6 +36,7 @@ for patch in "$root"/mutations/spec/*.patch; do
   dir="$work/spec-$name"
   log="$dir/proof.log"
   echo "== spec mutation $name"
+  code=E37
   case $name in
     redeem-used-code) module=properties file=reachable lemma=used_never_redeems_accepted ;;
     keep-token-on-replay) module=properties file=reachable lemma=keeps_replay ;;
@@ -60,6 +61,18 @@ for patch in "$root"/mutations/spec/*.patch; do
     allow-long-lifetime) module=access_lifetime file=access_lifetime lemma=allowed_is_within ;;
     extend-granted-token)
       module=access_lifetime file=access_lifetime lemma=recorded_terms_are_kept ;;
+    drop-nonce)
+      module=identity_claims file=identity_claims lemma=nonce_is_noted_one code=E38 ;;
+    forget-noted-nonce)
+      module=identity_nonces file=identity_nonces lemma=issued_code_holds_nonce ;;
+    return-other-nonce)
+      module=identity_nonces file=identity_nonces lemma=accepted_issue_notes_nonce code=E38 ;;
+    address-id-token-to-other-client)
+      module=identity_claims file=identity_claims lemma=audience_is_granted_client code=E38 ;;
+    date-id-token-at-expiry)
+      module=identity_claims file=identity_claims lemma=issue_time_is_clock code=E38 ;;
+    issue-long-id-token)
+      module=identity_claims file=identity_claims lemma=issued_lifetime_is_allowed ;;
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
@@ -111,8 +124,8 @@ for patch in "$root"/mutations/spec/*.patch; do
   (cd "$dir/check" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
   cat "$log"
   [ "$status" -eq 1 ] || fail "$name: the proof check exited with $status"
-  only_error E37 "$log" || fail "$name: the proof check failed for another reason"
-  line=$(sed -n "s/^$file\.lyr:\([0-9]*\):.*error\[E37\].*/\1/p" "$log" | head -n 1)
+  only_error "$code" "$log" || fail "$name: the proof check failed for another reason"
+  line=$(sed -n "s/^$file\.lyr:\([0-9]*\):.*error\[$code\].*/\1/p" "$log" | head -n 1)
   [ -n "$line" ] || fail "$name: the error is outside $file.lyr"
   failed=$(awk -v n="$line" '/^let / { decl = $2 == "{pub}" ? $3 : $2 } NR == n { print decl }' \
     "$dir/check/$file.lyr")
