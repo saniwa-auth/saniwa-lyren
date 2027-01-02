@@ -8,6 +8,8 @@ export type ClientId = string & { readonly [brand]: "ClientId" };
 
 export type TokenId = string & { readonly [brand]: "TokenId" };
 
+export type UserId = string & { readonly [brand]: "UserId" };
+
 export type Time = number & { readonly [brand]: "Time" };
 
 export type Parsed<Value> =
@@ -31,6 +33,12 @@ const isTokenId = (value: string): value is TokenId =>
 
 export const tokenId = (value: string): Parsed<TokenId> =>
   isTokenId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isUserId = (value: string): value is UserId =>
+  value !== "";
+
+export const userId = (value: string): Parsed<UserId> =>
+  isUserId(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 const isTime = (value: number): value is Time =>
   Number.isSafeInteger(value) && value >= 0;
@@ -60,6 +68,17 @@ export type Slot = {
 export type Store = {
   readonly clock: Time;
   readonly slots: ReadonlyMap<AuthorizationCode, Held>;
+};
+
+export type NumberMatch = "numbers_match" | "numbers_differ";
+
+export type Holder =
+  | { readonly kind: "nobody_holds" }
+  | { readonly kind: "held_by"; readonly value: UserId };
+
+export type Archive = {
+  readonly kept: Store;
+  readonly latest: Holder;
 };
 
 const unexpected = (_value: never, type: string): never => {
@@ -261,6 +280,36 @@ export const occupyTwice = (
   return occupy(occupy(store, code, slot), code, slot);
 };
 
+export const matchNumber: {
+  (identifier1: AuthorizationCode, identifier2: AuthorizationCode): NumberMatch;
+  (identifier1: ClientId, identifier2: ClientId): NumberMatch;
+  (identifier1: TokenId, identifier2: TokenId): NumberMatch;
+  (identifier1: UserId, identifier2: UserId): NumberMatch;
+} = (identifier1: string, identifier2: string): NumberMatch =>
+  identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
+
+export const holds = (
+  holder: Holder,
+  user: UserId,
+): NumberMatch => {
+  switch (holder.kind) {
+    case "nobody_holds":
+      return "numbers_differ";
+    case "held_by": {
+      const user2 = holder.value;
+      return matchNumber(user2, user);
+    }
+    default:
+      return unexpected(holder, "Holder");
+  }
+};
+
+export const holdFor = (
+  user: UserId,
+): Holder => {
+  return { kind: "held_by", value: user };
+};
+
 export const initial: Store = { clock: requireTime(0), slots: new Map() };
 
 export const firstColor: Color = "red";
@@ -278,3 +327,5 @@ export const secondColor: Color = ((): Color => {
       return unexpected(color, "Color");
   }
 })();
+
+export const emptyArchive: Archive = { kept: { clock: requireTime(0), slots: new Map() }, latest: { kind: "nobody_holds" } };

@@ -1,0 +1,6 @@
+// expect: expected "user_id" but found "session_id"
+let env.login.(code_binding)
+let env.session.(match_number, number_match)
+
+let {pub} user_as_session : code_binding -> number_match :=
+  | k -> match_number k.user k.session

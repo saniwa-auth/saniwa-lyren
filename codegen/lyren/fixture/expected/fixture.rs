@@ -74,6 +74,30 @@ impl std::fmt::Debug for TokenId {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UserId(String);
+
+impl UserId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for UserId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("UserId(..)")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Time(u64);
 
@@ -94,6 +118,13 @@ pub struct EmptyIdentifier;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TimeOverflow;
+
+pub trait Identifier: Eq {}
+
+impl Identifier for AuthorizationCode {}
+impl Identifier for ClientId {}
+impl Identifier for TokenId {}
+impl Identifier for UserId {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Color {
@@ -137,6 +168,24 @@ pub struct Slot {
 pub struct Store {
     pub clock: Time,
     pub slots: BTreeMap<AuthorizationCode, Held>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NumberMatch {
+    NumbersMatch,
+    NumbersDiffer,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Holder {
+    NobodyHolds,
+    HeldBy(UserId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Archive {
+    pub kept: Store,
+    pub latest: Holder,
 }
 
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
@@ -279,6 +328,28 @@ pub fn occupy_twice(
 }
 
 #[must_use]
+pub fn match_number<Id: Identifier>(identifier1: &Id, identifier2: &Id) -> NumberMatch {
+    if identifier1 == identifier2 {
+        NumberMatch::NumbersMatch
+    } else {
+        NumberMatch::NumbersDiffer
+    }
+}
+
+#[must_use]
+pub fn holds(holder: &Holder, user: &UserId) -> NumberMatch {
+    match holder {
+        Holder::NobodyHolds => NumberMatch::NumbersDiffer,
+        Holder::HeldBy(user2) => match_number(user2, user),
+    }
+}
+
+#[must_use]
+pub fn hold_for(user: &UserId) -> Holder {
+    Holder::HeldBy(user.clone())
+}
+
+#[must_use]
 pub fn initial() -> Store {
     Store { clock: Time(0), slots: BTreeMap::new() }
 }
@@ -295,4 +366,9 @@ pub fn second_color() -> Color {
         Color::Green => Color::Red,
         Color::Blue => Color::Green,
     }
+}
+
+#[must_use]
+pub fn empty_archive() -> Archive {
+    Archive { kept: Store { clock: Time(0), slots: BTreeMap::new() }, latest: Holder::NobodyHolds }
 }
