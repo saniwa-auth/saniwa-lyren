@@ -6,7 +6,7 @@ This document explains what `standards/` declares, what its check confirms and h
 
 `standards/` declares in Lyren how this repository treats the requirements of the standards. A program generates a conformance table from these declarations. The table is available in [English](../generated/standards/conformance.md) and in [Japanese](../generated/standards/conformance.ja.md).
 
-So far, `standards/` declares requirements of RFC 6749, RFC 7636 and RFC 9700 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
+So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
 
 ## Declarations
 
@@ -33,7 +33,7 @@ A document is a standard or a draft that requirements quote. `standards/document
 - maturity: published or Internet-Draft
 - URL
 
-The declared documents are RFC 6749, RFC 7636, RFC 9700 and the OAuth 2.1 draft.
+The declared documents are RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700, OpenID Connect Core 1.0 and the OAuth 2.1 draft.
 
 ### Requirements and treatments
 
