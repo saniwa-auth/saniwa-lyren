@@ -8,18 +8,20 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules cover one part of OAuth: the decision to issue an authorization code and the exchange of the code for a token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
 
 Available now:
 
-- Rules for the code exchange and machine-checked proofs about them
+- Rules for the issuance and the exchange of codes, and machine-checked proofs about them
 - TypeScript and Rust generated from the rules
+- Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
+- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
 
 Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
-- Rules specific to OpenID Connect, such as ID tokens
-- Rules for authorization requests, sessions, sign-in and logout
+- Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
+- Rules with proofs for authorization requests, sessions, sign-in and logout
 - Libraries of the generated code, and a CLI for verification
 - Generated code for Blood
 
@@ -46,7 +48,7 @@ The rules in `spec/` are the source of truth. The generator in `codegen/` is a T
 
 The results are checked as follows:
 
-- **Conformance:** propositions state what the standards require, and proofs show that the rules satisfy them. So far, each of them covers only a part of its requirement. A person compares the propositions with the standards. See [Standards](docs/standards.md).
+- **Conformance:** propositions state what the standards require, and proofs show that the rules satisfy them. So far, each of them covers only a part of its requirement. A person compares the propositions with the standards. The design decisions of this project and the effects of its choices are also declared, and some of them have propositions and proofs. See [Standards](docs/standards.md).
 - **Reading check:** Lyren proves that the rules read by the generator equal the rules in `spec/`.
 - **Output check:** Lyren compares the results of the generated code with the rules. See [Code generation](docs/code-generation.md).
 
@@ -70,16 +72,19 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 The mutation tests print errors on purpose. The check passes if the last line is `OK`.
 
+These commands check the rules in `spec/` and the theorems in `proofs/`. Separate scripts check the propositions about the standards, the model of concurrent requests and the generated code. See [Development](docs/development.md) for the commands.
+
 ## Documentation
 
 - [Properties](docs/properties.md): the model and the proven theorems
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
 - [Verification](docs/verification.md): the checks of the rules and the mutation tests
 - [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
-- [Standards](docs/standards.md): the requirements of the standards, their propositions and the conformance tables
+- [Standards](docs/standards.md): the requirements of the standards, the design decisions, the propositions and the conformance tables
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
+- [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

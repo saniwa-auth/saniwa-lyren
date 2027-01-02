@@ -27,6 +27,8 @@ The host is the program that calls the rules. The host chooses the numbers of co
 
 When a code is issued, the host supplies these facts:
 
+- the client that receives the code
+- the expiry time of the code
 - the OAuth version
 - the client kind, `confidential` or `public`
 - whether the authorization request contained `code_challenge`
@@ -34,9 +36,12 @@ When a code is issued, the host supplies these facts:
 
 For an exchange request, the host supplies these facts:
 
+- the client that sends the request
 - the result of client authentication: success, no credentials or failure
 - whether the request contained `redirect_uri`, and the result of the comparison
 - whether the request contained `code_verifier`, and the result of the check
+
+The host also keeps the clock in the state up to date. The rules compare this clock with the expiry time of a code.
 
 The host reports missing credentials as they are. The rules decide whether the client needs them.
 
