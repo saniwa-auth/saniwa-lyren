@@ -14,7 +14,7 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外は `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -206,7 +206,7 @@
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `refused_request_changes_nothing`: `choose_departure` がログアウトのリクエストを拒否すると、`logout_rule` は `logout_refused` を返して何も変更しません。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
-- `signed_in_user_is_asked`: 次の条件をすべて満たすと、`logout_rule` はヒントの有無にかかわらず `confirmation_page` を返します。`choose_departure` はリクエストを受け付けます。有効なセッションがあります。記録はありません。
+- `signed_in_user_is_asked`: 次の条件をすべて満たすと、`logout_rule` はヒントの有無にかかわらず、リクエストのセッションを示す `confirmation_page` を返します。`choose_departure` はリクエストを受け付けます。有効なセッションがあります。記録はありません。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `request_without_user_completes`: `choose_departure` が受け付けるリクエストに有効なセッションがなければ、`logout_rule` は戻り先を持つ `logout_complete` を返して何も変更しません。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
@@ -220,13 +220,17 @@
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `changed_session_closes_no_session`: 記録がある回答の有効なセッションが記録のセッションと違う場合、その回答はセッションを終了しません。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
-- `changed_session_is_asked_about`: 次の条件をすべて満たすと、規則はもう一度 `confirmation_page` を返します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。回答の有効なセッションは、記録のセッションと違います。
+- `changed_session_is_asked_about`: 次の条件をすべて満たすと、規則は回答のセッションを示す `confirmation_page` をもう一度返します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。回答の有効なセッションは、記録のセッションと違います。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `only_the_target_is_closed`: 記録がある場合、回答が終了できるのは記録のセッションだけです。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
-- `confirmed_logout_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答が持つセッションの番号は、記録のセッションです。
+- `only_the_shown_session_is_closed`: どの状態でも、回答が終了できるのは `shown` のセッションだけです。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
-- `confirmed_logout_without_user_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答には有効なセッションがありません。
+- `session_that_was_never_shown_is_not_closed`: ログアウトのコマンドの任意の列で、規則は確認画面で示したことのないセッションを終了しません。列は空の `logouts` から始まり、確認の有効期間はすべての手順で同じです。手順の間に、時刻とログインの状態はどのように変わってもかまいません。この定理は、すべての回答の `shown` が、それより前の手順で規則が返した確認画面のセッションであることを前提とします。この前提は利用者のブラウザーについてのもので、規則は確認しません。
+  - 証明: [`proofs/logout_history.lyr`](../../proofs/logout_history.lyr)
+- `confirmed_logout_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答の `shown` は、記録のセッションです。回答が持つセッションの番号は、記録のセッションです。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `confirmed_logout_without_user_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答の `shown` は、記録のセッションです。回答には有効なセッションがありません。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `finished_session_stays_finished_after_logout`: `logout_rule` のどの操作の結果を `apply_logout` で適用しても、終了したセッションは終了したままです。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
@@ -264,7 +268,7 @@
   - 証明: [`proofs/logout_examples.lyr`](../../proofs/logout_examples.lyr)
 - `confirmation_sent_twice_returns_again` と `confirmation_sent_twice_with_another_session_is_stale`: 確認がセッションを終了した後の2回目の確認は、利用者をもう一度クライアントに戻します。別の有効なセッションを持つ2回目の確認は `stale_logout` になります。
   - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
-- `second_confirmation_ends_the_other_session`: 規則が別のセッションについて確認し直した後、2回目の確認はそのセッションを終了します。
+- `old_page_does_not_end_the_other_session`・`old_page_is_answered_with_the_new_page`・`new_page_ends_the_other_session`: 規則が別のセッションについて確認し直した場合の定理です。そのセッションを持つ古い画面からの2回目の確認は、どのセッションも終了せず、そのセッションについての確認画面になります。新しい画面からの確認は、そのセッションを終了します。
   - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
 - `cancel_after_the_confirmation_is_stale` と `confirmation_after_the_cancel_is_stale`: 確認後の取り消しと、取り消し後の確認は `stale_logout` になります。
   - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)

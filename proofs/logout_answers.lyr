@@ -2,6 +2,7 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(expired, in_time, timeliness)
 let env.rules.(timeliness_at)
 let env.model.(state)
@@ -14,7 +15,8 @@ let env.departure.(
   choose_departure, departure, departure_allowed, departure_check, departure_refused, returns_to, stays,
 )
 let env.logout.(
-  answer_logout, answer_to, apply_logout, awaiting_answer, cancel_logout, close_login, close_target, complete_logout,
+  answer_logout, answer_to, apply_logout, ask_unshown, awaiting_answer, confirm_checked, confirm_shown,
+  cancel_logout, close_login, close_target, complete_logout,
   confirm_logout, confirmation_page, decide_done, decide_kept, decide_waiting, finish_matching, finish_target,
   guarded_logout, logout_answer, logout_canceled, logout_change, logout_command, logout_complete, logout_confirmed,
   logout_decision, logout_done, logout_of, logout_progress, logout_record, logout_refused, logout_reply,
@@ -72,7 +74,7 @@ let {pub} signed_in_user_is_asked :
     choose_departure q.departure = departure_allowed d ->
     presence_at w.clock q.proof (o.login.sessions q.session) = signed_in r ->
     o.logouts q.logout = no_logout ->
-    (logout_rule w o lifetime (request_logout q)).reply = confirmation_page :=
+    (logout_rule w o lifetime (request_logout q)).reply = confirmation_page q.session :=
   opaque
     | w o lifetime q d r allowed present free ->
       trans (
@@ -281,7 +283,130 @@ let {pub} canceled_logout_closes_no_session :
           ) held.progress
       )
 
+let other_session_closes_nothing :
+  forall (x : session_slot) (q : logout_answer) (held : logout_record) ->
+    (finish_matching numbers_differ x q held).closing = closes_nothing :=
+  opaque
+    | x q held ->
+      elim (
+        | (y : session_slot) -> (finish_matching numbers_differ y q held).closing = closes_nothing
+      ) refl (| (r : session_record) -> refl) refl x
+
+let closed_number : closing -> nat -> nat :=
+  | c s -> elim (| (y : closing) -> nat) s (| (k : nat) -> k) c
+
+// Whether a closing, if it closes anything, closes the session t.
+let only_closes : closing -> nat -> type 0 :=
+  | c t -> forall (s : nat) -> c = closes_session s -> s = t
+
+let closes_rank : closing -> nat :=
+  | c -> elim (| (y : closing) -> nat) 0 (| (k : nat) -> 1) c
+
+let nothing_only_closes :
+  forall (c : closing) (t : nat) -> c = closes_nothing -> only_closes c t :=
+  opaque
+    | c t none s closed ->
+      absurd (s = t) (
+        one_not_zero (trans (symm (cong closes_rank closed)) (cong closes_rank none))
+      )
+
+let target_only_closes : forall (t : nat) -> only_closes (closes_session t) t :=
+  opaque
+    | t s closed -> symm (cong (| (c : closing) -> closed_number c t) closed)
+
+let finishing_only_closes :
+  forall (x : session_slot) (l : nat) (held : logout_record) ->
+    only_closes (finish_target x l held).closing held.target :=
+  opaque
+    | x l held ->
+      elim (
+        | (y : session_slot) -> only_closes (finish_target y l held).closing held.target
+      ) (nothing_only_closes closes_nothing held.target refl) (
+        | (r : session_record) -> target_only_closes held.target
+      ) (nothing_only_closes closes_nothing held.target refl) x
+
+let shown_only_closes :
+  forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
+    only_closes (confirm_shown v x q held).closing held.target :=
+  opaque
+    | v x q held ->
+      elim (
+        | (y : presence) -> only_closes (confirm_shown y x q held).closing held.target
+      ) (finishing_only_closes x q.logout held) (
+        | (r : session_record) ->
+          elim (
+            | (m : number_match) -> only_closes (finish_matching m x q held).closing held.target
+          ) (finishing_only_closes x q.logout held) (
+            nothing_only_closes closes_nothing held.target refl
+          ) (match_number q.session held.target)
+      ) v
+
+let unshown_closes_nothing :
+  forall (v : presence) (q : logout_answer) (held : logout_record) ->
+    (ask_unshown v q held).closing = closes_nothing :=
+  opaque
+    | v q held ->
+      elim (| (y : presence) -> (ask_unshown y q held).closing = closes_nothing) refl (
+        | (r : session_record) -> refl
+      ) v
+
+let match_rank : number_match -> nat :=
+  | m -> elim (| (y : number_match) -> nat) 1 0 m
+
+let read_match : forall (x y : nat) -> decision (x = y) -> number_match :=
+  | x y d ->
+    elim (| (e : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
+      | (other : x = y -> 1 <= 0) -> numbers_differ
+    ) d
+
+let matched_is_same : forall (x y : nat) -> match_number x y = numbers_match -> x = y :=
+  opaque
+    | x y ->
+      elim (| (d : decision (x = y)) -> read_match x y d = numbers_match -> x = y) (
+        | (same : x = y) (m : numbers_match = numbers_match) -> same
+      ) (
+        | (other : x = y -> 1 <= 0) (m : numbers_differ = numbers_match) ->
+          absurd (x = y) (one_not_zero (symm (cong match_rank m)))
+      ) (nat_decided x y)
+
+let confirming_only_closes_shown :
+  forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
+    only_closes (confirm_logout v x q held).closing q.shown :=
+  opaque
+    | v x q held ->
+      elim (
+        | (m : number_match) ->
+          match_number q.shown held.target = m ->
+            only_closes (confirm_checked m v x q held).closing q.shown
+      ) (
+        | (same : match_number q.shown held.target = numbers_match) (s : nat)
+          (closed : (confirm_shown v x q held).closing = closes_session s) ->
+          trans (shown_only_closes v x q held s closed) (
+            symm (matched_is_same q.shown held.target same)
+          )
+      ) (
+        | (other : match_number q.shown held.target = numbers_differ) ->
+          nothing_only_closes (ask_unshown v q held).closing q.shown (
+            unshown_closes_nothing v q held
+          )
+      ) (match_number q.shown held.target) refl
+
 let differing_closes_nothing :
+  forall (m : number_match) (r : session_record) (x : session_slot) (q : logout_answer)
+    (held : logout_record) ->
+    match_number q.session held.target = numbers_differ ->
+    (confirm_checked m (signed_in r) x q held).closing = closes_nothing :=
+  opaque
+    | m r x q held other ->
+      elim (
+        | (y : number_match) -> (confirm_checked y (signed_in r) x q held).closing = closes_nothing
+      ) (
+        trans (cong (| (n : number_match) -> (finish_matching n x q held).closing) other) (
+          other_session_closes_nothing x q held
+        )
+      ) refl m
+
+let differing_decision_closes_nothing :
   forall (d : logout_decision) (r : session_record) (x : session_slot) (q : logout_answer)
     (held : logout_record) ->
     match_number q.session held.target = numbers_differ ->
@@ -290,7 +415,7 @@ let differing_closes_nothing :
     | d r x q held other ->
       elim (
         | (y : logout_decision) -> (decide_waiting y (signed_in r) x q held).closing = closes_nothing
-      ) (cong (| (m : number_match) -> (finish_matching m x q held).closing) other) refl d
+      ) (differing_closes_nothing (match_number q.shown held.target) r x q held other) refl d
 
 let {pub} changed_session_closes_no_session :
   forall (w : state) (o : logout_state) (lifetime : nat) (q : logout_answer) (held : logout_record)
@@ -325,7 +450,9 @@ let {pub} changed_session_closes_no_session :
                     progress_logout p (signed_in r) (o.login.sessions held.target) q held
                   ).closing = closes_nothing
               ) (
-                differing_closes_nothing q.decision r (o.login.sessions held.target) q held other
+                differing_decision_closes_nothing q.decision r (o.login.sessions held.target) q held (
+                  other
+                )
               ) (done_closes_nothing q.decision (signed_in r) q.logout held) (
                 kept_closes_nothing q.decision (signed_in r) q.logout held
               ) held.progress
@@ -386,7 +513,7 @@ let {pub} changed_session_is_asked_about :
     held.progress = awaiting_answer -> q.decision = logout_confirmed ->
     presence_at w.clock q.proof (o.login.sessions q.session) = signed_in r ->
     match_number q.session held.target = numbers_differ ->
-    (logout_rule w o lifetime (answer_logout q)).reply = confirmation_page :=
+    (logout_rule w o lifetime (answer_logout q)).reply = confirmation_page q.session :=
   opaque
     | w o lifetime q held r found own early waiting confirmed present other ->
       trans (
@@ -399,83 +526,54 @@ let {pub} changed_session_is_asked_about :
             | (v : presence) -> (confirm_logout v (o.login.sessions held.target) q held).reply
           ) present
         ) (
-          cong (
-            | (m : number_match) -> (finish_matching m (o.login.sessions held.target) q held).reply
-          ) other
+          elim (
+            | (y : number_match) ->
+              (confirm_checked y (signed_in r) (o.login.sessions held.target) q held).reply =
+                confirmation_page q.session
+          ) (
+            cong (
+              | (m : number_match) -> (finish_matching m (o.login.sessions held.target) q held).reply
+            ) other
+          ) refl (match_number q.shown held.target)
         )
       )
 
-let closed_number : closing -> nat -> nat :=
-  | c s -> elim (| (y : closing) -> nat) s (| (k : nat) -> k) c
-
-// Whether a closing, if it closes anything, closes the session t.
-let only_closes : closing -> nat -> type 0 :=
-  | c t -> forall (s : nat) -> c = closes_session s -> s = t
-
-let closes_rank : closing -> nat :=
-  | c -> elim (| (y : closing) -> nat) 0 (| (k : nat) -> 1) c
-
-let nothing_only_closes :
-  forall (c : closing) (t : nat) -> c = closes_nothing -> only_closes c t :=
-  opaque
-    | c t none s closed ->
-      absurd (s = t) (
-        one_not_zero (trans (symm (cong closes_rank closed)) (cong closes_rank none))
-      )
-
-let target_only_closes : forall (t : nat) -> only_closes (closes_session t) t :=
-  opaque
-    | t s closed -> symm (cong (| (c : closing) -> closed_number c t) closed)
-
-let finishing_only_closes :
-  forall (x : session_slot) (l : nat) (held : logout_record) ->
-    only_closes (finish_target x l held).closing held.target :=
-  opaque
-    | x l held ->
-      elim (
-        | (y : session_slot) -> only_closes (finish_target y l held).closing held.target
-      ) (nothing_only_closes closes_nothing held.target refl) (
-        | (r : session_record) -> target_only_closes held.target
-      ) (nothing_only_closes closes_nothing held.target refl) x
-
-let confirming_only_closes :
+let confirming_only_closes_target :
   forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
     only_closes (confirm_logout v x q held).closing held.target :=
   opaque
     | v x q held ->
       elim (
-        | (y : presence) -> only_closes (confirm_logout y x q held).closing held.target
-      ) (finishing_only_closes x q.logout held) (
-        | (r : session_record) ->
-          elim (
-            | (m : number_match) -> only_closes (finish_matching m x q held).closing held.target
-          ) (finishing_only_closes x q.logout held) (
-            nothing_only_closes closes_nothing held.target refl
-          ) (match_number q.session held.target)
-      ) v
+        | (m : number_match) -> only_closes (confirm_checked m v x q held).closing held.target
+      ) (shown_only_closes v x q held) (
+        nothing_only_closes (ask_unshown v q held).closing held.target (
+          unshown_closes_nothing v q held
+        )
+      ) (match_number q.shown held.target)
 
 let inner_only_closes :
   forall (p : logout_progress) (v : presence) (x : session_slot) (q : logout_answer)
-    (held : logout_record) ->
-    only_closes (progress_logout p v x q held).closing held.target :=
+    (held : logout_record) (k : nat) ->
+    only_closes (confirm_logout v x q held).closing k ->
+    only_closes (progress_logout p v x q held).closing k :=
   opaque
-    | p v x q held ->
+    | p v x q held k confirming ->
       elim (
-        | (y : logout_progress) -> only_closes (progress_logout y v x q held).closing held.target
+        | (y : logout_progress) -> only_closes (progress_logout y v x q held).closing k
       ) (
         elim (
-          | (e : logout_decision) -> only_closes (decide_waiting e v x q held).closing held.target
-        ) (confirming_only_closes v x q held) (
-          nothing_only_closes (cancel_logout v q.logout held).closing held.target (
+          | (e : logout_decision) -> only_closes (decide_waiting e v x q held).closing k
+        ) confirming (
+          nothing_only_closes (cancel_logout v q.logout held).closing k (
             canceled_closes_nothing v q.logout held
           )
         ) q.decision
       ) (
-        nothing_only_closes (decide_done q.decision v q.logout held).closing held.target (
+        nothing_only_closes (decide_done q.decision v q.logout held).closing k (
           done_closes_nothing q.decision v q.logout held
         )
       ) (
-        nothing_only_closes (decide_kept q.decision v q.logout held).closing held.target (
+        nothing_only_closes (decide_kept q.decision v q.logout held).closing k (
           kept_closes_nothing q.decision v q.logout held
         )
       ) p
@@ -504,27 +602,50 @@ let {pub} only_the_target_is_closed :
         ) (inner w o q held) held.target (
           inner_only_closes held.progress (
             presence_at w.clock q.proof (o.login.sessions q.session)
-          ) (o.login.sessions held.target) q held
+          ) (o.login.sessions held.target) q held held.target (
+            confirming_only_closes_target (
+              presence_at w.clock q.proof (o.login.sessions q.session)
+            ) (o.login.sessions held.target) q held
+          )
         ) s (
           trans (
             symm (cong (| (x : logout_slot) -> (answer_to x w.clock o.login q).closing) found)
           ) closed
         ))
 
+// For every state and record, so no earlier command can make an answer end another session.
+let {pub} only_the_shown_session_is_closed :
+  forall (w : state) (o : logout_state) (lifetime : nat) (q : logout_answer) (s : nat) ->
+    (logout_rule w o lifetime (answer_logout q)).closing = closes_session s -> s = q.shown :=
+  opaque
+    | w o lifetime q ->
+      answer_has (| (v : logout_verdict) -> only_closes v.closing q.shown) w o lifetime q (
+        nothing_only_closes closes_nothing q.shown refl
+      ) (
+        | (held : logout_record) (found : o.logouts q.logout = logout_of held) ->
+          inner_only_closes held.progress (
+            presence_at w.clock q.proof (o.login.sessions q.session)
+          ) (o.login.sessions held.target) q held q.shown (
+            confirming_only_closes_shown (
+              presence_at w.clock q.proof (o.login.sessions q.session)
+            ) (o.login.sessions held.target) q held
+          )
+      )
+
 let confirmed_without_user :
   forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
-    v = nobody -> confirm_logout v x q held = finish_target x q.logout held :=
+    v = nobody -> confirm_shown v x q held = finish_target x q.logout held :=
   opaque
-    | v x q held absent -> cong (| (y : presence) -> confirm_logout y x q held) absent
+    | v x q held absent -> cong (| (y : presence) -> confirm_shown y x q held) absent
 
 let confirmed_same_session :
   forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
     match_number q.session held.target = numbers_match ->
-    confirm_logout v x q held = finish_target x q.logout held :=
+    confirm_shown v x q held = finish_target x q.logout held :=
   opaque
     | v x q held same ->
       elim (
-        | (y : presence) -> confirm_logout y x q held = finish_target x q.logout held
+        | (y : presence) -> confirm_shown y x q held = finish_target x q.logout held
       ) refl (
         | (r : session_record) ->
           cong (| (m : number_match) -> finish_matching m x q held) same
@@ -556,16 +677,26 @@ let confirmed_finishes :
     timeliness_at w.clock held.expires_at = in_time ->
     held.progress = awaiting_answer -> q.decision = logout_confirmed ->
     o.login.sessions held.target = session_running r ->
-    confirm_logout (presence_at w.clock q.proof (o.login.sessions q.session)) (
+    match_number q.shown held.target = numbers_match ->
+    confirm_shown (presence_at w.clock q.proof (o.login.sessions q.session)) (
       o.login.sessions held.target
     ) q held = finish_target (o.login.sessions held.target) q.logout held ->
     (apply_logout o (logout_rule w o lifetime (answer_logout q))).login.sessions held.target =
       session_finished :=
   opaque
-    | w o lifetime q held r found own early waiting confirmed running finishing ->
+    | w o lifetime q held r found own early waiting confirmed running seen finishing ->
       trans (
         cong (| (v : logout_verdict) -> (apply_logout o v).login.sessions held.target) (
-          trans (confirmed_passes w o lifetime q held found own early waiting confirmed) finishing
+          trans (confirmed_passes w o lifetime q held found own early waiting confirmed) (
+            trans (
+              cong (
+                | (m : number_match) ->
+                  confirm_checked m (presence_at w.clock q.proof (o.login.sessions q.session)) (
+                    o.login.sessions held.target
+                  ) q held
+              ) seen
+            ) finishing
+          )
         )
       ) (finishing_finishes o q.logout held r running)
 
@@ -577,12 +708,13 @@ let {pub} confirmed_logout_finishes_the_session :
     timeliness_at w.clock held.expires_at = in_time ->
     held.progress = awaiting_answer -> q.decision = logout_confirmed ->
     o.login.sessions held.target = session_running r ->
+    match_number q.shown held.target = numbers_match ->
     match_number q.session held.target = numbers_match ->
     (apply_logout o (logout_rule w o lifetime (answer_logout q))).login.sessions held.target =
       session_finished :=
   opaque
-    | w o lifetime q held r found own early waiting confirmed running same ->
-      confirmed_finishes w o lifetime q held r found own early waiting confirmed running (
+    | w o lifetime q held r found own early waiting confirmed running seen same ->
+      confirmed_finishes w o lifetime q held r found own early waiting confirmed running seen (
         confirmed_same_session (presence_at w.clock q.proof (o.login.sessions q.session)) (
           o.login.sessions held.target
         ) q held same
@@ -597,12 +729,13 @@ let {pub} confirmed_logout_without_user_finishes_the_session :
     timeliness_at w.clock held.expires_at = in_time ->
     held.progress = awaiting_answer -> q.decision = logout_confirmed ->
     o.login.sessions held.target = session_running r ->
+    match_number q.shown held.target = numbers_match ->
     presence_at w.clock q.proof (o.login.sessions q.session) = nobody ->
     (apply_logout o (logout_rule w o lifetime (answer_logout q))).login.sessions held.target =
       session_finished :=
   opaque
-    | w o lifetime q held r found own early waiting confirmed running absent ->
-      confirmed_finishes w o lifetime q held r found own early waiting confirmed running (
+    | w o lifetime q held r found own early waiting confirmed running seen absent ->
+      confirmed_finishes w o lifetime q held r found own early waiting confirmed running seen (
         confirmed_without_user (presence_at w.clock q.proof (o.login.sessions q.session)) (
           o.login.sessions held.target
         ) q held absent
@@ -648,7 +781,7 @@ let returning_rank : logout_reply -> nat :=
   | r ->
     elim (| (y : logout_reply) -> nat) 0 (
       | (d : departure) -> elim (| (z : departure) -> nat) 0 (| (c : nat) -> 1) d
-    ) 0 0 0 0 r
+    ) (| (s : nat) -> 0) 0 0 0 r
 
 let canceled_stays :
   forall (v : presence) (l : nat) (held : logout_record) ->

@@ -1,14 +1,16 @@
 let env.core.num.(nat)
 let env.core.proof.(refl)
 let env.model.(initial, state)
-let env.session.(not_consented, session_finished, session_proof, session_proven, session_running)
+let env.session.(
+  closes_nothing, closes_session, not_consented, session_proof, session_proven, session_running,
+)
 let env.login.(initial_login)
 let env.departure.(
   client_asked, departure_request, expected_algorithm, own_issuer, own_key, readable_hint,
   return_uri_registered, returns_to, signature_verified, single_audience, with_subject,
 )
 let env.logout.(
-  answer_logout, apply_logout, initial_logout, logout_canceled, logout_command, logout_complete,
+  answer_logout, apply_logout, confirmation_page, initial_logout, logout_canceled, logout_command, logout_complete,
   logout_confirmed, logout_decision, logout_rule, logout_state, request_logout, stale_logout,
 )
 
@@ -47,7 +49,10 @@ let ask : departure_request -> logout_command :=
     request_logout (departure := d, session := 2, proof := session_proven, logout := 1, browser := 7)
 
 let reply_with : logout_decision -> nat -> session_proof -> logout_command :=
-  | d s p -> answer_logout (logout := 1, browser := 7, decision := d, session := s, proof := p)
+  | d s p ->
+    answer_logout (
+      logout := 1, browser := 7, shown := 2, decision := d, session := s, proof := p
+    )
 
 let after : nat -> logout_state -> logout_command -> logout_state :=
   | now o c -> apply_logout o (logout_rule (at_time now) o 10 c)
@@ -72,9 +77,22 @@ let {pub} cancel_after_the_confirmation_is_stale :
   (logout_rule (at_time 3) confirmed 10 (reply_with logout_canceled 2 session_proven)).reply =
     stale_logout := opaque refl
 
-let {pub} second_confirmation_ends_the_other_session :
-  (after 3 moved (reply_with logout_confirmed 3 session_proven)).login.sessions 3 = session_finished :=
+let {pub} old_page_does_not_end_the_other_session :
+  (logout_rule (at_time 3) moved 10 (reply_with logout_confirmed 3 session_proven)).closing = closes_nothing :=
   opaque refl
+
+let {pub} old_page_is_answered_with_the_new_page :
+  (logout_rule (at_time 3) moved 10 (reply_with logout_confirmed 3 session_proven)).reply =
+    confirmation_page 3 := opaque refl
+
+let {pub} new_page_ends_the_other_session :
+  (
+    logout_rule (at_time 3) moved 10 (
+      answer_logout (
+        logout := 1, browser := 7, shown := 3, decision := logout_confirmed, session := 3, proof := session_proven
+      )
+    )
+  ).closing = closes_session 3 := opaque refl
 
 let {pub} confirmation_after_the_cancel_is_stale :
   (logout_rule (at_time 3) kept 10 (reply_with logout_confirmed 2 session_proven)).reply = stale_logout :=

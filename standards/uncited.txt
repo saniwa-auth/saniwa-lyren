@@ -36,3 +36,4 @@ logout_departures.*: Part of the sign-out design of this project. The requiremen
 logout_answers.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 logout_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 logout_repeats.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_history.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

@@ -56,6 +56,7 @@ This document lists what the model does not cover and what the checks do not gua
 - the results of the checks of `id_token_hint`, including its audience
 - the client in `client_id`, the client `registered` and the result of the URI comparison
 - the answer of the user on the sign-out confirmation page
+- the number of the session that the answered sign-out confirmation page showed, `shown`
 
 The project also does not verify the string comparisons of the host.
 
@@ -65,6 +66,7 @@ The rules for sign-in and sign-out also assume that the host does the following:
 - chooses numbers that cannot be guessed for sessions, sign-ins, browsers, codes and logout requests
 - passes as `registered` the client whose registration it used to compare the URI of a logout request
 - uses `logout_rule` to ask the user to confirm a sign-out
+- includes in the confirmation page the session number that `confirmation_page` holds and passes it with the answer as `shown`, because the rules cannot check which session the answered page showed
 - stores the state, and reads and changes it in one transaction
 - passes as the expected user the user of a verified `id_token_hint`
 - calls `read_prompt` and rejects `prompt_conflict`

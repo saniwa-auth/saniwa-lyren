@@ -1,6 +1,6 @@
 --- a/spec/logout.lyr
 +++ b/spec/logout.lyr
-@@ -163,7 +163,7 @@
+@@ -165,7 +165,7 @@
  let {pub} finish_matching : number_match -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
    | m x q held ->
      elim (| (y : number_match) -> logout_verdict) (finish_target x q.logout held) (

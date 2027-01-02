@@ -82,7 +82,9 @@ for patch in "$root"/mutations/spec/*.patch; do
     answer-from-other-browser)
       module=logout_answers file=logout_answers lemma=mismatched_is_stale ;;
     answer-after-expiry) module=logout_answers file=logout_answers lemma=late_is_stale ;;
-    end-changed-session) module=logout_answers file=logout_answers lemma=differing_closes_nothing ;;
+    end-changed-session) module=logout_answers file=logout_answers lemma=other_session_closes_nothing ;;
+    end-session-from-old-page)
+      module=logout_answers file=logout_answers lemma=confirming_only_closes_shown ;;
     return-after-cancel) module=logout_answers file=logout_answers lemma=canceled_stays ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac

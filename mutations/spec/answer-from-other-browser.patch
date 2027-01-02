@@ -1,6 +1,6 @@
 --- a/spec/logout.lyr
 +++ b/spec/logout.lyr
-@@ -220,7 +220,7 @@
+@@ -238,7 +238,7 @@
    | m t v ->
      elim (| (y : number_match) -> logout_verdict) (
        elim (| (z : timeliness) -> logout_verdict) v (reply_only stale_logout) t

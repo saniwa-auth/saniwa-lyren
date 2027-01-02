@@ -58,7 +58,10 @@ let ask : departure_request -> logout_command :=
     request_logout (departure := d, session := 2, proof := session_proven, logout := 1, browser := 7)
 
 let reply_with : logout_decision -> nat -> session_proof -> logout_command :=
-  | d s p -> answer_logout (logout := 1, browser := 7, decision := d, session := s, proof := p)
+  | d s p ->
+    answer_logout (
+      logout := 1, browser := 7, shown := 2, decision := d, session := s, proof := p
+    )
 
 let after : nat -> logout_state -> logout_command -> logout_state :=
   | now o c -> apply_logout o (logout_rule (at_time now) o 10 c)
@@ -66,7 +69,7 @@ let after : nat -> logout_state -> logout_command -> logout_state :=
 let asked : logout_state := after 1 signed_in_state (ask named)
 
 let {pub} request_shows_the_confirmation_page :
-  (logout_rule (at_time 1) signed_in_state 10 (ask named)).reply = confirmation_page := opaque refl
+  (logout_rule (at_time 1) signed_in_state 10 (ask named)).reply = confirmation_page 2 := opaque refl
 
 let {pub} request_without_session_returns_at_once :
   (logout_rule (at_time 1) initial_logout 10 (ask named)).reply = logout_complete (returns_to 1) :=

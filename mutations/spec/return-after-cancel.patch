@@ -1,6 +1,6 @@
 --- a/spec/logout.lyr
 +++ b/spec/logout.lyr
-@@ -176,7 +176,7 @@
+@@ -194,7 +194,7 @@
  let {pub} cancel_logout : presence -> nat -> logout_record -> logout_verdict :=
    | v l held ->
      elim (| (y : presence) -> logout_verdict) (

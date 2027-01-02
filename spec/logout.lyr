@@ -53,9 +53,11 @@ let {pub} logout_decision : type 0 := (
   | logout_canceled
 )
 
+// The page sends back the session that it showed, because an old page may arrive after the target changed.
 let {pub} logout_answer : type 0 := (
   logout : nat,
   browser : nat,
+  shown : nat,
   decision : logout_decision,
   session : nat,
   proof : session_proof
@@ -69,7 +71,7 @@ let {pub} logout_command : type 0 := (
 let {pub} logout_reply : type 0 := (
   | logout_refused
   | logout_complete departure
-  | confirmation_page
+  | confirmation_page nat
   | cancel_page
   | stale_logout
   | logout_number_in_use
@@ -94,7 +96,7 @@ let {pub} reply_only : logout_reply -> logout_verdict :=
 let {pub} ask_logout : nat -> nat -> logout_request -> departure -> logout_verdict :=
   | now lifetime q d ->
     (
-      reply := confirmation_page,
+      reply := confirmation_page q.session,
       closing := closes_nothing,
       change := logout_stored (
         logout := q.logout,
@@ -156,7 +158,7 @@ let {pub} finish_target : session_slot -> nat -> logout_record -> logout_verdict
 
 let {pub} ask_again : nat -> nat -> logout_record -> logout_verdict :=
   | s l held ->
-    answered confirmation_page closes_nothing l (
+    answered (confirmation_page s) closes_nothing l (
       moved_logout held s held.leaving awaiting_answer
     )
 
@@ -167,11 +169,27 @@ let {pub} finish_matching : number_match -> session_slot -> logout_answer -> log
     ) m
 
 // The browser proved the target when it was asked, so its session may be over or its cookie gone.
-let {pub} confirm_logout : presence -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
+let {pub} confirm_shown : presence -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
   | v x q held ->
     elim (| (y : presence) -> logout_verdict) (finish_target x q.logout held) (
       | (r : session_record) -> finish_matching (match_number q.session held.target) x q held
     ) v
+
+let {pub} ask_unshown : presence -> logout_answer -> logout_record -> logout_verdict :=
+  | v q held ->
+    elim (| (y : presence) -> logout_verdict) (ask_again held.target q.logout held) (
+      | (r : session_record) -> ask_again q.session q.logout held
+    ) v
+
+let {pub} confirm_checked :
+  number_match -> presence -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
+  | m v x q held ->
+    elim (| (y : number_match) -> logout_verdict) (confirm_shown v x q held) (
+      ask_unshown v q held
+    ) m
+
+let {pub} confirm_logout : presence -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
+  | v x q held -> confirm_checked (match_number q.shown held.target) v x q held
 
 let {pub} cancel_logout : presence -> nat -> logout_record -> logout_verdict :=
   | v l held ->

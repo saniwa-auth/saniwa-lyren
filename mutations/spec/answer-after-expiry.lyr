@@ -47,7 +47,10 @@ let ask : departure_request -> logout_command :=
     request_logout (departure := d, session := 2, proof := session_proven, logout := 1, browser := 7)
 
 let reply_with : logout_decision -> nat -> session_proof -> logout_command :=
-  | d s p -> answer_logout (logout := 1, browser := 7, decision := d, session := s, proof := p)
+  | d s p ->
+    answer_logout (
+      logout := 1, browser := 7, shown := 2, decision := d, session := s, proof := p
+    )
 
 let after : nat -> logout_state -> logout_command -> logout_state :=
   | now o c -> apply_logout o (logout_rule (at_time now) o 2 c)

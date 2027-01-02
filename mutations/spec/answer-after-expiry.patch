@@ -1,6 +1,6 @@
 --- a/spec/logout.lyr
 +++ b/spec/logout.lyr
-@@ -219,7 +219,7 @@
+@@ -237,7 +237,7 @@
  let {pub} guarded_logout : number_match -> timeliness -> logout_verdict -> logout_verdict :=
    | m t v ->
      elim (| (y : number_match) -> logout_verdict) (

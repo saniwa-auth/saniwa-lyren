@@ -14,7 +14,7 @@ The model starts from an empty state and runs one command at a time. There are t
 
 Apart from the state, the proofs keep a history of the exchanges and replays of each code. [`proofs/history.lyr`](../proofs/history.lyr) defines this history. The rules cannot read it.
 
-Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
+Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. The exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
 
 ## Terms
 
@@ -206,7 +206,7 @@ No theorem covers a hint without `sub` or with `unusable_audience`.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `refused_request_changes_nothing`: When `choose_departure` refuses a logout request, `logout_rule` returns `logout_refused` and changes nothing.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
-- `signed_in_user_is_asked`: When `choose_departure` accepts a logout request, the request has a valid session and no record exists, `logout_rule` returns `confirmation_page`. This holds with or without a hint.
+- `signed_in_user_is_asked`: When `choose_departure` accepts a logout request, the request has a valid session and no record exists, `logout_rule` returns `confirmation_page` with the session of the request. This holds with or without a hint.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `request_without_user_completes`: When `choose_departure` accepts a logout request and the request has no valid session, `logout_rule` returns `logout_complete` with the destination and changes nothing.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
@@ -220,13 +220,17 @@ No theorem covers a hint without `sub` or with `unusable_audience`.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `changed_session_closes_no_session`: When a record exists and the answer has a valid session other than the session of the record, the answer ends no session.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
-- `changed_session_is_asked_about`: The rules return `confirmation_page` again when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The answer has a valid session other than the session of the record.
+- `changed_session_is_asked_about`: The rules return `confirmation_page` again, with the session of the answer, when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The answer has a valid session other than the session of the record.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `only_the_target_is_closed`: When a record exists, the only session that an answer can end is the session of the record.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
-- `confirmed_logout_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. The session number in the answer is the session of the record.
+- `only_the_shown_session_is_closed`: In any state, the only session that an answer can end is the session in `shown`.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
-- `confirmed_logout_without_user_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. The answer has no valid session.
+- `session_that_was_never_shown_is_not_closed`: In any sequence of logout commands, the rules never end a session that they have not shown on a confirmation page. The sequence starts with an empty `logouts` and uses one lifetime of a confirmation. The time and the state of sign-in may change in any way between the steps. The theorem assumes that `shown` of every answer is a session of a confirmation page that the rules returned in an earlier step. This assumption is about the browser of the user, and the rules do not check it.
+  - Proof: [`proofs/logout_history.lyr`](../proofs/logout_history.lyr)
+- `confirmed_logout_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The session number in the answer is the session of the record.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `confirmed_logout_without_user_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The answer has no valid session.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `finished_session_stays_finished_after_logout`: A finished session stays finished when the result of any command of `logout_rule` is applied with `apply_logout`.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
@@ -264,7 +268,7 @@ These theorems state the results of `logout_rule` for specific states and values
   - Proof: [`proofs/logout_examples.lyr`](../proofs/logout_examples.lyr)
 - `confirmation_sent_twice_returns_again` and `confirmation_sent_twice_with_another_session_is_stale`: After a confirmation has ended the session, a second confirmation returns the user to the client again. With another valid session it gets `stale_logout`.
   - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)
-- `second_confirmation_ends_the_other_session`: After the rules ask again about another session, a second confirmation ends that session.
+- `old_page_does_not_end_the_other_session`, `old_page_is_answered_with_the_new_page` and `new_page_ends_the_other_session`: Suppose that the rules have asked again about another session. A second confirmation from the old page with that session ends no session and gets the confirmation page for that session. A confirmation from the new page ends that session.
   - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)
 - `cancel_after_the_confirmation_is_stale` and `confirmation_after_the_cancel_is_stale`: A cancellation after a confirmation and a confirmation after a cancellation get `stale_logout`.
   - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)

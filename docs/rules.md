@@ -354,7 +354,7 @@ The type `logout_state` has two fields. The first state is `initial_logout`.
 - `login`: the state of sign-in, `login_state`. `logout_rule` reads and ends the sessions in this field, so the host does not keep the sessions twice.
 - `logouts`: a table of the logout requests that led to the confirmation page
 
-A record in `logouts` holds the browser, the session to end, the destination, the expiry time of the confirmation and the progress. The progress is `awaiting_answer`, `logout_done` or `kept_signed_in`.
+A record in `logouts` holds the browser, the session to end, the destination, the expiry time of the confirmation and the progress. The progress is `awaiting_answer`, `logout_done` or `kept_signed_in`. The session to end is the session that the latest `confirmation_page` for the logout request showed.
 
 `logout_rule` takes the state of `rule`, a `logout_state`, the lifetime of a confirmation and a command. It reads only the current time from the state of `rule`. It returns a reply, the session to end and a change to `logouts`. `apply_logout` applies the session to end and the change.
 
@@ -362,7 +362,7 @@ A record in `logouts` holds the browser, the session to end, the destination, th
 
 - `logout_refused`: the rules refuse the logout request
 - `logout_complete`: the host sends the user to the destination in the reply. The destination is `stays`, a page of the provider, or `returns_to` with a client
-- `confirmation_page`: the host shows the confirmation page
+- `confirmation_page`: the host shows the confirmation page for a session. The reply holds the number of that session. The host includes the number in the page and receives it with the answer
 - `cancel_page`: the host shows the page for a canceled sign-out
 - `stale_logout`: the rules do not accept the answer
 - `logout_number_in_use`: the number of the logout request is already in use
@@ -420,13 +420,13 @@ With `request_logout`, the host supplies the `departure_request`, the session nu
 1. If `choose_departure` refuses the request, the reply is `logout_refused`.
 2. If there is no valid session, the reply is `logout_complete` with the destination. The rules ask no question and end no session.
 3. If the number of the logout request is in use, the reply is `logout_number_in_use`.
-4. Otherwise the reply is `confirmation_page`. The rules record the browser, the session, the destination and the expiry time. The expiry time is the current time plus the lifetime of a confirmation.
+4. Otherwise the reply is `confirmation_page` with the session of the request. The rules record the browser, the session, the destination and the expiry time. The expiry time is the current time plus the lifetime of a confirmation.
 
 With a valid session, the rules always ask the user, with or without a hint. RP-Initiated Logout 1.0 requires the question in cases such as a request without a hint. Asking even for a hint of the current session is a decision of this project. A logout request alone never ends a session.
 
 ### Answer to the confirmation page
 
-With `answer_logout`, the host supplies the number of the logout request, the number of the browser, the decision, the session number in the Cookie and `session_proof`. The decision is `logout_confirmed` or `logout_canceled`.
+With `answer_logout`, the host supplies the number of the logout request, the number of the browser, `shown`, the decision, the session number in the Cookie and `session_proof`. `shown` is the number of the session that the answered confirmation page showed. The decision is `logout_confirmed` or `logout_canceled`.
 
 The reply is `stale_logout` and nothing changes in these cases:
 
@@ -436,7 +436,8 @@ The reply is `stale_logout` and nothing changes in these cases:
 
 For a record in `awaiting_answer`, the rules handle `logout_confirmed` as follows:
 
-- If the answer has a valid session other than the recorded one, no session ends. The rules record the session of the answer as the session to end and return `confirmation_page` again. The expiry time does not change.
+- If `shown` differs from the recorded session, no session ends and the rules return `confirmation_page` again. If the answer has a valid session, the rules record that session as the session to end and the page shows it. Otherwise the page shows the recorded session. The expiry time does not change.
+- If `shown` is the recorded session and the answer has a valid session other than the recorded one, no session ends. The rules record the session of the answer as the session to end and return `confirmation_page` for that session. The expiry time does not change.
 - Otherwise the rules end the recorded session if it is ongoing, even past its deadlines. They return `logout_complete` with the recorded destination. This also applies without the Cookie of that session, because the browser proved the session when the rules asked.
 
 For a record in `awaiting_answer`, `logout_canceled` ends no session and never returns the user to a client. With a valid session the reply is `cancel_page`. Without one the reply is `logout_complete` with `stays`.

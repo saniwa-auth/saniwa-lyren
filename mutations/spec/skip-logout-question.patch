@@ -1,6 +1,6 @@
 --- a/spec/logout.lyr
 +++ b/spec/logout.lyr
-@@ -118,7 +118,11 @@
+@@ -120,7 +120,11 @@
    | v d now lifetime q x ->
      elim (| (y : presence) -> logout_verdict) (reply_only (logout_complete d)) (
        // RP-Initiated Logout 1.0 section 2 lets the OP skip the question for a hint of the current session. We always ask.
