@@ -5,6 +5,7 @@ import {
   Challenge,
   ClientState,
   clientOf,
+  noCookieValue,
   Nonce,
   RedirectUri,
   Seconds,
@@ -151,6 +152,15 @@ export const Login = {
     return ok(Login.held(record, asked, language));
   },
 
+  // For the rules, a row that cannot be read is no login, and they refuse it as stale.
+  readable: (row: unknown): LoginRow | null => {
+    const read = Login.restore(row);
+    return read.kind === "ok" ? read.value : null;
+  },
+
+  openedBy: (held: LoginRow | null): SessionId | null =>
+    held?.record.opened.kind === "opened_as" ? held.record.opened.value : null,
+
   slot: (held: LoginRow | null): LoginSlot =>
     held === null ? { kind: "no_login" } : { kind: "login_of", value: held.record },
 
@@ -165,4 +175,6 @@ export const Login = {
     value,
     maxAge: Seconds(record.expiresAt - now),
   }),
+
+  cleared: (): BrowserCookie => ({ value: noCookieValue, maxAge: Seconds(0) }),
 } as const;

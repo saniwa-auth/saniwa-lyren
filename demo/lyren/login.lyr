@@ -7,8 +7,6 @@ let env.core.(
 let env.clock
 let env.locale
 let env.locale.(language)
-let env.session
-let env.session.(no_longer_signed_in, same_user_signed_in)
 let env.ids.(
   alike, browser_key, client_id, client_state, code_challenge, compare_browser,
   compare_subject, comparison, copy_browser, copy_challenge, copy_client, copy_hinted,
@@ -60,12 +58,6 @@ let {pub} admission := (
 let {pub} consent_decision := (
   | consent_allowed
   | consent_denied
-)
-
-let {pub} consent_answer := (
-  | consented     (login, subject, instant)
-  | declined      login
-  | sign_in_again login
 )
 
 let {pub} requested :
@@ -154,24 +146,6 @@ let {pub} admit :
 let wanted_user : ref (option subject) -> ref subject -> comparison :=
   | none _           -> alike
   | (some wanted) who -> compare_subject wanted who
-
-// A code goes only to the user who is still signed in, so a tab left behind gets none.
-let {pub} answer_consent :
-  ref login -> ref browser_key -> ref (option session.session) -> consent_decision ->
-    ref instant -> option consent_answer / alloc, fail oom :=
-  | held browser current decision now -> match consenting (ref held.progress) with
-    | none -> none
-    | some (who, auth_time) -> (
-      match usable held browser now with
-        | lapsed    -> none
-        | unexpired -> match decision with
-          | consent_denied  -> some (declined (moved held finished))
-          | consent_allowed -> match session.continuity_of current (ref who) now with
-            | (same_user_signed_in current_auth_time) ->
-              some (consented (moved held finished, who, current_auth_time))
-            | no_longer_signed_in ->
-              some (sign_in_again (moved held awaiting_user))
-    )
 
 let consenting : ref progress -> option (subject, instant) / alloc, fail oom :=
   | (awaiting_consent (who, auth_time)) ->

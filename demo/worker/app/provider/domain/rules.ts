@@ -37,6 +37,7 @@ export type {
   ClientKind,
   CodeBinding,
   CodeState,
+  ConsentDecision,
   Demand,
   Duration,
   ExpectedUser,

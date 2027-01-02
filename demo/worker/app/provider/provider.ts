@@ -1,13 +1,9 @@
 import { accessTokenReply } from "./access-token.ts";
-import {
-  exchangeAuthorizationCode,
-  issueAuthorizationCode,
-  issueNamedCode,
-  type CodeOperations,
-} from "./authorization-code.ts";
+import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations } from "./authorization-code.ts";
 import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
-import { authorizationFlow } from "./login-flow.ts";
+import type { Issue } from "./domain/login-rule.ts";
+import { authorizationFlow, consentFlow } from "./login-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -58,17 +54,19 @@ type Made = {
 
 type Decision = {
   readonly writes: readonly Write[];
-  readonly issue?: unknown;
   readonly result:
     | Made
     | { readonly sign: string; readonly pending: unknown }
     | { readonly authorize: unknown }
+    | { readonly consent: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
     | { readonly compute: unknown }
     | { readonly released: true };
 };
+
+type Flow = Readonly<{ ruled: unknown; writes: readonly Write[]; issue: Issue | null }>;
 
 type Answered =
   | Readonly<{ kind: "answered"; result: Decision["result"] }>
@@ -184,16 +182,22 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("access" in made.result) {
         return Answered.of(judge({ ruled: accessTokenReply(rows, digests[0], now) }).result);
       }
+      // Nothing is written unless a response is composed, and the throw rolls back the transaction.
+      const answerRuled = ({ ruled, writes, issue }: Flow): Answered => {
+        const answered = judge({ ruled });
+        const { result } = answered;
+        if (!("status" in result) || result.status >= 500) throw new Error("the ruled request cannot be answered");
+        if (issue !== null) issueAuthorizationCode(host.codes, context, issue.request, issue.key);
+        applyWrites(host.sql, [...writes, ...answered.writes], host.maximumRows, now, site);
+        return Answered.of(result);
+      };
       if ("authorize" in made.result) {
         const { authorize } = made.result;
-        const authorized = authorizationFlow(host.sql, authorize, [digests, fresh], host.issuer, now);
-        const answered = judge({ ruled: authorized.ruled });
-        const { issue } = authorized;
-        if (issue !== null) issueAuthorizationCode(host.codes, context, issue.request, issue.key);
-        applyWrites(host.sql, [...authorized.writes, ...answered.writes], host.maximumRows, now, site);
-        return Answered.of(answered.result);
+        return answerRuled(authorizationFlow(host.sql, authorize, [digests, fresh], host.issuer, now));
       }
-      if (made.issue !== undefined) issueNamedCode(host.codes, context, made.issue, fresh[0]?.digest);
+      if ("consent" in made.result) {
+        return answerRuled(consentFlow(host.sql, made.result.consent, [digests, fresh], now));
+      }
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return Answered.of(made.result);
     });
@@ -222,6 +226,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   if ("exchange" in decision) throw new Error("the exchange was asked for twice");
   if ("access" in decision) throw new Error("the access was asked for twice");
   if ("authorize" in decision) throw new Error("the authorization was asked for twice");
+  if ("consent" in decision) throw new Error("the consent was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

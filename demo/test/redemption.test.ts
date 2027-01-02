@@ -168,7 +168,11 @@ describe("the exchange of a code in the domain", () => {
       assert.deepEqual(redeem(stored, { fresh: row }), unreadable);
     }
 
-    const request = IssueRequest.parse({ ...stored, challenge: stored.challenge });
+    const held = Code.restore(key, stored);
+    assert.ok(held.kind === "ok" && held.value !== null);
+    const binding = Code.binding(held.value);
+    assert.ok(binding.kind === "bound_to");
+    const request = IssueRequest.of(binding.value, held.value);
     const now = timeOf(2000);
     assert.ok(request.kind === "ok" && now !== undefined);
     assert.deepEqual(issueCode(request.value, key, now, { ...stored, version: "oauth_3" }), unreadable);

@@ -61,6 +61,8 @@ export const CookieId = spelled<CookieId>(anything);
 export const CookieSecret = spelled<CookieSecret>(anything);
 export const CookieValue = spelled<CookieValue>(anything);
 
+export const noCookieValue = "" as CookieValue;
+
 export const cookieValue = (id: CookieId, secret: CookieSecret | null): CookieValue =>
   (secret === null ? `${id}` : `${id}.${secret}`) as CookieValue;
 

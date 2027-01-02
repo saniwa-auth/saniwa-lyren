@@ -7,7 +7,7 @@ let env.core.(
   option.(none, option, some),
   text.(str, string),
 )
-let env.std.(list, list.(cons, list, nil), text)
+let env.std.(list, list.(cons, list, nil))
 let env.clock
 let env.form
 let env.hint
@@ -30,8 +30,8 @@ let env.words
 let env.shared
 let env.shared.(
   error_page, fresh_part, env_part, unchanged, broken,
-  accept_of, returned, head_of, cookie_id, signature_in,
-  login_cookie, session_jar,
+  accept_of, returned, head_of, signature_in,
+  cookie_fact, session_jar_in, login_jar_in,
   sign_in_screen, consent_screen, user_name,
 )
 
@@ -251,17 +251,6 @@ let age_fact : ref (list (string, string)) -> json / alloc, fail oom :=
       | none     -> null
       | some age -> whole (length (ref age))
 
-// A cookie without a dot has no secret, which is not the same as an empty one.
-let cookie_fact : ref (option string) -> json / alloc, fail oom :=
-  | none -> null
-  | (some value) -> (
-    let id     := cookie_id (string.view value);
-    let secret := match text.cut "." (string.view value) with
-      | some (_, rest) -> text "${rest}"
-      | none           -> null;
-    members (cons (wire.field "id" (string.view id), cons (("secret", secret), nil)))
-  )
-
 let ruled_answer :
   ref json -> option client_state -> str -> language -> ref json ->
     json / alloc, fail oom :=
@@ -278,25 +267,6 @@ let ruled_answer :
       | "sign_in_page"    -> sign_in_answer ruled shown input
       | "consent_page"    -> consent_answer ruled shown input
       | _                 -> broken ()
-
-let session_jar_in : ref json -> option json / alloc, fail oom :=
-  | ruled -> match wire.member "cookie" ruled with
-    | none -> none
-    | some cookie ->
-      match (wire.string_of "value" cookie, wire.number_of "max_age" cookie) with
-        | (some value, some age) -> some (session_jar (string.view value) age)
-        | _                      -> none
-
-let login_jar_in : str -> ref json -> option json / alloc, fail oom :=
-  | binding ruled -> match wire.member "login_cookie" ruled with
-    | none -> none
-    | some cookie ->
-      match (wire.string_of "value" cookie, wire.number_of "max_age" cookie) with
-        | (some value, some age) -> (
-          let lifetime := "${age}";
-          some (login_cookie binding (string.view value) (string.view lifetime))
-        )
-        | _                      -> none
 
 let allowed_code :
   ref json -> option client_state -> str -> ref json -> json / alloc, fail oom :=

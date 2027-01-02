@@ -21,19 +21,12 @@ let env.locale.(english, language)
 let env.login.(authorization, login)
 let env.ids.(
   username,
-  challenge_text,
   client_state,
-  client_text,
   instant,
   length,
-  openid,
-  redirect_text,
-  scope_text,
   seconds,
   secret_digest,
   secret_digest_of,
-  session_key,
-  session_text,
   state_text,
   subject,
   subject_text,
@@ -44,11 +37,11 @@ let env.reply
 let env.rows
 let env.session
 let env.session.(
-  secrecy, secret_issued, secret_kept, session, signature_broken, signature_check,
+  session, signature_broken, signature_check,
   signature_sound,
 )
 let env.wire
-let env.wire.(items, json, members, text)
+let env.wire.(items, json, members, null, text)
 let env.words
 let env.signin
 let env.signin.(answered)
@@ -228,13 +221,6 @@ let {pub} proven_session :
     session.proven (held_session row input) (ref shown)
   )
 
-let {pub} cookie_after : secrecy -> str -> str -> string / alloc, fail oom :=
-  | secret_kept value _     -> "${value}"
-  | secret_issued value new -> (
-    let id := cookie_id value;
-    "${id}.${new}"
-  )
-
 let {pub} signature_in : ref json -> signature_check :=
   | input -> match wire.flag_of "hint_signed" input with
     | some true -> signature_sound
@@ -268,6 +254,36 @@ let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fa
     let until := session.lasts_until held;
     session_jar value (length (ref (clock.span_between now (ref until))))
   )
+
+// A cookie without a dot has no secret, which is not the same as an empty one.
+let {pub} cookie_fact : ref (option string) -> json / alloc, fail oom :=
+  | none -> null
+  | (some value) -> (
+    let id     := cookie_id (string.view value);
+    let secret := match text.cut "." (string.view value) with
+      | some (_, rest) -> text "${rest}"
+      | none           -> null;
+    members (cons (wire.field "id" (string.view id), cons (("secret", secret), nil)))
+  )
+
+let {pub} session_jar_in : ref json -> option json / alloc, fail oom :=
+  | ruled -> match wire.member "cookie" ruled with
+    | none -> none
+    | some cookie ->
+      match (wire.string_of "value" cookie, wire.number_of "max_age" cookie) with
+        | (some value, some age) -> some (session_jar (string.view value) age)
+        | _                      -> none
+
+let {pub} login_jar_in : str -> ref json -> option json / alloc, fail oom :=
+  | binding ruled -> match wire.member "login_cookie" ruled with
+    | none -> none
+    | some cookie ->
+      match (wire.string_of "value" cookie, wire.number_of "max_age" cookie) with
+        | (some value, some age) -> (
+          let lifetime := "${age}";
+          some (login_cookie binding (string.view value) (string.view lifetime))
+        )
+        | _                      -> none
 
 let {pub} sign_in_screen :
   i64 -> str -> str -> ref language -> str -> page.answered -> list json ->
@@ -311,53 +327,3 @@ let {pub} cleared_cookie : str -> json / alloc, fail oom :=
 
 let {pub} cleared : str -> list json / alloc, fail oom :=
   | binding -> cons (cleared_cookie binding, nil)
-
-let {pub} code_issued :
-  ref authorization -> subject -> instant -> session_key -> str -> list json ->
-    list json -> ref json -> json / alloc, fail oom :=
-  | asked who auth_time from issuer writes headers input ->
-    match fresh_part "value" 0 input with
-      | some value -> (
-        let wanted   := issue_request asked (ref who) (ref auth_time) (ref from);
-        let response := returned "code" (string.view value) (
-          ref asked.state
-        ) issuer headers;
-        members (
-          cons (
-            ("issue", wanted),
-            cons (("writes", items writes), cons (("result", response), nil))
-          )
-        )
-      )
-      | none       -> broken ()
-
-let issue_request :
-  ref authorization -> ref subject -> ref instant -> ref session_key ->
-    json / alloc, fail oom :=
-  | asked who auth_time from -> (
-    let scope := openid ();
-    members (
-      cons (
-        wire.field "client" (client_text (ref asked.client)),
-        cons (
-          wire.field "redirect_uri" (redirect_text (ref asked.redirect_uri)),
-          cons (
-            wire.field "challenge" (challenge_text (ref asked.challenge)),
-            cons (
-              wire.field "subject" (subject_text who),
-              cons (
-                rows.nonce_field (ref asked.nonce),
-                cons (
-                  wire.field "scope" (scope_text (ref scope)),
-                  cons (
-                    wire.number_field "auth_time" (seconds auth_time),
-                    cons (wire.field "session" (session_text from), nil)
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
-  )

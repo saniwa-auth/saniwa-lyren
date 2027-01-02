@@ -1,9 +1,9 @@
 import type { Language } from "../../language.ts";
 import { err, ok, type Result } from "../../result.ts";
-import type { SecretDigest } from "./brand.ts";
+import type { CookieSecret, CookieValue, Seconds, SecretDigest } from "./brand.ts";
 import { Code } from "./code.ts";
 import { IssueRequest } from "./issuance.ts";
-import { Login, type Asked, type LoginRow, type LoginRowWrite } from "./login.ts";
+import { Login, type Asked, type BrowserCookie, type LoginRow, type LoginRowWrite } from "./login.ts";
 import {
   applyLogin,
   initial,
@@ -17,8 +17,10 @@ import {
   type LoginReply,
   type LoginState,
   type SessionId,
+  type SessionProof,
   type Time,
 } from "./rules.ts";
+import { SessionCookie, type PresentedCookie } from "./session-cookie.ts";
 import { Session, sessionLimits, type RowWrite } from "./session.ts";
 
 // Every row that the command and its effect can name, with null where there is none.
@@ -30,13 +32,31 @@ export type LoginSnapshot = Readonly<{
 
 export type Decided = Readonly<{ reply: LoginReply; effect: LoginEffect; before: LoginState; next: LoginState }>;
 
-export type Materials = Readonly<{ asked: Asked; language: Language; secret: SecretDigest }>;
+export type Screen = Readonly<{ asked: Asked; language: Language }>;
+
+export type Materials = Readonly<{ screen: Screen | null; secret: SecretDigest }>;
 
 export type LoginWrite = LoginRowWrite | RowWrite;
 
 export type Issue = Readonly<{ key: AuthorizationCode; request: IssueRequest }>;
 
 export type WriteFailure = "expiry_out_of_range" | "row_not_read";
+
+export type LoginFailure =
+  | WriteFailure
+  | "unreadable_row"
+  | "number_in_use"
+  | "unexpected_reply"
+  | "malformed_request";
+
+export type CookieFields = Readonly<{ value: CookieValue; max_age: Seconds }>;
+
+export type CookieSession = Readonly<{
+  id: SessionId;
+  held: Session | null;
+  presented: PresentedCookie | null;
+  offered: CookieSecret;
+}>;
 
 const stateOf = ({ sessions, logins, codes }: LoginSnapshot): LoginState => ({
   sessions: [...sessions].reduce(
@@ -92,9 +112,11 @@ export const writesOf = (
   now: Time,
 ): Result<readonly LoginWrite[], WriteFailure> => {
   const { login } = decided.effect;
+  const { screen } = materials;
+  if (login.kind === "login_stored" && screen === null) return err("row_not_read");
   const logins: readonly LoginWrite[] =
-    login.kind === "login_stored"
-      ? [Login.row(login.value.login, Login.held(login.value.record, materials.asked, materials.language))]
+    login.kind === "login_stored" && screen !== null
+      ? [Login.row(login.value.login, Login.held(login.value.record, screen.asked, screen.language))]
       : [];
   return touched(decided.effect).reduce<Result<readonly LoginWrite[], WriteFailure>>((writes, id) => {
     if (writes.kind === "err") return writes;
@@ -104,8 +126,37 @@ export const writesOf = (
   }, ok(logins));
 };
 
-export const issueOf = ({ binding }: LoginEffect, asked: Asked): Result<Issue | null, "malformed_request"> => {
+export const issueOf = (
+  { binding }: LoginEffect,
+  screen: Screen | null,
+): Result<Issue | null, "row_not_read" | "malformed_request"> => {
   if (binding.kind === "code_unbound") return ok(null);
-  const request = IssueRequest.of(binding.value.record, asked);
+  if (screen === null) return err("row_not_read");
+  const request = IssueRequest.of(binding.value.record, screen.asked);
   return request.kind === "ok" ? ok({ key: binding.value.code, request: request.value }) : request;
+};
+
+export const proofOf = (
+  session: Session | null,
+  presented: PresentedCookie | null,
+  digest: SecretDigest,
+): SessionProof =>
+  presented === null ? "session_unproven" : Session.proof(session, presented.secret === null ? null : digest);
+
+export const fieldsOf = ({ value, maxAge }: SessionCookie | BrowserCookie): CookieFields => ({ value, max_age: maxAge });
+
+// A session without a secret is given the offered one, which its cookie then has to carry.
+export const sessionCookieOf = (
+  { session }: LoginEffect,
+  { id, held, presented, offered }: CookieSession,
+  now: Time,
+): Result<CookieFields | null, "unexpected_reply"> => {
+  if (session.kind === "session_unchanged") return ok(null);
+  if (presented === null || session.value.session !== id) return err("unexpected_reply");
+  const { record } = session.value;
+  const cookie =
+    Session.secretOf(held) === null
+      ? SessionCookie.issued(presented.id, offered, record, now)
+      : SessionCookie.kept(presented, record, now);
+  return ok(fieldsOf(cookie));
 };

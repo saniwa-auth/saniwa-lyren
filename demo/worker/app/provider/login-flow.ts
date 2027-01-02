@@ -2,6 +2,8 @@ import { readRow, type Sql } from "../../plugins/store.ts";
 import { AuthorizeFacts } from "./domain/authorization-request.ts";
 import { authorize, AuthorizeKeys, type Authorized } from "./domain/authorize.ts";
 import { Issuer, timeOf } from "./domain/brand.ts";
+import { consent, ConsentFacts, ConsentKeys, type Consented } from "./domain/consent.ts";
+import { Login } from "./domain/login.ts";
 
 export const authorizationFlow = (
   sql: Sql,
@@ -25,4 +27,27 @@ export const authorizationFlow = (
   const authorized = authorize(read.value, keys.value, rows, at, time);
   if (authorized.kind === "err") throw new Error(`the authorization is not answered: ${authorized.error}`);
   return authorized.value;
+};
+
+export const consentFlow = (
+  sql: Sql,
+  facts: unknown,
+  drawn: Parameters<typeof ConsentKeys.parse>,
+  now: unknown,
+): Consented => {
+  const read = ConsentFacts.parse(facts);
+  const keys = ConsentKeys.parse(...drawn);
+  const time = timeOf(now);
+  if (read.kind === "err" || keys.kind === "err" || time === undefined) throw new Error("the consent cannot be read");
+  const login = readRow(sql, "login", keys.value.login);
+  const opened = Login.openedBy(Login.readable(login));
+  const rows = {
+    login,
+    session: readRow(sql, "session", keys.value.session),
+    opened: opened === null ? null : readRow(sql, "session", opened),
+    code: readRow(sql, "code", keys.value.code),
+  };
+  const consented = consent(read.value, keys.value, rows, time);
+  if (consented.kind === "err") throw new Error(`the consent is not answered: ${consented.error}`);
+  return consented.value;
 };

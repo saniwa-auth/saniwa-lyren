@@ -7,9 +7,9 @@ let env.core.(
 let env.std.(list.(cons, list, nil))
 let env.clock
 let env.ids.(
-  alike, client_id, compare_algorithm, compare_client, compare_issuer, compare_key_id,
+  alike, client_id, compare_algorithm, compare_issuer, compare_key_id,
   compare_secret, compare_session, compare_subject, comparison, copy_client,
-  copy_instant, copy_secret, copy_session, copy_subject, instant, issuer,
+  copy_instant, copy_session, copy_subject, instant, issuer,
   key_id, lapsed, rs256, secret_digest, session_key,
   signing_algorithm, standing, standing_at, subject, unalike, unexpired,
 )
@@ -27,21 +27,6 @@ let {pub} running := (
 let {pub} session := (
   | ongoing running
   | ended instant
-)
-
-let {pub} continuity := (
-  | same_user_signed_in instant
-  | no_longer_signed_in
-)
-
-let {pub} membership := (
-  | included
-  | missing
-)
-
-let {pub} secrecy := (
-  | secret_kept
-  | secret_issued
 )
 
 let {pub} naming := (
@@ -91,17 +76,6 @@ let usable : ref running -> ref instant -> standing :=
     standing_at now (ref end)
   )
 
-let used : ref running -> ref instant -> list client_id -> secret_digest -> session / alloc, fail oom :=
-  | held now consented secret ->
-    restore_ongoing (copy_subject (ref held.subject)) (
-      copy_instant (ref held.auth_time)
-    ) (copy_instant now) (copy_instant (ref held.expires_at)) consented (some secret)
-
-let secured :
-  ref (option secret_digest) -> secret_digest -> (secret_digest, secrecy) / alloc, fail oom :=
-  | (some held) _ -> (copy_secret held, secret_kept)
-  | none offered  -> (offered, secret_issued)
-
 let same_secret : ref (option secret_digest) -> ref (option secret_digest) -> comparison :=
   | none none                 -> alike
   | (some held) (some shown) -> compare_secret held shown
@@ -127,46 +101,11 @@ let {pub} signed_in_subject : ref (option session) -> ref instant -> option subj
   )
   | _ _ -> none
 
-let among : ref client_id -> ref (list client_id) -> membership :=
-  | _ nil -> missing
-  | client (cons (first, later)) -> match compare_client client first with
-    | alike   -> included
-    | unalike -> among client later
-
-let {pub} continuity_of :
-  ref (option session) -> ref subject -> ref instant -> continuity :=
-  | (some (ongoing held)) who now -> (
-    match (usable held now, compare_subject (ref held.subject) who) with
-      | (unexpired, alike) -> same_user_signed_in (copy_instant (ref held.auth_time))
-      | _                  -> no_longer_signed_in
-  )
-  | _ _ _ -> no_longer_signed_in
-
 let {pub} start : subject -> secret_digest -> ref instant -> option session :=
   | who secret now -> match clock.later (clock.session_lifetime ()) now with
     | some end ->
       some (restore_ongoing who (copy_instant now) (copy_instant now) end nil (some secret))
     | none     -> none
-
-let {pub} consent :
-  ref session -> ref subject -> ref client_id -> secret_digest -> ref instant ->
-    option (session, secrecy) / alloc, fail oom :=
-  | (ongoing held) giver client offered now -> (
-    match (usable held now, compare_subject (ref held.subject) giver) with
-      | (unexpired, alike) -> (
-        match secured (ref held.secret) offered with
-          | (secret, issue) ->
-            some (used held now (joined client (ref held.consented)) secret, issue)
-      )
-      | _                  -> none
-  )
-  | _ _ _ _ _ -> none
-
-let joined :
-  ref client_id -> ref (list client_id) -> list client_id / alloc, fail oom :=
-  | client consented -> match among client consented with
-    | included -> copied consented
-    | missing  -> cons (copy_client client, copied consented)
 
 let copied : ref (list client_id) -> list client_id / alloc, fail oom :=
   | nil -> nil

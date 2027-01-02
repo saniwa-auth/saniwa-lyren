@@ -5,7 +5,7 @@ import { readToken, STORE_FULL, type Context } from "../../plugins/authorization
 import { readRow, StoreFull } from "../../plugins/store.ts";
 import { codeOf, timeOf, tokenOf } from "./domain/brand.ts";
 import { Code, type UnusedCode, type UsedCode } from "./domain/code.ts";
-import { issueCode, IssueRequest, type IssueFailure } from "./domain/issuance.ts";
+import { issueCode, type IssueFailure, type IssueRequest } from "./domain/issuance.ts";
 import { Presented, redeemCode, type RedeemFailure, type Refusal } from "./domain/redemption.ts";
 import type { AuthorizationCode, Reply, Time } from "./domain/rules.ts";
 
@@ -53,13 +53,6 @@ export const issueAuthorizationCode = (
   });
   if (issued.kind === "err") abandon("issued", issued.error);
   else if (issued.value.kind === "refused") throw new Error(`no code is issued: ${issued.value.refusal}`);
-};
-
-export const issueNamedCode = (codes: CodeOperations, context: Context, issue: unknown, digest: unknown): void => {
-  const request = IssueRequest.parse(issue);
-  const key = codeOf(digest);
-  if (request.kind === "err" || key === undefined) throw new Error("the issue cannot be read");
-  issueAuthorizationCode(codes, context, request.value, key);
 };
 
 export const exchangeAuthorizationCode = (

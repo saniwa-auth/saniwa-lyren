@@ -36,10 +36,6 @@ let {pub} nonce := (
   | nonce_of string
 )
 
-let {pub} scope := (
-  | scope_of string
-)
-
 let {pub} client_state := (
   | client_state_of string
 )
@@ -129,9 +125,6 @@ let {pub} challenge_text : ref code_challenge -> str :=
 let {pub} nonce_text : ref nonce -> str :=
   | (nonce_of value) -> string.view value
 
-let {pub} scope_text : ref scope -> str :=
-  | (scope_of value) -> string.view value
-
 let {pub} state_text : ref client_state -> str :=
   | (client_state_of value) -> string.view value
 
@@ -209,9 +202,6 @@ let {pub} seconds : ref instant -> i64 :=
 
 let {pub} length : ref duration -> i64 :=
   | (duration_of value) -> value
-
-let {pub} openid : () -> scope / alloc, fail oom :=
-  | () -> scope_of "openid"
 
 let {pub} rs256 : () -> signing_algorithm / alloc, fail oom :=
   | () -> signing_algorithm_of "RS256"

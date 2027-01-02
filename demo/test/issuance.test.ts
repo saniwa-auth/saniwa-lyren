@@ -3,6 +3,7 @@ import { beforeEach, describe, test, type TestContext } from "node:test";
 import { codeOf, timeOf } from "../worker/app/provider/domain/brand.ts";
 import { Code } from "../worker/app/provider/domain/code.ts";
 import { issueCode, IssueRequest } from "../worker/app/provider/domain/issuance.ts";
+import type { Core } from "../worker/app/provider/core.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import { sha256 } from "../worker/plugins/crypto.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
@@ -24,10 +25,15 @@ describe("the issue of a code in the domain", () => {
     session: "s".repeat(43),
   };
   const issue = (challenge: string | null, row: unknown) => {
-    const request = IssueRequest.parse({ ...asked, challenge });
     const key = codeOf("key");
     const now = timeOf(2000);
-    assert.ok(request.kind === "ok" && key !== undefined && now !== undefined);
+    assert.ok(key !== undefined && now !== undefined);
+    const held = Code.restore(key, { ...asked, challenge, expires_at: 2060 });
+    assert.ok(held.kind === "ok" && held.value !== null);
+    const binding = Code.binding(held.value);
+    assert.ok(binding.kind === "bound_to");
+    const request = IssueRequest.of(binding.value, held.value);
+    assert.ok(request.kind === "ok");
     return issueCode(request.value, key, now, row);
   };
 
@@ -168,6 +174,39 @@ describe("the issue of a code by the provider", () => {
       sql.all("DELETE FROM rows WHERE tbl = ?", table);
     }
     assert.equal((await authorize("")).response.status, 200);
+  });
+
+  test("a ruled request whose answer cannot be composed gets 500 and writes no row", async () => {
+    const cookie = client.sessionCookie(await client.consent(send, await signedIn()));
+    const pending: client.Started[] = [];
+    for (const _ of ["allow", "deny"]) {
+      const started = await client.start(send, { prompt: "login" });
+      assert.equal((await client.login(send, started, "hanako", `${started.cookie}; ${cookie}`)).status, 200);
+      pending.push(started);
+    }
+    const [allowed, denied] = pending;
+    assert.ok(allowed !== undefined && denied !== undefined);
+    const requests: readonly (readonly [number, () => Promise<Response>])[] = [
+      [200, async () => (await authorize("")).response],
+      [200, async () => (await authorize(allowed.session, { prompt: "consent" })).response],
+      [303, () => client.consent(send, allowed)],
+      [303, async () => (await authorize(allowed.session)).response],
+      [303, () => client.consent(send, denied, "deny", `${denied.cookie}; ${allowed.session}`)],
+    ];
+    const uncomposed: Core = (name, input) =>
+      name === "decide" && "ruled" in (input as object)
+        ? { writes: [], result: { status: 500, headers: [], body: "" } }
+        : core(name, input);
+    for (const [status, request] of requests) {
+      now += 10_000;
+      const before = everyRow();
+      host = { ...host, core: uncomposed };
+      assert.equal((await request()).status, 500);
+      assert.deepEqual(everyRow(), before);
+      host = { ...host, core };
+      assert.equal((await request()).status, status);
+      assert.notDeepEqual(everyRow(), before);
+    }
   });
 
   test("a taken key at the authorization request gets 500 and changes no row", async (t) => {

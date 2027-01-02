@@ -7,13 +7,23 @@ import {
   CookieValue,
   loginOf,
   SecretDigest,
-  Seconds,
   sessionOf,
   type Issuer,
 } from "./brand.ts";
 import { Code } from "./code.ts";
-import { Login, type Asked, type BrowserCookie } from "./login.ts";
-import { decideLogin, issueOf, writesOf, type Decided, type Issue, type LoginWrite } from "./login-rule.ts";
+import { Login, type Asked } from "./login.ts";
+import {
+  decideLogin,
+  fieldsOf,
+  issueOf,
+  proofOf,
+  sessionCookieOf,
+  writesOf,
+  type CookieFields,
+  type Issue,
+  type LoginFailure,
+  type LoginWrite,
+} from "./login-rule.ts";
 import { demoClient } from "./registration.ts";
 import {
   readPrompt,
@@ -27,7 +37,6 @@ import {
   type Time,
   type UserId,
 } from "./rules.ts";
-import { SessionCookie, type PresentedCookie } from "./session-cookie.ts";
 import { Session } from "./session.ts";
 
 export type AuthorizeKeys = Readonly<{
@@ -69,8 +78,6 @@ export type AuthorizeReply = Extract<
   "sign_in_page" | "consent_page" | "code_allowed" | "login_required" | "consent_needed"
 >;
 
-type CookieFields = Readonly<{ value: CookieValue; max_age: Seconds }>;
-
 export type Ruled = Readonly<{
   reply: AuthorizeReply | "prompt_conflict";
   cookie: CookieFields | null;
@@ -81,14 +88,6 @@ export type Ruled = Readonly<{
 export type Authorized = Readonly<{ ruled: Ruled; writes: readonly LoginWrite[]; issue: Issue | null }>;
 
 export type AuthorizeRows = Readonly<{ session: unknown; login: unknown; code: unknown }>;
-
-export type AuthorizeFailure =
-  | "unreadable_row"
-  | "number_in_use"
-  | "unexpected_reply"
-  | "expiry_out_of_range"
-  | "row_not_read"
-  | "malformed_request";
 
 const answerable = (reply: LoginReply): Result<AuthorizeReply, "number_in_use" | "unexpected_reply"> => {
   switch (reply) {
@@ -113,12 +112,11 @@ const answerable = (reply: LoginReply): Result<AuthorizeReply, "number_in_use" |
 
 const commandOf = (facts: AuthorizeFacts, keys: AuthorizeKeys, prompt: Prompt, session: Session | null): LoginCommand => {
   const { cookie, maxAge, hinted } = facts;
-  const presented = cookie === null || cookie.secret === null ? null : keys.presented;
   return {
     kind: "request_login",
     value: {
       session: keys.session,
-      proof: cookie === null ? "session_unproven" : Session.proof(session, presented),
+      proof: proofOf(session, cookie, keys.presented),
       client: demoClient.id,
       prompt,
       age: maxAge === null ? { kind: "any_age" } : { kind: "at_most", value: maxAge },
@@ -128,27 +126,6 @@ const commandOf = (facts: AuthorizeFacts, keys: AuthorizeKeys, prompt: Prompt, s
       code: keys.code,
     },
   };
-};
-
-const fieldsOf = ({ value, maxAge }: SessionCookie | BrowserCookie): CookieFields => ({ value, max_age: maxAge });
-
-// A session without a secret is given the offered one, which its cookie then has to carry.
-const sessionCookieOf = (
-  decided: Decided,
-  session: Session | null,
-  presented: PresentedCookie | null,
-  keys: AuthorizeKeys,
-  now: Time,
-): Result<CookieFields | null, "unexpected_reply"> => {
-  const { session: change } = decided.effect;
-  if (change.kind === "session_unchanged") return ok(null);
-  if (presented === null || change.value.session !== keys.session) return err("unexpected_reply");
-  const { record } = change.value;
-  const cookie =
-    Session.secretOf(session) === null
-      ? SessionCookie.issued(presented.id, keys.offeredValue, record, now)
-      : SessionCookie.kept(presented, record, now);
-  return ok(fieldsOf(cookie));
 };
 
 const refused: Authorized = {
@@ -163,7 +140,7 @@ export const authorize = (
   rows: AuthorizeRows,
   issuer: Issuer,
   now: Time,
-): Result<Authorized, AuthorizeFailure> => {
+): Result<Authorized, LoginFailure> => {
   const { unattended, others, again, consent } = facts.prompt;
   const reading = readPrompt(unattended, others, again, consent);
   if (reading.kind === "prompt_conflict") return ok(refused);
@@ -185,11 +162,13 @@ export const authorize = (
   const decided = decideLogin(commandOf(facts, keys, reading.value, session), snapshot, now);
   const reply = answerable(decided.reply);
   if (reply.kind === "err") return reply;
-  const writes = writesOf(decided, snapshot, { asked, language: facts.language, secret: keys.offered }, now);
+  const screen = { asked, language: facts.language };
+  const writes = writesOf(decided, snapshot, { screen, secret: keys.offered }, now);
   if (writes.kind === "err") return writes;
-  const issue = issueOf(decided.effect, asked);
+  const issue = issueOf(decided.effect, screen);
   if (issue.kind === "err") return issue;
-  const cookie = sessionCookieOf(decided, session, facts.cookie, keys, now);
+  const sent = { id: keys.session, held: session, presented: facts.cookie, offered: keys.offeredValue };
+  const cookie = sessionCookieOf(decided.effect, sent, now);
   if (cookie.kind === "err") return cookie;
   const stored = decided.effect.login.kind === "login_stored" ? decided.effect.login.value.record : null;
   const ruled: Ruled = {

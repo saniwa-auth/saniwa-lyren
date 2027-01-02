@@ -478,10 +478,8 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
     authorize (ref pairs) (ref cookie) issuer input
   | (choose submitted_form) issuer now input ->
     sign_in (ref submitted_form) issuer now input
-  | (answer (id, binding, _, decision, cookie)) issuer now input ->
-    answered (string.view id) (string.view binding) (
-      ref cookie
-    ) decision issuer now input
+  | (answer (id, binding, _, decision, cookie)) issuer _ input ->
+    answered (string.view id) (string.view binding) (ref cookie) decision issuer input
   | (leave (pairs, cookie, posted)) issuer now input ->
     logout.requested_leave (ref pairs) (ref cookie) posted issuer now input
   | (confirm_leave given) _ now input -> logout.answered_leave (ref given) now input
