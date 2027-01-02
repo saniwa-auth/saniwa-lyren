@@ -1,6 +1,8 @@
 use std::io::{self, Write};
 
-use saniwa_declarations::{Basis, ClientReport, Finding, Problem, Report, Verdict};
+use saniwa_declarations::{
+    Basis, ClientReport, DIGEST_VERSION, Digests, Finding, Problem, Report, Verdict,
+};
 use serde_json::{Value, json};
 
 pub fn exit_code(report: &Report, deny_warnings: bool) -> u8 {
@@ -55,7 +57,11 @@ pub fn write_text(report: &Report, out: &mut impl Write, err: &mut impl Write) -
         count(Verdict::Accepted),
         count(Verdict::Warned),
         count(Verdict::Refused)
-    )
+    )?;
+    match &report.digests {
+        Some(digests) => writeln!(out, "digest: {}", digests.overall),
+        None => Ok(()),
+    }
 }
 
 pub fn write_json(report: &Report, out: &mut impl Write) -> io::Result<()> {
@@ -64,6 +70,7 @@ pub fn write_json(report: &Report, out: &mut impl Write) -> io::Result<()> {
         "result": report.result(),
         "problems": report.problems.iter().map(problem_value).collect::<Vec<_>>(),
         "clients": report.clients.iter().map(client_value).collect::<Vec<_>>(),
+        "digests": report.digests.as_ref().map(digests_value),
     });
     // The Actions runner obeys ##[command] anywhere in a line. In JSON, # occurs only in strings.
     writeln!(out, "{}", format!("{value:#}").replace("##[", "#\\u0023["))
@@ -107,6 +114,18 @@ fn client_value(client: &ClientReport) -> Value {
         "client_id": client.client_id.as_str(),
         "result": client.verdict.name(),
         "findings": client.findings.iter().map(finding_value).collect::<Vec<_>>(),
+    })
+}
+
+fn digests_value(digests: &Digests) -> Value {
+    let client = |client: &saniwa_declarations::ClientDigest| {
+        json!({"client_id": client.client_id, "digest": client.digest})
+    };
+    json!({
+        "version": DIGEST_VERSION,
+        "overall": digests.overall,
+        "idp": digests.idp,
+        "clients": digests.clients.iter().map(client).collect::<Vec<_>>(),
     })
 }
 
@@ -168,7 +187,7 @@ mod tests {
             field: None,
             message: "cannot read the file".to_owned(),
         };
-        let report = Report { problems: vec![problem], clients: Vec::new() };
+        let report = Report { problems: vec![problem], clients: Vec::new(), digests: None };
         assert_eq!(exit_code(&report, false), 2);
     }
 

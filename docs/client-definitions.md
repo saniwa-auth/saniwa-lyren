@@ -36,7 +36,10 @@ A check reads exactly one IdP file and one file for each client. A member that t
   "issuer": "https://idp.example.com",
   "allowed_oauth_versions": ["2.1"],
   "authorization_code_lifetime_seconds": 60,
-  "access_token_lifetime_seconds": 3600
+  "access_token_lifetime_seconds": 3600,
+  "id_token_lifetime_seconds": 300,
+  "session_idle_lifetime_seconds": 3600,
+  "session_lifetime_seconds": 43200
 }
 ```
 
@@ -46,6 +49,9 @@ Required members:
 - `allowed_oauth_versions`: one or two different values of `"2.0"` and `"2.1"`
 - `authorization_code_lifetime_seconds`: an integer from 1 to 9007199254740991
 - `access_token_lifetime_seconds`: an integer from 1 to 9007199254740991
+- `id_token_lifetime_seconds`: an integer from 1 to 9007199254740991
+- `session_idle_lifetime_seconds`: an integer from 1 to 9007199254740991. A session ends after this time without use
+- `session_lifetime_seconds`: an integer from 1 to 9007199254740991. A session ends after this time even if it is in use
 
 Optional member:
 
@@ -126,6 +132,20 @@ A file that matches its schema can still have a problem or a refused client. The
 - two clients with the same name in `client_secret_refs`
 - numbers written with a fraction, such as `60.0`
 
+## Digests
+
+The CLI computes a digest of the declarations if there is no problem. Two sets of declarations with the same content have the same digest, so you can compare them without reading the files. A refused client does not prevent the computation.
+
+The CLI computes the digests as follows:
+
+1. It writes each file in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) and computes SHA-256 in lowercase hexadecimal digits.
+2. It builds an object with `version`, `idp` and `clients`. The value of `version` is the number `1`, and the value of `idp` is the digest of the IdP file. The value of `clients` is an array of objects with `client_id` and `digest` in the order of `client_id`.
+3. It computes the digest of this object in the same way. The result is the overall digest.
+
+File names, the order of files, whitespace and the order of members do not change the digests. Every member changes them, including `change_reason` and `$schema`, and so does the order of the elements of an array.
+
+The text output shows only the overall digest. The JSON output shows all digests. The digests do not cover the values of secrets.
+
 ## Secrets
 
 A declaration must not contain a secret. Write only reference names in `client_secret_refs`. A reference name says where the deployment keeps the secret.
@@ -202,6 +222,7 @@ clients/web.json (web-app): refused
     basis: RFC 9700 section 2.6, MUST NOT, http_redirect_uri_is_not_allowed
 ...
 3 clients: 1 accepted, 1 warned, 1 refused
+digest: <64 hexadecimal digits>
 ```
 
 A problem has this form:
@@ -241,7 +262,18 @@ With `--format json`, the CLI writes one object to stdout. The object also conta
         }
       ]
     }
-  ]
+  ],
+  "digests": {
+    "version": 1,
+    "overall": "<64 hexadecimal digits>",
+    "idp": "<64 hexadecimal digits>",
+    "clients": [
+      {
+        "client_id": "web-app",
+        "digest": "<64 hexadecimal digits>"
+      }
+    ]
+  }
 }
 ```
 
@@ -254,6 +286,7 @@ The object has these members:
   - `file` and `client_id`
   - `result`: `accepted`, `warned` or `refused`
   - `findings`: the findings. Each finding has `rule`, `severity`, `field`, `message` and `basis`
+- `digests`: the [digests](#digests) of the declarations, or `null` if there is a problem
 
 The `kind` of `basis` determines its other members:
 
