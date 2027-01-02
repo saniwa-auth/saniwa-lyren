@@ -36,7 +36,7 @@ describe("the records that passwords are checked against", () => {
     assert.equal(new Set(salts).size, 3);
     for (const salt of salts) assert.equal(Buffer.from(salt, "base64url").length, 16);
     assert.ok(!records.includes("lyren-"));
-    for (const name of ["main", "shared", "signin", "authorize", "login", "session"]) {
+    for (const name of ["main", "shared", "signin", "authorize", "session"]) {
       assert.ok(!source(name).includes("lyren-hanako") && !source(name).includes("lyren-taro"), name);
     }
   });

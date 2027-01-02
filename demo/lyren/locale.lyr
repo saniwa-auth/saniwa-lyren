@@ -2,10 +2,8 @@
 let env.core.(
   array.(slice),
   bool.(false, true),
-  effect.(fail),
-  failure.(oom),
-  mem.(alloc, ref),
-  num.(u8, u32),
+  mem.(ref),
+  num.(u32),
   option.(none, option, some),
   text.(bytes, str, string),
 )

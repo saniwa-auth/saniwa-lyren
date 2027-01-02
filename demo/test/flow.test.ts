@@ -855,6 +855,7 @@ describe("hostile input", () => {
     const query = new URLSearchParams(client.authorizationRequest(client.pkce().challenge)).toString();
     const signIn = call({ ...asked, method: "GET", path: "/authorize", query }, [], hostile, {
       request_check: "may_redirect",
+      ruled: { reply: "sign_in_page", cookie: null, login_cookie: { value: "cookie", max_age: 600 }, subject: null },
     });
     const consentPage = call(
       {
@@ -882,7 +883,10 @@ describe("hostile input", () => {
         null,
       ],
       "unused",
-      { password_matched: true },
+      {
+        password_matched: true,
+        ruled: { reply: "consent_page", cookie: { value: "cookie", max_age: 600 }, login_cookie: null, subject: "hanako" },
+      },
     );
     for (const page of [signIn, consentPage]) {
       assert.ok(!page.includes("<script>"), page);
@@ -1067,6 +1071,7 @@ describe("the host", () => {
       lookups: [
         { table: "token", digest: 0 },
         { table: "session", row: 0, field: "session" },
+        { table: "code", row: 0, field: "code" },
       ],
     });
   });

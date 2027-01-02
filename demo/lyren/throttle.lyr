@@ -5,7 +5,7 @@ let env.core.(
 let env.clock
 let env.ids.(
   alike, attempts, attempts_of, compare_instant, compare_round, copy_attempts,
-  copy_instant, copy_round, exhausted, instant, lapsed, next_round, one_less, one_more,
+  copy_instant, copy_round, exhausted, instant, next_round, one_less, one_more,
   room_left, room_under, round, round_of, standing_at, unexpired,
 )
 
