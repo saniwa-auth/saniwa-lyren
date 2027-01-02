@@ -25,7 +25,8 @@ This document explains the directory layout and how to run the checks. It also l
   - the declarations in `standards/` and the tables generated from them
 - `declarations/`: JSON Schemas, examples and test data of the IdP and client declarations. See [Client definitions](client-definitions.md)
 - `cli/`: the CLI `saniwa`, which checks client definitions
-- `cli/declarations/`: the library crate that reads and judges the declarations for the CLI
+- `cli/declarations/`: the library crate that reads and judges the declarations for the CLI and the server
+- `server/`: the library crate of the authorization server. No executable that you can start exists yet. See [Server design](server.md)
 - `scripts/`: scripts for the checks, the generation and the packages
 - `toolchain/`: pinned Lyren version with install and Docker scripts, and pinned Blood version with an install script
 - `docs/`: detailed documentation
@@ -204,9 +205,17 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 sh scripts/check-cli.sh
 ```
 
+## Checking the server
+
+`scripts/check-server.sh` runs Clippy and the tests of the library crate in `server/`. The script needs rustup and Cargo. The build of aws-lc-rs needs a C compiler.
+
+```sh
+sh scripts/check-server.sh
+```
+
 ## CI
 
-GitHub Actions runs the following fourteen jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following fifteen jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh`
@@ -222,6 +231,7 @@ GitHub Actions runs the following fourteen jobs on every pull request and every 
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 - `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
 - `cli`: installs Rust and runs `scripts/check-cli.sh`
+- `server`: installs Rust and runs `scripts/check-server.sh`
 
 `.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 

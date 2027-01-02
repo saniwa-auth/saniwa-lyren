@@ -43,11 +43,17 @@ pub struct ClientReport {
     pub findings: Vec<Finding>,
 }
 
+pub struct Declarations {
+    pub idp: IdpDeclaration,
+    pub clients: Vec<ClientDeclaration>,
+}
+
 pub struct Report {
     pub problems: Vec<Problem>,
     pub clients: Vec<ClientReport>,
-    // Absent if there is a problem, because the declarations are then incomplete.
+    // Both are absent if there is a problem, because the declarations are then incomplete.
     pub digests: Option<Digests>,
+    pub declarations: Option<Declarations>,
 }
 
 impl Report {
@@ -65,6 +71,7 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
     let mut problems = Vec::new();
     let (idp, idp_digest) = check_idp(idp, &mut problems).unzip();
     let mut client_digests = Vec::new();
+    let mut valid_clients = Vec::new();
     let mut reports = Vec::new();
     let mut first_files: BTreeMap<ClientId, &str> = BTreeMap::new();
     let mut secret_owners: BTreeMap<SecretRef, SecretOwner> = BTreeMap::new();
@@ -105,6 +112,7 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
                         verdict: verdict(&findings),
                         findings,
                     });
+                    valid_clients.push(client);
                 }
                 Err(rules::Disagreement) => problems.push(Problem {
                     file: source.file.clone(),
@@ -119,7 +127,10 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
     let digests = idp_digest
         .filter(|_| problems.is_empty())
         .map(|idp_digest| Digests::of(idp_digest, client_digests));
-    Report { problems, clients: reports, digests }
+    let declarations = idp
+        .filter(|_| problems.is_empty())
+        .map(|idp| Declarations { idp, clients: valid_clients });
+    Report { problems, clients: reports, digests, declarations }
 }
 
 struct SecretOwner<'a> {

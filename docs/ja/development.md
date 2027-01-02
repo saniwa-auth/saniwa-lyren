@@ -25,7 +25,8 @@
   - `standards/` の宣言と、そこから生成した対応表
 - `declarations/`: IdP とクライアントの宣言の JSON Schema・例・テストデータ。詳しくは [クライアントの定義](client-definitions.md) で説明します
 - `cli/`: クライアントの定義を検査する CLI `saniwa`
-- `cli/declarations/`: CLI のために宣言を読み込んで判定するライブラリ crate
+- `cli/declarations/`: CLI とサーバーのために宣言を読み込んで判定するライブラリ crate
+- `server/`: 認可サーバーのライブラリ crate。起動できる実行ファイルはまだない。詳しくは [サーバーの設計](server.md) で説明します
 - `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -204,9 +205,17 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 sh scripts/check-cli.sh
 ```
 
+## サーバーの検査
+
+`scripts/check-server.sh` は、`server/` のライブラリ crate の Clippy とテストを実行します。このスクリプトには rustup と Cargo が必要です。aws-lc-rs のビルドには C コンパイラーが必要です。
+
+```sh
+sh scripts/check-server.sh
+```
+
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の14個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の15個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` を実行
@@ -222,6 +231,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
 - `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
 - `cli`: Rust をインストールして `scripts/check-cli.sh` を実行
+- `server`: Rust をインストールして `scripts/check-server.sh` を実行
 
 `.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 

@@ -187,7 +187,7 @@ mod tests {
             field: None,
             message: "cannot read the file".to_owned(),
         };
-        let report = Report { problems: vec![problem], clients: Vec::new(), digests: None };
+        let report = Report { problems: vec![problem], clients: Vec::new(), digests: None, declarations: None };
         assert_eq!(exit_code(&report, false), 2);
     }
 
