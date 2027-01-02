@@ -117,6 +117,10 @@ let {pub} invalid_signout : ref language -> str :=
   | japanese -> "ログアウトの要求が正しくありません。"
   | english  -> "The sign-out request is not valid."
 
+let {pub} signout_again : ref language -> str :=
+  | japanese -> "ログアウトをやり直す"
+  | english  -> "Start the sign-out again"
+
 let {pub} refused_title : ref language -> str :=
   | japanese -> "リクエストの拒否"
   | english  -> "Request refused"

@@ -18,6 +18,7 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - `logoutRule`: judges a sign-out request and an answer to the confirmation page with the commands `request_logout` and `answer_logout`. It also determines the session to end and the sign-out to store
 - `issueNoted` and `applyNoted`: judge the issue of an authorization code and update the state, which includes the `nonce` of the code
 - `respond` and `applyResponse`: judge the exchange of a code, determine the claims of the ID Token and update the state. They also judge the revocation of a token when a client presents a used code again
+- `presenceAt`: judges whether the Cookie proves an ongoing session, to decide whether a refused answer to the confirmation page gets a link to `/logout`
 - `judgeBearer`: judges whether to accept an access token
 
 `loginRule` also determines the sessions to store or end and the binding of a code. A binding records the client, the user, the session and the sign-in time of a code.
@@ -50,7 +51,7 @@ The following processing is also hand-written:
 
 For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
@@ -102,6 +103,7 @@ The provider behaves as follows:
 - The confirmation page holds the number of the session that it shows in the hidden field `shown`.
 - If an answer confirms the sign-out but the session that the page showed differs from the recorded session, the provider ends no session and asks for confirmation again. The provider does the same if the Cookie proves an ongoing session other than the recorded one.
 - If the user cancels the sign-out, the provider does not send the user back to the client.
+- If the provider refuses an answer to the confirmation page, for example an expired one, it returns status 400. The page has a link to `/logout` only if the Cookie proves an ongoing session. Opening the link ends no session, because the provider asks for confirmation again. Without such a session, `/logout` would show that the sign-out is complete although no session ended.
 - If the number of a sign-out is in use, the provider returns status 500.
 
 ## Running the demo
@@ -257,6 +259,8 @@ Before a sign-out request to `/logout` or an answer to `/logout/confirm` is judg
 - Lyren refuses a request or an answer that repeats a parameter.
 - If a POST to `/logout` carries no session Cookie, Lyren redirects the browser to a GET of `/logout` with the same parameters.
 - For an answer, Lyren requires `request`, `binding`, `shown`, `decision` and the Cookie that `binding` names. Lyren also checks that `binding` matches `request`.
+
+For an answer that fails these checks, the first call of `decide` returns the session Cookie as `logout_refusal`. `app/provider/logout-flow.ts` reads the session, `app/provider/domain/logout.ts` calls `presenceAt`, and the second call of `decide` builds the error page.
 
 For a request or an answer that passes these checks, the first call of `decide` returns the facts as `logout` or `logout_answer`. The processing then takes the following steps in the same transaction:
 

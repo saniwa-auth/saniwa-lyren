@@ -69,6 +69,7 @@ let intent := (
   | choose        sign_in_form
   | leave         (option (list (string, string)), option string, bool)
   | confirm_leave signout_form
+  | refuse_leave  (option string)
   | answer        (string, string, string, consent_decision, option string)
   | exchange_code token_request
   | read_user     string
@@ -266,7 +267,7 @@ let leave_intent : ref request -> intent / alloc, fail oom :=
     | _     -> leave (submitted asked, session_in (ref asked.cookie), true)
 
 let stale_signout : ref request -> intent / alloc, fail oom :=
-  | asked -> settled (logout.unreadable_signout (accepted asked))
+  | asked -> refuse_leave (session_in (ref asked.cookie))
 
 let confirm_intent : ref request -> intent / alloc, fail oom :=
   | asked -> match form_of asked with
@@ -444,6 +445,7 @@ let planned : intent -> json / alloc, fail oom :=
       session  := held
     )
   ) -> logout.after_confirmation id browser held
+  | (refuse_leave held) -> logout.after_confirmation "" "" held
   | exchange_code (
     token_request (
       client       := _,
@@ -481,6 +483,7 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | (leave (pairs, cookie, posted)) issuer _ input ->
     logout.requested_leave (ref pairs) (ref cookie) posted issuer input
   | (confirm_leave given) _ _ input -> logout.answered_leave (ref given) input
+  | (refuse_leave held) _ _ input -> logout.refused_leave (ref held) input
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
   | (read_user _) _ _ input                -> user_info input
 
