@@ -11,7 +11,7 @@ fixture="$root/codegen/lyren/fixture"
 expected="$fixture/expected"
 src="$work/src"
 out="$work/out"
-all="export rust typescript json readback modules text lower lower-cases lower-unsupported shared"
+all="export rust typescript blood json readback modules text lower lower-cases lower-unsupported shared"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -227,6 +227,26 @@ check_typescript() {
   writes "$expected/fixture.ts.txt" "$src/main_typescript" "$expected/fixture.txt"
   writes "$root/generated/typescript/exchange.ts" "$src/main_typescript" "$expected/exchange.txt"
   refuses_as_entry typescript
+}
+
+check_blood() {
+  build main_blood
+  writes "$expected/fixture.blood" "$src/main_blood" "$expected/fixture.txt"
+  writes "$root/generated/blood/exchange.blood" "$src/main_blood" "$expected/exchange.txt"
+  refuses_as_entry blood
+
+  cases="$expected/blood"
+  count=0
+  while IFS="$(printf '\t')" read -r name result want; do
+    case $result in
+      ok) writes "$cases/$want" "$src/main_blood" "$cases/$name.txt" ;;
+      refused) refuses "$want" "$src/main_blood" "$cases/$name.txt" ;;
+      *) fail "unknown status $result" ;;
+    esac
+    count=$((count + 1))
+  done <"$cases/cases.tsv"
+  [ "$count" -gt 0 ] || fail "no case in $cases/cases.tsv"
+  echo "cases of Blood: $count"
 }
 
 check_json() {

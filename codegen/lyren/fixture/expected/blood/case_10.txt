@@ -1,0 +1,18 @@
+saniwa-program 1
+2
+type
+linear
+1
+linear_value
+none
+function
+pick
+1
+sum
+linear
+sum
+linear
+argument
+0
+0
+end

@@ -59,6 +59,7 @@ jobs:
           - export
           - rust
           - typescript
+          - blood
           - json
           - readback
           - modules

@@ -1,0 +1,453 @@
+let env.core.(
+  bool.(bool, decide_bool, false, true),
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32, u64),
+  option.(none, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.format.(allocated, layout, name_pool, width)
+let env.ids.(
+  binding_id_of, binding_number, constructor_name, constructor_view, copy_field_name,
+  copy_record_name, copy_sum_name, field_name, field_view, function_name, function_view, index_of,
+  record_name, sum_name, sum_view, time_number,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constructed, empty_table, expression,
+  field_read, matched, number_type, record_field, record_made, record_type, successor,
+  sum_definition, sum_type, table_read, table_type, time_literal, value_type,
+)
+let env.model.(constructor_in, copy_type, field_of, model, record_of, sum_of, table_of)
+let env.representation.(time_meaning)
+let env.rust_body.(context, local, named, scope, variable_name, variable_name_of)
+let env.rust_names.(
+  fails, is_copy, read_name, record_type_name, step, type_name, variable_of,
+)
+let env.walk.(pascal_name, some_expression)
+
+let {pub} variant_name : ref sum_name -> ref constructor_name -> string / alloc, fail oom :=
+  | type constructor -> (
+    let head := type_name type;
+    let tail := pascal_name (constructor_view constructor);
+    "${head}.${tail}"
+  )
+
+let operand := (
+  text : string,
+  placed : bool,
+  copy : bool,
+)
+
+let temporary : string -> bool -> operand :=
+  | text copy -> operand (text := text, placed := false, copy := copy,)
+
+let owned_text : ref operand -> string / alloc, fail oom :=
+  | made -> match made.placed && decide_bool (made.copy = false) with
+    | true  -> "${made.text}.clone()"
+    | false -> "${made.text}"
+
+let arranged : str -> ref (list string) -> str -> str -> str -> string / alloc, fail oom :=
+  | open items close padding indent ->
+    layout (step ()) true open items close padding indent
+
+let parameter_at : u32 -> ref {r} scope -> ref {r} named / fail codegen_error, alloc, fail oom :=
+  | index held -> match list.at index (ref held.parameters) with
+    | some found -> found
+    | none       -> fail (codegen_error_of "argument ${index} does not exist")
+
+let variable_text : ref variable_name -> string / alloc, fail oom :=
+  | (variable_name_of held) -> "${held}"
+
+let local_in : u32 -> ref {r} (list local) -> ref {r} local / fail codegen_error, alloc, fail oom :=
+  | binding nil -> fail (codegen_error_of "binding ${binding} is not in scope")
+  | binding (cons (head, rest)) -> match decide_bool (binding_number (ref head.binding) = binding) with
+    | true  -> head
+    | false -> local_in binding rest
+
+let field_type : ref expression -> ref context ->
+    value_type / diverge, fail codegen_error, alloc, fail oom :=
+  | (field_read (_, record, field)) around -> (
+    let definition := record_of record (ref around.model);
+    match field_of field definition with
+      | some found -> copy_type (ref found.type)
+      | none       -> fail (codegen_error_of "no field \"${field_view field}\"")
+  )
+  | (table_read (record, field, _, _)) around -> (
+    let found := table_of record field (ref around.model);
+    copy_type (ref found.value)
+  )
+  | _ _ -> fail (codegen_error_of "the expression has no declared type")
+
+let type_of : ref expression -> ref context -> ref scope ->
+    value_type / diverge, fail codegen_error, alloc, fail oom :=
+  | (argument_read index) _ held -> (
+    let found := parameter_at (index_of index) held;
+    copy_type (ref found.type)
+  )
+  | (bound_read binding) _ held -> (
+    let found := local_in (binding_number binding) (ref held.locals);
+    copy_type (ref found.type)
+  )
+  | (constructed (sum, _)) _ _        -> sum_type (copy_sum_name sum)
+  | (applied (sum, _, _)) _ _         -> sum_type (copy_sum_name sum)
+  | (matched (_, _, result, _)) _ _   -> copy_type result
+  | (called (_, _, result)) _ _       -> copy_type result
+  | (record_made (name, _)) _ _       -> record_type (copy_record_name name)
+  | (empty_table (record, field)) _ _ ->
+    table_type (copy_record_name record, copy_field_name field)
+  | (time_literal _) _ _              -> number_type time_meaning
+  | (successor _) _ _                 -> number_type time_meaning
+  | read around _                     -> field_type read around
+
+let {pub} block_of : ref expression -> ref context -> ref scope -> str -> name_pool ->
+    (string, list string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | (matched (target, sum, _, branches)) around held indent pool -> (
+    let (text, next, lines) :=
+      match_source target sum branches around held indent indent pool nil;
+    (text, lines, next)
+  )
+  | body around held indent pool -> (
+    let (made, next, lines) := operand_of body around held indent indent pool nil;
+    (owned_text (ref made), lines, next)
+  )
+
+let called_source : str -> ref (list string) -> str -> string / alloc, fail oom :=
+  | name items indent -> (
+    let open := "${name}(";
+    arranged (string.view open) items ")" "" indent
+  )
+
+let argument_item : ref expression -> ref context -> ref scope -> str -> str -> name_pool ->
+    list string -> (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | value around held indent level pool lines -> (
+    let inner := "${indent}${step ()}";
+    let (made, next, after) :=
+      operand_of value around held (string.view inner) level pool lines;
+    ("${made.text}", next, after)
+  )
+
+let argument_items : list string -> ref (list expression) -> ref context -> ref scope -> str ->
+    str -> name_pool -> list string ->
+    (list string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ _ _ _ pool lines -> (list.reverse made, pool, lines)
+  | made (cons (head, rest)) around held indent level pool lines -> (
+    let (text, next, after) := argument_item head around held indent level pool lines;
+    argument_items (cons (text, made)) rest around held indent level next after
+  )
+
+let call_source : str -> ref (list expression) -> ref context -> ref scope -> str -> str ->
+    name_pool -> list string ->
+    (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | name values around held indent level pool lines -> (
+    let (items, next, after) :=
+      argument_items nil values around held indent level pool lines;
+    (called_source name (ref items) indent, next, after)
+  )
+
+let failing_source : ref expression -> ref context -> ref scope -> str -> str -> name_pool ->
+    list string -> (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | (successor argument) around held indent level pool lines -> (
+    let (text, next, after) := argument_item argument around held indent level pool lines;
+    let items := cons (text, nil);
+    (called_source "next_time" (ref items) indent, next, after)
+  )
+  | (called (callee, arguments, _)) around held indent level pool lines ->
+    call_source (function_view callee) arguments around held indent level pool lines
+  | _ _ _ _ _ _ _ -> fail (codegen_error_of "the expression cannot fail")
+
+let operand_of : ref expression -> ref context -> ref scope -> str -> str -> name_pool ->
+    list string -> (operand, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | value around held indent level pool lines -> (
+    let type := type_of value around held;
+    let copy := is_copy (ref type) (ref around.model);
+    match fails (ref around.fallible) value with
+      | false -> shaped_operand copy value around held indent level pool lines
+      | true  -> (
+        let (text, next, after) := failing_source value around held indent level pool lines;
+        (temporary "${text}?" copy, next, after)
+      )
+  )
+
+let shaped_operand : bool -> ref expression -> ref context -> ref scope -> str -> str ->
+    name_pool -> list string ->
+    (operand, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | copy (argument_read index) _ held _ _ pool lines -> (
+    let found := parameter_at (index_of index) held;
+    let text := variable_text (ref found.name);
+    let made := operand (text := text, placed := true, copy := copy,);
+    (made, pool, lines)
+  )
+  | copy (bound_read binding) _ held _ _ pool lines -> (
+    let found := local_in (binding_number binding) (ref held.locals);
+    let text := variable_text (ref found.name);
+    let made := operand (text := text, placed := true, copy := copy,);
+    (made, pool, lines)
+  )
+  | copy (constructed (sum, constructor)) _ _ _ _ pool lines ->
+    (temporary (variant_name sum constructor) copy, pool, lines)
+  | copy (applied (sum, constructor, argument)) around held indent level pool lines -> (
+    let name := variant_name sum constructor;
+    let inner := "${indent}${step ()}";
+    let (made, next, after) :=
+      operand_of argument around held (string.view inner) level pool lines;
+    let items := cons (owned_text (ref made), nil);
+    let text := called_source (string.view name) (ref items) indent;
+    (temporary text copy, next, after)
+  )
+  | copy (record_made (name, values)) around held indent level pool lines ->
+    record_operand copy name values around held indent level pool lines
+  | copy (called (callee, arguments, _)) around held indent level pool lines -> (
+    let (text, next, after) :=
+      call_source (function_view callee) arguments around held indent level pool lines;
+    (temporary text copy, next, after)
+  )
+  | copy (field_read (target, _, field)) around held indent level pool lines -> (
+    let (made, next, after) := operand_of target around held indent level pool lines;
+    let text := "${made.text}.${field_view field}";
+    (operand (text := text, placed := true, copy := copy,), next, after)
+  )
+  | copy (table_read (record, field, table, key)) around held indent level pool lines ->
+    read_operand copy record field table key around held indent level pool lines
+  | copy (empty_table _) _ _ _ _ pool lines ->
+    (temporary "${"Map.new()"}" copy, pool, lines)
+  | copy (time_literal time) _ _ _ _ pool lines ->
+    (temporary (time_source (time_number time)) copy, pool, lines)
+  | _ (successor _) _ _ _ _ _ _ ->
+    fail (codegen_error_of "the next time is always computed by a function")
+  | copy (matched (target, sum, result, branches)) around held _ level pool lines -> (
+    let base := variable_of result;
+    let (name, taken) := allocated (string.view base) pool;
+    let (text, next, after) :=
+      match_source target sum branches around held level level taken lines;
+    let line := "${level}let ${name} = ${text}";
+    (temporary name copy, next, cons (line, after))
+  )
+
+let time_source : u64 -> string / fail codegen_error, alloc, fail oom :=
+  | value -> match value ≤ 9007199254740991 with
+    | true  -> "Time.new(${value})"
+    | false -> fail (codegen_error_of "${value} is not a time")
+
+let read_operand : bool -> ref record_name -> ref field_name -> ref expression ->
+    ref expression -> ref context -> ref scope -> str -> str -> name_pool -> list string ->
+    (operand, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | copy record field table key around held indent level pool lines -> (
+    let found := table_of record field (ref around.model);
+    let name := read_name (ref found.record) (ref found.field);
+    let (first, middle, between) := argument_item table around held indent level pool lines;
+    let (second, next, after) := argument_item key around held indent level middle between;
+    let items := cons (first, cons (second, nil));
+    let text := called_source (string.view name) (ref items) indent;
+    (temporary text copy, next, after)
+  )
+
+let record_operand : bool -> ref record_name -> ref (list expression) -> ref context ->
+    ref scope -> str -> str -> name_pool -> list string ->
+    (operand, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | copy name values around held indent level pool lines -> (
+    let definition := record_of name (ref around.model);
+    let names := property_names nil (ref definition.fields);
+    let (items, next, after) :=
+      record_items nil values names around held indent level pool lines;
+    let head := record_type_name name;
+    let open := "${head} {";
+    let text := arranged (string.view open) (ref items) "}" " " indent;
+    (temporary text copy, next, after)
+  )
+
+let initialized : str -> ref operand -> string / alloc, fail oom :=
+  | property made -> (
+    let text := owned_text made;
+    match text.equal (string.view text) property with
+      | true  -> "${property}"
+      | false -> "${property}: ${text}"
+  )
+
+let property_names : list string -> ref (list record_field) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> property_names (cons ("${field_view (ref head.name)}", made)) rest
+
+let next_name : list string -> (string, list string) / alloc, fail oom :=
+  | nil                 -> ("${""}", nil)
+  | (cons (head, rest)) -> (head, rest)
+
+let record_item : string -> ref expression -> ref context -> ref scope -> str -> str ->
+    name_pool -> list string ->
+    (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | property value around held indent level pool lines -> (
+    let inner := "${indent}${step ()}";
+    let (made, next, after) :=
+      operand_of value around held (string.view inner) level pool lines;
+    (initialized (string.view property) (ref made), next, after)
+  )
+
+let record_items : list string -> ref (list expression) -> list string -> ref context ->
+    ref scope -> str -> str -> name_pool -> list string ->
+    (list string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ _ _ _ _ pool lines -> (list.reverse made, pool, lines)
+  | made (cons (head, rest)) names around held indent level pool lines -> (
+    let (property, others) := next_name names;
+    let (item, next, after) :=
+      record_item property head around held indent level pool lines;
+    record_items (cons (item, made)) rest others around held indent level next after
+  )
+
+let subject_source : ref expression -> ref context -> ref scope -> str -> str -> name_pool ->
+    list string -> (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | target around held indent level pool lines -> (
+    let (made, next, after) := operand_of target around held indent level pool lines;
+    match made.placed || decide_bool (named_apart target = false) with
+      | true  -> ("${made.text}", next, after)
+      | false -> (
+        let type := type_of target around held;
+        let base := variable_of (ref type);
+        let (name, taken) := allocated (string.view base) next;
+        let line := "${level}let ${name} = ${made.text}";
+        ("${name}", taken, cons (line, after))
+      )
+  )
+
+let named_apart : ref expression -> bool :=
+  | (matched _)     -> false
+  | (constructed _) -> false
+  | _               -> true
+
+let reads_local : u32 -> ref expression -> bool :=
+  | wanted (bound_read binding) -> decide_bool (binding_number binding = wanted)
+  | _ _ -> false
+
+let copy_locals : list local -> ref (list local) -> list local / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := local (
+      binding := binding_id_of (binding_number (ref head.binding)),
+      name := variable_name_of (variable_text (ref head.name)),
+      type := copy_type (ref head.type),
+    );
+    copy_locals (cons (next, made)) rest
+  )
+
+let copy_parameters : list named -> ref (list named) -> list named / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := named (
+      name := variable_name_of (variable_text (ref head.name)),
+      type := copy_type (ref head.type),
+    );
+    copy_parameters (cons (next, made)) rest
+  )
+
+let widened : ref scope -> local -> scope / alloc, fail oom :=
+  | held added -> scope (
+    parameters := copy_parameters nil (ref held.parameters),
+    locals := cons (added, copy_locals nil (ref held.locals)),
+  )
+
+let arm_text : ref string -> string -> ref (list string) -> str ->
+    string / alloc, fail oom :=
+  | pattern value lines indent -> match lines with
+    | nil -> (
+      let arm := "${indent}${pattern} => ${value},";
+      match text.has "\n" (string.view arm) || str.len (string.view arm) ≤ width with
+        | true  -> arm
+        | false -> nested_arm pattern value nil indent
+    )
+    | _ -> nested_arm pattern value (forward nil lines) indent
+
+let forward : list string -> ref (list string) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> forward (cons ("${head}", made)) rest
+
+let nested_arm : ref string -> string -> list string -> str -> string / alloc, fail oom :=
+  | pattern value before indent -> (
+    let last := "${indent}${value}";
+    let all := list.reverse (cons (last, list.reverse before));
+    let joined := text.join "\n" (ref all);
+    let gap := "\n${step ()}";
+    let nested := text.replace "\n" (string.view gap) (string.view joined);
+    "${indent}${pattern} => {\n${step ()}${nested}\n${indent}},"
+  )
+
+let arm_block : ref string -> ref expression -> ref context -> ref scope -> str -> name_pool ->
+    (string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | pattern body around held indent pool -> (
+    let (value, lines, next) := block_of body around held indent pool;
+    (arm_text pattern value (ref lines) indent, next)
+  )
+
+let arm_source : ref sum_definition -> ref branch -> ref context -> ref scope -> str ->
+    name_pool -> (string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | matched_sum taken around held indent pool ->
+    match constructor_in (ref taken.constructor) (ref matched_sum.constructors) with
+      | none -> (
+        let name := constructor_view (ref taken.constructor);
+        let message := "\"${name}\" is not a constructor of \"${sum_view (ref matched_sum.name)}\"";
+        fail (codegen_error_of message)
+      )
+      | some found -> (
+        let name := pascal_name (constructor_view (ref taken.constructor));
+        let pattern := ".${name}";
+        match ref found.argument with
+          | none -> arm_block (ref pattern) (ref taken.body) around held indent pool
+          | some argument -> carried_arm pattern argument taken around held indent pool
+      )
+
+let carried_arm : string -> ref value_type -> ref branch -> ref context -> ref scope -> str ->
+    name_pool -> (string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | head argument taken around held indent pool -> match ref taken.binding with
+    | none -> ignored_arm head taken around held indent pool
+    | some binding -> (
+      let number := binding_number binding;
+      match some_expression (reads_local number) (ref taken.body) with
+        | false -> ignored_arm head taken around held indent pool
+        | true  -> (
+          let base := variable_of argument;
+          let (name, next) := allocated (string.view base) pool;
+          let pattern := "${head}(${name})";
+          let added := local (
+            binding := binding_id_of number,
+            name := variable_name_of name,
+            type := copy_type argument,
+          );
+          let inner := widened held added;
+          arm_block (ref pattern) (ref taken.body) around (ref inner) indent next
+        )
+    )
+
+let ignored_arm : string -> ref branch -> ref context -> ref scope -> str -> name_pool ->
+    (string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | head taken around held indent pool -> (
+    let pattern := "${head}(_)";
+    arm_block (ref pattern) (ref taken.body) around held indent pool
+  )
+
+let arms : list string -> ref sum_definition -> ref (list branch) -> ref context -> ref scope ->
+    str -> name_pool ->
+    (list string, name_pool) / alloc, diverge, fail oom, fail codegen_error :=
+  | made _ nil _ _ _ pool -> (made, pool)
+  | made matched_sum (cons (head, rest)) around held indent pool -> (
+    let (arm, next) := arm_source matched_sum head around held indent pool;
+    arms (cons (arm, made)) matched_sum rest around held indent next
+  )
+
+let match_source : ref expression -> ref sum_name -> ref (list branch) -> ref context ->
+    ref scope -> str -> str -> name_pool -> list string ->
+    (string, name_pool, list string) / alloc, diverge, fail oom, fail codegen_error :=
+  | target sum branches around held indent level pool lines -> (
+    let matched_sum := sum_of sum (ref around.model);
+    let (subject, next, after) :=
+      subject_source target around held indent level pool lines;
+    let inner := "${indent}${step ()}";
+    let head := cons ("match ${subject} {", nil);
+    let (made, last) :=
+      arms head matched_sum branches around held (string.view inner) next;
+    let all := list.reverse (cons ("${indent}}", made));
+    (text.join "\n" (ref all), last, after)
+  )
