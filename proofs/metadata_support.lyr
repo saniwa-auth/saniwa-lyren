@@ -1,0 +1,150 @@
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.metadata.(
+  basic_accepted, basic_and_none_methods, basic_method_only, basic_refused, basic_support,
+  metadata_document, metadata_of, metadata_published, metadata_reply, none_method_only,
+  public_client_support, public_clients_accepted, public_clients_refused, published_methods,
+)
+
+let {pub} method_inclusion : type 0 := (
+  | method_included
+  | method_left_out
+)
+
+let {pub} basic_inclusion : published_methods -> method_inclusion :=
+  | m ->
+    elim (| (m0 : published_methods) -> method_inclusion) method_included method_left_out
+      method_included m
+
+let {pub} none_inclusion : published_methods -> method_inclusion :=
+  | m ->
+    elim (| (m0 : published_methods) -> method_inclusion) method_left_out method_included
+      method_included m
+
+let {pub} reply_inclusion :
+  (published_methods -> method_inclusion) -> metadata_reply -> method_inclusion :=
+  | includes r ->
+    elim (| (r0 : metadata_reply) -> method_inclusion) method_left_out (
+      | (d : metadata_document) -> includes d.authentication_methods
+    ) r
+
+let basic_from_left_out : method_left_out = method_included -> basic_refused = basic_accepted :=
+  opaque
+    | q ->
+      cong (
+        | (x : method_inclusion) ->
+          elim (| (y : method_inclusion) -> basic_support) basic_accepted basic_refused x
+      ) q
+
+let public_from_left_out :
+  method_left_out = method_included -> public_clients_refused = public_clients_accepted :=
+  opaque
+    | q ->
+      cong (
+        | (x : method_inclusion) ->
+          elim (| (y : method_inclusion) -> public_client_support) public_clients_accepted
+            public_clients_refused x
+      ) q
+
+let basic_of_reply :
+  forall (b : basic_support) (p : public_client_support) ->
+    reply_inclusion basic_inclusion (metadata_of b p) = method_included -> b = basic_accepted :=
+  opaque
+    | b p ->
+      elim (
+        | (x : basic_support) ->
+          reply_inclusion basic_inclusion (metadata_of x p) = method_included -> x = basic_accepted
+      ) (| q -> refl) (
+        elim (
+          | (y : public_client_support) ->
+            reply_inclusion basic_inclusion (metadata_of basic_refused y) = method_included ->
+              basic_refused = basic_accepted
+        ) (| q -> basic_from_left_out q) (| q -> basic_from_left_out q) p
+      ) b
+
+let public_of_reply :
+  forall (b : basic_support) (p : public_client_support) ->
+    reply_inclusion none_inclusion (metadata_of b p) = method_included ->
+      p = public_clients_accepted :=
+  opaque
+    | b p ->
+      elim (
+        | (y : public_client_support) ->
+          reply_inclusion none_inclusion (metadata_of b y) = method_included ->
+            y = public_clients_accepted
+      ) (| q -> refl) (
+        elim (
+          | (x : basic_support) ->
+            reply_inclusion none_inclusion (metadata_of x public_clients_refused) = method_included ->
+              public_clients_refused = public_clients_accepted
+        ) (| q -> public_from_left_out q) (| q -> public_from_left_out q) b
+      ) p
+
+let reply_of_accepted_basic :
+  forall (p : public_client_support) ->
+    reply_inclusion basic_inclusion (metadata_of basic_accepted p) = method_included :=
+  opaque
+    | p ->
+      elim (
+        | (y : public_client_support) ->
+          reply_inclusion basic_inclusion (metadata_of basic_accepted y) = method_included
+      ) refl refl p
+
+let reply_of_accepted_public :
+  forall (b : basic_support) ->
+    reply_inclusion none_inclusion (metadata_of b public_clients_accepted) = method_included :=
+  opaque
+    | b ->
+      elim (
+        | (x : basic_support) ->
+          reply_inclusion none_inclusion (metadata_of x public_clients_accepted) = method_included
+      ) refl refl b
+
+let {pub} published_basic_is_accepted :
+  forall (b : basic_support) (p : public_client_support) (d : metadata_document) ->
+    metadata_of b p = metadata_published d ->
+      basic_inclusion d.authentication_methods = method_included -> b = basic_accepted :=
+  opaque
+    | b p d published included ->
+      basic_of_reply b p (
+        trans (cong (reply_inclusion basic_inclusion) published) included
+      )
+
+let {pub} accepted_basic_is_published :
+  forall (b : basic_support) (p : public_client_support) (d : metadata_document) ->
+    metadata_of b p = metadata_published d -> b = basic_accepted ->
+      basic_inclusion d.authentication_methods = method_included :=
+  opaque
+    | b p d published accepted ->
+      trans (symm (cong (reply_inclusion basic_inclusion) published)) (
+        trans (
+          cong (
+            | (x : basic_support) -> reply_inclusion basic_inclusion (metadata_of x p)
+          ) accepted
+        ) (reply_of_accepted_basic p)
+      )
+
+let {pub} published_none_is_accepted :
+  forall (b : basic_support) (p : public_client_support) (d : metadata_document) ->
+    metadata_of b p = metadata_published d ->
+      none_inclusion d.authentication_methods = method_included -> p = public_clients_accepted :=
+  opaque
+    | b p d published included ->
+      public_of_reply b p (
+        trans (cong (reply_inclusion none_inclusion) published) included
+      )
+
+let {pub} accepted_public_is_published :
+  forall (b : basic_support) (p : public_client_support) (d : metadata_document) ->
+    metadata_of b p = metadata_published d -> p = public_clients_accepted ->
+      none_inclusion d.authentication_methods = method_included :=
+  opaque
+    | b p d published accepted ->
+      trans (symm (cong (reply_inclusion none_inclusion) published)) (
+        trans (
+          cong (
+            | (y : public_client_support) -> reply_inclusion none_inclusion (metadata_of b y)
+          ) accepted
+        ) (reply_of_accepted_public b)
+      )

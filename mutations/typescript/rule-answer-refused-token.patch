@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -7372,7 +7372,7 @@
+ ): UserinfoReply => {
+   switch (bearer.kind) {
+     case "bearer_refused":
+-      return { kind: "userinfo_refused" };
++      return { kind: "userinfo_claims", value: "id-9" as UserId };
+     case "bearer_user": {
+       const user = bearer.value;
+       return { kind: "userinfo_claims", value: user };

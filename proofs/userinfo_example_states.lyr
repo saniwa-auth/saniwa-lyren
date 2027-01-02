@@ -1,0 +1,138 @@
+let env.core.num.(nat)
+let env.maps.(put)
+let env.model.(
+  accepted, active, code_exchanged, grant, happened, initial, pass_time, token_of, unused, used,
+  verdict,
+)
+let env.redemption.(
+  authenticated, confidential, no_redirect_uri, oauth_2_1, verifier_matches, with_challenge,
+)
+let env.access.(access_state, initial_access, terms_of)
+let env.session.(
+  closes_nothing, consented, session_limits, session_record, session_running, session_stored,
+  session_unproven, start_session,
+)
+let env.prompts.(anyone)
+let env.login.(
+  awaiting_consent, awaiting_user, bound_to, code_unbound, initial_login, login_command,
+  login_effect, login_of, login_record, login_state, login_stored, none_opened, opened_as,
+  password_of, sign_in,
+)
+let env.logout.(initial_logout)
+let env.identity.(identity_request, identity_state, initial_identity, issued_response, no_nonce)
+let env.userinfo_operations.(run_login, run_plain, userinfo_operation, userinfo_state)
+
+let {pub} limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let {pub} granted : grant := (
+  client := 1, expires_at := 5, version := oauth_2_1, challenge := with_challenge,
+  kind := confidential
+)
+
+let {pub} identity_before : identity_state := (
+  current := (
+    clock := 3, codes := put initial.codes 4 (unused granted), tokens := initial.tokens
+  ),
+  nonces := initial_identity.nonces
+)
+
+let {pub} signed : session_record := (
+  user := 5, signed_in_at := 2, idle_until := 23, expires_at := 42,
+  consents := | (c : nat) -> consented
+)
+
+let {pub} visited : login_record := (
+  browser := 9, client := 1, expires_at := 14, expected := anyone, opened := none_opened,
+  progress := awaiting_user
+)
+
+let {pub} joined : login_record := (
+  browser := 9, client := 1, expires_at := 14, expected := anyone, opened := opened_as 6,
+  progress := awaiting_consent (user := 6, at := 4)
+)
+
+// Not login_examples.agreed, because the checker exceeds its capacity on a state that apply_login builds.
+let {pub} login_before : login_state := (
+  sessions := put initial_login.sessions 2 (session_running signed),
+  logins := put initial_login.logins 2 (login_of visited),
+  bindings := put initial_login.bindings 4 (
+    bound_to (client := 1, user := 5, session := 2, signed_in_at := 2)
+  )
+)
+
+let {pub} example_before : userinfo_state := (
+  identity := identity_before,
+  logout := (login := login_before, logouts := initial_logout.logouts)
+)
+
+let {pub} example_request : identity_request := (
+  presentation := (
+    code := 4, client := 1, token := 3, authentication := authenticated,
+    redirect := no_redirect_uri, verifier := verifier_matches
+  ),
+  expires_at := 6,
+  longest := 4
+)
+
+let {pub} example_response : issued_response := (
+  verdict := (
+    reply := accepted,
+    outcome := happened (code_exchanged (code := 4, granted := granted, token := 3))
+  ),
+  claims := (
+    subject := 5, audience := 1, nonce := no_nonce, issued_at := 3, expires_at := 6,
+    authenticated_at := 2, session := 2
+  )
+)
+
+let {pub} example_access : access_state := (
+  terms := put initial_access.terms 3 (terms_of (token := 3, session := 2, expires_at := 8)),
+  sessions := initial_access.sessions
+)
+
+let {pub} join : login_command :=
+  sign_in (
+    login := 2, browser := 9, password := password_of 6, session := 8, proof := session_unproven,
+    candidate := 6, spare := 7
+  )
+
+let {pub} example_pass : userinfo_operation := run_plain (command := pass_time, nonce := no_nonce)
+
+let {pub} example_join : userinfo_operation := run_login (limits := limits, command := join)
+
+let {pub} joining_effect : login_effect := (
+  session := session_stored (session := 6, record := start_session 4 limits 6),
+  first := closes_nothing,
+  second := closes_nothing,
+  login := login_stored (login := 2, record := joined),
+  binding := code_unbound
+)
+
+// The states are written out, because the checker exceeds its capacity when one step is nested in the next.
+let {pub} identity_exchanged : identity_state := (
+  current := (
+    clock := 3,
+    codes := put (put initial.codes 4 (unused granted)) 4 (used (granted := granted, token := 3)),
+    tokens := put initial.tokens 3 (token_of (code := 4, client := 1, status := active))
+  ),
+  nonces := initial_identity.nonces
+)
+
+let {pub} identity_passed : identity_state := (
+  current := (
+    clock := 4, codes := identity_exchanged.current.codes,
+    tokens := identity_exchanged.current.tokens
+  ),
+  nonces := initial_identity.nonces
+)
+
+let {pub} example_state : identity_state -> login_state -> userinfo_state :=
+  | i b -> (identity := i, logout := (login := b, logouts := initial_logout.logouts))
+
+let {pub} login_joined : login_state := (
+  sessions := put login_before.sessions 6 (session_running (start_session 4 limits 6)),
+  logins := put login_before.logins 2 (login_of joined),
+  bindings := login_before.bindings
+)
+
+let {pub} example_last : userinfo_state := example_state identity_passed login_joined

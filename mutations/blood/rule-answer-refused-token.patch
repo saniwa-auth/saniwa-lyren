@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -6281,7 +6281,7 @@
+ 
+ pub fn userinfo_of(bearer: Bearer) -> UserinfoReply {
+     match bearer {
+-        .BearerRefused => UserinfoReply.UserinfoRefused,
++        .BearerRefused => UserinfoReply.UserinfoClaims(UserId { text: "id-9" }),
+         .BearerUser(user) => UserinfoReply.UserinfoClaims(user.clone()),
+     }
+ }

@@ -120,6 +120,24 @@ attempts_rule_examples.*: Part of the limit on sign-in attempts of this project.
 attempts_rules.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_steps.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_windows.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+metadata.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+metadata_support.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+metadata_rejections.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+metadata_clients.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+metadata_examples.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+userinfo.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_answers.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_exchanges.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_operations.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_records.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_bound.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_steps.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_subjects.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_example_exchange.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_example_join.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_examples.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_history.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_history_examples.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
 sequences.*: Lemmas for the model of browsers in docs/threat-model.md.
 browser_requests.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
 browser_ended.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.

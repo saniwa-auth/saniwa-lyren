@@ -1,0 +1,20 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(state)
+let env.access.(access_state)
+let env.login.(login_state)
+let env.ownership.(bearer, judge_bearer)
+
+// OpenID Connect Core section 5.3.2: the response must contain sub, so the claims carry the number of the user.
+let {pub} userinfo_reply : type 0 := (
+  | userinfo_refused
+  | userinfo_claims nat
+)
+
+let {pub} userinfo_of : bearer -> userinfo_reply :=
+  | x ->
+    elim (| (y : bearer) -> userinfo_reply) userinfo_refused (| (u : nat) -> userinfo_claims u) x
+
+let {pub} answer_userinfo : state -> access_state -> login_state -> nat -> userinfo_reply :=
+  | w a b t -> userinfo_of (judge_bearer w a b t)

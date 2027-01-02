@@ -1,0 +1,69 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(issued_token, token_of, token_status)
+let env.overwrite.(record_of, same_record, status_in)
+let env.login.(bound_to, code_binding)
+let env.logout.(logout_state)
+let env.identity.(identity_state)
+let env.userinfo_operations.(userinfo_state, with_identity, with_logout)
+
+// The status is left open, because a replay of the code revokes the token.
+let {pub} token_record : nat -> nat -> code_binding -> userinfo_state -> type 0 :=
+  | t c k s -> (
+    client : nat,
+    status : token_status,
+    recorded : s.identity.current.tokens t = token_of (code := c, client := client, status := status),
+    bound : s.logout.login.bindings c = bound_to k
+  )
+
+// A constructor, because the checker exceeds its capacity when it compares two states under a plain definition.
+let {pub} token_bound : nat -> nat -> code_binding -> userinfo_state -> type 0 :=
+  | t c k s -> (
+    | token_bound_of (token_record t c k s)
+  )
+
+let {pub} token_bound_record :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) -> token_bound t c k s ->
+    token_record t c k s :=
+  opaque
+    | t c k s h ->
+      elim (| (g : token_bound t c k s) -> token_record t c k s) (
+        | (x : token_record t c k s) -> x
+      ) h
+
+// The new parts are variables, because the checker exceeds its capacity when it meets the rules here.
+let {pub} identity_change_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (i : identity_state) ->
+    (forall (r : issued_token) -> same_record (s.identity.current.tokens t) r ->
+      same_record (i.current.tokens t) r) ->
+    token_bound t c k s -> token_bound t c k (with_identity s i) :=
+  opaque
+    | t c k s i keeps held ->
+      token_bound_of (
+        client := (token_bound_record t c k s held).client,
+        status := status_in (i.current.tokens t),
+        recorded := keeps (
+          code := c, client := (token_bound_record t c k s held).client,
+          status := (token_bound_record t c k s held).status
+        ) (
+          record_of (s.identity.current.tokens t) (
+            code := c, client := (token_bound_record t c k s held).client,
+            status := (token_bound_record t c k s held).status
+          ) (token_bound_record t c k s held).recorded
+        ),
+        bound := (token_bound_record t c k s held).bound
+      )
+
+let {pub} logout_change_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (o : logout_state) ->
+    (s.logout.login.bindings c = bound_to k -> o.login.bindings c = bound_to k) ->
+    token_bound t c k s -> token_bound t c k (with_logout s o) :=
+  opaque
+    | t c k s o keeps held ->
+      token_bound_of (
+        client := (token_bound_record t c k s held).client,
+        status := (token_bound_record t c k s held).status,
+        recorded := (token_bound_record t c k s held).recorded,
+        bound := keeps (token_bound_record t c k s held).bound
+      )

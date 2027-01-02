@@ -1,0 +1,10 @@
+--- a/spec/metadata.lyr
++++ b/spec/metadata.lyr
+@@ -130,6 +130,6 @@
+         metadata_published (document_of none_method_only)
+       ) (
+         // An omitted list means client_secret_basic by default, so a server that accepts no method must not publish metadata.
+-        metadata_rejected
++        metadata_published (document_of none_method_only)
+       ) p
+     ) b

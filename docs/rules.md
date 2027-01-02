@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, the claims of ID Tokens, sessions, sign-in, consent, sign-out and the limit on sign-in attempts. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, the claims of ID Tokens, sessions, sign-in, consent, sign-out and the limit on sign-in attempts. It also describes how the rules judge client registrations and the redirect of an authorization request. The document also describes how the rules decide the claims of a UserInfo response and the capabilities that the Discovery metadata publishes. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -19,13 +19,15 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/prompts.lyr`](../spec/prompts.lyr): the [decision for a request](#decision-for-a-request)
 - [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
 - [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
+- [`spec/userinfo.lyr`](../spec/userinfo.lyr): the function `answer_userinfo`, which decides the claims of a [UserInfo](#userinfo) response
 - [`spec/departure.lyr`](../spec/departure.lyr): the function `choose_departure` for the [destination after sign-out](#destination-after-sign-out)
 - [`spec/logout.lyr`](../spec/logout.lyr): the function `logout_rule` for [sign-out](#sign-out)
 - [`spec/attempts.lyr`](../spec/attempts.lyr): the function `attempt_rule` for the [limit on sign-in attempts](#limit-on-sign-in-attempts), which has its own state
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client`, `judge_uri` and `judge_post_logout_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
+- [`spec/metadata.lyr`](../spec/metadata.lyr): the function `metadata_of`, which decides the capabilities that the [Discovery](#discovery) metadata publishes. `rule` does not call it
 
-The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr`, `spec/logout.lyr` and `spec/attempts.lyr`. The libraries do not make these rules public.
+The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/userinfo.lyr`, `spec/departure.lyr`, `spec/logout.lyr`, `spec/attempts.lyr` and `spec/metadata.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 
@@ -429,6 +431,24 @@ A user may sign in again with the Cookie of their session. Within the deadlines 
 
 `grant_access` takes an `access_state`, so the host passes it the result of `access_view` for the session of the grant.
 
+## UserInfo
+
+[`spec/userinfo.lyr`](../spec/userinfo.lyr) decides the claims of a UserInfo response. The function `answer_userinfo` takes the state of `rule`, an `access_state`, the state of sign-in and a token number. The function does not change any of these states.
+
+The function returns one of two replies:
+
+- `userinfo_claims`: the claims of the user. The function returns this reply only if [`judge_bearer`](#users-of-codes-and-tokens) accepts the access token. The reply holds the number of the user that `judge_bearer` returns.
+- `userinfo_refused`: `judge_bearer` refuses the access token.
+
+The only claim is `sub`, which section 5.3.2 of OpenID Connect Core requires in the response. The state of the rules records neither the scope nor the attributes of a user. The rules therefore do not return the claims of the scopes `profile`, `email`, `address` and `phone`.
+
+### Responsibilities of the host for UserInfo
+
+- The host must return the user in `userinfo_claims` as `sub`.
+- The host must convert the number of this user to `sub` in the same way as the `subject` of an [ID Token](#id-tokens).
+- For `userinfo_refused`, the host must respond with the error `invalid_token` of RFC 6750.
+- The host must use `answer_userinfo` only for an access token that was granted the scope `openid`. The rules do not record the scope, so `answer_userinfo` also returns the user for a token without `openid`. For such a token, the host must return the error `insufficient_scope`. Section 3.1 of RFC 6750 defines this error and recommends the status code 403.
+
 ## Sign-out
 
 The rules for sign-out judge a logout request, ask the user to confirm the sign-out and end a session. [`spec/departure.lyr`](../spec/departure.lyr) defines the function `choose_departure`, which decides whether the rules accept a request and where the user goes afterwards. [`spec/logout.lyr`](../spec/logout.lyr) defines the function `logout_rule`, which handles a logout request and the answer on the confirmation page.
@@ -787,3 +807,46 @@ For a registered client, the rules judge `redirect_uri` as follows:
 - The host must not pass a client that was refused at registration as `known_client_id`.
 - The host must judge every URI with `judge_uri` at registration. `check_request` does not check the scheme again, so it returns `may_redirect` for any URI that equals a registered URI.
 - If a client that is registered with `pkce_required` sends an authorization request without `code_challenge`, the host must reject the request and must not issue a code. The issuance rules do not receive the registered policy. `check_issue` allows a confidential OAuth 2.0 client to get a code without PKCE if the request has a `nonce`.
+
+## Discovery
+
+[`spec/metadata.lyr`](../spec/metadata.lyr) decides the capabilities that the server metadata of Discovery publishes. The function `metadata_of` takes two inputs:
+
+- `basic_support`: whether the server accepts `client_secret_basic`. The values are `basic_accepted` and `basic_refused`.
+- `public_client_support`: whether the server accepts the authentication method `none`. The values are `public_clients_accepted` and `public_clients_refused`.
+
+### Published values
+
+The function returns `metadata_published` with a document, or `metadata_rejected`. The document holds these values:
+
+- the accepted authentication methods: `basic_method_only`, `none_method_only` or `basic_and_none_methods`
+- the scope `openid`
+- the `response_type` `code`
+- the `response_mode` `query`
+- the `grant_type` `authorization_code`
+- the subject type `public`
+- the signature algorithm `RS256`
+- the PKCE method `S256`
+- the names of eight claims of an ID Token: `iss`, `sub`, `aud`, `exp`, `iat`, `auth_time`, `nonce` and `sid`
+- no support for the parameters `request`, `request_uri` and `claims`
+
+The document always states the grant type, the response mode and the missing support for `request_uri`. The defaults of these members claim more than the rules support:
+
+- The default of `grant_types_supported` includes `implicit`.
+- The default of `response_modes_supported` includes `fragment`.
+- The default of `request_uri_parameter_supported` is `true`.
+
+### Rejected configuration
+
+The function returns `metadata_rejected` when the server accepts neither `client_secret_basic` nor `none`. Section 4.2 of OpenID Connect Discovery 1.0 and section 3.2 of RFC 8414 require the omission of an array with zero elements. An omitted `token_endpoint_auth_methods_supported` means that the server supports `client_secret_basic`. The function therefore returns no document when it has no method to list. The function does not handle other methods. See [Limitations](limitations.md) for servers that authenticate clients with a key.
+
+### Issuer
+
+The document of the rules has no `issuer`. The rules for ID Tokens do not decide `iss`. If the rules returned an input `issuer` unchanged, that would not prove that it equals the `iss` of an ID Token.
+
+### Responsibilities of the host for Discovery
+
+- The host must use one configuration value for both `issuer` and `iss`.
+- The host builds the URLs, writes the JSON and sends the HTTP response.
+- The host converts the names of the constructors into the values that the standards define.
+- The host publishes the members that the rules do not return, such as the URLs of the endpoints and `ui_locales_supported`, according to its implementation.

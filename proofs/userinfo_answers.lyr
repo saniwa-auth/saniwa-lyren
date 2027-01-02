@@ -1,0 +1,135 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(issued_token, state, token_of, token_slot)
+let env.access.(access_reply, access_state, judge_access, terms_of, terms_slot, token_terms)
+let env.session.(match_number, number_match)
+let env.login.(binding_slot, bound_to, code_binding, login_state)
+let env.ownership.(
+  access_view, backing, backing_of, bearer, bearer_backed, bearer_binding, bearer_checked,
+  bearer_refused, bearer_session, bearer_terms, bearer_token, bearer_user, judge_bearer,
+  judge_recorded,
+)
+let env.userinfo.(answer_userinfo, userinfo_claims, userinfo_of, userinfo_reply)
+let env.reachable.(absurd, one_not_zero)
+
+let claim_rank : userinfo_reply -> nat :=
+  | r -> elim (| (y : userinfo_reply) -> nat) 0 (| (u : nat) -> 1) r
+
+let claimed : nat -> userinfo_reply -> nat :=
+  | d r -> elim (| (y : userinfo_reply) -> nat) d (| (u : nat) -> u) r
+
+let bearer_rank : bearer -> nat :=
+  | x -> elim (| (y : bearer) -> nat) 0 (| (u : nat) -> 1) x
+
+let named : nat -> bearer -> nat :=
+  | d x -> elim (| (y : bearer) -> nat) d (| (u : nat) -> u) x
+
+let refused_names_nobody :
+  forall (a : type 0) (u : nat) -> bearer_refused = bearer_user u -> a :=
+  opaque
+    | a u q -> absurd a (one_not_zero (symm (cong bearer_rank q)))
+
+let claims_bearer :
+  forall (x : bearer) (u : nat) -> userinfo_of x = userinfo_claims u -> x = bearer_user u :=
+  opaque
+    | x u ->
+      elim (| (y : bearer) -> userinfo_of y = userinfo_claims u -> y = bearer_user u) (
+        | (q : userinfo_of bearer_refused = userinfo_claims u) ->
+          absurd (bearer_refused = bearer_user u) (one_not_zero (symm (cong claim_rank q)))
+      ) (
+        | (n : nat) (q : userinfo_of (bearer_user n) = userinfo_claims u) ->
+          cong (| (m : nat) -> bearer_user m) (cong (claimed n) q)
+      ) x
+
+let backed_user :
+  forall (held : backing) (v u : nat) -> bearer_backed held v = bearer_user u -> u = v :=
+  opaque
+    | held v u ->
+      elim (| (y : backing) -> bearer_backed y v = bearer_user u -> u = v) (
+        | (q : bearer_user v = bearer_user u) -> symm (cong (named v) q)
+      ) (refused_names_nobody (u = v) u) held
+
+let session_user :
+  forall (m : number_match) (x : bearer) (u : nat) ->
+    bearer_session m x = bearer_user u -> x = bearer_user u :=
+  opaque
+    | m x u ->
+      elim (| (y : number_match) -> bearer_session y x = bearer_user u -> x = bearer_user u) (
+        | (q : x = bearer_user u) -> q
+      ) (refused_names_nobody (x = bearer_user u) u) m
+
+let terms_user :
+  forall (x : terms_slot) (k : code_binding) (held : backing) (u : nat) ->
+    bearer_terms x k held = bearer_user u -> u = k.user :=
+  opaque
+    | x k held u ->
+      elim (| (y : terms_slot) -> bearer_terms y k held = bearer_user u -> u = k.user) (
+        refused_names_nobody (u = k.user) u
+      ) (
+        | (g : token_terms) ->
+          (| (q : bearer_session (match_number g.session k.session) (bearer_backed held k.user) =
+              bearer_user u) ->
+            backed_user held k.user u (
+              session_user (match_number g.session k.session) (bearer_backed held k.user) u q
+            ))
+      ) x
+
+let bound_token :
+  forall (w : state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding)
+    (x : terms_slot) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k ->
+    bearer_token (w.tokens t) x b = bearer_terms x k (backing_of b r.client (bound_to k)) :=
+  opaque
+    | w b t r k x issued bound ->
+      trans (cong (| (v : token_slot) -> bearer_token v x b) issued) (
+        cong (| (y : binding_slot) -> bearer_binding y x (backing_of b r.client y)) bound
+      )
+
+let checked_user :
+  forall (a : access_reply) (x : bearer) (u : nat) ->
+    bearer_checked a x = bearer_user u -> x = bearer_user u :=
+  opaque
+    | a x u ->
+      elim (| (y : access_reply) -> bearer_checked y x = bearer_user u -> x = bearer_user u) (
+        | (q : x = bearer_user u) -> q
+      ) (refused_names_nobody (x = bearer_user u) u) a
+
+let recorded_user :
+  forall (x : terms_slot) (w : state) (a : access_state) (b : login_state) (t : nat)
+    (r : issued_token) (k : code_binding) (u : nat) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k ->
+    judge_recorded x w a b t = bearer_user u -> u = k.user :=
+  opaque
+    | x w a b t r k u issued bound ->
+      elim (| (y : terms_slot) -> judge_recorded y w a b t = bearer_user u -> u = k.user) (
+        refused_names_nobody (u = k.user) u
+      ) (
+        | (g : token_terms) ->
+          (| (q : bearer_checked (judge_access w (access_view a b g.session) t) (
+              bearer_token (w.tokens t) (terms_of g) b
+            ) = bearer_user u) ->
+            terms_user (terms_of g) k (backing_of b r.client (bound_to k)) u (
+              trans (symm (bound_token w b t r k (terms_of g) issued bound)) (
+                checked_user (judge_access w (access_view a b g.session) t) (
+                  bearer_token (w.tokens t) (terms_of g) b
+                ) u q
+              )
+            ))
+      ) x
+
+let {pub} claims_come_from_bearer :
+  forall (w : state) (a : access_state) (b : login_state) (t u : nat) ->
+    answer_userinfo w a b t = userinfo_claims u -> judge_bearer w a b t = bearer_user u :=
+  opaque
+    | w a b t u p -> claims_bearer (judge_bearer w a b t) u p
+
+let {pub} claims_name_bound_user :
+  forall (w : state) (a : access_state) (b : login_state) (t u : nat) (r : issued_token)
+    (k : code_binding) ->
+    answer_userinfo w a b t = userinfo_claims u -> w.tokens t = token_of r ->
+    b.bindings r.code = bound_to k -> u = k.user :=
+  opaque
+    | w a b t u r k p issued bound ->
+      recorded_user (a.terms t) w a b t r k u issued bound (claims_come_from_bearer w a b t u p)

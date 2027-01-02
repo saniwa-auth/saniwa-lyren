@@ -1,0 +1,18 @@
+let env.core.proof.(refl)
+let env.redemption.(confidential, oauth_2_1, public)
+let env.registration.(
+  client_secret, judge_client, no_client_authentication, nothing_found, pkce_required,
+  some_redirect_uris, web_application,
+)
+
+let {pub} basic_method_has_accepted_client :
+  judge_client (
+    kind := confidential, application := web_application, version := oauth_2_1,
+    pkce := pkce_required, method := client_secret, redirects := some_redirect_uris
+  ) = nothing_found := opaque refl
+
+let {pub} none_method_has_accepted_client :
+  judge_client (
+    kind := public, application := web_application, version := oauth_2_1, pkce := pkce_required,
+    method := no_client_authentication, redirects := some_redirect_uris
+  ) = nothing_found := opaque refl
