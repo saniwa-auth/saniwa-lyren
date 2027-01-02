@@ -11,7 +11,7 @@ fixture="$root/codegen/lyren/fixture"
 expected="$fixture/expected"
 src="$work/src"
 out="$work/out"
-all="export rust typescript json readback modules text lower shared"
+all="export rust typescript json readback modules text lower lower-cases lower-unsupported shared"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -372,46 +372,144 @@ check_text() {
   refuses 'cannot read none.txt: there is no such file' "$src/text_rewrite" none.txt
 }
 
-# lower.lyr has no entry of its own, so what it lowers goes through the intermediate format.
+# fixture/lower_expected.mjs records these cases from the tests of the TypeScript lowering.
+lowering="$expected/lower"
+
+input_file() {
+  if [ -f "$data/$1" ]; then
+    echo "$data/$1"
+  else
+    echo "$lowering/$1"
+  fi
+}
+
+# edited FILE [LINE FROM TO]...: leaves the result in $work/case.exp
+edited() {
+  cp "$(input_file "$1")" "$work/case.exp"
+  shift
+  while [ "$#" -gt 0 ]; do
+    replace_line "$work/case.exp" "$1" "$2" "$3"
+    mv "$work/broken.exp" "$work/case.exp"
+    shift 3
+  done
+}
+
+# gives STATUS EXPECTED PROGRAM ARGS...
+gives() {
+  result=$1
+  want=$2
+  shift 2
+  case $result in
+    ok) writes "$expected/$want" "$@" ;;
+    refused) refuses "$want" "$@" ;;
+    *) fail "unknown status $result" ;;
+  esac
+}
+
+# each_row TABLE: calls $row_of with the tab separated fields of each row
+each_row() {
+  table="$lowering/$1"
+  count=0
+  while IFS= read -r row; do
+    set -f
+    IFS=$(printf '\t')
+    set -- $row
+    unset IFS
+    set +f
+    echo "case: $1"
+    "$row_of" "$@"
+    count=$((count + 1))
+  done <"$table"
+  [ "$count" -gt 0 ] || fail "no case in $table"
+  echo "cases in $(basename "$table"): $count"
+}
+
+# NAME EXPORT - STATUS EXPECTED [LINE FROM TO]...
+standalone_row() {
+  source=$2
+  status_wanted=$4
+  wanted=$5
+  shift 5
+  edited "$source" "$@"
+  gives "$status_wanted" "$wanted" "$src/main_lower" "$work/case.exp"
+}
+
+# NAME EXPORT BASE STATUS EXPECTED PREFIX SUFFIX [LINE FROM TO]...
+represented_row() {
+  name=$1
+  source=$2
+  base=$(input_file "$3")
+  status_wanted=$4
+  wanted=$5
+  {
+    head -n "$6" "$lowering/representation.txt"
+    cat "$lowering/representation/$name.txt"
+    tail -n "$7" "$lowering/representation.txt"
+  } >"$work/representation.txt"
+  shift 7
+  writes "$work/representation.txt" "$src/lower_represented" "$name"
+  edited "$source" "$@"
+  gives "$status_wanted" "$wanted" "$src/lower_represented" "$name" "$work/case.exp" "$base"
+}
+
 check_lower() {
-  build lower_function_check
-  build main_rust
-  lowered="$src/lower_function_check"
+  build main_lower
+  build main_json
+  writes "$expected/exchange.txt" "$src/main_lower" "$data/exchange.exp" "$data/standard.exp"
+  echo "lowered: exchange.exp with standard.exp"
 
-  awk '
-    /^#\[must_use\]$/ { attribute = $0; next }
-    /^pub fn check_redirect\($/ { inside = 1; print attribute }
-    inside { print }
-    inside && /^\}$/ { exit }
-  ' "$root/generated/rust/src/exchange.rs" >"$work/committed.rs"
-  [ -s "$work/committed.rs" ] || fail "check_redirect is not in generated/rust/src/exchange.rs"
+  mkdir "$work/issue"
+  cp "$root"/spec/*.lyr "$work/issue/"
+  (cd "$work/issue" && lyr check --dependent --export issue.exp issue.lyr)
+  for made in "redemption $data/redemption.exp" "issue $work/issue/issue.exp"; do
+    name=${made%% *}
+    "$src/main_lower" "${made#* }" >"$work/$name.txt" || fail "main_lower refuses $name.exp"
+    writes "$root/generated/program/$name.json" "$src/main_json" "$work/$name.txt"
+    echo "lowered: $name.exp"
+  done
 
-  # generated_from EXPORT OUTPUT
-  generated_from() {
-    "$lowered" check_redirect "$1" >"$work/lowered.txt"
-    "$src/main_rust" "$work/lowered.txt" >"$work/whole.rs"
-    awk '
-      /^#\[must_use\]$/ { attribute = $0; next }
-      /^pub fn check_redirect\($/ { inside = 1; print attribute }
-      inside { print }
-      inside && /^\}$/ { exit }
-    ' "$work/whole.rs" >"$2"
-  }
-  generated_from "$data/exchange.exp" "$work/generated.rs"
-  cmp "$work/committed.rs" "$work/generated.rs" || fail "check_redirect differs from exchange.rs"
+  refuses 'usage: lyren-lower EXPORT [BASE]' "$src/main_lower"
 
-  replace_line "$data/exchange.exp" 3567 \
-    "elim_sum 3559 1 3506 3561 3 3514 3515 3565" "elim_sum 3559 1 3506 3561 3 3515 3514 3565"
-  generated_from "$work/broken.exp" "$work/swapped.rs"
-  sed -e 's/SameRedirectUri => RedirectCheck::RedirectAllowed/SameRedirectUri => RedirectCheck::RedirectMismatch/' \
-    -e 's/DifferentRedirectUri => RedirectCheck::RedirectMismatch/DifferentRedirectUri => RedirectCheck::RedirectAllowed/' \
-    "$work/committed.rs" >"$work/expected.rs"
-  cmp "$work/expected.rs" "$work/swapped.rs" || fail "the body does not follow the methods of the export"
+  row_of=standalone_row
+  each_row alone.tsv
+  each_row cases.tsv
+}
 
-  refuses '"check_redirect" is declared but is not a function or constant in the export' \
-    "$lowered" check_redirect "$data/standard.exp"
-  refuses '"check_client" is not supported until the calls that Lyren inlined are restored' \
-    "$lowered" check_client "$data/exchange.exp"
+check_lower_cases() {
+  build lower_represented
+  row_of=represented_row
+  each_row represented.tsv
+}
+
+check_lower_unsupported() {
+  build main_modules
+  build lower_example
+  count=0
+  for source in "$root"/codegen/unsupported/*.lyr; do
+    [ -f "$source" ] || continue
+    name=$(basename "$source" .lyr)
+    dir="$work/unsupported-$name"
+    wanted=$(sed -n '1s|^// expect: ||p' "$source")
+    [ -n "$wanted" ] || fail "$name: the first line has no expectation"
+    mkdir "$dir" "$dir/spec" "$dir/work"
+    cp "$root"/spec/*.lyr "$source" "$dir/spec/"
+    writes /dev/null "$src/main_modules" "$dir/spec" "$dir/work"
+    for module in representation_fields representation_base; do
+      (cd "$dir/work" && lyr check --dependent --export "$module.exp" "$module.lyr")
+    done
+
+    status=0
+    "$src/lower_example" "$dir/spec" "$dir/work" "$name" \
+      >"$work/stdout" 2>"$work/stderr" || status=$?
+    [ "$status" -eq 1 ] || fail "$name: status $status"
+    [ ! -s "$work/stdout" ] || fail "$name: output on stdout"
+    grep -qF -- "$wanted" "$work/stderr" ||
+      fail "$name: refused for another reason: $(cat "$work/stderr")"
+    echo "rejected: $name: $(cat "$work/stderr")"
+    count=$((count + 1))
+  done
+  [ "$count" -gt 0 ] || fail "no unsupported example"
+  echo "unsupported examples: $count"
 }
 
 check_shared() {
@@ -438,7 +536,7 @@ cp "$root"/codegen/lyren/*.lyr "$fixture"/*.lyr "$src/"
 for part in "$@"; do
   echo "== $part"
   rm -rf "$out"
-  "check_$part"
+  "check_$(echo "$part" | tr - _)"
 done
 
 echo "OK"
