@@ -4,7 +4,7 @@ English | [日本語](ja/server.md)
 
 ## Overview
 
-**The server does not exist. This document is a design proposal, and the project has implemented none of the behavior that the document describes.**
+**No server that you can start exists yet. This document is a design proposal.** The `server/` directory contains only the parsing of settings, the judgement from the declarations of whether the server may start, the checks of the secrets and RSA keys that a caller passes in, and the responses for the JWKS and health monitoring. The project has not implemented authorization, sign-in, the token endpoint, UserInfo, Discovery or storage.
 
 The goal is a standalone server that an operator starts. The server is both an authorization server and an OpenID Provider. [Libraries](libraries.md) covers the libraries that you embed in an application.
 
@@ -32,7 +32,7 @@ The server provides the following endpoints. The paths are the same as in the [d
 - `/logout`
 - `/logout/confirm`
 
-The server also provides an administration endpoint that returns the digests of the declarations, and an endpoint for health monitoring.
+The server also provides an administration endpoint that returns the digests of the declarations, and `GET /healthz` for health monitoring.
 
 The first version supports the following features:
 
@@ -68,9 +68,15 @@ The generated rules exist in both Rust and TypeScript, and both languages provid
 
 The project writes the server in Rust. The supported runtime is x86_64 Linux. The server stores its state in PostgreSQL.
 
-The CLI parses and judges the declarations in Rust. The check in [`cli/src/check.rs`](../cli/src/check.rs) takes bytes and returns a result, and the check is separate from reading and writing files. The server and the CLI can therefore use the same code. A server in TypeScript would need a second implementation of the check, or the server would have to call the CLI in another process. The only server in TypeScript is the [demo](demo.md). The demo depends on Cloudflare Workers and Durable Objects, and the judgements and writes of the demo assume synchronous transactions. PostgreSQL lets several processes share state.
+The CLI parses and judges the declarations in Rust. The check in [`cli/declarations/src/check.rs`](../cli/declarations/src/check.rs) takes bytes and returns a result, and the check is separate from reading and writing files. The server and the CLI can therefore use the same code. A server in TypeScript would need a second implementation of the check, or the server would have to call the CLI in another process. The only server in TypeScript is the [demo](demo.md). The demo depends on Cloudflare Workers and Durable Objects, and the judgements and writes of the demo assume synchronous transactions. PostgreSQL lets several processes share state.
 
-The project cannot reuse the TypeScript code of the demo that restores rows. The project also cannot reuse the screens and the HTTP processing of the demo that are written in Lyren. The project writes these parts again. The CLI is currently a crate with only a binary target, so the project must move the judgement into a library crate. The Rust code of the repository has no dependency for HTTP, signing or TLS, so the project adds these dependencies. The server does not run on Cloudflare.
+The project cannot reuse the TypeScript code of the demo that restores rows. The project also cannot reuse the screens and the HTTP processing of the demo that are written in Lyren. The project writes these parts again. The project has moved the check of the declarations into the library crate in `cli/declarations/`, and the server uses this crate. The server adds dependencies for HTTP and signing, and a later pull request adds the dependency for TLS. The server does not run on Cloudflare.
+
+### Libraries for HTTP and signing
+
+The server needs a library for HTTP and a library for signing. The server uses hyper and hyper-util for HTTP, and aws-lc-rs for signing and for the SHA-256 of the key IDs.
+
+The `serve` function of axum does not let the caller set a time limit for reading headers. As of January 2027, ring has had no release for about 22 months. The rsa crate does not check the length of a private key. The cost of this decision is that the build of the server needs a C compiler.
 
 ### Storage plugin
 
@@ -146,7 +152,7 @@ A response shows only the declarations of the one process that answered, so the 
 
 The server needs client secrets and a signing key. The declarations, the logs and the digests must not expose the values of secrets.
 
-The operator places secrets as files, and the server reads the files at startup. A client secret is in a file with the same name as the name in `client_secret_refs`. The client secrets are in their own directory. The signing keys and the secrets of the server itself are in another directory, so a declaration cannot refer to them. Declarations, logs, digests and error messages do not contain the values of secrets. The database holds only SHA-256 digests of authorization codes, access tokens and every secret value that a browser presents. These values include the ones that identify a session, a sign-in in progress and a sign-out in progress. The digests replace the values, so a person who reads the database cannot present them to the server. If a client secret is shorter than 32 characters, the server does not start. The length check does not prove that a secret is hard to guess, so the operator generates secrets from random values.
+The operator places secrets as files, and the server reads the files at startup. A client secret is in a file with the same name as the name in `client_secret_refs`. The client secrets are in their own directory. The signing keys and the secrets of the server itself are in another directory, so a declaration cannot refer to them. Neither directory can contain the other, and the setting of these directories cannot contain `..`. Declarations, logs, digests and error messages do not contain the values of secrets. The database holds only SHA-256 digests of authorization codes, access tokens and every secret value that a browser presents. These values include the ones that identify a session, a sign-in in progress and a sign-out in progress. The digests replace the values, so a person who reads the database cannot present them to the server. If a client secret is shorter than 32 characters, or if two names have the same value, the server does not start. The length check does not prove that a secret is hard to guess, so the operator generates secrets from random values.
 
 While a client has two reference names, the server accepts both secrets. To rotate a client secret, the operator adds the new reference and deploys, switches the client to the new secret, and then removes the old reference and deploys.
 
@@ -219,23 +225,24 @@ Each item is one pull request.
 2. Move the reading of directories and the parsing and judging of declarations from the CLI into a library crate. The behavior does not change.
 3. Refuse two references with the same name in `client_secret_refs` across the declarations, and refuse an issuer with a path.
 4. Add the expiry members to the IdP declaration, and add the computation of digests and their output in the CLI.
-5. Add the startup of the server: settings, the check of declarations, the reading of secrets and keys, discovery, JWKS and health monitoring.
-6. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
-7. Add authorization requests and sign-in, the password check service and the limit on attempts.
-8. Add consent and the issue of codes.
-9. Add the token endpoint, client authentication and ID tokens.
-10. Add `/userinfo` and sign-out.
-11. Add the administration endpoint and the command of the CLI that shows differences.
-12. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
+5. Add the parts of the startup of the server other than the reading of files and the executable: settings, the check of declarations, the checks of secrets and keys, JWKS and health monitoring.
+6. Add the reading of the settings file and of the files of secrets and keys, and the executable. The server resolves symbolic links and refuses to start if the directory of the client secrets and the directory of the server overlap.
+7. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
+8. Add authorization requests and sign-in, the password check service and the limit on attempts.
+9. Add consent and the issue of codes.
+10. Add the token endpoint, client authentication, ID tokens and Discovery. OpenID Connect Discovery 1.0 requires `authorization_endpoint` and `token_endpoint`, and the server does not have both endpoints before this pull request.
+11. Add `/userinfo` and sign-out.
+12. Add the administration endpoint and the command of the CLI that shows differences.
+13. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
 
 Until the last of these pull requests is complete, the documentation does not state that the server is usable in production.
 
 ## Open points
 
 - The interval for deleting expired rows and the component that starts the deletion are open. The pull request that adds the deletion of expired rows measures the number of rows and decides both.
-- The libraries for HTTP, signing and TLS are open. The pull request that adds the startup of the server compares their maintenance and the number of their dependencies, and decides.
+- The libraries for TLS and PostgreSQL are open. The pull request that uses each library adds the library.
 - The distribution format, such as a container image, and its signing are open. The project decides them before it releases the first version.
-- Unconfirmed: the server does not exist yet, so the project has not measured how often `SERIALIZABLE` retries happen under a real load.
+- Unconfirmed: no server that you can start exists yet, so the project has not measured how often `SERIALIZABLE` retries happen under a real load.
 
 ## Sources
 
