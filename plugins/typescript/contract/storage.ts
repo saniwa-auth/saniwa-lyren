@@ -56,6 +56,18 @@ export const ReplayRecord = {
   of: (code: AuthorizationCode, token: TokenId): ReplayRecord => ({ code, token }),
 } as const;
 
+export type ExchangeWrite<Spent> = Readonly<{ token: TokenId; spent: Spent }>;
+
+export const ExchangeWrite = {
+  of: <Spent>(token: TokenId, spent: Spent): ExchangeWrite<Spent> => ({ token, spent }),
+} as const;
+
+export type RevocationWrite = Readonly<{ token: TokenId }>;
+
+export const RevocationWrite = {
+  of: (token: TokenId): RevocationWrite => ({ token }),
+} as const;
+
 export type Storage<Granted, Spent> = Readonly<{
   /** Saves the code only if it is not registered. */
   issue: (record: IssueRecord<Granted>) => Promise<Result<Issued, StorageError>>;
@@ -74,9 +86,13 @@ export type TransactionStorage<Granted, Spent> = Readonly<{
   revoke: (record: ReplayRecord) => Result<Revocation, TransactionError>;
 }>;
 
+/** Returns "serialization" only if nothing was written. A commit with an unknown result is "connection_lost". */
+export type Classify = (thrown: unknown) => StorageError | undefined;
+
 export const separately = <Granted, Spent>(
   transaction: <Value>(run: () => Value) => Value,
   storage: TransactionStorage<Granted, Spent>,
+  classify: Classify,
 ): Storage<Granted, Spent> => {
   const alone = async <Value>(
     operation: () => Result<Value, TransactionError>,
@@ -94,8 +110,10 @@ export const separately = <Granted, Spent>(
       });
     } catch (thrown) {
       const rollback = rollbacks.find((candidate) => candidate === thrown);
-      if (rollback === undefined) throw thrown;
-      return err(rollback.error);
+      if (rollback !== undefined) return err(rollback.error);
+      const error = classify(thrown);
+      if (error === undefined) throw thrown;
+      return err(error);
     }
   };
   return {

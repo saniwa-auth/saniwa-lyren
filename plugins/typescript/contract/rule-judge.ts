@@ -14,7 +14,7 @@ import {
   type TokenId,
   type TokenSlot,
 } from "./rules.ts";
-import { ExchangeRecord, IssueRecord, type Found } from "./storage.ts";
+import { ExchangeWrite, RevocationWrite, type Found } from "./storage.ts";
 
 export type Refusal = Exclude<Reply, "accepted">;
 
@@ -59,12 +59,8 @@ const Ruled = {
 const refusalOf = (reply: Reply): Refusal | undefined => (reply === "accepted" ? undefined : reply);
 
 export const judgeIssue =
-  <Granted, Spent>(
-    now: Time,
-    issuance: Issuance,
-    binding: Binding<Granted, Spent>,
-  ): IssueJudge<Granted, Spent, Refusal> =>
-  (found) => {
+  <Granted, Spent>(now: Time, binding: Binding<Granted, Spent>): IssueJudge<Issuance, Granted, Spent, Refusal> =>
+  (issuance, found) => {
     const state = Ruled.state(now, issuance.code, Ruled.codeState(found, binding), undefined);
     const { reply, outcome } = rule(state, { kind: "issue_code", value: issuance });
     const refusal = refusalOf(reply);
@@ -73,16 +69,12 @@ export const judgeIssue =
     }
     const event = outcome.value;
     if (event.kind !== "code_issued" || refusal !== undefined) return Judgement.unexpected();
-    return Judgement.write(IssueRecord.of(event.value.code, binding.granted(event.value)));
+    return Judgement.write(binding.granted(event.value));
   };
 
 export const judgeExchange =
-  <Granted, Spent>(
-    now: Time,
-    presentation: Presentation,
-    binding: Binding<Granted, Spent>,
-  ): ExchangeJudge<Granted, Spent, Refusal> =>
-  (found, mark) => {
+  <Granted, Spent>(now: Time, binding: Binding<Granted, Spent>): ExchangeJudge<Presentation, Granted, Spent, Refusal> =>
+  (presentation, found, mark) => {
     const taken = mark === "taken" ? presentation : undefined;
     const state = Ruled.state(now, presentation.code, Ruled.codeState(found, binding), taken);
     const { reply, outcome } = rule(state, { kind: "exchange_code", value: presentation });
@@ -93,8 +85,10 @@ export const judgeExchange =
     const event = outcome.value;
     if (event.kind === "code_exchanged" && refusal === undefined && found.kind === "unused") {
       const { code, token } = event.value;
-      return Judgement.write(ExchangeRecord.of(code, token, binding.spent(code, found.value, token)));
+      return Judgement.write(ExchangeWrite.of(token, binding.spent(code, found.value, token)));
     }
-    if (event.kind === "replay_detected" && refusal !== undefined) return Judgement.revoke(event.value, refusal);
+    if (event.kind === "replay_detected" && refusal !== undefined) {
+      return Judgement.revoke(RevocationWrite.of(event.value.token), refusal);
+    }
     return Judgement.unexpected();
   };

@@ -263,12 +263,19 @@ The host retries storage operations up to five times in total per request. After
 - The host retries `find` and `revoke` after a lost connection.
 - The host does not retry `issue` or `exchange` after a lost connection, because the result of the write is unknown.
 
-When the generated rules detect a replay of a code, the host does not return a refusal until the revocation of the token succeeds.
-
 The contract has two forms of storage:
 
 - `Storage`: the operations are asynchronous.
 - `TransactionStorage`: the operations run inside a synchronous transaction of the caller. If an operation returns an error, the caller must roll back the transaction.
+
+When the generated rules detect a replay of a code, the host revokes the token. The result that the host returns depends on the form of storage:
+
+- `Storage`: the host returns the result `revoked`, which is a refusal with a revocation, only after the revocation succeeds.
+- `TransactionStorage`: when the host returns, the transaction of the caller has not yet committed the revocation. The host therefore returns the result `revocation_to_commit`, which differs in kind from the ordinary refusal `refused`. The refusal is in the field `refusalAfterCommit`, so the type check rejects code that reads it as an ordinary refusal. The caller must commit the transaction before the caller answers with the refusal. If the caller rolls back the transaction, the rollback cancels the revocation and the token stays valid.
+
+The host uses only a code that the content of an issue or an exchange contains. The decision function returns no code, and the host attaches the code to the record. The decision function therefore cannot create a record for a different code.
+
+The function `separately` runs each operation of a `TransactionStorage` in one transaction. `separately` requires an argument that is a function to convert a database exception into a `StorageError`. The conversion function must return `serialization` only if the transaction wrote nothing. The conversion function must return `connection_lost` if the result of the commit is unknown. If the conversion function cannot convert an exception, the caller of `separately` receives the exception unchanged.
 
 ### Comparison with the Rust contract
 
@@ -295,7 +302,9 @@ To run the conformance tests, pass to `conform` a function that opens a connecti
 - concurrent exchanges
 - a replay during an exchange
 - the boundary of the expiry time, and reading again through another connection
-- identifiers with NUL, with non-ASCII text and with 5000 characters
+- identifiers of codes and of tokens with NUL, with non-ASCII text and with 5000 characters
+
+The conformance tests can compare attributes that consist of primitives, plain objects, arrays and typed arrays. The conformance tests report any other value, such as a `Date`, a `Map` or a `Set`, as a violation.
 
 The tests of this repository confirm that the conformance tests detect the broken implementations in `plugins/typescript/contract/testing/broken.ts`.
 
@@ -318,6 +327,8 @@ The TypeScript contract has the following limits:
 - The tests do not use identifiers that contain an unpaired surrogate. A plugin that converts identifiers to UTF-8 for storage can store different identifiers as the same value.
 - The conformance tests do not test a process or a database that stops in the middle of an operation.
 - The tests do not detect a malicious plugin.
+- The conformance tests do not test the conversion function that the caller passes to `separately`.
+- The conformance tests do not test that the caller commits the transaction after the result `revocation_to_commit`.
 - No check connects the Lyren model to the TypeScript contract.
 
 ## Limitations

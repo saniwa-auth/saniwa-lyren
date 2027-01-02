@@ -2,15 +2,17 @@ import { DatabaseSync } from "node:sqlite";
 
 import { Cause } from "../brand.ts";
 import { TokenSeen, type Subject } from "../conformance.ts";
-import { err, ok } from "../result.ts";
-import { clientId, type AuthorizationCode, type Grant, type Spent } from "../rules.ts";
+import { err, ok, type Result } from "../result.ts";
+import { clientId, type AuthorizationCode, type Grant, type Spent, type TokenId } from "../rules.ts";
 import { Found, separately, StorageError, type TransactionStorage } from "../storage.ts";
 import { memoryBinding } from "./memory.ts";
 
 const SCHEMA = `
-  CREATE TABLE codes (code TEXT PRIMARY KEY, granted TEXT NOT NULL, spent TEXT);
-  CREATE TABLE tokens (token TEXT PRIMARY KEY, code TEXT NOT NULL, client TEXT NOT NULL, revoked INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, granted TEXT NOT NULL, spent TEXT);
+  CREATE TABLE IF NOT EXISTS tokens (token TEXT PRIMARY KEY, code TEXT NOT NULL, client TEXT NOT NULL, revoked INTEGER NOT NULL);
 `;
+
+const SQLITE_BUSY = 5;
 
 const decoded = <Value>(column: unknown): Value => JSON.parse(String(column));
 
@@ -52,8 +54,13 @@ const transactionStorage = (database: DatabaseSync): TransactionStorage<Grant, S
   };
 };
 
-export const transactionMemorySubject = (): Subject<Grant, Spent> => {
-  const database = new DatabaseSync(":memory:");
+export const classifySqlite = (thrown: unknown): StorageError | undefined =>
+  thrown instanceof Error && "errcode" in thrown && thrown.errcode === SQLITE_BUSY
+    ? StorageError.serialization()
+    : undefined;
+
+export const transactionMemory = (path = ":memory:") => {
+  const database = new DatabaseSync(path);
   database.exec(SCHEMA);
   const transaction = <Value>(run: () => Value): Value => {
     database.exec("BEGIN IMMEDIATE");
@@ -66,17 +73,23 @@ export const transactionMemorySubject = (): Subject<Grant, Spent> => {
       throw thrown;
     }
   };
+  const token = (id: TokenId): Result<TokenSeen, StorageError> => {
+    const row = database.prepare("SELECT client, revoked FROM tokens WHERE token = ?").get(id);
+    if (row === undefined) return ok(TokenSeen.noToken());
+    if (row["revoked"] !== 0) return ok(TokenSeen.revoked());
+    const client = clientId(String(row["client"]));
+    if (client.kind === "rejected") return err(StorageError.failed(Cause("a stored client is empty")));
+    return ok(TokenSeen.active(client.value));
+  };
+  return { database, transaction, storage: transactionStorage(database), token };
+};
+
+export const transactionMemorySubject = (): Subject<Grant, Spent> => {
+  const { transaction, storage, token } = transactionMemory();
   return {
     connect: async () => ({
-      storage: separately(transaction, transactionStorage(database)),
-      token: async (id) => {
-        const row = database.prepare("SELECT client, revoked FROM tokens WHERE token = ?").get(id);
-        if (row === undefined) return ok(TokenSeen.noToken());
-        if (row["revoked"] !== 0) return ok(TokenSeen.revoked());
-        const client = clientId(String(row["client"]));
-        if (client.kind === "rejected") return err(StorageError.failed(Cause("a stored client is empty")));
-        return ok(TokenSeen.active(client.value));
-      },
+      storage: separately(transaction, storage, classifySqlite),
+      token: async (id) => token(id),
     }),
     binding: memoryBinding,
   };

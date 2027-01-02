@@ -96,19 +96,123 @@ const VERSIONS: readonly OauthVersion[] = ["oauth_2_0", "oauth_2_1"];
 const CHALLENGES: readonly CodeChallenge[] = ["with_challenge", "without_challenge"];
 const KINDS: readonly ClientKind[] = ["confidential", "public"];
 
-const same = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) return true;
-  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  const present = (value: object) => Object.entries(value).filter(([, entry]) => entry !== undefined);
-  const entries = present(left);
-  const others = new Map(present(right));
-  return entries.length === others.size && entries.every(([key, entry]) => same(entry, others.get(key)));
+type Shape =
+  | Readonly<{ kind: "primitive" }>
+  | Readonly<{ kind: "record"; type: string; length: number; entries: readonly (readonly [string, unknown])[] }>
+  | Readonly<{ kind: "typed_array"; type: string; elements: readonly unknown[] }>
+  | Readonly<{ kind: "incomparable"; type: string }>;
+
+const Shape = {
+  primitive: (): Shape => ({ kind: "primitive" }),
+  incomparable: (type: string): Shape => ({ kind: "incomparable", type }),
+
+  of: (value: unknown): Shape => {
+    if (typeof value === "function") return Shape.incomparable("function");
+    if (typeof value !== "object" || value === null) return Shape.primitive();
+    const prototype: unknown = Object.getPrototypeOf(value);
+    const type = Object.prototype.toString.call(value).slice(8, -1);
+    const array = Array.isArray(value);
+    const hidden = Reflect.ownKeys(value).some(
+      (key) =>
+        typeof key === "symbol" ||
+        (!Object.prototype.propertyIsEnumerable.call(value, key) && !(array && key === "length")),
+    );
+    if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+      const elements: readonly unknown[] = Object.values(value);
+      return hidden || elements.length !== Reflect.get(value, "length")
+        ? Shape.incomparable(`${type} with properties`)
+        : { kind: "typed_array", type, elements };
+    }
+    const plain = array ? prototype === Array.prototype : prototype === Object.prototype || prototype === null;
+    if (!plain) return Shape.incomparable(type);
+    if (hidden) return Shape.incomparable(`${type} with hidden properties`);
+    return { kind: "record", type, length: array ? value.length : 0, entries: Object.entries(value) };
+  },
+} as const;
+
+type Comparison =
+  | Readonly<{ kind: "equal" }>
+  | Readonly<{ kind: "different" }>
+  | Readonly<{ kind: "incomparable"; type: string }>;
+
+const Comparison = {
+  equal: (): Comparison => ({ kind: "equal" }),
+  different: (): Comparison => ({ kind: "different" }),
+  incomparable: (type: string): Comparison => ({ kind: "incomparable", type }),
+
+  of: (left: unknown, right: unknown): Comparison => {
+    const type = incomparableIn(left) ?? incomparableIn(right);
+    if (type !== undefined) return Comparison.incomparable(type);
+    return equal(left, right) ? Comparison.equal() : Comparison.different();
+  },
+} as const;
+
+const incomparableIn = (value: unknown): string | undefined => {
+  const shape = Shape.of(value);
+  switch (shape.kind) {
+    case "primitive":
+    case "typed_array":
+      return undefined;
+    case "incomparable":
+      return shape.type;
+    case "record":
+      for (const [, entry] of shape.entries) {
+        const type = incomparableIn(entry);
+        if (type !== undefined) return type;
+      }
+      return undefined;
+    default:
+      return shape satisfies never;
+  }
 };
+
+const equal = (left: unknown, right: unknown): boolean => {
+  const one = Shape.of(left);
+  const other = Shape.of(right);
+  switch (one.kind) {
+    case "primitive":
+      return Object.is(left, right);
+    case "typed_array":
+      return (
+        other.kind === "typed_array" &&
+        one.type === other.type &&
+        one.elements.length === other.elements.length &&
+        one.elements.every((element, index) => Object.is(element, other.elements[index]))
+      );
+    case "record": {
+      if (other.kind !== "record" || one.type !== other.type || one.length !== other.length) return false;
+      const others = new Map(other.entries);
+      return (
+        one.entries.length === others.size &&
+        one.entries.every(([key, entry]) => others.has(key) && equal(entry, others.get(key)))
+      );
+    }
+    case "incomparable":
+      return false;
+    default:
+      return one satisfies never;
+  }
+};
+
+const same = (left: unknown, right: unknown): boolean => Comparison.of(left, right).kind === "equal";
 
 const show = (value: unknown): string => {
   const text = String(JSON.stringify(value, (_, entry) => (typeof entry === "bigint" ? `${entry}n` : entry)));
   return text.length > SHOWN_LENGTH ? `${text.slice(0, SHOWN_LENGTH)}...` : text;
+};
+
+const difference = (actual: unknown, expected: unknown): string | undefined => {
+  const comparison = Comparison.of(actual, expected);
+  switch (comparison.kind) {
+    case "equal":
+      return undefined;
+    case "different":
+      return `${show(actual)}, not ${show(expected)}`;
+    case "incomparable":
+      return `a value that cannot be compared (${comparison.type})`;
+    default:
+      return comparison satisfies never;
+  }
 };
 
 type Tally = Readonly<{
@@ -131,8 +235,10 @@ const Tally = {
     };
     return {
       record,
-      expect: (what, actual, expected) =>
-        record(same(actual, expected) ? undefined : `${what}: ${show(actual)}, not ${show(expected)}`),
+      expect: (what, actual, expected) => {
+        const problem = difference(actual, expected);
+        record(problem === undefined ? undefined : `${what}: ${problem}`);
+      },
       clean: () => violated === 0,
       item: () => ({ name, runs, violations: [...violations], violated }),
     };
@@ -366,14 +472,14 @@ const perform = async <Granted, Spent>(
   command: Request,
 ): Promise<Result<Answer, HostError>> => {
   if (command.kind === "issue_code") {
-    const settled = await issue(storage, command.value.code, judgeIssue(now, command.value, binding));
+    const settled = await issue(storage, command.value, judgeIssue(now, binding));
     if (settled.kind === "err") return settled;
     const reply = settled.value.kind === "granted" ? "accepted" : settled.value.refusal;
     return ok({ reply, record: undefined });
   }
-  const settled = await exchange(storage, command.value.code, judgeExchange(now, command.value, binding));
+  const settled = await exchange(storage, command.value, judgeExchange(now, binding));
   if (settled.kind === "err") return settled;
-  if (settled.value.kind === "refused") return ok({ reply: settled.value.refusal, record: undefined });
+  if (settled.value.kind !== "granted") return ok({ reply: settled.value.refusal, record: undefined });
   const { code, token, spent } = settled.value.record;
   const stored = binding.spentOf(spent);
   const record = { code, token, granted: grantFields(stored.granted), spentToken: stored.token };
@@ -390,13 +496,13 @@ const storedDifference = async <Granted, Spent>(
   for (const [index, key] of codes.entries()) {
     const found = await storage.find(key);
     const actual = found.kind === "ok" ? ok(Model.codeState(found.value, binding)) : found;
-    const expected = ok(stateCodesAt(model.codes, key));
-    if (!same(actual, expected)) return `code ${index}: ${show(actual)}, not ${show(expected)}`;
+    const problem = difference(actual, ok(stateCodesAt(model.codes, key)));
+    if (problem !== undefined) return `code ${index}: ${problem}`;
   }
   for (const [index, key] of tokens.entries()) {
     const actual = await token(key);
-    const expected = ok(Model.tokenSeen(stateTokensAt(model.tokens, key)));
-    if (!same(actual, expected)) return `token ${index}: ${show(actual)}, not ${show(expected)}`;
+    const problem = difference(actual, ok(Model.tokenSeen(stateTokensAt(model.tokens, key))));
+    if (problem !== undefined) return `token ${index}: ${problem}`;
   }
   return undefined;
 };
@@ -427,12 +533,13 @@ const sequential: Check = async ({ connect, binding }, tally, options) => {
         model = apply(model, event);
       }
       const actual = await perform(connection.storage, binding, now, command);
-      const expected = ok({ reply: verdict.reply, record });
-      const difference = same(actual, expected)
-        ? await storedDifference(connection, binding, model, codes, tokens)
-        : `reply ${show(actual)}, not ${show(expected)}`;
-      if (difference !== undefined) {
-        problem = `round ${round} step ${step} at ${now} ${show(command)}: ${difference}`;
+      const replied = difference(actual, ok({ reply: verdict.reply, record }));
+      const found =
+        replied === undefined
+          ? await storedDifference(connection, binding, model, codes, tokens)
+          : `reply ${replied}`;
+      if (found !== undefined) {
+        problem = `round ${round} step ${step} at ${now} ${show(command)}: ${found}`;
       }
     }
     tally.record(problem);
@@ -492,15 +599,15 @@ const concurrentIssue: Check = async ({ connect, binding }, tally, options) => {
       continue;
     }
     const found = await first.storage.find(code);
-    const expected = ok(Found.unused(winner.granted));
-    tally.record(same(found, expected) ? undefined : `${label}: ${show(found)}, not ${show(expected)}`);
+    const problem = difference(found, ok(Found.unused(winner.granted)));
+    tally.record(problem === undefined ? undefined : `${label}: ${problem}`);
   }
 };
 
 const raceProblem = async <Granted, Spent>(
   { token }: Connection<Granted, Spent>,
   label: string,
-  results: readonly Result<Settled<ExchangeRecord<Spent>, Refusal>, HostError>[],
+  results: readonly Result<Settled<ExchangeRecord<Spent>, ReplayRecord, Refusal>, HostError>[],
   tokens: readonly TokenId[],
 ): Promise<string | undefined> => {
   const problems: string[] = [];
@@ -513,13 +620,14 @@ const raceProblem = async <Granted, Spent>(
     if (result?.kind === "ok" && result.value.kind === "granted") {
       granted += 1;
       expected = TokenSeen.revoked();
-    } else if (result !== undefined && same(result, refused("invalid_grant"))) {
+    } else if (result?.kind === "ok" && result.value.kind !== "granted" && result.value.refusal === "invalid_grant") {
       expected = TokenSeen.noToken();
     } else {
       problems.push(`request ${index} ended with ${show(result)}`);
       continue;
     }
-    if (!same(stored, ok(expected))) problems.push(`token ${index} is ${show(stored)}, not ${show(expected)}`);
+    const problem = difference(stored, ok(expected));
+    if (problem !== undefined) problems.push(`token ${index}: ${problem}`);
   }
   if (granted !== 1) problems.unshift(`${granted} requests succeeded`);
   return problems.length === 0 ? undefined : `${label}: ${problems.join("; ")}`;
@@ -559,7 +667,7 @@ const interleavings: Check = async <Granted, Spent>(
       readonly port: Port<ExchangeRecord<Spent>, ReplayRecord, Refusal>;
       step: Step<ExchangeRecord<Spent>, ReplayRecord, Refusal>;
     }[] = tokens.map((token) => ({
-      port: exchangePort(connection.storage, code, judgeExchange(now, presentationOf(code, token), binding)),
+      port: exchangePort(connection.storage, presentationOf(code, token), judgeExchange(now, binding)),
       step: Finding.start(LIMITS),
     }));
     const taken: number[] = [];
@@ -614,7 +722,7 @@ const race = async <Granted, Spent>(
   const results = await together(
     requests.map(async ({ storage, token, delay }) => {
       if (delay > 0) await sleep(delay);
-      return exchange(storage, code, judgeExchange(now, presentationOf(code, token), binding));
+      return exchange(storage, presentationOf(code, token), judgeExchange(now, binding));
     }),
   );
   return raceProblem(
@@ -662,8 +770,7 @@ const expiryAndReread: Check = async ({ connect, binding }, tally) => {
     const presented = presentationOf(key, held, { verifier });
     const redeemable = checkVerifier(version, kind, challenge, verifier) === "verifier_allowed";
     const refusal = redeemable ? "invalid_grant" : "invalid_request";
-    const exchangeAt = (at: number) =>
-      exchange(writer.storage, key, judgeExchange(timeOf(at), presented, binding));
+    const exchangeAt = (at: number) => exchange(writer.storage, presented, judgeExchange(timeOf(at), binding));
     for (const late of [expiresAt, Math.min(expiresAt + 1, Number.MAX_SAFE_INTEGER)]) {
       tally.expect("exchange of an expired code", await exchangeAt(late), refused(refusal));
     }
@@ -697,19 +804,19 @@ const identifiers: Check = async ({ connect, binding }, tally) => {
     const held = tokenOf(`identifiers-${number}-token-${text}`);
     const granted = binding.granted(issuanceOf(key, 100, "oauth_2_0", { client: owner }));
     const presented = presentationOf(key, held, { client: owner });
-    const present = () => exchange(storage, key, judgeExchange(now, presented, binding));
+    const present = () => exchange(storage, presented, judgeExchange(now, binding));
     tally.expect("unknown code", await storage.find(key), ok(Found.absent()));
     tally.expect("exchange of an unknown code", await present(), refused("invalid_grant"));
     tally.expect("issue", await storage.issue(IssueRecord.of(key, granted)), ok("saved"));
     tally.expect("issued code", await storage.find(key), ok(Found.unused(granted)));
     tally.expect("code with a longer name", await storage.find(neighbor), ok(Found.absent()));
-    tally.expect(
-      "exchange",
-      await present(),
-      ok(Settled.granted(ExchangeRecord.of(key, held, binding.spent(key, granted, held)))),
-    );
+    const spent = binding.spent(key, granted, held);
+    tally.expect("exchange", await present(), ok(Settled.granted(ExchangeRecord.of(key, held, spent))));
+    tally.expect("exchanged code", await storage.find(key), ok(Found.used(spent)));
     tally.expect("exchanged token", await token(held), ok(TokenSeen.active(owner)));
-    tally.expect("replay", await present(), refused("invalid_grant"));
+    const longer = tokenOf(`${held}-other`);
+    tally.expect("token with a longer name", await token(longer), ok(TokenSeen.noToken()));
+    tally.expect("replay", await present(), ok(Settled.revoked(ReplayRecord.of(key, held), "invalid_grant")));
     tally.expect("revoked token", await token(held), ok(TokenSeen.revoked()));
   }
 };
