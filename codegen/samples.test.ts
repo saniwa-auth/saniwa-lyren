@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PROBES, type Datum } from "./data.ts";
-import { parseProgram, type Program } from "./declarations.ts";
+import { fileURLToPath } from "node:url";
+import { casesFor } from "./cases.ts";
+import { fieldOf, PROBES, type Datum } from "./data.ts";
+import { parseProgram, readProgram, type Program } from "./declarations.ts";
 import { combine, FULL_PRODUCT_LIMIT, pairwise, sampler } from "./samples.ts";
 
 const range = (size: number): readonly number[] => [...Array(size).keys()];
@@ -153,6 +155,68 @@ test("some tables hold different values per key and leave a key out", () => {
     return names.size > 1 && datum.entries.length < PROBES.length;
   });
   assert.ok(mixed.length > 0);
+});
+
+const exchange = readProgram(
+  fileURLToPath(new URL("../generated/program/exchange.json", import.meta.url)),
+);
+
+const argumentsOf = (name: string): readonly (readonly Datum[])[] =>
+  casesFor(exchange).flatMap((current) =>
+    current.kind === "call" && current.name === name ? [current.arguments] : [],
+  );
+
+const numberIn = (datum: Datum | undefined): number => {
+  assert.ok(datum?.kind === "natural");
+  return datum.value;
+};
+
+const entryAt = (holder: Datum, field: string, key: number): Datum | undefined => {
+  const held = fieldOf(holder, field);
+  assert.ok(held.kind === "table");
+  return held.entries.find(([at]) => at === key)?.[1];
+};
+
+const argumentOf = (datum: Datum | undefined): Datum | null =>
+  datum?.kind === "constructor" ? datum.argument : null;
+
+const isOngoing = (access: Datum, session: number): boolean => {
+  const status = entryAt(access, "sessions", session);
+  return status !== undefined && constructorName(status) === "session_ongoing";
+};
+
+test("judge_access gets tokens that are refused only for their end or only for their status", () => {
+  const found = new Set(
+    argumentsOf("judge_access").flatMap(([state, access, token]) => {
+      assert.ok(state !== undefined && access !== undefined);
+      if (state.kind === "constant" || access.kind === "constant") return [];
+      const terms = argumentOf(entryAt(access, "terms", numberIn(token)));
+      const issued = argumentOf(entryAt(state, "tokens", numberIn(token)));
+      if (terms === null || issued === null) return [];
+      if (!isOngoing(access, numberIn(fieldOf(terms, "session")))) return [];
+      const status = constructorName(fieldOf(issued, "status"));
+      const late = numberIn(fieldOf(state, "clock")) - numberIn(fieldOf(terms, "expires_at"));
+      return [`${status} ${late}`];
+    }),
+  );
+  for (const expected of ["active -1", "active 0", "active 1", "revoked -1"]) {
+    assert.ok(found.has(expected), expected);
+  }
+});
+
+test("grant_access gets lifetimes at the limit and just over it, with no other reason to refuse", () => {
+  const found = new Set(
+    argumentsOf("grant_access").flatMap(([state, access, grant]) => {
+      assert.ok(state !== undefined && access !== undefined && grant !== undefined);
+      if (state.kind === "constant" || access.kind === "constant") return [];
+      if (argumentOf(entryAt(access, "terms", numberIn(fieldOf(grant, "token")))) !== null) return [];
+      if (!isOngoing(access, numberIn(fieldOf(grant, "session")))) return [];
+      const lifetime =
+        numberIn(fieldOf(grant, "expires_at")) - numberIn(fieldOf(state, "clock"));
+      return lifetime > 0 ? [lifetime - numberIn(fieldOf(grant, "longest"))] : [];
+    }),
+  );
+  for (const over of [0, 1]) assert.ok(found.has(over), `${over}`);
 });
 
 test("a type without sample values is an error", () => {

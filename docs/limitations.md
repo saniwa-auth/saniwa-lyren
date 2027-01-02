@@ -49,7 +49,7 @@ The project also does not verify the string comparisons of the host.
 - A mistake can be consistent between a field and the keys of a table, for example when both the field `session` and the table `sessions` are declared as `token_id`. Neither the proofs of the reading check nor the comparison of the run results detects such a mistake.
 - The programs that compare the run results read the types and signatures from `generated/program/exchange.json` and create the inputs from them. These programs are therefore not independent of the generator as to the declared kinds.
 - A kind is declared once for each field name. A field of a new record that has an existing name therefore gets that kind automatically. A number with another meaning needs another name.
-- The automatic representative inputs contain every pair of the chosen argument values. They do not guarantee finding an error that appears only when three or more conditions hold together.
+- The automatic representative inputs contain every pair of the chosen argument values. They do not guarantee finding an error that appears only when three or more conditions hold together. If an entry of a table has two or more times, the inputs do not guarantee an entry for which only one of them has passed.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
 The following documents describe the limitations of their own subjects:

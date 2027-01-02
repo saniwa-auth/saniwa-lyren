@@ -26,6 +26,13 @@ test("every definition in spec/ is in the export or expanded into its callers", 
   for (const name of ["state", "grant", "client_kind"]) assert.ok(!definitions.includes(name), name);
 });
 
+test("a record with comments between its tokens is a type", () => {
+  const [records] = specModules(file("lyren/fixture/expected/records/spec"));
+  assert.ok(records !== undefined);
+  for (const name of ["status", "state", "grant"]) assert.ok(records.names.includes(name), name);
+  assert.deepEqual(records.definitions, []);
+});
+
 test("a definition that the export lacks is an error", () => {
   const declarations = program.declarations.filter(({ name }) => name !== "revoke");
   assert.throws(
