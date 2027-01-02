@@ -6,7 +6,7 @@ English | [日本語](conformance.ja.md)
 
 This document lists requirements of the standards and shows how the rules in `spec/` treat each one. The file is generated from `standards/`. Do not edit it by hand.
 
-A requirement is partly met if the cited theorems show only a part of it.
+A requirement is partly met if its evidence shows only a part of it.
 
 Each heading shows the section, the requirement keyword and the identifier of the requirement in `standards/`. "No keyword" means that the quoted text has no keyword of RFC 2119, such as MUST.
 
@@ -105,9 +105,15 @@ Reason: This is a requirement on the client. `code_belongs_to_client` declares t
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_reuse_denied.lyr`](../../standards/claims/code_reuse_denied.lyr)
+
 Theorems:
 
+- [`used_is_not_unused`](../../proofs/replies.lyr)
 - [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
+- [`always_good`](../../proofs/reachable.lyr)
+- [`counted_exchange_stays_counted`](../../proofs/counts.lyr)
 - [`at_most_once`](../../proofs/properties.lyr)
 
 What remains: The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).
@@ -119,12 +125,18 @@ What remains: The model in `spec/` runs one command at a time, so these theorems
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_reuse_revokes.lyr`](../../standards/claims/code_reuse_revokes.lyr)
+
 Theorems:
 
-- [`owner_replay_is_detected`](../../proofs/replies.lyr)
-- [`replayed_tokens_are_revoked`](../../proofs/properties.lyr)
+- [`always_good`](../../proofs/reachable.lyr)
+- [`replay_by_owner_revokes_tokens`](../../proofs/records.lyr)
+- [`replay_by_owner_is_recorded`](../../proofs/records.lyr)
+- [`replay_record_is_kept`](../../proofs/records.lyr)
+- [`good_stopped`](../../proofs/reachable.lyr)
+- [`owner_replay_revokes`](../../proofs/examples.lyr)
 
-What remains: The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.
+What remains: The proposition covers only the revocation. `code_reuse_denied` covers the refusal of the request. The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.
 
 ### Section 4.1.2, MUST: `code_expires_shortly`
 
@@ -133,10 +145,12 @@ What remains: The rules revoke tokens only if the original client presents the u
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_expires_shortly.lyr`](../../standards/claims/code_expires_shortly.lyr)
+
 Theorems:
 
-- [`expired_never_redeems`](../../proofs/expired.lyr)
 - [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 
 What remains: The theorems show that an expired code cannot be exchanged. A code expires when the clock in the state reaches its expiry time, so the host must keep this clock up to date. The rules take the expiry time from the host and do not limit the lifetime. The host must choose a short lifetime.
 
@@ -156,9 +170,12 @@ What the host must do: The host calculates the expiry time when it issues a code
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_is_bound.lyr`](../../standards/claims/code_is_bound.lyr)
+
 Theorems:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 
@@ -171,13 +188,16 @@ What remains: The rules record the client of each code. They do not record the r
 - OAuth versions: OAuth 2.0 only
 - Treatment: partly met
 
+Proposition and proof: [`redirect_uri_enforced.lyr`](../../standards/claims/redirect_uri_enforced.lyr)
+
 Theorems:
 
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
 
 What remains: The model assumes that every authorization request contains `redirect_uri`, so it does not cover an authorization request without it. The host determines whether the token request contains `redirect_uri` and compares the two values. These theorems do not cover that work of the host.
 
@@ -188,10 +208,12 @@ What remains: The model assumes that every authorization request contains `redir
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`client_authentication_is_required.lyr`](../../standards/claims/client_authentication_is_required.lyr)
+
 Theorems:
 
-- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
 What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.
 
@@ -211,13 +233,15 @@ What the host must do: The rules do not receive credentials. The host must verif
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_belongs_to_client.lyr`](../../standards/claims/code_belongs_to_client.lyr)
+
 Theorems:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`stranger_rule`](../../proofs/stranger.lyr)
-- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 
-What remains: The theorems show that a request from another client produces no event and changes nothing. A request is accepted only if it exchanges a code, so these facts together show that such a request is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.
+What remains: The theorems show that a request from another client produces no event, changes nothing and is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.
 
 ### Section 4.1.3, MUST: `code_is_valid`
 
@@ -226,10 +250,14 @@ What remains: The theorems show that a request from another client produces no e
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`code_is_valid.lyr`](../../standards/claims/code_is_valid.lyr)
+
 Theorems:
 
+- [`unknown_code_is_not_accepted`](../../proofs/replies.lyr)
+- [`used_is_not_unused`](../../proofs/replies.lyr)
 - [`accepted_only_on_exchange`](../../proofs/replies.lyr)
-- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
 - [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
 
@@ -251,6 +279,8 @@ Reason: This is a requirement on the client. The host reads `grant_type` before 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`invalid_client_error.lyr`](../../standards/claims/invalid_client_error.lyr)
+
 Theorems:
 
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
@@ -264,6 +294,8 @@ What remains: The theorems cover a failed authentication, and a confidential cli
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
+
+Proposition and proof: [`invalid_grant_error.lyr`](../../standards/claims/invalid_grant_error.lyr)
 
 Theorems:
 
@@ -279,6 +311,8 @@ What remains: The theorem about the redirection URI covers every state, but only
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
+
+Proposition and proof: [`invalid_request_error.lyr`](../../standards/claims/invalid_request_error.lyr)
 
 Theorems:
 
@@ -427,12 +461,14 @@ What the host must do: The rules do not hold the value of `code_challenge`. The 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`missing_challenge_error.lyr`](../../standards/claims/missing_challenge_error.lyr)
+
 Theorems:
 
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 - [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
 - [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
 - [`issue_without_nonce_requires_challenge`](../../proofs/pkce.lyr)
-- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 
 What remains: The rules require PKCE for public clients, for OAuth 2.1, and for requests without a `nonce`. For these cases, the theorems show that the rules reply with `invalid_request` and issue no code if the request has no `code_challenge`. The host must send the authorization error response to the client.
 
@@ -452,11 +488,14 @@ What the host must do: The rules do not receive `code_challenge_method`. The hos
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`verifier_is_required.lyr`](../../standards/claims/verifier_is_required.lyr)
+
 Theorems:
 
-- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
 
 What remains: The client must send `code_verifier`. For a code with a `code_challenge`, the theorems show that the rules return `invalid_grant` and change nothing if the request omits it. The theorem about the reply covers requests from the client that received the code, that pass client authentication and that do not omit a required `redirect_uri`. The host must tell the rules whether the request contains `code_verifier`.
 
@@ -476,6 +515,8 @@ What the host must do: The rules do not record `code_challenge_method`. The host
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`verifier_mismatch_rejected.lyr`](../../standards/claims/verifier_mismatch_rejected.lyr)
+
 Theorems:
 
 - [`owner_wrong_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
@@ -488,6 +529,8 @@ What remains: The theorem covers only a request from the original client that pa
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
+
+Proposition and proof: [`matching_verifier_continues.lyr`](../../standards/claims/matching_verifier_continues.lyr)
 
 Theorems:
 
@@ -510,12 +553,14 @@ What remains: The theorems show this for two examples and not for every state. T
 - OAuth versions: OAuth 2.1 only
 - Treatment: partly met
 
+Proposition and proof: [`invalid_replay_keeps_tokens.lyr`](../../standards/claims/invalid_replay_keeps_tokens.lyr)
+
 Theorems:
 
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
-- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
 What remains: These theorems cover the facts that the model has, which are client authentication, the client, `redirect_uri` and `code_verifier`. The model does not have other parameters, such as `grant_type`. The host must reject a request with an invalid parameter of this kind without revoking tokens. These theorems do not cover that work of the host.
 
@@ -526,12 +571,16 @@ What remains: These theorems cover the facts that the model has, which are clien
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: partly met
 
+Proposition and proof: [`redirect_uri_compatibility.lyr`](../../standards/claims/redirect_uri_compatibility.lyr)
+
 Theorems:
 
-- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
 - [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
 What remains: The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.
 
@@ -606,9 +655,10 @@ Theorems:
 
 ## What this check cannot tell
 
-The check confirms only that each cited name exists in its module and that the module type-checks. The check cannot tell the following:
+For a requirement, the check confirms that the evidence proves the proposition in `standards/claims/`. For a design decision or an effect, the check confirms only that each cited name exists in its module. The check cannot tell the following:
 
 - whether the list is missing a requirement
 - whether a quoted text differs from the original text
-- whether the cited theorems satisfy the requirement
-- whether an explanation matches the cited theorems
+- whether a proposition means what the quoted text says
+- whether the theorems cited by a design decision or an effect support it
+- whether an explanation matches the proposition and the theorems

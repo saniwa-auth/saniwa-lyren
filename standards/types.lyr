@@ -38,8 +38,8 @@ let {pub} version_scope := (
 )
 
 let {pub} treatment := (
-  | met (citation, list.list citation)
-  | partly (citation, list.list citation, bilingual)
+  | met
+  | partly bilingual
   | host_duty bilingual
   | unaddressed bilingual
   | not_applicable bilingual

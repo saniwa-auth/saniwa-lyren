@@ -1,0 +1,21 @@
+diff --git a/standards/claims/code_expires_shortly.lyr b/standards/claims/code_expires_shortly.lyr
+--- a/standards/claims/code_expires_shortly.lyr
++++ b/standards/claims/code_expires_shortly.lyr
+@@ -3,6 +3,7 @@ let env.model.(grant, presentation)
+ let env.history.(world)
+ let env.refusals.(unchanged_is_not_accepted)
+ let env.expired.(expired_unused_changes_nothing)
++let env.stranger_properties.(stranger_changes_nothing)
+ let env.vocabulary.(changes_nothing, not_accepted, unused_and_expired)
+ 
+ let {pub} code_expires_shortly_claim : type 0 := (
+@@ -15,8 +16,7 @@ let {pub} code_expires_shortly_claim : type 0 := (
+ )
+ 
+ let {pub} code_expires_shortly_evidence : code_expires_shortly_claim := (
+-  expired_code_changes_nothing := | w p g q ->
+-    expired_unused_changes_nothing w p g q.still_unused q.past_expiry,
++  expired_code_changes_nothing := stranger_changes_nothing,
+   expired_code_is_not_accepted := | w p g q ->
+     unchanged_is_not_accepted w p (
+       expired_unused_changes_nothing w p g q.still_unused q.past_expiry

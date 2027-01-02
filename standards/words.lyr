@@ -31,8 +31,8 @@ let {pub} purpose : ref language -> str :=
 
 let {pub} partly_meaning : ref language -> str :=
   | english ->
-    "A requirement is partly met if the cited theorems show only a part of it."
-  | japanese -> "引用した定理が要求の一部だけを示す場合、扱いは「一部を満たす」です。"
+    "A requirement is partly met if its evidence shows only a part of it."
+  | japanese -> "証拠が要求の一部だけを示す場合、扱いは「一部を満たす」です。"
 
 let {pub} heading_meaning : ref language -> str :=
   | english ->
@@ -119,6 +119,10 @@ let {pub} not_applicable_name : ref language -> str :=
   | english -> "not applicable"
   | japanese -> "対象外"
 
+let {pub} proposition_name : ref language -> str :=
+  | english -> "Proposition and proof:"
+  | japanese -> "命題と証明:"
+
 let {pub} theorems_name : ref language -> str :=
   | english -> "Theorems:"
   | japanese -> "引用した定理:"
@@ -169,20 +173,22 @@ let {pub} show_limits : ref language -> () / alloc, fail oom, log :=
   | english -> (
     println "## What this check cannot tell";
     println "";
-    println "The check confirms only that each cited name exists in its module and that the module type-checks. The check cannot tell the following:";
+    println "For a requirement, the check confirms that the evidence proves the proposition in `standards/claims/`. For a design decision or an effect, the check confirms only that each cited name exists in its module. The check cannot tell the following:";
     println "";
     println "- whether the list is missing a requirement";
     println "- whether a quoted text differs from the original text";
-    println "- whether the cited theorems satisfy the requirement";
-    println "- whether an explanation matches the cited theorems"
+    println "- whether a proposition means what the quoted text says";
+    println "- whether the theorems cited by a design decision or an effect support it";
+    println "- whether an explanation matches the proposition and the theorems"
   )
   | japanese -> (
     println "## この検査で分からないこと";
     println "";
-    println "この検査が確認するのは、引用した名前がモジュールにあることと型検査の成功だけです。この検査で分からないことは次のとおりです。";
+    println "要求については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。設計判断と影響については、引用した名前がモジュールにあることだけを確認します。この検査で分からないことは次のとおりです。";
     println "";
     println "- 要求の載せ忘れがあるかどうか";
     println "- 原文の写し間違いがあるかどうか";
-    println "- 引用した定理が要求を本当に満たすかどうか";
-    println "- 説明の文が引用した定理と合っているかどうか"
+    println "- 命題が原文の意味と合っているかどうか";
+    println "- 設計判断と影響が引用した定理が、その内容を裏付けるかどうか";
+    println "- 説明の文が命題と定理に合っているかどうか"
   )

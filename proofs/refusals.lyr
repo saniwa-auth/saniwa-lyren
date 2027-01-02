@@ -1,0 +1,32 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(cong, symm, trans)
+let env.maps.(put)
+let env.model.(accepted, exchange_code, presentation, used)
+let env.rules.(rule)
+let env.history.(advance, run, world)
+let env.reachable.(put_here)
+let env.replies.(accepted_only_on_exchange, used_is_not_unused)
+
+let {pub} unchanged_is_not_accepted :
+  forall (w : world) (p : presentation) -> run w (exchange_code p) = w ->
+    (rule w.current (exchange_code p)).reply = accepted -> 1 <= 0 :=
+  opaque
+    | w p same ok ->
+      used_is_not_unused w.current p.code (
+        granted := (accepted_only_on_exchange w.current p ok).held, token := p.token
+      ) (accepted_only_on_exchange w.current p ok).held (
+        trans (
+          symm (
+            cong (| (v : world) -> v.current.codes p.code) (
+              trans (
+                symm (cong (advance w) (accepted_only_on_exchange w.current p ok).exchange)
+              ) same
+            )
+          )
+        ) (
+          put_here w.current.codes p.code (
+            used (granted := (accepted_only_on_exchange w.current p ok).held, token := p.token)
+          )
+        )
+      ) (accepted_only_on_exchange w.current p ok).code_open

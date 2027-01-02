@@ -6,7 +6,7 @@
 
 この文書は、標準仕様の要求と `spec/` の規則の扱いを示します。このファイルは `standards/` から生成しています。手で編集しないでください。
 
-引用した定理が要求の一部だけを示す場合、扱いは「一部を満たす」です。
+証拠が要求の一部だけを示す場合、扱いは「一部を満たす」です。
 
 見出しは、節番号、要求語、`standards/` での要求の識別子を示します。「要求語なし」は、引用した文に MUST などの RFC 2119 の要求語がないことを示します。
 
@@ -105,9 +105,15 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_reuse_denied.lyr`](../../standards/claims/code_reuse_denied.lyr)
+
 引用した定理:
 
+- [`used_is_not_unused`](../../proofs/replies.lyr)
 - [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
+- [`always_good`](../../proofs/reachable.lyr)
+- [`counted_exchange_stays_counted`](../../proofs/counts.lyr)
 - [`at_most_once`](../../proofs/properties.lyr)
 
 残る部分: `spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。
@@ -119,12 +125,18 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_reuse_revokes.lyr`](../../standards/claims/code_reuse_revokes.lyr)
+
 引用した定理:
 
-- [`owner_replay_is_detected`](../../proofs/replies.lyr)
-- [`replayed_tokens_are_revoked`](../../proofs/properties.lyr)
+- [`always_good`](../../proofs/reachable.lyr)
+- [`replay_by_owner_revokes_tokens`](../../proofs/records.lyr)
+- [`replay_by_owner_is_recorded`](../../proofs/records.lyr)
+- [`replay_record_is_kept`](../../proofs/records.lyr)
+- [`good_stopped`](../../proofs/reachable.lyr)
+- [`owner_replay_revokes`](../../proofs/examples.lyr)
 
-残る部分: 規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。
+残る部分: この命題の対象は失効だけです。リクエストの拒否は `code_reuse_denied` で示しています。規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。
 
 ### 4.1.2 節 MUST: `code_expires_shortly`
 
@@ -133,10 +145,12 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_expires_shortly.lyr`](../../standards/claims/code_expires_shortly.lyr)
+
 引用した定理:
 
-- [`expired_never_redeems`](../../proofs/expired.lyr)
 - [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 
 残る部分: 定理は、期限切れのコードを交換できないことを示します。状態の時刻が有効期限に達すると、コードは期限切れになります。ホストは、状態の時刻を現在の時刻に合わせる必要があります。規則は有効期限をホストから受け取り、有効期間の長さを制限しません。ホストは短い有効期間を設定する必要があります。
 
@@ -156,9 +170,12 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_is_bound.lyr`](../../standards/claims/code_is_bound.lyr)
+
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 
@@ -171,13 +188,16 @@
 - 対象の区分: OAuth 2.0 だけ
 - 扱い: 一部を満たす
 
+命題と証明: [`redirect_uri_enforced.lyr`](../../standards/claims/redirect_uri_enforced.lyr)
+
 引用した定理:
 
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
 
 残る部分: モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。
 
@@ -188,10 +208,12 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`client_authentication_is_required.lyr`](../../standards/claims/client_authentication_is_required.lyr)
+
 引用した定理:
 
-- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
 残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
 
@@ -211,13 +233,15 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_belongs_to_client.lyr`](../../standards/claims/code_belongs_to_client.lyr)
+
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`stranger_rule`](../../proofs/stranger.lyr)
-- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 
-残る部分: 定理は、別のクライアントのリクエストがイベントを生まず、何も変えないことを示します。受理されるのは、コードを交換するリクエストだけです。この2点を合わせると、別のクライアントのリクエストは受理されません。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。
+残る部分: 定理は、別のクライアントのリクエストがイベントを生まず、何も変えず、受理されないことを示します。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。
 
 ### 4.1.3 節 MUST: `code_is_valid`
 
@@ -226,10 +250,14 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`code_is_valid.lyr`](../../standards/claims/code_is_valid.lyr)
+
 引用した定理:
 
+- [`unknown_code_is_not_accepted`](../../proofs/replies.lyr)
+- [`used_is_not_unused`](../../proofs/replies.lyr)
 - [`accepted_only_on_exchange`](../../proofs/replies.lyr)
-- [`expired_never_redeems`](../../proofs/expired.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
 - [`unknown_code_is_invalid_grant`](../../proofs/examples.lyr)
 
@@ -251,6 +279,8 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`invalid_client_error.lyr`](../../standards/claims/invalid_client_error.lyr)
+
 引用した定理:
 
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
@@ -264,6 +294,8 @@
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
+
+命題と証明: [`invalid_grant_error.lyr`](../../standards/claims/invalid_grant_error.lyr)
 
 引用した定理:
 
@@ -279,6 +311,8 @@
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
+
+命題と証明: [`invalid_request_error.lyr`](../../standards/claims/invalid_request_error.lyr)
 
 引用した定理:
 
@@ -427,12 +461,14 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`missing_challenge_error.lyr`](../../standards/claims/missing_challenge_error.lyr)
+
 引用した定理:
 
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 - [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
 - [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
 - [`issue_without_nonce_requires_challenge`](../../proofs/pkce.lyr)
-- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 
 残る部分: 規則は、公開クライアント、OAuth 2.1、`nonce` のないリクエストで PKCE を必須にします。定理は、この3つの場合に `code_challenge` がないと、規則が `invalid_request` を返すことを示します。このとき、規則はコードを発行しません。認可エラーレスポンスをクライアントに送るのは、ホストの責任です。
 
@@ -452,11 +488,14 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`verifier_is_required.lyr`](../../standards/claims/verifier_is_required.lyr)
+
 引用した定理:
 
-- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
 
 残る部分: クライアントは `code_verifier` を送る必要があります。定理は、`code_challenge` のあるコードで `code_verifier` を省略すると、規則が `invalid_grant` を返して何も変えないことを示します。応答についての定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。必須の `redirect_uri` を省略したリクエストは対象外です。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡す必要があります。
 
@@ -476,6 +515,8 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`verifier_mismatch_rejected.lyr`](../../standards/claims/verifier_mismatch_rejected.lyr)
+
 引用した定理:
 
 - [`owner_wrong_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
@@ -488,6 +529,8 @@
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
+
+命題と証明: [`matching_verifier_continues.lyr`](../../standards/claims/matching_verifier_continues.lyr)
 
 引用した定理:
 
@@ -510,12 +553,14 @@
 - 対象の区分: OAuth 2.1 だけ
 - 扱い: 一部を満たす
 
+命題と証明: [`invalid_replay_keeps_tokens.lyr`](../../standards/claims/invalid_replay_keeps_tokens.lyr)
+
 引用した定理:
 
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
-- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
 残る部分: これらの定理の対象は、クライアント認証とクライアントと `redirect_uri` と `code_verifier` です。モデルは `grant_type` のような他のパラメーターを扱いません。ホストは、そのようなパラメーターが不正なリクエストをトークンの失効なしで拒否する必要があります。これらの定理はホストのこの処理を対象にしません。
 
@@ -526,12 +571,16 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 一部を満たす
 
+命題と証明: [`redirect_uri_compatibility.lyr`](../../standards/claims/redirect_uri_compatibility.lyr)
+
 引用した定理:
 
-- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_redirect_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
 - [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
 残る部分: 規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。
 
@@ -606,9 +655,10 @@
 
 ## この検査で分からないこと
 
-この検査が確認するのは、引用した名前がモジュールにあることと型検査の成功だけです。この検査で分からないことは次のとおりです。
+要求については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。設計判断と影響については、引用した名前がモジュールにあることだけを確認します。この検査で分からないことは次のとおりです。
 
 - 要求の載せ忘れがあるかどうか
 - 原文の写し間違いがあるかどうか
-- 引用した定理が要求を本当に満たすかどうか
-- 説明の文が引用した定理と合っているかどうか
+- 命題が原文の意味と合っているかどうか
+- 設計判断と影響が引用した定理が、その内容を裏付けるかどうか
+- 説明の文が命題と定理に合っているかどうか

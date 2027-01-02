@@ -1,0 +1,24 @@
+let env.core.universe.(type)
+let env.model.(grant, presentation)
+let env.history.(world)
+let env.refusals.(unchanged_is_not_accepted)
+let env.expired.(expired_unused_changes_nothing)
+let env.vocabulary.(changes_nothing, not_accepted, unused_and_expired)
+
+let {pub} code_expires_shortly_claim : type 0 := (
+  expired_code_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      unused_and_expired w p g -> changes_nothing w p,
+  expired_code_is_not_accepted :
+    forall (w : world) (p : presentation) (g : grant) ->
+      unused_and_expired w p g -> not_accepted w p
+)
+
+let {pub} code_expires_shortly_evidence : code_expires_shortly_claim := (
+  expired_code_changes_nothing := | w p g q ->
+    expired_unused_changes_nothing w p g q.still_unused q.past_expiry,
+  expired_code_is_not_accepted := | w p g q ->
+    unchanged_is_not_accepted w p (
+      expired_unused_changes_nothing w p g q.still_unused q.past_expiry
+    )
+)

@@ -1,0 +1,54 @@
+let env.core.universe.(type)
+let env.redemption.(different_redirect_uri, no_redirect_uri, oauth_2_0, verifier_unpaired)
+let env.model.(exchange_code, grant, invalid_grant, invalid_request, presentation)
+let env.history.(world)
+let env.reachable.(verifier_for)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(
+  owner_omitted_redirect_changes_nothing, owner_omitted_redirect_is_invalid_request,
+  owner_wrong_redirect_changes_nothing, owner_wrong_redirect_is_invalid_grant,
+)
+let env.vocabulary.(
+  changes_nothing, code_was_issued_as, never, passes_client_check, presented_by_owner, refused_with,
+)
+
+let {pub} redirect_uri_enforced_claim : type 0 := (
+  different_redirect_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.version = oauth_2_0 -> p.redirect = different_redirect_uri ->
+      changes_nothing w p,
+  omitted_redirect_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.version = oauth_2_0 -> p.redirect = no_redirect_uri ->
+      changes_nothing w p,
+  owner_with_different_redirect_gets_invalid_grant :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> g.version = oauth_2_0 ->
+      p.redirect = different_redirect_uri -> (verifier_for g p = verifier_unpaired -> never) ->
+      refused_with w (exchange_code p) invalid_grant,
+  owner_with_omitted_redirect_gets_invalid_request :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> g.version = oauth_2_0 ->
+      p.redirect = no_redirect_uri -> refused_with w (exchange_code p) invalid_request
+)
+
+let {pub} redirect_uri_enforced_evidence : redirect_uri_enforced_claim := (
+  different_redirect_changes_nothing := | w p g issued old differs ->
+    owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_wrong_redirect_changes_nothing w p g issued own differs
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    ),
+  omitted_redirect_changes_nothing := | w p g issued old omitted ->
+    owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_omitted_redirect_changes_nothing w p g issued own old omitted
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    ),
+  owner_with_different_redirect_gets_invalid_grant := | w p g q client old differs paired ->
+    owner_wrong_redirect_is_invalid_grant w.current p g q.issued q.own client differs paired,
+  owner_with_omitted_redirect_gets_invalid_request := | w p g q client old omitted ->
+    owner_omitted_redirect_is_invalid_request w.current p g q.issued q.own client old omitted
+)

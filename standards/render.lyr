@@ -11,12 +11,15 @@ let env.ids.(decision_id, document_id, effect_id, oauth_version, requirement_id,
 let env.types.(citation, host_duty, met, not_applicable, partly, treatment, unaddressed)
 let env.documents.(all_documents, document_number, document_of)
 let env.requirements.(each_requirement, requirement_of)
+// scripts/check-standards.sh generates this module from standards/claims/ in its temporary directory.
+let env.cited.(cited_theorems)
 let env.decisions.(all_decisions, decision_of)
 let env.effects.(all_effects, all_stances, all_versions, consequence_of, effect_title)
 let env.words.(
   decisions_heading, document_title, duty_name, edition, effect_heading, effects_heading,
   heading_meaning, host_duty_name, language, maturity_name, maturity_note, met_name,
-  not_applicable_name, partly_meaning, partly_name, pick, purpose, reason_name, reference,
+  not_applicable_name, partly_meaning, partly_name, pick, proposition_name, purpose, reason_name,
+  reference,
   related_name, remaining_name, scope_name, section_heading, show_limits, switcher, theorems_name,
   title, treatment_name, unaddressed_name,
   unproven, versions_name,
@@ -35,6 +38,17 @@ let theorems : ref language -> ref citation -> ref (list.list citation) -> () / 
     list.each theorem rest
   )
 
+let requirement_theorems : ref language -> ref requirement_id -> () / alloc, fail oom, log :=
+  | l x -> (
+    let r := requirement_of x;
+    println "";
+    println "${proposition_name l} [`${r.name}.lyr`](../../standards/claims/${r.name}.lyr)";
+    println "";
+    println (theorems_name l);
+    println "";
+    println (cited_theorems x)
+  )
+
 let paragraph : str -> str -> () / alloc, fail oom, log :=
   | name text -> (
     println "";
@@ -44,25 +58,26 @@ let paragraph : str -> str -> () / alloc, fail oom, log :=
 let status : ref language -> str -> () / alloc, fail oom, log :=
   | l name -> println "- ${treatment_name l}: ${name}"
 
-let show_treatment : ref language -> ref treatment -> () / alloc, fail oom, log :=
-  | l (met (first, rest)) -> (
+let show_treatment :
+  ref language -> ref requirement_id -> ref treatment -> () / alloc, fail oom, log :=
+  | l x met -> (
     status l (met_name l);
-    theorems l first rest
+    requirement_theorems l x
   )
-  | l (partly (first, rest, remaining)) -> (
+  | l x (partly remaining) -> (
     status l (partly_name l);
-    theorems l first rest;
+    requirement_theorems l x;
     paragraph (remaining_name l) (pick l remaining)
   )
-  | l (host_duty duty) -> (
+  | l x (host_duty duty) -> (
     status l (host_duty_name l);
     paragraph (duty_name l) (pick l duty)
   )
-  | l (unaddressed reason) -> (
+  | l x (unaddressed reason) -> (
     status l (unaddressed_name l);
     paragraph (reason_name l) (pick l reason)
   )
-  | l (not_applicable reason) -> (
+  | l x (not_applicable reason) -> (
     status l (not_applicable_name l);
     paragraph (reason_name l) (pick l reason)
   )
@@ -76,7 +91,7 @@ let show_requirement : ref language -> ref requirement_id -> () / alloc, fail oo
     println "> ${r.text}";
     println "";
     println "- ${versions_name l}: ${scope_name l r.versions}";
-    show_treatment l r.treatment
+    show_treatment l x r.treatment
   )
 
 let {pub} in_document : ref document_id -> ref requirement_id -> bool / alloc, fail oom :=

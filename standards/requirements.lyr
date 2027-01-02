@@ -1,10 +1,9 @@
-let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref))
-let env.std.(list.(cons, nil))
+let env.core.mem.(ref)
 let env.std.slice
 let env.ids
 let env.ids.(document_id, oauth21_draft, requirement_id, rfc6749, rfc7636)
 let env.types.(
-  both_versions, host_duty, may, must, must_not, not_applicable, only_2_0, only_2_1, partly, proof,
+  both_versions, host_duty, may, must, must_not, not_applicable, only_2_0, only_2_1, partly,
   requirement, should, should_not, treatment, unaddressed, unstated,
 )
 
@@ -85,7 +84,7 @@ let {pub} each_requirement : (ref requirement_id -> () / e) -> () / e :=
     slice.each f oauth21_sections_7_5_3_and_10_2[0..2]
   )
 
-let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :=
+let {pub} requirement_of : ref requirement_id -> requirement :=
   | ids.client_id_alone_is_not_authentication -> (
     name := "client_id_alone_is_not_authentication",
     document := rfc6749,
@@ -202,12 +201,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "If an authorization code is used more than once, the authorization server MUST deny the request",
     versions := both_versions,
     treatment := partly (
-      proof "replies" "accepted_only_on_exchange",
-      cons (proof "properties" "at_most_once", nil),
-      (
-        en := "The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).",
-        ja := "`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。",
-      ),
+      en := "The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code. A separate model of storage methods covers this point. That model does not check an implementation. See [Plugin verification](../../docs/plugin-verification.md).",
+      ja := "`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。保存方式の別のモデルがこの点を扱います。このモデルは実装を検査しません。詳しくは[プラグインの検証](../../docs/ja/plugin-verification.md)を参照してください。",
     ),
   )
   | ids.code_reuse_revokes -> (
@@ -218,12 +213,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "If an authorization code is used more than once, the authorization server MUST deny the request and SHOULD revoke (when possible) all tokens previously issued based on that authorization code.",
     versions := both_versions,
     treatment := partly (
-      proof "replies" "owner_replay_is_detected",
-      cons (proof "properties" "replayed_tokens_are_revoked", nil),
-      (
-        en := "The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.",
-        ja := "規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。",
-      ),
+      en := "The proposition covers only the revocation. `code_reuse_denied` covers the refusal of the request. The rules revoke tokens only if the original client presents the used code and the request passes the checks of client authentication, `redirect_uri` and `code_verifier`. A replay by another client revokes nothing. A replay that fails one of these checks also revokes nothing. The model records one token for each exchange and does not model refresh tokens. The host must apply the revocation to its stored tokens and reject revoked tokens. These theorems do not cover concurrent requests.",
+      ja := "この命題の対象は失効だけです。リクエストの拒否は `code_reuse_denied` で示しています。規則がトークンを失効させるのは、発行先のクライアントの再提示が確認を通った場合だけです。確認の対象はクライアント認証と `redirect_uri` と `code_verifier` です。別のクライアントの再提示は何も失効させません。確認に失敗した再提示も何も失効させません。モデルは1回の交換につきトークンを1つ記録します。モデルはリフレッシュトークンを扱いません。ホストは、保存しているトークンに失効を反映して失効したトークンを拒否する必要があります。これらの定理は同時に届くリクエストを対象にしません。",
     ),
   )
   | ids.code_expires_shortly -> (
@@ -234,12 +225,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization code MUST expire shortly after it is issued to mitigate the risk of leaks.",
     versions := both_versions,
     treatment := partly (
-      proof "expired" "expired_never_redeems",
-      cons (proof "expired" "expired_unused_changes_nothing", nil),
-      (
-        en := "The theorems show that an expired code cannot be exchanged. A code expires when the clock in the state reaches its expiry time, so the host must keep this clock up to date. The rules take the expiry time from the host and do not limit the lifetime. The host must choose a short lifetime.",
-        ja := "定理は、期限切れのコードを交換できないことを示します。状態の時刻が有効期限に達すると、コードは期限切れになります。ホストは、状態の時刻を現在の時刻に合わせる必要があります。規則は有効期限をホストから受け取り、有効期間の長さを制限しません。ホストは短い有効期間を設定する必要があります。",
-      ),
+      en := "The theorems show that an expired code cannot be exchanged. A code expires when the clock in the state reaches its expiry time, so the host must keep this clock up to date. The rules take the expiry time from the host and do not limit the lifetime. The host must choose a short lifetime.",
+      ja := "定理は、期限切れのコードを交換できないことを示します。状態の時刻が有効期限に達すると、コードは期限切れになります。ホストは、状態の時刻を現在の時刻に合わせる必要があります。規則は有効期限をホストから受け取り、有効期間の長さを制限しません。ホストは短い有効期間を設定する必要があります。",
     ),
   )
   | ids.code_lifetime_is_limited -> (
@@ -262,15 +249,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization code is bound to the client identifier and redirection URI.",
     versions := both_versions,
     treatment := partly (
-      proof "stranger_properties" "stranger_changes_nothing",
-      cons (
-        proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
-        cons (proof "owner_mismatch" "owner_omitted_redirect_changes_nothing", nil),
-      ),
-      (
-        en := "The rules record the client of each code. They do not record the redirection URI. The host must store the redirection URI with the code, compare it with the value in the token request, and pass the result to the rules. For an OAuth 2.1 code, the rules allow a token request without `redirect_uri`. The model assumes that every authorization request contains `redirect_uri`.",
-        ja := "規則は、コードごとにクライアントを記録します。リダイレクト URI は記録しません。ホストは、リダイレクト URI をコードとともに保存する必要があります。ホストは、保存した値をトークンリクエストの値と比較し、結果を規則に渡します。OAuth 2.1 の区分のコードでは、規則は `redirect_uri` のないトークンリクエストを許可します。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。",
-      ),
+      en := "The rules record the client of each code. They do not record the redirection URI. The host must store the redirection URI with the code, compare it with the value in the token request, and pass the result to the rules. For an OAuth 2.1 code, the rules allow a token request without `redirect_uri`. The model assumes that every authorization request contains `redirect_uri`.",
+      ja := "規則は、コードごとにクライアントを記録します。リダイレクト URI は記録しません。ホストは、リダイレクト URI をコードとともに保存する必要があります。ホストは、保存した値をトークンリクエストの値と比較し、結果を規則に渡します。OAuth 2.1 の区分のコードでは、規則は `redirect_uri` のないトークンリクエストを許可します。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。",
     ),
   )
   | ids.redirect_uri_enforced -> (
@@ -281,21 +261,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization server MUST: ensure that the \"redirect_uri\" parameter is present if the \"redirect_uri\" parameter was included in the initial authorization request as described in Section 4.1.1, and if included ensure that their values are identical.",
     versions := only_2_0,
     treatment := partly (
-      proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
-      cons (
-        proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
-        cons (
-          proof "owner_mismatch" "owner_omitted_redirect_changes_nothing",
-          cons (
-            proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request",
-            cons (proof "stranger_properties" "stranger_changes_nothing", nil),
-          ),
-        ),
-      ),
-      (
-        en := "The model assumes that every authorization request contains `redirect_uri`, so it does not cover an authorization request without it. The host determines whether the token request contains `redirect_uri` and compares the two values. These theorems do not cover that work of the host.",
-        ja := "モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。",
-      ),
+      en := "The model assumes that every authorization request contains `redirect_uri`, so it does not cover an authorization request without it. The host determines whether the token request contains `redirect_uri` and compares the two values. These theorems do not cover that work of the host.",
+      ja := "モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。`redirect_uri` を含まない認可リクエストはモデルの対象外です。ホストは、トークンリクエストに `redirect_uri` があるかを判断して2つの値を比較します。これらの定理はホストのこの処理を対象にしません。",
     ),
   )
   | ids.client_authentication_is_required -> (
@@ -306,12 +273,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization server MUST: require client authentication for confidential clients or for any client that was issued client credentials (or with other authentication requirements)",
     versions := both_versions,
     treatment := partly (
-      proof "owner_mismatch" "confidential_client_needs_authentication",
-      cons (proof "replies" "unauthenticated_gets_invalid_client", nil),
-      (
-        en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.",
-        ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。",
-      ),
+      en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.",
+      ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。",
     ),
   )
   | ids.included_authentication_is_checked -> (
@@ -334,15 +297,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization server MUST: ensure that the authorization code was issued to the authenticated confidential client, or if the client is public, ensure that the code was issued to \"client_id\" in the request",
     versions := both_versions,
     treatment := partly (
-      proof "stranger_properties" "stranger_changes_nothing",
-      cons (
-        proof "stranger" "stranger_rule",
-        cons (proof "replies" "accepted_only_on_exchange", nil),
-      ),
-      (
-        en := "The theorems show that a request from another client produces no event and changes nothing. A request is accepted only if it exchanges a code, so these facts together show that such a request is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.",
-        ja := "定理は、別のクライアントのリクエストがイベントを生まず、何も変えないことを示します。受理されるのは、コードを交換するリクエストだけです。この2点を合わせると、別のクライアントのリクエストは受理されません。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。",
-      ),
+      en := "The theorems show that a request from another client produces no event, changes nothing and is not accepted. No theorem states the reply itself. The host must identify the client of the request, from the authentication for a confidential client and from `client_id` for a public client.",
+      ja := "定理は、別のクライアントのリクエストがイベントを生まず、何も変えず、受理されないことを示します。応答の値を示す定理はありません。リクエストを送ったクライアントは、ホストが特定する必要があります。機密クライアントは認証の結果から特定し、公開クライアントは `client_id` から特定します。",
     ),
   )
   | ids.code_is_valid -> (
@@ -353,18 +309,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization server MUST: verify that the authorization code is valid",
     versions := both_versions,
     treatment := partly (
-      proof "replies" "accepted_only_on_exchange",
-      cons (
-        proof "expired" "expired_never_redeems",
-        cons (
-          proof "expired" "expired_unused_changes_nothing",
-          cons (proof "examples" "unknown_code_is_invalid_grant", nil),
-        ),
-      ),
-      (
-        en := "The theorems show that the rules accept only the exchange of a code that is recorded as unused. An unknown code and a used code are therefore never accepted. An expired code cannot be exchanged. Only one example shows that the reply to an unknown code is `invalid_grant`. The host must find the record of the code that the client sent and supply the current time.",
-        ja := "定理は、未使用と記録されたコードの交換だけが受理されることを示します。そのため、未知のコードと使用済みのコードは受理されません。期限切れのコードは交換できません。未知のコードへの応答が `invalid_grant` になることは、1つの具体例で示します。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。",
-      ),
+      en := "The theorems show that the rules accept only the exchange of a code that is recorded as unused. An unknown code and a used code are therefore never accepted. An expired code cannot be exchanged. Only one example shows that the reply to an unknown code is `invalid_grant`. The host must find the record of the code that the client sent and supply the current time.",
+      ja := "定理は、未使用と記録されたコードの交換だけが受理されることを示します。そのため、未知のコードと使用済みのコードは受理されません。期限切れのコードは交換できません。未知のコードへの応答が `invalid_grant` になることは、1つの具体例で示します。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。",
     ),
   )
   | ids.grant_type_is_authorization_code -> (
@@ -387,12 +333,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method).",
     versions := both_versions,
     treatment := partly (
-      proof "replies" "unauthenticated_gets_invalid_client",
-      cons (proof "owner_mismatch" "confidential_client_needs_authentication", nil),
-      (
-        en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant` instead. The host must report an unknown client and an unsupported authentication method to the rules as a failed authentication.",
-        ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。機密クライアントが認証情報なしで未知のコードか別のクライアントのコードを提示すると、規則は代わりに `invalid_grant` を返します。ホストは、未知のクライアントと対応していない認証方式を、認証の失敗として規則に渡す必要があります。",
-      ),
+      en := "The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant` instead. The host must report an unknown client and an unsupported authentication method to the rules as a failed authentication.",
+      ja := "定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。機密クライアントが認証情報なしで未知のコードか別のクライアントのコードを提示すると、規則は代わりに `invalid_grant` を返します。ホストは、未知のクライアントと対応していない認証方式を、認証の失敗として規則に渡す必要があります。",
     ),
   )
   | ids.invalid_grant_error -> (
@@ -403,15 +345,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.",
     versions := both_versions,
     treatment := partly (
-      proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
-      cons (
-        proof "examples" "unknown_code_is_invalid_grant",
-        cons (proof "examples" "owner_replay_is_invalid_grant", nil),
-      ),
-      (
-        en := "The theorem about the redirection URI covers every state, but only a request from the client that received the code, that passes client authentication, and whose `code_verifier` pairs with `code_challenge`. The replies to an unknown code and to a used code are shown for one example each. The rules also return `invalid_grant` for an expired code and for a code of another client if the other checks allow it, but no theorem states these replies. The model has no revocation of codes. The rules do not cover refresh tokens or resource owner credentials.",
-        ja := "リダイレクト URI の定理は、すべての状態を対象にします。ただし、リクエストは、コードの発行先でクライアント認証を通ったクライアントのものに限ります。`code_verifier` と `code_challenge` が対にならないリクエストも対象外です。未知のコードと使用済みのコードへの応答は、それぞれ1つの具体例で示します。規則は、ほかの確認に問題がなければ、期限切れのコードと別のクライアントのコードにも `invalid_grant` を返します。この2つの応答を示す定理はありません。モデルはコードの取り消しを扱いません。リフレッシュトークンとリソースオーナーの認証情報も対象外です。",
-      ),
+      en := "The theorem about the redirection URI covers every state, but only a request from the client that received the code, that passes client authentication, and whose `code_verifier` pairs with `code_challenge`. The replies to an unknown code and to a used code are shown for one example each. The rules also return `invalid_grant` for an expired code and for a code of another client if the other checks allow it, but no theorem states these replies. The model has no revocation of codes. The rules do not cover refresh tokens or resource owner credentials.",
+      ja := "リダイレクト URI の定理は、すべての状態を対象にします。ただし、リクエストは、コードの発行先でクライアント認証を通ったクライアントのものに限ります。`code_verifier` と `code_challenge` が対にならないリクエストも対象外です。未知のコードと使用済みのコードへの応答は、それぞれ1つの具体例で示します。規則は、ほかの確認に問題がなければ、期限切れのコードと別のクライアントのコードにも `invalid_grant` を返します。この2つの応答を示す定理はありません。モデルはコードの取り消しを扱いません。リフレッシュトークンとリソースオーナーの認証情報も対象外です。",
     ),
   )
   | ids.invalid_request_error -> (
@@ -422,12 +357,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, or is otherwise malformed.",
     versions := both_versions,
     treatment := partly (
-      proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request",
-      cons (proof "owner_mismatch" "owner_unpaired_verifier_is_invalid_request", nil),
-      (
-        en := "The theorems cover two cases for a request from the client that received the code and that passes client authentication. One is a missing `redirect_uri` for an OAuth 2.0 code. The other is a `code_verifier` that does not pair with `code_challenge`, which includes the absence of both where PKCE is required. A request without `code_verifier` for a code with a `code_challenge` gets `invalid_grant`. The host must check the other cases when it parses the request.",
-        ja := "定理の対象は、コードの発行先でクライアント認証を通ったクライアントの、2つの場合です。1つは、OAuth 2.0 の区分のコードで `redirect_uri` がない場合です。もう1つは、`code_verifier` と `code_challenge` が対にならない場合です。PKCE が必須なのに両方ともない場合も含みます。`code_challenge` のあるコードに `code_verifier` がない場合、規則は `invalid_grant` を返します。ほかの場合は、ホストがリクエストの解析時に検査する必要があります。",
-      ),
+      en := "The theorems cover two cases for a request from the client that received the code and that passes client authentication. One is a missing `redirect_uri` for an OAuth 2.0 code. The other is a `code_verifier` that does not pair with `code_challenge`, which includes the absence of both where PKCE is required. A request without `code_verifier` for a code with a `code_challenge` gets `invalid_grant`. The host must check the other cases when it parses the request.",
+      ja := "定理の対象は、コードの発行先でクライアント認証を通ったクライアントの、2つの場合です。1つは、OAuth 2.0 の区分のコードで `redirect_uri` がない場合です。もう1つは、`code_verifier` と `code_challenge` が対にならない場合です。PKCE が必須なのに両方ともない場合も含みます。`code_challenge` のあるコードに `code_verifier` がない場合、規則は `invalid_grant` を返します。ほかの場合は、ホストがリクエストの解析時に検査する必要があります。",
     ),
   )
   | ids.unsupported_grant_type_error -> (
@@ -606,18 +537,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "If the server requires Proof Key for Code Exchange (PKCE) by OAuth public clients and the client does not send the \"code_challenge\" in the request, the authorization endpoint MUST return the authorization error response with the \"error\" value set to \"invalid_request\".",
     versions := both_versions,
     treatment := partly (
-      proof "pkce" "public_client_issue_requires_challenge",
-      cons (
-        proof "pkce" "oauth_2_1_issue_requires_challenge",
-        cons (
-          proof "pkce" "issue_without_nonce_requires_challenge",
-          cons (proof "pkce" "missing_challenge_issues_nothing", nil),
-        ),
-      ),
-      (
-        en := "The rules require PKCE for public clients, for OAuth 2.1, and for requests without a `nonce`. For these cases, the theorems show that the rules reply with `invalid_request` and issue no code if the request has no `code_challenge`. The host must send the authorization error response to the client.",
-        ja := "規則は、公開クライアント、OAuth 2.1、`nonce` のないリクエストで PKCE を必須にします。定理は、この3つの場合に `code_challenge` がないと、規則が `invalid_request` を返すことを示します。このとき、規則はコードを発行しません。認可エラーレスポンスをクライアントに送るのは、ホストの責任です。",
-      ),
+      en := "The rules require PKCE for public clients, for OAuth 2.1, and for requests without a `nonce`. For these cases, the theorems show that the rules reply with `invalid_request` and issue no code if the request has no `code_challenge`. The host must send the authorization error response to the client.",
+      ja := "規則は、公開クライアント、OAuth 2.1、`nonce` のないリクエストで PKCE を必須にします。定理は、この3つの場合に `code_challenge` がないと、規則が `invalid_request` を返すことを示します。このとき、規則はコードを発行しません。認可エラーレスポンスをクライアントに送るのは、ホストの責任です。",
     ),
   )
   | ids.unsupported_method_error -> (
@@ -640,15 +561,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "REQUIRED. Code verifier",
     versions := both_versions,
     treatment := partly (
-      proof "owner_mismatch" "owner_missing_verifier_is_invalid_grant",
-      cons (
-        proof "owner_mismatch" "owner_missing_verifier_changes_nothing",
-        cons (proof "stranger_properties" "stranger_changes_nothing", nil),
-      ),
-      (
-        en := "The client must send `code_verifier`. For a code with a `code_challenge`, the theorems show that the rules return `invalid_grant` and change nothing if the request omits it. The theorem about the reply covers requests from the client that received the code, that pass client authentication and that do not omit a required `redirect_uri`. The host must tell the rules whether the request contains `code_verifier`.",
-        ja := "クライアントは `code_verifier` を送る必要があります。定理は、`code_challenge` のあるコードで `code_verifier` を省略すると、規則が `invalid_grant` を返して何も変えないことを示します。応答についての定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。必須の `redirect_uri` を省略したリクエストは対象外です。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡す必要があります。",
-      ),
+      en := "The client must send `code_verifier`. For a code with a `code_challenge`, the theorems show that the rules return `invalid_grant` and change nothing if the request omits it. The theorem about the reply covers requests from the client that received the code, that pass client authentication and that do not omit a required `redirect_uri`. The host must tell the rules whether the request contains `code_verifier`.",
+      ja := "クライアントは `code_verifier` を送る必要があります。定理は、`code_challenge` のあるコードで `code_verifier` を省略すると、規則が `invalid_grant` を返して何も変えないことを示します。応答についての定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。必須の `redirect_uri` を省略したリクエストは対象外です。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡す必要があります。",
     ),
   )
   | ids.verifier_uses_bound_method -> (
@@ -671,12 +585,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "If the values are not equal, an error response indicating \"invalid_grant\" as described in Section 5.2 of [RFC6749] MUST be returned.",
     versions := both_versions,
     treatment := partly (
-      proof "owner_mismatch" "owner_wrong_verifier_is_invalid_grant",
-      nil,
-      (
-        en := "The theorem covers only a request from the original client that passes client authentication. If a request for an OAuth 2.0 code lacks `redirect_uri`, the rules return `invalid_request` instead. The cited theorem does not state the reply to another client. The host transforms `code_verifier` and compares the result with `code_challenge`. The theorem does not cover that work of the host.",
-        ja := "この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。",
-      ),
+      en := "The theorem covers only a request from the original client that passes client authentication. If a request for an OAuth 2.0 code lacks `redirect_uri`, the rules return `invalid_request` instead. The cited theorem does not state the reply to another client. The host transforms `code_verifier` and compares the result with `code_challenge`. The theorem does not cover that work of the host.",
+      ja := "この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。",
     ),
   )
   | ids.matching_verifier_continues -> (
@@ -687,12 +597,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "If the values are equal, the token endpoint MUST continue processing as normal (as defined by OAuth 2.0 [RFC6749]).",
     versions := both_versions,
     treatment := partly (
-      proof "examples" "valid_exchange_is_accepted",
-      cons (proof "examples" "public_client_with_pkce_is_accepted", nil),
-      (
-        en := "The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.",
-        ja := "定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。",
-      ),
+      en := "The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.",
+      ja := "定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。",
     ),
   )
   | ids.invalid_replay_keeps_tokens -> (
@@ -703,18 +609,8 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.",
     versions := only_2_1,
     treatment := partly (
-      proof "owner_mismatch" "failed_check_changes_nothing",
-      cons (
-        proof "owner_mismatch" "confidential_client_needs_authentication",
-        cons (
-          proof "replies" "unauthenticated_gets_invalid_client",
-          cons (proof "stranger_properties" "stranger_changes_nothing", nil),
-        ),
-      ),
-      (
-        en := "These theorems cover the facts that the model has, which are client authentication, the client, `redirect_uri` and `code_verifier`. The model does not have other parameters, such as `grant_type`. The host must reject a request with an invalid parameter of this kind without revoking tokens. These theorems do not cover that work of the host.",
-        ja := "これらの定理の対象は、クライアント認証とクライアントと `redirect_uri` と `code_verifier` です。モデルは `grant_type` のような他のパラメーターを扱いません。ホストは、そのようなパラメーターが不正なリクエストをトークンの失効なしで拒否する必要があります。これらの定理はホストのこの処理を対象にしません。",
-      ),
+      en := "These theorems cover the facts that the model has, which are client authentication, the client, `redirect_uri` and `code_verifier`. The model does not have other parameters, such as `grant_type`. The host must reject a request with an invalid parameter of this kind without revoking tokens. These theorems do not cover that work of the host.",
+      ja := "これらの定理の対象は、クライアント認証とクライアントと `redirect_uri` と `code_verifier` です。モデルは `grant_type` のような他のパラメーターを扱いません。ホストは、そのようなパラメーターが不正なリクエストをトークンの失効なしで拒否する必要があります。これらの定理はホストのこの処理を対象にしません。",
     ),
   )
   | ids.redirect_uri_compatibility -> (
@@ -725,17 +621,7 @@ let {pub} requirement_of : ref requirement_id -> requirement / alloc, fail oom :
     text := "To provide backward compatibility, an authorization server that supports both OAuth 2.0 and OAuth 2.1 clients MUST allow clients to send the redirect_uri parameter in the token request (Section 4.1.3), and MUST enforce the parameter as described in [RFC6749].",
     versions := both_versions,
     treatment := partly (
-      proof "examples" "valid_exchange_is_accepted",
-      cons (
-        proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
-        cons (
-          proof "owner_mismatch" "owner_wrong_redirect_is_invalid_grant",
-          cons (proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request", nil),
-        ),
-      ),
-      (
-        en := "The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.",
-        ja := "規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。",
-      ),
+      en := "The rules accept a matching `redirect_uri` for an OAuth 2.1 code. Only one concrete example shows this. No theorem shows it for every state and request. The model assumes that every authorization request contains `redirect_uri`. The host compares the `redirect_uri` values. These theorems do not cover that work of the host.",
+      ja := "規則は OAuth 2.1 の区分のコードでも一致する `redirect_uri` を受け付けます。この点を示すのは1つの具体例だけです。すべての状態とリクエストについての定理はありません。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは `redirect_uri` の値を比較します。これらの定理はホストのこの処理を対象にしません。",
     ),
   )
