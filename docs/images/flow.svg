@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 544" width="880" height="544" role="img" aria-labelledby="title desc" lang="en">
   <title id="title">How saniwa-lyren generates and checks code</title>
-  <desc id="desc">A person compares the standards with the propositions. Proofs in Lyren show that the rules satisfy the propositions. The generator, which is written in TypeScript, turns the rules into TypeScript and Rust. A reading check compares what the generator read with the rules, and an output check compares the results of the generated code with the rules. The demo uses the generated TypeScript.</desc>
+  <desc id="desc">A person compares the standards with the propositions. Proofs in Lyren show that the rules satisfy the propositions. The generator, which is written in Lyren, turns the rules into TypeScript and Rust. A reading check compares what the generator read with the rules, and an output check compares the results of the generated code with the rules. The demo uses the generated TypeScript.</desc>
   <defs>
     <marker id="flow" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#7d858b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
     <marker id="check" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#3d7a80" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
@@ -68,8 +68,8 @@
   <g>
     <rect class="node" x="40" y="392" width="200" height="96" rx="10"/>
     <text class="name" x="140" y="425">Generator</text>
-    <text class="path" x="140" y="447">codegen/</text>
-    <text class="note" x="140" y="468">Written in TypeScript</text>
+    <text class="path" x="140" y="447">codegen/lyren/</text>
+    <text class="note" x="140" y="468">Written in Lyren</text>
   </g>
   <g>
     <rect class="node" x="340" y="392" width="200" height="96" rx="10"/>
