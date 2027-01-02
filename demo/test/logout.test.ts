@@ -514,6 +514,20 @@ describe("the end session endpoint", () => {
     assert.equal(rowOf(taro.session)?.["status"], "ended");
   });
 
+  test("the first confirmation sent again after that user has signed out asks without a name", async () => {
+    const hanako = await signedIn("hanako");
+    const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signIn("taro", hanako.session);
+    const again = await askedAgain(asked, await confirm(asked, taro.session));
+    assert.ok(again.html.includes("You are signed in as Taro."), again.html);
+    const other = await confirmation(await leave({}, taro.session));
+    assert.equal(await title(await confirm(other, taro.session)), "Signed out");
+    assert.equal(rowOf(taro.session)?.["status"], "ended");
+    const repeated = await askedAgain(asked, await confirm(asked, ""));
+    assert.ok(repeated.html.includes("Do you want to sign out of the IdP?"), repeated.html);
+    assert.ok(!repeated.html.includes("You are signed in as"), repeated.html);
+  });
+
   test("an answer without a readable shown session is refused, and no session ends", async () => {
     const { session, access_token } = await signedIn();
     const asked = await confirmation(await leave({}, session));

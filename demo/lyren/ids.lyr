@@ -27,10 +27,6 @@ let {pub} session_key := (
   | session_key_of string
 )
 
-let {pub} secret_digest := (
-  | secret_digest_of string
-)
-
 let {pub} username := (
   | username_of string
 )
@@ -101,9 +97,6 @@ let {pub} state_text : ref client_state -> str :=
 
 let {pub} session_text : ref session_key -> str :=
   | (session_key_of value) -> string.view value
-
-let {pub} secret_text : ref secret_digest -> str :=
-  | (secret_digest_of value) -> string.view value
 
 let {pub} username_text : ref username -> str :=
   | (username_of value) -> string.view value

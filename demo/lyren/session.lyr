@@ -4,25 +4,9 @@ let env.core.(
   mem.(alloc, ref),
   option.(none, option, some),
 )
-let env.std.(list.(list))
 let env.ids.(
-  alike, client_id, compare_algorithm, compare_issuer, compare_key_id, instant, issuer, key_id,
-  rs256, secret_digest, signing_algorithm, subject,
-)
-
-let {pub} running := (
-  subject    : subject,
-  auth_time  : instant,
-  used_at    : instant,
-  expires_at : instant,
-  consented  : list client_id,
-  secret     : option secret_digest,
-)
-
-// An ended session holds the time until which it is kept.
-let {pub} session := (
-  | ongoing running
-  | ended instant
+  alike, client_id, compare_algorithm, compare_issuer, compare_key_id, issuer, key_id,
+  rs256, signing_algorithm, subject,
 )
 
 let {pub} signature_check := (
@@ -52,21 +36,3 @@ let {pub} trusted_claims :
       | _                     -> none
   )
   | _ _ _ _ -> none
-
-let {pub} restore_ongoing :
-  subject -> instant -> instant -> instant -> list client_id -> option secret_digest ->
-    session :=
-  | who auth_time used_at expires_at consented secret ->
-    ongoing (
-      running (
-        subject    := who,
-        auth_time  := auth_time,
-        used_at    := used_at,
-        expires_at := expires_at,
-        consented  := consented,
-        secret     := secret,
-      )
-    )
-
-let {pub} restore_ended : instant -> session :=
-  | kept_until -> ended kept_until
