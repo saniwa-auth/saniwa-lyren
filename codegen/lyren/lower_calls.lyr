@@ -23,9 +23,9 @@ let env.ids.(
 )
 let env.ir.(constructor, number_type, sum_type, value_type)
 let env.representation.(
-  authorization_code, client_id, function_representation, identified, identifier_match,
-  identifier_meaning, meaning, operation, primitive_representation, representation, session_id,
-  table_update, time_before, time_meaning, token_id,
+  authorization_code, browser_id, client_id, function_representation, identified, identifier_match,
+  identifier_meaning, login_id, meaning, operation, primitive_representation, representation,
+  same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
 )
 let env.model.(constructor_in, model, sum_of)
 let env.restore.(applied_count_of, pattern, restorer, size_of, tree_size, tree_size_of)
@@ -53,6 +53,7 @@ let {pub} calls := (
   callables : list callable,
   restorable : list u32,
   slots : list indexed,
+  reductions : list callable,
 )
 
 let role := (
@@ -227,6 +228,9 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | client_id          -> client_id
   | token_id           -> token_id
   | session_id         -> session_id
+  | user_id            -> user_id
+  | login_id           -> login_id
+  | browser_id         -> browser_id
 
 let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=
   | (identifier_match (identifier, same, different)) -> identifier_match (
@@ -237,6 +241,10 @@ let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=
   | (time_before (before, otherwise)) -> time_before (
     constructor_name_of "${constructor_view before}",
     constructor_name_of "${constructor_view otherwise}"
+  )
+  | (same_kind_match (same, different)) -> same_kind_match (
+    constructor_name_of "${constructor_view same}",
+    constructor_name_of "${constructor_view different}"
   )
   | table_update -> table_update
 
@@ -268,10 +276,10 @@ let chooses : ref value_type -> ref constructor_name -> ref constructor_name -> 
   )
   | _ _ _ _ -> false
 
-let compared : ref entry -> str -> meaning -> meaning -> ref constructor_name ->
-    ref constructor_name -> ref (list binder) -> ref node_id -> ref known_types -> ref model ->
-    ref export_file -> signature / alloc, diverge, fail oom, fail codegen_error :=
-  | found name left right first second binders result known held file -> (
+let compared_result : ref entry -> str -> ref constructor_name -> ref constructor_name ->
+    ref (list binder) -> ref node_id -> ref known_types -> ref model -> ref export_file ->
+    value_type / alloc, diverge, fail oom, fail codegen_error :=
+  | found name first second binders result known held file -> (
     match resolve_type result known with
       | none      -> fail (refused_primitive found name)
       | some type -> (
@@ -282,11 +290,26 @@ let compared : ref entry -> str -> meaning -> meaning -> ref constructor_name ->
             | true  -> chooses (ref type) first second held;
         match shaped with
           | false -> fail (refused_primitive found name)
-          | true  -> (
-            let parameters := cons (number_type left, cons (number_type right, nil));
-            signature (parameters := parameters, result := type,)
-          )
+          | true  -> type
       )
+  )
+
+let compared : ref entry -> str -> meaning -> meaning -> ref constructor_name ->
+    ref constructor_name -> ref (list binder) -> ref node_id -> ref known_types -> ref model ->
+    ref export_file -> signature / alloc, diverge, fail oom, fail codegen_error :=
+  | found name left right first second binders result known held file -> (
+    let type := compared_result found name first second binders result known held file;
+    let parameters := cons (number_type left, cons (number_type right, nil));
+    signature (parameters := parameters, result := type,)
+  )
+
+// The parameters stay empty, since each call takes its kind from its first argument.
+let matched_kinds : ref entry -> str -> ref constructor_name -> ref constructor_name ->
+    ref (list binder) -> ref node_id -> ref known_types -> ref model -> ref export_file ->
+    signature / alloc, diverge, fail oom, fail codegen_error :=
+  | found name same different binders result known held file -> (
+    let type := compared_result found name same different binders result known held file;
+    signature (parameters := nil, result := type,)
   )
 
 let primitive_signature : ref entry -> str -> ref operation -> ref node_id -> ref known_types ->
@@ -308,6 +331,9 @@ let primitive_signature : ref entry -> str -> ref operation -> ref node_id -> re
       | (time_before (before, otherwise)) -> some (
         compared found name time_meaning time_meaning before otherwise (ref binders) (ref result)
           known sums file
+      )
+      | (same_kind_match (same, different)) -> some (
+        matched_kinds found name same different (ref binders) (ref result) known sums file
       )
   )
 
@@ -622,6 +648,41 @@ let slots_by_name : ref (list callable) -> u32 -> list indexed ->
   | (cons (head, rest)) slot made ->
     slots_by_name rest (slot + 1) (cons (slot_entry (ref head.name) slot, made))
 
+// A read of an updated table is reduced to the body of the update, so that body is a pattern too.
+let reduction_of : ref callable -> ref restorer -> ref (list definition) -> ref export_file ->
+    list callable -> list callable / alloc, diverge, fail oom, fail codegen_error :=
+  | found memo nil _ made -> made
+  | found memo (cons (head, rest)) file made ->
+    match text.equal (function_view (ref found.name)) (function_view (ref head.name)) with
+      | false -> reduction_of found memo rest file made
+      | true -> (
+        let pattern := pattern_of (ref head.type) (ref head.value) (some 4) memo file;
+        let next := callable (
+          name := function_name_of "${function_view (ref found.name)}",
+          id := copy_node_id (ref found.id),
+          value := copy_node_id (ref found.value),
+          pattern := pattern,
+          signature := none,
+          operation := some table_update,
+        );
+        cons (next, made)
+      )
+
+let updates_of : ref (option operation) -> bool :=
+  | (some table_update) -> true
+  | _                   -> false
+
+let reductions_of : ref (list callable) -> ref restorer -> ref (list definition) ->
+    ref export_file -> list callable ->
+    list callable / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ _ _ made -> made
+  | (cons (head, rest)) memo definitions file made -> match updates_of (ref head.operation) with
+    | false -> reductions_of rest memo definitions file made
+    | true -> (
+      let next := reduction_of head memo definitions file made;
+      reductions_of rest memo definitions file next
+    )
+
 let {pub} collect_calls : ref representation -> ref (list definition) -> list string ->
     known_types -> ref model -> ref restorer -> ref export_file ->
     (calls, known_types) / alloc, diverge, fail oom, fail codegen_error, state :=
@@ -634,10 +695,12 @@ let {pub} collect_calls : ref representation -> ref (list definition) -> list st
     let ranked_list := ranks (ref callables) 0 file nil;
     let sorted := ordered nil ranked_list;
     let slots := slots_by_name (ref callables) 0 nil;
+    let reductions := reductions_of (ref callables) memo definitions file nil;
     let made := calls (
       callables := callables,
       restorable := slots_of nil (ref sorted),
       slots := slots,
+      reductions := reductions,
     );
     let sources (roles := _, known := known_after,) := read;
     (made, known_after)

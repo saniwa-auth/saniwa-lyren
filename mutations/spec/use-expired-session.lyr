@@ -1,0 +1,47 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.session.(consented, session_limits, session_proven, session_running)
+let env.prompts.(any_age, anyone, silent)
+let env.login.(
+  awaiting_user, code_allowed, initial_login, login_command, login_of, login_record, login_rule, login_state,
+  none_opened, request_login,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let waiting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 5,
+  expected := anyone,
+  opened := none_opened,
+  progress := awaiting_user
+)
+
+let before : login_state := (
+  sessions := | (s : nat) -> session_running (
+      user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> consented
+    ),
+  logins := | (l : nat) -> login_of waiting,
+  bindings := initial_login.bindings
+)
+
+let asked : login_command :=
+  request_login (
+    session := 1,
+    proof := session_proven,
+    client := 1,
+    prompt := silent,
+    age := any_age,
+    expected := anyone,
+    login := 1,
+    browser := 7,
+    code := 4
+  )
+
+let {pub} expired_session_gets_a_code :
+  (login_rule (at_time 4) before limits asked).reply = code_allowed := opaque refl

@@ -66,3 +66,21 @@ identity_claims.*: Shows where the claims of an ID Token come from and when no I
 identity_examples.*: Examples of the rules in spec/identity.lyr, which no claim uses yet.
 identity_history.*: Shows that the nonce of an authorization request reaches the ID Token unchanged. nonce_is_included_in_id_token declares this requirement as a host duty, and no claim states it yet.
 identity_nonces.*: Lemmas for identity_history.
+session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+prompts.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_replacing.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_earlier_session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_other_user.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_targets.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_paths.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resending.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_resend_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.

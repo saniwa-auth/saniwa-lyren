@@ -1,0 +1,665 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.maps.(put)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  add_consent, closes_nothing, closes_session, closing, match_number, no_session, nobody,
+  number_match, presence, presence_at, presented_slot, session_change, session_finished, session_limits,
+  session_proof, session_record, session_running, session_slot, session_stored, session_unchanged, signed_in,
+  start_session, finished_slot, stored_session, touch_session, session_standing,
+)
+let env.prompts.(
+  age_limit, choose_step, consent_required, demand_consent, demand_sign_in, expected_user,
+  match_expected, proceed, prompt, reuse_of, sign_in_required, step,
+)
+
+let {pub} sign_in_mark : type 0 := (user : nat, at : nat)
+
+let {pub} login_progress : type 0 := (
+  | awaiting_user
+  | awaiting_consent sign_in_mark
+  | login_done
+)
+
+let {pub} opened_session : type 0 := (
+  | none_opened
+  | opened_as nat
+)
+
+let {pub} login_record : type 0 := (
+  browser : nat,
+  client : nat,
+  expires_at : nat,
+  expected : expected_user,
+  opened : opened_session,
+  progress : login_progress
+)
+
+let {pub} login_slot : type 0 := (
+  | no_login
+  | login_of login_record
+)
+
+let {pub} code_binding : type 0 := (
+  client : nat,
+  user : nat,
+  session : nat,
+  signed_in_at : nat
+)
+
+let {pub} binding_slot : type 0 := (
+  | no_binding
+  | bound_to code_binding
+)
+
+let {pub} login_state : type 0 := (
+  sessions : nat -> session_slot,
+  logins : nat -> login_slot,
+  bindings : nat -> binding_slot
+)
+
+let {pub} initial_login : login_state := (
+  sessions := | (s : nat) -> no_session,
+  logins := | (l : nat) -> no_login,
+  bindings := | (c : nat) -> no_binding
+)
+
+let {pub} password_result : type 0 := (
+  | password_wrong
+  | password_of nat
+)
+
+let {pub} consent_decision : type 0 := (
+  | consent_allowed
+  | consent_denied
+)
+
+let {pub} login_request : type 0 := (
+  session : nat,
+  proof : session_proof,
+  client : nat,
+  prompt : prompt,
+  age : age_limit,
+  expected : expected_user,
+  login : nat,
+  browser : nat,
+  code : nat
+)
+
+let {pub} sign_in_request : type 0 := (
+  login : nat,
+  browser : nat,
+  password : password_result,
+  session : nat,
+  proof : session_proof,
+  candidate : nat,
+  spare : nat
+)
+
+let {pub} consent_request : type 0 := (
+  login : nat,
+  browser : nat,
+  decision : consent_decision,
+  session : nat,
+  proof : session_proof,
+  code : nat
+)
+
+let {pub} login_command : type 0 := (
+  | request_login login_request
+  | sign_in sign_in_request
+  | answer_consent consent_request
+  | sign_out nat
+)
+
+let {pub} stored_login : type 0 := (login : nat, record : login_record)
+
+let {pub} login_change : type 0 := (
+  | login_unchanged
+  | login_stored stored_login
+)
+
+let {pub} stored_binding : type 0 := (code : nat, record : code_binding)
+
+let {pub} binding_change : type 0 := (
+  | code_unbound
+  | code_bound stored_binding
+)
+
+let {pub} login_effect : type 0 := (
+  session : session_change,
+  first : closing,
+  second : closing,
+  login : login_change,
+  binding : binding_change
+)
+
+let {pub} no_effect : login_effect := (
+  session := session_unchanged,
+  first := closes_nothing,
+  second := closes_nothing,
+  login := login_unchanged,
+  binding := code_unbound
+)
+
+let {pub} login_reply : type 0 := (
+  | sign_in_page
+  | consent_page
+  | code_allowed
+  | login_required
+  | consent_needed
+  | access_denied
+  | wrong_password
+  | stale_login
+  | number_in_use
+  | signed_out
+  | not_signed_in
+)
+
+let {pub} login_verdict : type 0 := (reply : login_reply, effect : login_effect)
+
+let {pub} unchanged_with : login_reply -> login_verdict :=
+  | r -> (reply := r, effect := no_effect)
+
+let {pub} when_login_free : login_slot -> login_verdict -> login_verdict :=
+  | x v ->
+    elim (| (y : login_slot) -> login_verdict) v (
+      | (held : login_record) -> unchanged_with number_in_use
+    ) x
+
+let {pub} when_code_free : binding_slot -> login_verdict -> login_verdict :=
+  | x v ->
+    elim (| (y : binding_slot) -> login_verdict) v (
+      | (held : code_binding) -> unchanged_with number_in_use
+    ) x
+
+let {pub} new_login : nat -> session_limits -> login_request -> login_progress -> login_record :=
+  | now limits q progress ->
+    (
+      browser := q.browser,
+      client := q.client,
+      expires_at := now + limits.login_lifetime,
+      expected := q.expected,
+      opened := none_opened,
+      progress := progress
+    )
+
+let {pub} ask_user : nat -> session_limits -> login_request -> login_verdict :=
+  | now limits q ->
+    (
+      reply := sign_in_page,
+      effect := (
+        session := session_unchanged,
+        first := closes_nothing,
+        second := closes_nothing,
+        login := login_stored (login := q.login, record := new_login now limits q awaiting_user),
+        binding := code_unbound
+      )
+    )
+
+let {pub} ask_agreement : nat -> session_limits -> login_request -> session_record -> login_verdict :=
+  | now limits q r ->
+    (
+      reply := consent_page,
+      effect := (
+        session := session_stored (session := q.session, record := touch_session now limits r),
+        first := closes_nothing,
+        second := closes_nothing,
+        login := login_stored (
+          login := q.login,
+          record := new_login now limits q (awaiting_consent (user := r.user, at := r.signed_in_at))
+        ),
+        binding := code_unbound
+      )
+    )
+
+let {pub} issue_directly : nat -> session_limits -> login_request -> session_record -> login_verdict :=
+  | now limits q r ->
+    (
+      reply := code_allowed,
+      effect := (
+        session := session_stored (session := q.session, record := touch_session now limits r),
+        first := closes_nothing,
+        second := closes_nothing,
+        login := login_unchanged,
+        binding := code_bound (
+          code := q.code,
+          record := (client := q.client, user := r.user, session := q.session, signed_in_at := r.signed_in_at)
+        )
+      )
+    )
+
+let {pub} decide_request :
+  step -> nat -> session_limits -> login_request -> login_slot -> binding_slot -> login_verdict :=
+  | s now limits q x k ->
+    elim (| (y : step) -> login_verdict) (when_login_free x (ask_user now limits q)) (
+      | (r : session_record) -> when_login_free x (ask_agreement now limits q r)
+    ) (
+      | (r : session_record) -> when_code_free k (issue_directly now limits q r)
+    ) (unchanged_with login_required) (unchanged_with consent_needed) s
+
+let {pub} request_at : nat -> login_state -> session_limits -> login_request -> login_verdict :=
+  | now b limits q ->
+    decide_request (
+      choose_step q.prompt (
+        reuse_of now (presence_at now q.proof (b.sessions q.session)) q.age q.expected
+      ) q.client
+    ) now limits q (b.logins q.login) (b.bindings q.code)
+
+let {pub} moved_login : login_record -> opened_session -> login_progress -> login_record :=
+  | held opened progress ->
+    (
+      browser := held.browser,
+      client := held.client,
+      expires_at := held.expires_at,
+      expected := held.expected,
+      opened := opened,
+      progress := progress
+    )
+
+let {pub} guarded_login : number_match -> timeliness -> login_verdict -> login_verdict :=
+  | m t v ->
+    elim (| (y : number_match) -> login_verdict) (
+      elim (| (z : timeliness) -> login_verdict) v (unchanged_with stale_login) t
+    ) (unchanged_with stale_login) m
+
+let {pub} placing : type 0 := (
+  before : login_state,
+  current : session_slot,
+  cookie : nat,
+  candidate : nat,
+  spare : nat,
+  opening : session_record,
+  earlier : opened_session,
+  now : nat
+)
+
+let {pub} targeted : type 0 := (number : nat, session : session_change)
+
+let {pub} target : type 0 := (
+  | no_target
+  | target_at targeted
+)
+
+let {pub} placed_session : type 0 := (
+  number : nat,
+  session : session_change,
+  first : closing,
+  second : closing
+)
+
+let {pub} placement : type 0 := (
+  | not_placed
+  | placed placed_session
+)
+
+let {pub} placing_of :
+  nat -> session_limits -> nat -> login_state -> opened_session -> sign_in_request -> placing :=
+  | now limits u before earlier q ->
+    (
+      before := before,
+      current := presented_slot q.proof (before.sessions q.session),
+      cookie := q.session,
+      candidate := q.candidate,
+      spare := q.spare,
+      opening := start_session now limits u,
+      earlier := earlier,
+      now := now
+    )
+
+let {pub} stored_at : nat -> session_record -> target :=
+  | n r -> target_at (number := n, session := session_stored (session := n, record := r))
+
+let {pub} open_spare : session_slot -> placing -> target :=
+  | x p ->
+    elim (| (y : session_slot) -> target) (stored_at p.spare p.opening) (
+      | (held : session_record) -> no_target
+    ) no_target x
+
+let {pub} open_candidate : session_slot -> placing -> target :=
+  | x p ->
+    elim (| (y : session_slot) -> target) (stored_at p.candidate p.opening) (
+      | (held : session_record) -> open_spare (p.before.sessions p.spare) p
+    ) (open_spare (p.before.sessions p.spare) p) x
+
+let {pub} open_new : placing -> target :=
+  | p -> open_candidate (p.before.sessions p.candidate) p
+
+let {pub} enter_live : timeliness -> placing -> target :=
+  | t p -> elim (| (y : timeliness) -> target) (stored_at p.cookie p.opening) (open_new p) t
+
+let {pub} enter_matching : number_match -> session_record -> placing -> target :=
+  | m held p ->
+    elim (| (y : number_match) -> target) (enter_live (session_standing p.now held) p) (open_new p) m
+
+let {pub} enter_current : session_slot -> placing -> target :=
+  | x p ->
+    elim (| (y : session_slot) -> target) (open_new p) (
+      | (held : session_record) -> enter_matching (match_number held.user p.opening.user) held p
+    ) (open_new p) x
+
+let {pub} enter_session : placing -> target :=
+  | p -> enter_current p.current p
+
+let {pub} kept_at : nat -> target :=
+  | k -> target_at (number := k, session := session_unchanged)
+
+let {pub} keep_number : number_match -> number_match -> number_match -> nat -> placing -> target :=
+  | at_cookie at_candidate at_spare k p ->
+    elim (| (y : number_match) -> target) (kept_at k) (
+      elim (| (z : number_match) -> target) (kept_at k) (
+        elim (| (t : number_match) -> target) (kept_at k) (enter_session p) at_spare
+      ) at_candidate
+    ) at_cookie
+
+let {pub} keep_live : timeliness -> nat -> placing -> target :=
+  | t k p ->
+    elim (| (y : timeliness) -> target) (
+      keep_number (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) k p
+    ) (enter_session p) t
+
+let {pub} keep_matching : number_match -> session_record -> nat -> placing -> target :=
+  | m held k p ->
+    elim (| (y : number_match) -> target) (keep_live (session_standing p.now held) k p) (enter_session p) m
+
+let {pub} keep_slot : session_slot -> nat -> placing -> target :=
+  | x k p ->
+    elim (| (y : session_slot) -> target) (enter_session p) (
+      | (held : session_record) -> keep_matching (match_number held.user p.opening.user) held k p
+    ) (enter_session p) x
+
+let {pub} keep_opened : opened_session -> placing -> target :=
+  | o p ->
+    elim (| (y : opened_session) -> target) (enter_session p) (
+      | (k : nat) -> keep_slot (p.before.sessions k) k p
+    ) o
+
+let {pub} keep_session : placing -> target :=
+  | p -> keep_opened p.earlier p
+
+let {pub} closing_unless : number_match -> nat -> closing :=
+  | m s -> elim (| (y : number_match) -> closing) closes_nothing (closes_session s) m
+
+let {pub} close_earlier : opened_session -> nat -> closing :=
+  | o n ->
+    elim (| (y : opened_session) -> closing) closes_nothing (
+      | (k : nat) -> closing_unless (match_number k n) k
+    ) o
+
+let {pub} close_cookie : session_slot -> nat -> nat -> closing :=
+  | x cookie n ->
+    elim (| (y : session_slot) -> closing) closes_nothing (
+      | (held : session_record) -> closing_unless (match_number cookie n) cookie
+    ) closes_nothing x
+
+let {pub} settle : target -> placing -> placement :=
+  | t p ->
+    elim (| (y : target) -> placement) not_placed (
+      | (s : targeted) ->
+        placed (
+          number := s.number,
+          session := s.session,
+          first := close_earlier p.earlier s.number,
+          second := close_cookie p.current p.cookie s.number
+        )
+    ) t
+
+let {pub} admitted : placement -> nat -> login_record -> login_progress -> login_verdict :=
+  | at_place n held progress ->
+    elim (| (y : placement) -> login_verdict) (unchanged_with number_in_use) (
+      | (s : placed_session) -> (
+        reply := consent_page,
+        effect := (
+          session := s.session,
+          first := s.first,
+          second := s.second,
+          login := login_stored (login := n, record := moved_login held (opened_as s.number) progress),
+          binding := code_unbound
+        )
+      )
+    ) at_place
+
+let {pub} turned_away : placement -> nat -> login_record -> login_verdict :=
+  | at_place n held ->
+    elim (| (y : placement) -> login_verdict) (unchanged_with number_in_use) (
+      | (s : placed_session) -> (
+        reply := login_required,
+        effect := (
+          session := s.session,
+          first := s.first,
+          second := s.second,
+          login := login_stored (login := n, record := moved_login held (opened_as s.number) login_done),
+          binding := code_unbound
+        )
+      )
+    ) at_place
+
+let {pub} expected_sign_in : number_match -> placement -> nat -> nat -> nat -> login_record -> login_verdict :=
+  | m at_place now u n held ->
+    elim (| (y : number_match) -> login_verdict) (
+      admitted at_place n held (awaiting_consent (user := u, at := now))
+    ) (turned_away at_place n held) m
+
+let {pub} first_sign_in :
+  password_result -> nat -> session_limits -> login_state -> sign_in_request -> login_record -> login_verdict :=
+  | a now limits b q held ->
+    elim (| (y : password_result) -> login_verdict) (unchanged_with wrong_password) (
+      | (u : nat) ->
+        expected_sign_in (match_expected held.expected u) (
+          settle (enter_session (placing_of now limits u b held.opened q)) (
+            placing_of now limits u b held.opened q
+          )
+        ) now u q.login held
+    ) a
+
+let {pub} same_user_sign_in : number_match -> placement -> nat -> login_record -> sign_in_mark -> login_verdict :=
+  | m at_place n held mark ->
+    elim (| (y : number_match) -> login_verdict) (
+      admitted at_place n held (awaiting_consent mark)
+    ) (unchanged_with stale_login) m
+
+let {pub} resent_sign_in :
+  password_result -> nat -> session_limits -> login_state -> sign_in_request -> login_record -> sign_in_mark ->
+    login_verdict :=
+  | a now limits b q held mark ->
+    elim (| (y : password_result) -> login_verdict) (unchanged_with stale_login) (
+      | (u : nat) ->
+        same_user_sign_in (match_number mark.user u) (
+          settle (keep_session (placing_of now limits u b held.opened q)) (
+            placing_of now limits u b held.opened q
+          )
+        ) q.login held mark
+    ) a
+
+let {pub} progress_sign_in :
+  login_progress -> nat -> session_limits -> login_state -> sign_in_request -> login_record -> login_verdict :=
+  | progress now limits b q held ->
+    elim (| (y : login_progress) -> login_verdict) (first_sign_in q.password now limits b q held) (
+      | (mark : sign_in_mark) -> resent_sign_in q.password now limits b q held mark
+    ) (unchanged_with stale_login) progress
+
+let {pub} sign_in_to :
+  login_slot -> nat -> session_limits -> login_state -> sign_in_request -> login_verdict :=
+  | x now limits b q ->
+    elim (| (y : login_slot) -> login_verdict) (unchanged_with stale_login) (
+      | (held : login_record) ->
+        guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+          progress_sign_in held.progress now limits b q held
+        )
+    ) x
+
+let {pub} close_beside : session_slot -> opened_session -> nat -> closing :=
+  | x o n ->
+    elim (| (y : session_slot) -> closing) closes_nothing (
+      | (held : session_record) -> close_earlier o n
+    ) closes_nothing x
+
+let {pub} deny_consent : session_slot -> consent_request -> login_record -> login_verdict :=
+  | current q held ->
+    (
+      reply := access_denied,
+      effect := (
+        session := session_unchanged,
+        first := close_beside current held.opened q.session,
+        second := closes_nothing,
+        login := login_stored (login := q.login, record := moved_login held held.opened login_done),
+        binding := code_unbound
+      )
+    )
+
+let {pub} sign_in_again : nat -> login_record -> login_verdict :=
+  | n held ->
+    (
+      reply := sign_in_page,
+      effect := (
+        session := session_unchanged,
+        first := closes_nothing,
+        second := closes_nothing,
+        login := login_stored (login := n, record := moved_login held held.opened awaiting_user),
+        binding := code_unbound
+      )
+    )
+
+let {pub} issue_consented :
+  nat -> session_limits -> consent_request -> login_record -> session_record -> login_verdict :=
+  | now limits q held r ->
+    (
+      reply := code_allowed,
+      effect := (
+        session := session_stored (
+          session := q.session,
+          record := add_consent (touch_session now limits r) held.client
+        ),
+        first := close_earlier held.opened q.session,
+        second := closes_nothing,
+        login := login_stored (login := q.login, record := moved_login held held.opened login_done),
+        binding := code_bound (
+          code := q.code,
+          record := (client := held.client, user := r.user, session := q.session, signed_in_at := r.signed_in_at)
+        )
+      )
+    )
+
+let {pub} consenting_user : number_match -> login_verdict -> login_verdict -> login_verdict :=
+  | m same other -> elim (| (y : number_match) -> login_verdict) same other m
+
+let {pub} allow_consent :
+  presence -> nat -> session_limits -> consent_request -> login_record -> sign_in_mark -> binding_slot ->
+    login_verdict :=
+  | p now limits q held mark k ->
+    elim (| (y : presence) -> login_verdict) (sign_in_again q.login held) (
+      | (r : session_record) ->
+        consenting_user (match_number r.user mark.user) (
+          when_code_free k (issue_consented now limits q held r)
+        ) (sign_in_again q.login held)
+    ) p
+
+let {pub} decided_consent : consent_decision -> login_verdict -> login_verdict -> login_verdict :=
+  | d allowed denied -> elim (| (y : consent_decision) -> login_verdict) allowed denied d
+
+let {pub} progress_consent :
+  login_progress -> nat -> login_state -> session_limits -> consent_request -> login_record -> login_verdict :=
+  | progress now b limits q held ->
+    elim (| (y : login_progress) -> login_verdict) (unchanged_with stale_login) (
+      | (mark : sign_in_mark) ->
+        decided_consent q.decision (
+          allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+            b.bindings q.code
+          )
+        ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
+    ) (unchanged_with stale_login) progress
+
+let {pub} consent_to :
+  login_slot -> nat -> login_state -> session_limits -> consent_request -> login_verdict :=
+  | x now b limits q ->
+    elim (| (y : login_slot) -> login_verdict) (unchanged_with stale_login) (
+      | (held : login_record) ->
+        guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+          progress_consent held.progress now b limits q held
+        )
+    ) x
+
+let {pub} sign_out_of : session_slot -> nat -> login_verdict :=
+  | x s ->
+    elim (| (y : session_slot) -> login_verdict) (unchanged_with not_signed_in) (
+      | (r : session_record) -> (
+        reply := signed_out,
+        effect := (
+          session := session_unchanged,
+          first := closes_session s,
+          second := closes_nothing,
+          login := login_unchanged,
+          binding := code_unbound
+        )
+      )
+    ) (unchanged_with not_signed_in) x
+
+let {pub} login_rule : state -> login_state -> session_limits -> login_command -> login_verdict :=
+  | w b limits c ->
+    elim (| (y : login_command) -> login_verdict) (
+      | (q : login_request) -> request_at w.clock b limits q
+    ) (
+      | (q : sign_in_request) -> sign_in_to (b.logins q.login) w.clock limits b q
+    ) (
+      | (q : consent_request) -> consent_to (b.logins q.login) w.clock b limits q
+    ) (
+      | (s : nat) -> sign_out_of (b.sessions s) s
+    ) c
+
+let {pub} store_session : login_state -> session_change -> login_state :=
+  | b c ->
+    elim (| (y : session_change) -> login_state) b (
+      | (s : stored_session) -> (
+        sessions := put b.sessions s.session (session_running s.record),
+        logins := b.logins,
+        bindings := b.bindings
+      )
+    ) c
+
+let {pub} close_session : login_state -> closing -> login_state :=
+  | b c ->
+    elim (| (y : closing) -> login_state) b (
+      | (s : nat) -> (
+        sessions := put b.sessions s (finished_slot (b.sessions s)),
+        logins := b.logins,
+        bindings := b.bindings
+      )
+    ) c
+
+let {pub} store_login : login_state -> login_change -> login_state :=
+  | b c ->
+    elim (| (y : login_change) -> login_state) b (
+      | (s : stored_login) -> (
+        sessions := b.sessions,
+        logins := put b.logins s.login (login_of s.record),
+        bindings := b.bindings
+      )
+    ) c
+
+let {pub} store_binding : login_state -> binding_change -> login_state :=
+  | b c ->
+    elim (| (y : binding_change) -> login_state) b (
+      | (s : stored_binding) -> (
+        sessions := b.sessions,
+        logins := b.logins,
+        bindings := put b.bindings s.code (bound_to s.record)
+      )
+    ) c
+
+let {pub} written_state : login_state -> login_state -> login_state -> login_state :=
+  | sessions_written login_written binding_written ->
+    (
+      sessions := sessions_written.sessions,
+      logins := login_written.logins,
+      bindings := binding_written.bindings
+    )
+
+let {pub} apply_login : login_state -> login_effect -> login_state :=
+  | b e ->
+    written_state (
+      // Closing last keeps a session that this effect closes from being stored again.
+      close_session (close_session (store_session b e.session) e.first) e.second
+    ) (store_login b e.login) (store_binding b e.binding)

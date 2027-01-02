@@ -1,0 +1,440 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
+let env.redemption.(timeliness)
+let env.session.(
+  closes_nothing, closes_session, closing, finished_slot, match_number, no_session, number_match,
+  numbers_differ, numbers_match, presented_slot, session_finished, session_proof, session_proven,
+  session_record, session_running, session_slot, session_standing, session_stored, session_unchanged,
+)
+let env.login.(
+  close_cookie, close_earlier, close_session, closing_unless, enter_current, enter_live, enter_matching,
+  enter_session, keep_live, keep_matching, keep_number, keep_opened, keep_session, keep_slot, kept_at,
+  login_reply, login_state, open_candidate, open_spare, opened_session, placing, store_session, stored_at,
+  target, targeted,
+)
+let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
+
+let {pub} same_matches : forall (x : nat) -> match_number x x = numbers_match :=
+  opaque
+    | x ->
+      elim (
+        | (d : decision (x = x)) ->
+          elim (| (e : decision (x = x)) -> number_match) (| (same : x = x) -> numbers_match) (
+            | (apart : x = x -> 1 <= 0) -> numbers_differ
+          ) d = numbers_match
+      ) (| (same : x = x) -> refl) (
+        | (apart : x = x -> 1 <= 0) -> absurd (numbers_differ = numbers_match) (apart refl)
+      ) (nat_decided x x)
+
+let mismatch_rank : number_match -> nat :=
+  | m -> elim (| (y : number_match) -> nat) 0 1 m
+
+let differ_apart : forall (x y : nat) -> match_number x y = numbers_differ -> x = y -> 1 <= 0 :=
+  opaque
+    | x y differs same ->
+      one_not_zero (
+        trans (cong mismatch_rank (symm differs)) (
+          trans (cong (| (z : nat) -> mismatch_rank (match_number x z)) (symm same)) (
+            cong mismatch_rank (same_matches x)
+          )
+        )
+      )
+
+let matched : forall (x y : nat) -> match_number x y = numbers_match -> x = y :=
+  opaque
+    | x y ->
+      elim (
+        | (d : decision (x = y)) ->
+          elim (| (e : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
+            | (apart : x = y -> 1 <= 0) -> numbers_differ
+          ) d = numbers_match -> x = y
+      ) (| (same : x = y) -> (| (held : numbers_match = numbers_match) -> same)) (
+        | (apart : x = y -> 1 <= 0) ->
+          (| (bad : numbers_differ = numbers_match) -> absurd (x = y) (one_not_zero (cong mismatch_rank bad)))
+      ) (nat_decided x y)
+
+let {pub} reply_rank : login_reply -> nat :=
+  | r -> elim (| (y : login_reply) -> nat) 1 0 1 1 1 1 1 1 1 1 1 r
+
+let user_of : session_slot -> nat :=
+  | x -> elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> r.user) 0 x
+
+let running_weight : session_slot -> nat :=
+  | x -> elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> 1) 0 x
+
+let finished_weight : forall (x : session_slot) -> running_weight (finished_slot x) = zero :=
+  opaque
+    | x ->
+      elim (| (y : session_slot) -> running_weight (finished_slot y) = zero) refl (
+        | (r : session_record) -> refl
+      ) refl x
+
+let {pub} was_running :
+  forall (b : login_state) (c : closing) (k : nat) (r : session_record) ->
+    (close_session b c).sessions k = session_running r -> b.sessions k = session_running r :=
+  opaque
+    | b c k r ->
+      elim (
+        | (y : closing) -> (close_session b y).sessions k = session_running r -> b.sessions k = session_running r
+      ) (| (kept : b.sessions k = session_running r) -> kept) (
+        | (m : nat) ->
+          at_put b.sessions m (finished_slot (b.sessions m)) k (
+            | (y : session_slot) -> y = session_running r -> b.sessions k = session_running r
+          ) (
+            | (same : m = k) ->
+              (| (closed : finished_slot (b.sessions m) = session_running r) ->
+                absurd (b.sessions k = session_running r) (
+                  one_not_zero (trans (symm (cong running_weight closed)) (finished_weight (b.sessions m)))
+                ))
+          ) (| (other : m = k -> 1 <= 0) -> (| (kept : b.sessions k = session_running r) -> kept))
+      ) c
+
+let stays_idle :
+  forall (b : login_state) (c : closing) (k : nat) ->
+    running_weight (b.sessions k) = zero -> running_weight ((close_session b c).sessions k) = zero :=
+  opaque
+    | b c k idle ->
+      elim (| (y : closing) -> running_weight ((close_session b y).sessions k) = zero) idle (
+        | (m : nat) ->
+          at_put b.sessions m (finished_slot (b.sessions m)) k (
+            | (y : session_slot) -> running_weight y = zero
+          ) (| (same : m = k) -> finished_weight (b.sessions m)) (| (other : m = k -> 1 <= 0) -> idle)
+      ) c
+
+let idle_closes_nothing :
+  forall (x : session_slot) (c n : nat) -> running_weight x = zero -> close_cookie x c n = closes_nothing :=
+  opaque
+    | x c n ->
+      elim (| (y : session_slot) -> running_weight y = zero -> close_cookie y c n = closes_nothing) (
+        | (idle : running_weight no_session = zero) -> refl
+      ) (
+        | (r : session_record) ->
+          (| (bad : running_weight (session_running r) = zero) ->
+            absurd (close_cookie (session_running r) c n = closes_nothing) (one_not_zero bad))
+      ) (| (idle : running_weight session_finished = zero) -> refl) x
+
+let same_closes_nothing :
+  forall (x : session_slot) (c n : nat) -> match_number c n = numbers_match -> close_cookie x c n = closes_nothing :=
+  opaque
+    | x c n same ->
+      elim (| (y : session_slot) -> close_cookie y c n = closes_nothing) refl (
+        | (r : session_record) -> cong (| (m : number_match) -> closing_unless m c) same
+      ) refl x
+
+let {pub} carry :
+  forall (a : type 0) (goal : a -> type 0) (x y : a) -> x = y -> goal x -> goal y :=
+  opaque
+    | a goal x y same held ->
+      elim (| (z : a) (e : x = z) -> goal x -> goal z) (| (kept : goal x) -> kept) same held
+
+let closed_is_idle :
+  forall (b : login_state) (k : nat) -> running_weight ((close_session b (closes_session k)).sessions k) = zero :=
+  opaque
+    | b k ->
+      trans (cong running_weight (put_here b.sessions k (finished_slot (b.sessions k)))) (
+        finished_weight (b.sessions k)
+      )
+
+let {pub} spares_others : targeted -> type 0 :=
+  | x ->
+    forall (b : login_state) (k : nat) -> (k = x.number -> 1 <= 0) ->
+      (store_session b x.session).sessions k = b.sessions k
+
+let settled :
+  login_state -> session_proof -> nat -> opened_session -> targeted -> login_state :=
+  | b proof c earlier x ->
+    close_session (close_session (store_session b x.session) (close_earlier earlier x.number)) (
+      close_cookie (presented_slot proof (b.sessions c)) c x.number
+    )
+
+let {pub} cookie_left_alone :
+  forall (b : login_state) (proof : session_proof) (c : nat) (earlier : opened_session) (x : targeted) ->
+    spares_others x ->
+    close_cookie (presented_slot proof ((settled b proof c earlier x).sessions c)) c x.number = closes_nothing :=
+  opaque
+    | b proof c earlier x apart ->
+      elim (
+        | (m : number_match) ->
+          match_number c x.number = m ->
+            close_cookie (presented_slot proof ((settled b proof c earlier x).sessions c)) c x.number =
+              closes_nothing
+      ) (
+        | (same : match_number c x.number = numbers_match) ->
+          same_closes_nothing (presented_slot proof ((settled b proof c earlier x).sessions c)) c x.number same
+      ) (
+        | (differs : match_number c x.number = numbers_differ) ->
+          elim (
+            | (p : session_proof) ->
+              close_cookie (presented_slot p ((settled b p c earlier x).sessions c)) c x.number = closes_nothing
+          ) (
+            elim (
+              | (y : session_slot) ->
+                b.sessions c = y ->
+                  close_cookie ((settled b session_proven c earlier x).sessions c) c x.number = closes_nothing
+            ) (
+              | (none : b.sessions c = no_session) ->
+                idle_closes_nothing ((settled b session_proven c earlier x).sessions c) c x.number (
+                  stays_idle (close_session (store_session b x.session) (close_earlier earlier x.number)) (
+                    close_cookie (b.sessions c) c x.number
+                  ) c (
+                    stays_idle (store_session b x.session) (close_earlier earlier x.number) c (
+                      trans (cong running_weight (apart b c (differ_apart c x.number differs))) (
+                        cong running_weight none
+                      )
+                    )
+                  )
+                )
+            ) (
+              | (r : session_record) (running : b.sessions c = session_running r) ->
+                idle_closes_nothing ((settled b session_proven c earlier x).sessions c) c x.number (
+                  carry closing (
+                    | (cl : closing) ->
+                      running_weight (
+                        (close_session (close_session (store_session b x.session) (close_earlier earlier x.number)) cl)
+                          .sessions c
+                      ) = zero
+                  ) (closes_session c) (close_cookie (b.sessions c) c x.number) (
+                    symm (
+                      trans (cong (| (y : session_slot) -> close_cookie y c x.number) running) (
+                        cong (| (m : number_match) -> closing_unless m c) differs
+                      )
+                    )
+                  ) (
+                    closed_is_idle (close_session (store_session b x.session) (close_earlier earlier x.number)) c
+                  )
+                )
+            ) (
+              | (over : b.sessions c = session_finished) ->
+                idle_closes_nothing ((settled b session_proven c earlier x).sessions c) c x.number (
+                  stays_idle (close_session (store_session b x.session) (close_earlier earlier x.number)) (
+                    close_cookie (b.sessions c) c x.number
+                  ) c (
+                    stays_idle (store_session b x.session) (close_earlier earlier x.number) c (
+                      trans (cong running_weight (apart b c (differ_apart c x.number differs))) (
+                        cong running_weight over
+                      )
+                    )
+                  )
+                )
+            ) (b.sessions c) refl
+          ) refl proof
+      ) (match_number c x.number) refl
+
+let {pub} keeps : nat -> nat -> nat -> nat -> type 0 :=
+  | cookie candidate spare k ->
+    forall (again : placing) ->
+      keep_number (match_number k cookie) (match_number k candidate) (match_number k spare) k again = kept_at k
+
+let cookie_number_keeps :
+  forall (p : placing) (k : nat) -> match_number k p.cookie = numbers_match -> keeps p.cookie p.candidate p.spare k :=
+  opaque
+    | p k same ->
+      (| (again : placing) ->
+        cong (
+          | (m : number_match) -> keep_number m (match_number k p.candidate) (match_number k p.spare) k again
+        ) same)
+
+let candidate_number_keeps :
+  forall (p : placing) (k : nat) ->
+    match_number k p.candidate = numbers_match -> keeps p.cookie p.candidate p.spare k :=
+  opaque
+    | p k same ->
+      (| (again : placing) ->
+        trans (
+          cong (| (m : number_match) -> keep_number (match_number k p.cookie) m (match_number k p.spare) k again) same
+        ) (
+          elim (
+            | (a : number_match) -> keep_number a numbers_match (match_number k p.spare) k again = kept_at k
+          ) refl refl (match_number k p.cookie)
+        ))
+
+let spare_number_keeps :
+  forall (p : placing) (k : nat) -> match_number k p.spare = numbers_match -> keeps p.cookie p.candidate p.spare k :=
+  opaque
+    | p k same ->
+      (| (again : placing) ->
+        trans (
+          cong (
+            | (m : number_match) -> keep_number (match_number k p.cookie) (match_number k p.candidate) m k again
+          ) same
+        ) (
+          elim (
+            | (a : number_match) -> keep_number a (match_number k p.candidate) numbers_match k again = kept_at k
+          ) refl (
+            elim (| (d : number_match) -> keep_number numbers_differ d numbers_match k again = kept_at k) refl refl (
+              match_number k p.candidate
+            )
+          ) (match_number k p.cookie)
+        ))
+
+let {pub} owns : login_state -> nat -> targeted -> type 0 :=
+  | b u x ->
+    forall (r : session_record) -> (store_session b x.session).sessions x.number = session_running r -> r.user = u
+
+let owns_for : placing -> targeted -> type 0 :=
+  | p x ->
+    forall (before : login_state) (user : nat) -> p.before = before -> p.opening.user = user -> owns before user x
+
+let {pub} suits : placing -> targeted -> type 0 :=
+  | p x ->
+    (apart : spares_others x, among : keeps p.cookie p.candidate p.spare x.number, owned : owns_for p x)
+
+let {pub} fits : placing -> target -> type 0 :=
+  | p t -> elim (| (y : target) -> type 0) (zero = zero) (| (x : targeted) -> suits p x) t
+
+let owned_for : forall (p : placing) (x : targeted) -> owns p.before p.opening.user x -> owns_for p x :=
+  opaque
+    | p x owned ->
+      (| (before : login_state) (user : nat) (same_before : p.before = before)
+        (same_user : p.opening.user = user) ->
+        carry login_state (| (b : login_state) -> owns b user x) p.before before same_before (
+          carry nat (| (u : nat) -> owns p.before u x) p.opening.user user same_user owned
+        ))
+
+let stored_spares :
+  forall (n : nat) (r : session_record) ->
+    spares_others (number := n, session := session_stored (session := n, record := r)) :=
+  opaque
+    | n r ->
+      (| (b : login_state) (k : nat) (other : k = n -> 1 <= 0) ->
+        at_put b.sessions n (session_running r) k (| (y : session_slot) -> y = b.sessions k) (
+          | (same : n = k) -> absurd (session_running r = b.sessions k) (other (symm same))
+        ) (| (apart : n = k -> 1 <= 0) -> refl))
+
+let unchanged_spares : forall (n : nat) -> spares_others (number := n, session := session_unchanged) :=
+  opaque
+    | n -> (| (b : login_state) (k : nat) (other : k = n -> 1 <= 0) -> refl)
+
+let stored_fits :
+  forall (p : placing) (n : nat) -> keeps p.cookie p.candidate p.spare n -> fits p (stored_at n p.opening) :=
+  opaque
+    | p n among ->
+      (
+        apart := stored_spares n p.opening,
+        among := among,
+        owned := owned_for p (number := n, session := session_stored (session := n, record := p.opening)) (
+          | (r : session_record)
+            (now : (store_session p.before (session_stored (session := n, record := p.opening))).sessions n =
+              session_running r) ->
+            symm (cong user_of (trans (symm (put_here p.before.sessions n (session_running p.opening))) now))
+        )
+      )
+
+let kept_fits :
+  forall (p : placing) (k : nat) (held : session_record) ->
+    keeps p.cookie p.candidate p.spare k -> p.before.sessions k = session_running held ->
+    match_number held.user p.opening.user = numbers_match -> fits p (kept_at k) :=
+  opaque
+    | p k held among running owner ->
+      (
+        apart := unchanged_spares k,
+        among := among,
+        owned := owned_for p (number := k, session := session_unchanged) (
+          | (r : session_record) (now : p.before.sessions k = session_running r) ->
+            trans (symm (cong user_of (trans (symm running) now))) (matched held.user p.opening.user owner)
+        )
+      )
+
+let spare_fits : forall (p : placing) (x : session_slot) -> fits p (open_spare x p) :=
+  opaque
+    | p x ->
+      elim (| (y : session_slot) -> fits p (open_spare y p)) (
+        stored_fits p p.spare (spare_number_keeps p p.spare (same_matches p.spare))
+      ) (| (r : session_record) -> refl) refl x
+
+let candidate_fits : forall (p : placing) (x : session_slot) -> fits p (open_candidate x p) :=
+  opaque
+    | p x ->
+      elim (| (y : session_slot) -> fits p (open_candidate y p)) (
+        stored_fits p p.candidate (candidate_number_keeps p p.candidate (same_matches p.candidate))
+      ) (| (r : session_record) -> spare_fits p (p.before.sessions p.spare)) (
+        spare_fits p (p.before.sessions p.spare)
+      ) x
+
+let {pub} enter_fits : forall (p : placing) -> fits p (enter_session p) :=
+  opaque
+    | p ->
+      elim (| (y : session_slot) -> fits p (enter_current y p)) (
+        candidate_fits p (p.before.sessions p.candidate)
+      ) (
+        | (held : session_record) ->
+          elim (| (m : number_match) -> fits p (enter_matching m held p)) (
+            elim (| (t : timeliness) -> fits p (enter_live t p)) (
+              stored_fits p p.cookie (cookie_number_keeps p p.cookie (same_matches p.cookie))
+            ) (candidate_fits p (p.before.sessions p.candidate)) (session_standing p.now held)
+          ) (candidate_fits p (p.before.sessions p.candidate)) (match_number held.user p.opening.user)
+      ) (candidate_fits p (p.before.sessions p.candidate)) p.current
+
+let number_fits :
+  forall (p : placing) (k : nat) (held : session_record) ->
+    p.before.sessions k = session_running held -> match_number held.user p.opening.user = numbers_match ->
+    forall (a b c : number_match) ->
+      match_number k p.cookie = a -> match_number k p.candidate = b -> match_number k p.spare = c ->
+      fits p (keep_number a b c k p) :=
+  opaque
+    | p k held running owner a b c ->
+      elim (
+        | (x : number_match) ->
+          match_number k p.cookie = x -> match_number k p.candidate = b -> match_number k p.spare = c ->
+            fits p (keep_number x b c k p)
+      ) (
+        | (cookie : match_number k p.cookie = numbers_match) (other : match_number k p.candidate = b)
+          (rest : match_number k p.spare = c) ->
+          kept_fits p k held (cookie_number_keeps p k cookie) running owner
+      ) (
+        elim (
+          | (y : number_match) ->
+            match_number k p.cookie = numbers_differ -> match_number k p.candidate = y ->
+              match_number k p.spare = c -> fits p (keep_number numbers_differ y c k p)
+        ) (
+          | (cookie : match_number k p.cookie = numbers_differ)
+            (candidate : match_number k p.candidate = numbers_match) (rest : match_number k p.spare = c) ->
+            kept_fits p k held (candidate_number_keeps p k candidate) running owner
+        ) (
+          elim (
+            | (z : number_match) ->
+              match_number k p.cookie = numbers_differ -> match_number k p.candidate = numbers_differ ->
+                match_number k p.spare = z -> fits p (keep_number numbers_differ numbers_differ z k p)
+          ) (
+            | (cookie : match_number k p.cookie = numbers_differ)
+              (candidate : match_number k p.candidate = numbers_differ)
+              (spare : match_number k p.spare = numbers_match) ->
+              kept_fits p k held (spare_number_keeps p k spare) running owner
+          ) (
+            | (cookie : match_number k p.cookie = numbers_differ)
+              (candidate : match_number k p.candidate = numbers_differ)
+              (spare : match_number k p.spare = numbers_differ) -> enter_fits p
+          ) c
+        ) b
+      ) a
+
+let {pub} keep_fits : forall (p : placing) -> fits p (keep_session p) :=
+  opaque
+    | p ->
+      elim (| (y : opened_session) -> fits p (keep_opened y p)) (enter_fits p) (
+        | (k : nat) ->
+          elim (| (x : session_slot) -> p.before.sessions k = x -> fits p (keep_slot x k p)) (
+            | (none : p.before.sessions k = no_session) -> enter_fits p
+          ) (
+            | (held : session_record) ->
+              (| (running : p.before.sessions k = session_running held) ->
+                elim (
+                  | (m : number_match) ->
+                    match_number held.user p.opening.user = m -> fits p (keep_matching m held k p)
+                ) (
+                  | (owner : match_number held.user p.opening.user = numbers_match) ->
+                    elim (| (t : timeliness) -> fits p (keep_live t k p)) (
+                      number_fits p k held running owner (match_number k p.cookie) (match_number k p.candidate) (
+                        match_number k p.spare
+                      ) refl refl refl
+                    ) (enter_fits p) (session_standing p.now held)
+                ) (
+                  | (other : match_number held.user p.opening.user = numbers_differ) -> enter_fits p
+                ) (match_number held.user p.opening.user) refl)
+          ) (
+            | (over : p.before.sessions k = session_finished) -> enter_fits p
+          ) (p.before.sessions k) refl
+      ) p.earlier

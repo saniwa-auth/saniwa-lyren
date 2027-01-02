@@ -1,0 +1,46 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.maps.(put)
+let env.session.(consented, session_finished, session_limits, session_running, session_unproven, start_session)
+let env.prompts.(anyone)
+let env.login.(
+  awaiting_consent, initial_login, login_command, login_of, login_record, login_rule, login_state, number_in_use,
+  opened_as, password_of, sign_in,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let waiting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := opened_as 3,
+  progress := awaiting_consent (user := 5, at := 0)
+)
+
+let reopened : login_state := (
+  sessions := put (put initial_login.sessions 2 session_finished) 3 (
+    session_running (start_session 2 limits 5)
+  ),
+  logins := | (l : nat) -> login_of waiting,
+  bindings := initial_login.bindings
+)
+
+let typed : login_command :=
+  sign_in (
+    login := 1,
+    browser := 7,
+    password := password_of 5,
+    session := 1,
+    proof := session_unproven,
+    candidate := 2,
+    spare := 3
+  )
+
+let {pub} spare_session_refuses_the_sign_in_sent_again :
+  (login_rule (at_time 3) reopened limits typed).reply = number_in_use := opaque refl

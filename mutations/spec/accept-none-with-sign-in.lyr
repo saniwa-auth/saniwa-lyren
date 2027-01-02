@@ -1,0 +1,5 @@
+let env.core.proof.(refl)
+let env.prompts.(demanded, prompt_read, read_prompt, silent, undemanded)
+
+let {pub} none_with_sign_in_is_read_as_silent :
+  read_prompt demanded undemanded demanded undemanded = prompt_read silent := opaque refl

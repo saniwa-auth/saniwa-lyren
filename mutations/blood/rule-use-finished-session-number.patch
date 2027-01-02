@@ -1,0 +1,106 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2201,24 +2201,13 @@
+                 .NoSession => {
+                     let session_slot2 = login_state_sessions_at(login_state.sessions, sign_in_request.candidate)
+                     match session_slot2 {
+-                        .NoSession => stored_at(
++                        .NoSession | .SessionFinished => stored_at(
+                             sign_in_request.candidate,
+                             start_session(current_time, session_limits, user)?,
+                         ),
+                         .SessionRunning(_) => {
+                             let session_slot3 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+                             match session_slot3 {
+-                                .NoSession => stored_at(
+-                                    sign_in_request.spare,
+-                                    start_session(current_time, session_limits, user)?,
+-                                ),
+-                                .SessionRunning(_) => Target.NoTarget,
+-                                .SessionFinished => Target.NoTarget,
+-                            }
+-                        },
+-                        .SessionFinished => {
+-                            let session_slot4 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+-                            match session_slot4 {
+                                 .NoSession => stored_at(
+                                     sign_in_request.spare,
+                                     start_session(current_time, session_limits, user)?,
+@@ -2242,24 +2231,13 @@
+                                 .Expired => {
+                                     let session_slot5 = login_state_sessions_at(login_state.sessions, sign_in_request.candidate)
+                                     match session_slot5 {
+-                                        .NoSession => stored_at(
++                                        .NoSession | .SessionFinished => stored_at(
+                                             sign_in_request.candidate,
+                                             start_session(current_time, session_limits, user)?,
+                                         ),
+                                         .SessionRunning(_) => {
+                                             let session_slot6 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+                                             match session_slot6 {
+-                                                .NoSession => stored_at(
+-                                                    sign_in_request.spare,
+-                                                    start_session(current_time, session_limits, user)?,
+-                                                ),
+-                                                .SessionRunning(_) => Target.NoTarget,
+-                                                .SessionFinished => Target.NoTarget,
+-                                            }
+-                                        },
+-                                        .SessionFinished => {
+-                                            let session_slot7 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+-                                            match session_slot7 {
+                                                 .NoSession => stored_at(
+                                                     sign_in_request.spare,
+                                                     start_session(current_time, session_limits, user)?,
+@@ -2275,24 +2253,13 @@
+                         .NumbersDiffer => {
+                             let session_slot8 = login_state_sessions_at(login_state.sessions, sign_in_request.candidate)
+                             match session_slot8 {
+-                                .NoSession => stored_at(
++                                .NoSession | .SessionFinished => stored_at(
+                                     sign_in_request.candidate,
+                                     start_session(current_time, session_limits, user)?,
+                                 ),
+                                 .SessionRunning(_) => {
+                                     let session_slot9 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+                                     match session_slot9 {
+-                                        .NoSession => stored_at(
+-                                            sign_in_request.spare,
+-                                            start_session(current_time, session_limits, user)?,
+-                                        ),
+-                                        .SessionRunning(_) => Target.NoTarget,
+-                                        .SessionFinished => Target.NoTarget,
+-                                    }
+-                                },
+-                                .SessionFinished => {
+-                                    let session_slot10 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+-                                    match session_slot10 {
+                                         .NoSession => stored_at(
+                                             sign_in_request.spare,
+                                             start_session(current_time, session_limits, user)?,
+@@ -2308,24 +2275,13 @@
+                 .SessionFinished => {
+                     let session_slot11 = login_state_sessions_at(login_state.sessions, sign_in_request.candidate)
+                     match session_slot11 {
+-                        .NoSession => stored_at(
++                        .NoSession | .SessionFinished => stored_at(
+                             sign_in_request.candidate,
+                             start_session(current_time, session_limits, user)?,
+                         ),
+                         .SessionRunning(_) => {
+                             let session_slot12 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+                             match session_slot12 {
+-                                .NoSession => stored_at(
+-                                    sign_in_request.spare,
+-                                    start_session(current_time, session_limits, user)?,
+-                                ),
+-                                .SessionRunning(_) => Target.NoTarget,
+-                                .SessionFinished => Target.NoTarget,
+-                            }
+-                        },
+-                        .SessionFinished => {
+-                            let session_slot13 = login_state_sessions_at(login_state.sessions, sign_in_request.spare)
+-                            match session_slot13 {
+                                 .NoSession => stored_at(
+                                     sign_in_request.spare,
+                                     start_session(current_time, session_limits, user)?,

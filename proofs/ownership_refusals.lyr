@@ -1,0 +1,252 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.model.(
+  code_exchanged, exchange_code, exchange_record, happened, invalid_grant, issued_token, no_event, outcome,
+  presentation, replay_detected, replay_record, state, token_of, token_slot, verdict,
+)
+let env.rules.(rule)
+let env.access.(
+  access_accepted, access_reply, access_state, invalid_token, judge_access, terms_of, terms_slot, no_terms, token_terms,
+)
+let env.session.(
+  match_number, number_match, numbers_differ, numbers_match, session_finished, session_record, session_running,
+  session_slot, status_of,
+)
+let env.login.(binding_slot, bound_to, code_binding, login_state, no_binding)
+let env.reachable.(put_here)
+let env.ownership.(
+  access_view, backed, backed_verdict, backing, backing_matching, backing_of, backing_session, bearer,
+  bearer_backed, bearer_binding, bearer_checked, bearer_refused, bearer_session, bearer_terms, bearer_token,
+  bearer_user, judge_recorded, checked_exchange, checked_verdict, exchange_for_user, judge_bearer, unbacked,
+)
+
+let checked_refused :
+  forall (a : access_reply) (x : bearer) -> x = bearer_refused -> bearer_checked a x = bearer_refused :=
+  opaque
+    | a x refused ->
+      elim (| (y : access_reply) -> bearer_checked y x = bearer_refused) refused refl a
+
+let terms_unbacked :
+  forall (x : terms_slot) (k : code_binding) -> bearer_terms x k unbacked = bearer_refused :=
+  opaque
+    | x k ->
+      elim (| (y : terms_slot) -> bearer_terms y k unbacked = bearer_refused) refl (
+        | (g : token_terms) ->
+          elim (| (m : number_match) -> bearer_session m bearer_refused = bearer_refused) refl refl (
+            match_number g.session k.session
+          )
+      ) x
+
+let matching_unbacked :
+  forall (m : number_match) (x : backing) -> x = unbacked -> backing_matching m x = unbacked :=
+  opaque
+    | m x none ->
+      elim (| (y : number_match) -> backing_matching y x = unbacked) none refl m
+
+let bound_token :
+  forall (w : state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding) (x : terms_slot) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k ->
+    bearer_token (w.tokens t) x b = bearer_terms x k (backing_of b r.client (bound_to k)) :=
+  opaque
+    | w b t r k x issued bound ->
+      trans (cong (| (v : token_slot) -> bearer_token v x b) issued) (
+        cong (| (y : binding_slot) -> bearer_binding y x (backing_of b r.client y)) bound
+      )
+
+let unbacked_bearer_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k ->
+    backing_session (b.sessions k.session) k.user = unbacked ->
+    judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t r k issued bound none ->
+      elim (| (x : terms_slot) -> judge_recorded x w a b t = bearer_refused) refl (
+        | (g : token_terms) ->
+          checked_refused (judge_access w (access_view a b g.session) t) (
+            bearer_token (w.tokens t) (terms_of g) b
+          ) (
+            trans (bound_token w b t r k (terms_of g) issued bound) (
+              trans (
+                cong (| (x : backing) -> bearer_terms (terms_of g) k x) (
+                  matching_unbacked (match_number k.client r.client) (
+                    backing_session (b.sessions k.session) k.user
+                  ) none
+                )
+              ) (terms_unbacked (terms_of g) k)
+            )
+          )
+      ) (a.terms t)
+
+let {pub} viewed_session_has_the_login_status :
+  forall (a : access_state) (b : login_state) (s : nat) ->
+    (access_view a b s).sessions s = status_of (b.sessions s) :=
+  opaque
+    | a b s -> put_here a.sessions s (status_of (b.sessions s))
+
+let {pub} finished_session_bearer_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k -> b.sessions k.session = session_finished ->
+    judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t r k issued bound over ->
+      unbacked_bearer_is_refused w a b t r k issued bound (
+        cong (| (x : session_slot) -> backing_session x k.user) over
+      )
+
+let {pub} other_user_bearer_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding)
+    (s : session_record) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k -> b.sessions k.session = session_running s ->
+    match_number s.user k.user = numbers_differ ->
+    judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t r k s issued bound running other ->
+      unbacked_bearer_is_refused w a b t r k issued bound (
+        trans (cong (| (x : session_slot) -> backing_session x k.user) running) (
+          cong (| (m : number_match) -> backing_matching m backed) other
+        )
+      )
+
+let {pub} other_session_bearer_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding)
+    (g : token_terms) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k -> a.terms t = terms_of g ->
+    match_number g.session k.session = numbers_differ ->
+    judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t r k g issued bound recorded other ->
+      trans (cong (| (x : terms_slot) -> judge_recorded x w a b t) recorded) (
+        checked_refused (judge_access w (access_view a b g.session) t) (
+          bearer_token (w.tokens t) (terms_of g) b
+        ) (
+          trans (bound_token w b t r k (terms_of g) issued bound) (
+            cong (
+              | (m : number_match) ->
+                bearer_session m (bearer_backed (backing_of b r.client (bound_to k)) k.user)
+            ) other
+          )
+        )
+      )
+
+let {pub} unbound_bearer_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) ->
+    w.tokens t = token_of r -> b.bindings r.code = no_binding -> judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t r issued unbound ->
+      elim (| (x : terms_slot) -> judge_recorded x w a b t = bearer_refused) refl (
+        | (g : token_terms) ->
+          checked_refused (judge_access w (access_view a b g.session) t) (
+            bearer_token (w.tokens t) (terms_of g) b
+          ) (
+            trans (cong (| (v : token_slot) -> bearer_token v (terms_of g) b) issued) (
+              cong (| (y : binding_slot) -> bearer_binding y (terms_of g) (backing_of b r.client y)) unbound
+            )
+          )
+      ) (a.terms t)
+
+let {pub} refused_access_is_refused :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) ->
+    (forall (g : token_terms) -> a.terms t = terms_of g ->
+      judge_access w (access_view a b g.session) t = invalid_token) ->
+    judge_bearer w a b t = bearer_refused :=
+  opaque
+    | w a b t refused ->
+      elim (| (x : terms_slot) -> a.terms t = x -> judge_recorded x w a b t = bearer_refused) (
+        | (none : a.terms t = no_terms) -> refl
+      ) (
+        | (g : token_terms) ->
+          (| (recorded : a.terms t = terms_of g) ->
+            cong (| (y : access_reply) -> bearer_checked y (bearer_token (w.tokens t) (terms_of g) b)) (
+              refused g recorded
+            ))
+      ) (a.terms t) refl
+
+let {pub} backed_bearer_is_accepted :
+  forall (w : state) (a : access_state) (b : login_state) (t : nat) (r : issued_token) (k : code_binding)
+    (g : token_terms) (s : session_record) ->
+    w.tokens t = token_of r -> b.bindings r.code = bound_to k ->
+    judge_access w (access_view a b g.session) t = access_accepted -> a.terms t = terms_of g ->
+    match_number k.client r.client = numbers_match -> match_number g.session k.session = numbers_match ->
+    b.sessions k.session = session_running s -> match_number s.user k.user = numbers_match ->
+    judge_bearer w a b t = bearer_user k.user :=
+  opaque
+    | w a b t r k g s issued bound accepted recorded client session running user ->
+      trans (cong (| (x : terms_slot) -> judge_recorded x w a b t) recorded) (
+        trans (
+          cong (| (x : access_reply) -> bearer_checked x (bearer_token (w.tokens t) (terms_of g) b)) accepted
+        ) (
+          trans (bound_token w b t r k (terms_of g) issued bound) (
+            trans (
+              cong (
+                | (m : number_match) ->
+                  bearer_session m (bearer_backed (backing_of b r.client (bound_to k)) k.user)
+              ) session
+            ) (
+              cong (| (x : backing) -> bearer_backed x k.user) (
+                trans (
+                  cong (
+                    | (m : number_match) ->
+                      backing_matching m (backing_session (b.sessions k.session) k.user)
+                  ) client
+                ) (
+                  trans (cong (| (x : session_slot) -> backing_session x k.user) running) (
+                    cong (| (m : number_match) -> backing_matching m backed) user
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+
+
+let refused_exchange :
+  forall (v : verdict) (b : login_state) (code : nat) (r : exchange_record) ->
+    v.outcome = happened (code_exchanged r) -> backing_of b r.granted.client (b.bindings code) = unbacked ->
+    checked_verdict v b code = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | v b code r exchanged none ->
+      trans (cong (| (o : outcome) -> checked_exchange o b code v) exchanged) (
+        cong (| (x : backing) -> backed_verdict x v) none
+      )
+
+let kept_exchange :
+  forall (v : verdict) (b : login_state) (code : nat) (r : exchange_record) ->
+    v.outcome = happened (code_exchanged r) -> backing_of b r.granted.client (b.bindings code) = backed ->
+    checked_verdict v b code = v :=
+  opaque
+    | v b code r exchanged held ->
+      trans (cong (| (o : outcome) -> checked_exchange o b code v) exchanged) (
+        cong (| (x : backing) -> backed_verdict x v) held
+      )
+
+let kept_replay :
+  forall (v : verdict) (b : login_state) (code : nat) (r : replay_record) ->
+    v.outcome = happened (replay_detected r) -> checked_verdict v b code = v :=
+  opaque
+    | v b code r replayed ->
+      cong (| (o : outcome) -> checked_exchange o b code v) replayed
+
+let {pub} unbacked_exchange_is_refused :
+  forall (w : state) (b : login_state) (p : presentation) (r : exchange_record) ->
+    (rule w (exchange_code p)).outcome = happened (code_exchanged r) ->
+    backing_of b r.granted.client (b.bindings p.code) = unbacked ->
+    exchange_for_user w b p = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | w b p r exchanged none -> refused_exchange (rule w (exchange_code p)) b p.code r exchanged none
+
+let {pub} backed_exchange_is_unchanged :
+  forall (w : state) (b : login_state) (p : presentation) (r : exchange_record) ->
+    (rule w (exchange_code p)).outcome = happened (code_exchanged r) ->
+    backing_of b r.granted.client (b.bindings p.code) = backed ->
+    exchange_for_user w b p = rule w (exchange_code p) :=
+  opaque
+    | w b p r exchanged held -> kept_exchange (rule w (exchange_code p)) b p.code r exchanged held
+
+let {pub} replay_is_unchanged :
+  forall (w : state) (b : login_state) (p : presentation) (r : replay_record) ->
+    (rule w (exchange_code p)).outcome = happened (replay_detected r) ->
+    exchange_for_user w b p = rule w (exchange_code p) :=
+  opaque
+    | w b p r replayed -> kept_replay (rule w (exchange_code p)) b p.code r replayed

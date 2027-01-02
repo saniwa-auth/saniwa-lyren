@@ -5,7 +5,7 @@ let env.core.(
   failure.(oom),
   mem.(alloc, arena, mut, ref),
   num.(u8, u32),
-  option.(none, some),
+  option.(none, option, some),
   text.(bytes, str, string),
 )
 let env.std.(
@@ -18,12 +18,13 @@ let env.std.(
 let env.ir.(
   applied, branch, called, constant_declared, constructor, declaration, expression, field_read,
   function_declared, matched, number_type, primitive_declared, program, record_declared,
-  record_field, record_made, successor, sum_definition, table, table_read, time_after,
+  record_field, record_made, successor, sum_declared, sum_definition, table, table_read, time_after,
   time_literal, value_type,
 )
 let env.representation.(
-  authorization_code, client_id, duration_meaning, identified, identifier_match, meaning, operation, table_update,
-  session_id, time_before, time_meaning, token_id,
+  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
+  login_id, meaning, operation, same_kind_match, session_id, table_update, time_before,
+  time_meaning, token_id, user_id,
 )
 
 let letter_a : u8 := 97
@@ -120,6 +121,9 @@ let {pub} meaning_name : ref meaning -> str :=
   | (identified client_id)          -> "client_id"
   | (identified token_id)           -> "token_id"
   | (identified session_id)         -> "session_id"
+  | (identified user_id)            -> "user_id"
+  | (identified login_id)           -> "login_id"
+  | (identified browser_id)         -> "browser_id"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"
 
@@ -151,9 +155,19 @@ let noted_fields : ref (list record_field) -> list meaning -> list meaning / all
   | nil made -> made
   | (cons (head, rest)) made -> noted_fields rest (noted_type (ref head.type) made)
 
+let noted_constructor : ref (option value_type) -> list meaning -> list meaning / alloc, fail oom :=
+  | none made        -> made
+  | (some type) made -> noted_type type made
+
+let noted_constructors : ref (list constructor) -> list meaning -> list meaning / alloc, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made ->
+    noted_constructors rest (noted_constructor (ref head.argument) made)
+
 let noted_operation : ref operation -> list meaning -> list meaning / alloc, fail oom :=
   | (identifier_match (identifier, _, _)) made -> noted (ref (identified identifier)) made
   | (time_before _) made -> noted (ref time_meaning) made
+  | (same_kind_match _) made -> made
   | table_update made -> made
 
 let timed : ref expression -> bool :=
@@ -171,6 +185,7 @@ let noted_body : ref declaration -> list meaning -> list meaning / alloc, diverg
     | false -> made
 
 let noted_declaration : ref declaration -> list meaning -> list meaning / alloc, fail oom :=
+  | (sum_declared held) made -> noted_constructors (ref held.constructors) made
   | (record_declared held) made -> noted_fields (ref held.fields) made
   | (function_declared held) made ->
     noted_type (ref held.result) (noted_types (ref held.parameters) made)

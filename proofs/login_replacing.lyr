@@ -1,0 +1,424 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.set.(decision, nat_decided)
+let env.redemption.(expired, timeliness)
+let env.rules.(timeliness_at)
+let env.session.(
+  closes_session, closing, finished_slot, match_number, no_session, number_match, numbers_differ, numbers_match,
+  presented_slot, session_change, session_finished, session_limits, session_record, session_running,
+  session_slot, session_standing, session_stored, session_unchanged,
+)
+let env.prompts.(match_expected)
+let env.login.(
+  admitted, awaiting_consent, close_cookie, close_earlier, close_session, closing_unless, enter_current,
+  enter_live, enter_matching, enter_session, expected_sign_in, first_sign_in, guarded_login, keep_live,
+  keep_matching, keep_number, keep_opened, keep_session, keep_slot, login_change, login_done, login_of,
+  login_progress, login_record, login_slot, login_state, login_stored, login_unchanged, login_verdict,
+  password_wrong, no_target, number_in_use, open_candidate, open_spare, opened_as, opened_session,
+  password_result, placing, placing_of, progress_sign_in, resent_sign_in, same_user_sign_in, settle,
+  sign_in_mark, sign_in_request, sign_in_to, stale_login, store_session, stored_login, target, target_at,
+  targeted, turned_away, unchanged_with,
+)
+let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
+
+let {pub} expired_session_is_not_kept :
+  forall (p : placing) (k : nat) (r : session_record) ->
+    p.earlier = opened_as k -> p.before.sessions k = session_running r -> session_standing p.now r = expired ->
+    keep_session p = enter_session p :=
+  opaque
+    | p k r opened running old ->
+      trans (cong (| (o : opened_session) -> keep_opened o p) opened) (
+        trans (cong (| (x : session_slot) -> keep_slot x k p) running) (
+          elim (| (m : number_match) -> keep_matching m r k p = enter_session p) (
+            cong (| (t : timeliness) -> keep_live t k p) old
+          ) refl (match_number r.user p.opening.user)
+        )
+      )
+
+let differ :
+  forall (x y : nat) -> (x = y -> 1 <= 0) -> match_number x y = numbers_differ :=
+  opaque
+    | x y other ->
+      elim (
+        | (d : decision (x = y)) ->
+          elim (| (e : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
+            | (apart : x = y -> 1 <= 0) -> numbers_differ
+          ) d = numbers_differ
+      ) (| (same : x = y) -> absurd (numbers_match = numbers_differ) (other same)) (
+        | (apart : x = y -> 1 <= 0) -> refl
+      ) (nat_decided x y)
+
+let {pub} slot_free : session_slot -> nat :=
+  | x ->
+    elim (| (y : session_slot) -> nat) 1 (| (r : session_record) -> 0) 0 x
+
+let finished_when_taken :
+  forall (x : session_slot) -> slot_free x = zero -> finished_slot x = session_finished :=
+  opaque
+    | x ->
+      elim (| (y : session_slot) -> slot_free y = zero -> finished_slot y = session_finished) (
+        | (bad : slot_free no_session = zero) ->
+          absurd (finished_slot no_session = session_finished) (one_not_zero bad)
+      ) (
+        | (r : session_record) -> (| (taken : slot_free (session_running r) = zero) -> refl)
+      ) (| (taken : slot_free session_finished = zero) -> refl) x
+
+let finishing_keeps_taken :
+  forall (x : session_slot) -> slot_free (finished_slot x) = slot_free x :=
+  opaque
+    | x ->
+      elim (| (y : session_slot) -> slot_free (finished_slot y) = slot_free y) refl (
+        | (r : session_record) -> refl
+      ) refl x
+
+let closing_keeps_taken :
+  forall (b : login_state) (c : closing) (k : nat) ->
+    slot_free ((close_session b c).sessions k) = slot_free (b.sessions k) :=
+  opaque
+    | b c k ->
+      elim (| (y : closing) -> slot_free ((close_session b y).sessions k) = slot_free (b.sessions k)) refl (
+        | (m : nat) ->
+          at_put b.sessions m (finished_slot (b.sessions m)) k (
+            | (y : session_slot) -> slot_free y = slot_free (b.sessions k)
+          ) (
+            | (same : m = k) ->
+              trans (finishing_keeps_taken (b.sessions m)) (
+                cong (| (x : nat) -> slot_free (b.sessions x)) same
+              )
+          ) (| (other : m = k -> 1 <= 0) -> refl)
+      ) c
+
+let closed_stays :
+  forall (b : login_state) (c : closing) (k : nat) ->
+    b.sessions k = session_finished -> (close_session b c).sessions k = session_finished :=
+  opaque
+    | b c k held ->
+      elim (| (y : closing) -> (close_session b y).sessions k = session_finished) held (
+        | (m : nat) ->
+          at_put b.sessions m (finished_slot (b.sessions m)) k (| (y : session_slot) -> y = session_finished) (
+            | (same : m = k) -> cong finished_slot (trans (cong b.sessions same) held)
+          ) (| (other : m = k -> 1 <= 0) -> held)
+      ) c
+
+let closes_the_number :
+  forall (b : login_state) (k : nat) ->
+    slot_free (b.sessions k) = zero -> (close_session b (closes_session k)).sessions k = session_finished :=
+  opaque
+    | b k taken ->
+      trans (put_here b.sessions k (finished_slot (b.sessions k))) (finished_when_taken (b.sessions k) taken)
+
+let spares : session_change -> nat -> type 0 :=
+  | c n ->
+    forall (b : login_state) (k : nat) -> (k = n -> 1 <= 0) -> (store_session b c).sessions k = b.sessions k
+
+let {pub} unchanged_spares : forall (n : nat) -> spares session_unchanged n :=
+  opaque
+    | n -> (| (b : login_state) (k : nat) (other : k = n -> 1 <= 0) -> refl)
+
+let {pub} stored_spares :
+  forall (n : nat) (r : session_record) -> spares (session_stored (session := n, record := r)) n :=
+  opaque
+    | n r ->
+      (| (b : login_state) (k : nat) (other : k = n -> 1 <= 0) ->
+        at_put b.sessions n (session_running r) k (| (y : session_slot) -> y = b.sessions k) (
+          | (same : n = k) -> absurd (session_running r = b.sessions k) (other (symm same))
+        ) (| (apart : n = k -> 1 <= 0) -> refl))
+
+let target_spares : target -> type 0 :=
+  | t ->
+    elim (| (y : target) -> type 0) (zero = zero) (| (x : targeted) -> spares x.session x.number) t
+
+let spare_spares :
+  forall (p : placing) (x : session_slot) -> target_spares (open_spare x p) :=
+  opaque
+    | p x ->
+      elim (| (y : session_slot) -> target_spares (open_spare y p)) (stored_spares p.spare p.opening) (
+        | (r : session_record) -> refl
+      ) refl x
+
+let candidate_spares :
+  forall (p : placing) (x : session_slot) -> target_spares (open_candidate x p) :=
+  opaque
+    | p x ->
+      elim (| (y : session_slot) -> target_spares (open_candidate y p)) (stored_spares p.candidate p.opening) (
+        | (r : session_record) -> spare_spares p (p.before.sessions p.spare)
+      ) (spare_spares p (p.before.sessions p.spare)) x
+
+let live_spares :
+  forall (p : placing) (t : timeliness) -> target_spares (enter_live t p) :=
+  opaque
+    | p t ->
+      elim (| (y : timeliness) -> target_spares (enter_live y p)) (stored_spares p.cookie p.opening) (
+        candidate_spares p (p.before.sessions p.candidate)
+      ) t
+
+let enter_spares : forall (p : placing) -> target_spares (enter_session p) :=
+  opaque
+    | p ->
+      elim (| (y : session_slot) -> target_spares (enter_current y p)) (
+        candidate_spares p (p.before.sessions p.candidate)
+      ) (
+        | (held : session_record) ->
+          elim (| (m : number_match) -> target_spares (enter_matching m held p)) (
+            live_spares p (session_standing p.now held)
+          ) (candidate_spares p (p.before.sessions p.candidate)) (match_number held.user p.opening.user)
+      ) (candidate_spares p (p.before.sessions p.candidate)) p.current
+
+let number_spares :
+  forall (p : placing) (k : nat) (at_cookie at_candidate at_spare : number_match) ->
+    target_spares (keep_number at_cookie at_candidate at_spare k p) :=
+  opaque
+    | p k at_cookie at_candidate at_spare ->
+      elim (
+        | (y : number_match) -> target_spares (keep_number y at_candidate at_spare k p)
+      ) (unchanged_spares k) (
+        elim (
+          | (z : number_match) -> target_spares (keep_number numbers_differ z at_spare k p)
+        ) (unchanged_spares k) (
+          elim (| (t : number_match) -> target_spares (keep_number numbers_differ numbers_differ t k p)) (
+            unchanged_spares k
+          ) (enter_spares p) at_spare
+        ) at_candidate
+      ) at_cookie
+
+let keep_spares : forall (p : placing) -> target_spares (keep_session p) :=
+  opaque
+    | p ->
+      elim (| (y : opened_session) -> target_spares (keep_opened y p)) (enter_spares p) (
+        | (k : nat) ->
+          elim (| (x : session_slot) -> target_spares (keep_slot x k p)) (enter_spares p) (
+            | (held : session_record) ->
+              elim (| (m : number_match) -> target_spares (keep_matching m held k p)) (
+                elim (| (t : timeliness) -> target_spares (keep_live t k p)) (
+                  number_spares p k (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare)
+                ) (enter_spares p) (session_standing p.now held)
+              ) (enter_spares p) (match_number held.user p.opening.user)
+          ) (enter_spares p) (p.before.sessions k)
+      ) p.earlier
+
+let {pub} closes_at : login_state -> nat -> session_change -> closing -> closing -> type 0 :=
+  | b k c first second -> (close_session (close_session (store_session b c) first) second).sessions k = session_finished
+
+let {pub} covers :
+  (session_change -> closing -> closing -> type 0) -> opened_session -> session_slot -> nat -> nat -> type 0 :=
+  | goal earlier current cookie k ->
+    forall (x : targeted) -> spares x.session x.number -> (k = x.number -> 1 <= 0) ->
+      goal x.session (close_earlier earlier x.number) (close_cookie current cookie x.number)
+
+let {pub} cookie_closed :
+  forall (b : login_state) (earlier : opened_session) (current : session_slot) (cookie : nat)
+    (r : session_record) ->
+    current = session_running r -> b.sessions cookie = session_running r ->
+    covers (closes_at b cookie) earlier current cookie cookie :=
+  opaque
+    | b earlier current cookie r shown held ->
+      (| (x : targeted) (apart : spares x.session x.number) (other : cookie = x.number -> 1 <= 0) ->
+        trans (
+          cong (
+            | (c : closing) ->
+              (close_session (close_session (store_session b x.session) (close_earlier earlier x.number)) c).sessions
+                cookie
+          ) (
+            trans (cong (| (y : session_slot) -> close_cookie y cookie x.number) shown) (
+              cong (| (m : number_match) -> closing_unless m cookie) (differ cookie x.number other)
+            )
+          )
+        ) (
+          closes_the_number (close_session (store_session b x.session) (close_earlier earlier x.number)) cookie (
+            trans (closing_keeps_taken (store_session b x.session) (close_earlier earlier x.number) cookie) (
+              trans (cong slot_free (apart b cookie other)) (cong slot_free held)
+            )
+          )
+        ))
+
+let {pub} earlier_closed :
+  forall (b : login_state) (earlier : opened_session) (current : session_slot) (cookie k : nat)
+    (r : session_record) ->
+    earlier = opened_as k -> b.sessions k = session_running r ->
+    covers (closes_at b k) earlier current cookie k :=
+  opaque
+    | b earlier current cookie k r was held ->
+      (| (x : targeted) (apart : spares x.session x.number) (other : k = x.number -> 1 <= 0) ->
+        closed_stays (close_session (store_session b x.session) (close_earlier earlier x.number)) (
+          close_cookie current cookie x.number
+        ) k (
+          trans (
+            cong (| (c : closing) -> (close_session (store_session b x.session) c).sessions k) (
+              trans (cong (| (o : opened_session) -> close_earlier o x.number) was) (
+                cong (| (m : number_match) -> closing_unless m k) (differ k x.number other)
+              )
+            )
+          ) (
+            closes_the_number (store_session b x.session) k (
+              trans (cong slot_free (apart b k other)) (cong slot_free held)
+            )
+          )
+        ))
+
+let shaped : (session_change -> closing -> closing -> type 0) -> login_verdict -> nat -> type 0 :=
+  | goal v k ->
+    forall (s : stored_login) (n : nat) -> v.effect.login = login_stored s -> s.record.opened = opened_as n ->
+      (k = n -> 1 <= 0) -> goal v.effect.session v.effect.first v.effect.second
+
+let change_rank : login_change -> nat :=
+  | c -> elim (| (y : login_change) -> nat) 0 (| (s : stored_login) -> 1) c
+
+let number_of : opened_session -> nat :=
+  | o -> elim (| (y : opened_session) -> nat) 0 (| (k : nat) -> k) o
+
+let stored_number : login_change -> nat :=
+  | c -> elim (| (y : login_change) -> nat) 0 (| (s : stored_login) -> number_of s.record.opened) c
+
+let same_number :
+  forall (c : login_change) (s : stored_login) (n : nat) ->
+    c = login_stored s -> s.record.opened = opened_as n -> stored_number c = n :=
+  opaque
+    | c s n stored opened -> trans (cong stored_number stored) (cong number_of opened)
+
+let unchanged_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (v : login_verdict) (k : nat) ->
+    v.effect.login = login_unchanged -> shaped goal v k :=
+  opaque
+    | goal v k quiet ->
+      (| (s : stored_login) (n : nat) (stored : v.effect.login = login_stored s)
+        (opened : s.record.opened = opened_as n) (other : k = n -> 1 <= 0) ->
+        absurd (goal v.effect.session v.effect.first v.effect.second) (
+          one_not_zero (symm (cong change_rank (trans (symm quiet) stored)))
+        ))
+
+let admitted_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (p : placing) (k : nat) (t : target) (n0 : nat)
+    (held : login_record) (progress : login_progress) ->
+    covers goal p.earlier p.current p.cookie k -> target_spares t ->
+    shaped goal (admitted (settle t p) n0 held progress) k :=
+  opaque
+    | goal p k t n0 held progress covered spared ->
+      elim (| (y : target) -> target_spares y -> shaped goal (admitted (settle y p) n0 held progress) k) (
+        | (none : target_spares no_target) -> unchanged_shaped goal (unchanged_with number_in_use) k refl
+      ) (
+        | (x : targeted) (apart : target_spares (target_at x)) ->
+          (| (s : stored_login) (n : nat)
+            (stored : (admitted (settle (target_at x) p) n0 held progress).effect.login = login_stored s)
+            (opened : s.record.opened = opened_as n) (other : k = n -> 1 <= 0) ->
+            covered x apart (
+              | (same : k = x.number) ->
+                other (
+                  trans same (
+                    same_number (admitted (settle (target_at x) p) n0 held progress).effect.login s n stored opened
+                  )
+                )
+            ))
+      ) t spared
+
+let turned_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (p : placing) (k : nat) (t : target) (n0 : nat)
+    (held : login_record) ->
+    covers goal p.earlier p.current p.cookie k -> target_spares t -> shaped goal (turned_away (settle t p) n0 held) k :=
+  opaque
+    | goal p k t n0 held covered spared ->
+      elim (| (y : target) -> target_spares y -> shaped goal (turned_away (settle y p) n0 held) k) (
+        | (none : target_spares no_target) -> unchanged_shaped goal (unchanged_with number_in_use) k refl
+      ) (
+        | (x : targeted) (apart : target_spares (target_at x)) ->
+          (| (s : stored_login) (n : nat)
+            (stored : (turned_away (settle (target_at x) p) n0 held).effect.login = login_stored s)
+            (opened : s.record.opened = opened_as n) (other : k = n -> 1 <= 0) ->
+            covered x apart (
+              | (same : k = x.number) ->
+                other (
+                  trans same (same_number (turned_away (settle (target_at x) p) n0 held).effect.login s n stored opened)
+                )
+            ))
+      ) t spared
+
+let guarded_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (m : number_match) (t : timeliness)
+    (v : login_verdict) (k : nat) ->
+    shaped goal v k -> shaped goal (guarded_login m t v) k :=
+  opaque
+    | goal m t v k kept ->
+      elim (| (y : number_match) -> shaped goal (guarded_login y t v) k) (
+        elim (| (z : timeliness) -> shaped goal (guarded_login numbers_match z v) k) kept (
+          unchanged_shaped goal (unchanged_with stale_login) k refl
+        ) t
+      ) (unchanged_shaped goal (unchanged_with stale_login) k refl) m
+
+let entered_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (p : placing) (k : nat) (m : number_match)
+    (now u n0 : nat) (held : login_record) ->
+    covers goal p.earlier p.current p.cookie k ->
+    shaped goal (expected_sign_in m (settle (enter_session p) p) now u n0 held) k :=
+  opaque
+    | goal p k m now u n0 held covered ->
+      elim (
+        | (y : number_match) -> shaped goal (expected_sign_in y (settle (enter_session p) p) now u n0 held) k
+      ) (
+        admitted_shaped goal p k (enter_session p) n0 held (awaiting_consent (user := u, at := now)) covered (
+          enter_spares p
+        )
+      ) (turned_shaped goal p k (enter_session p) n0 held covered (enter_spares p)) m
+
+let kept_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (p : placing) (k : nat) (m : number_match)
+    (n0 : nat) (held : login_record) (mark : sign_in_mark) ->
+    covers goal p.earlier p.current p.cookie k ->
+    shaped goal (same_user_sign_in m (settle (keep_session p) p) n0 held mark) k :=
+  opaque
+    | goal p k m n0 held mark covered ->
+      elim (
+        | (y : number_match) -> shaped goal (same_user_sign_in y (settle (keep_session p) p) n0 held mark) k
+      ) (
+        admitted_shaped goal p k (keep_session p) n0 held (awaiting_consent mark) covered (keep_spares p)
+      ) (unchanged_shaped goal (unchanged_with stale_login) k refl) m
+
+let first_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (a : password_result) (now : nat)
+    (limits : session_limits) (b : login_state) (q : sign_in_request) (held : login_record) (k : nat) ->
+    covers goal held.opened (presented_slot q.proof (b.sessions q.session)) q.session k ->
+    shaped goal (first_sign_in a now limits b q held) k :=
+  opaque
+    | goal a now limits b q held k covered ->
+      elim (| (y : password_result) -> shaped goal (first_sign_in y now limits b q held) k) (
+        unchanged_shaped goal (first_sign_in password_wrong now limits b q held) k refl
+      ) (
+        | (u : nat) ->
+          entered_shaped goal (placing_of now limits u b held.opened q) k (match_expected held.expected u) now u
+            q.login held covered
+      ) a
+
+let resent_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (a : password_result) (now : nat)
+    (limits : session_limits) (b : login_state) (q : sign_in_request) (held : login_record) (mark : sign_in_mark)
+    (k : nat) ->
+    covers goal held.opened (presented_slot q.proof (b.sessions q.session)) q.session k ->
+    shaped goal (resent_sign_in a now limits b q held mark) k :=
+  opaque
+    | goal a now limits b q held mark k covered ->
+      elim (| (y : password_result) -> shaped goal (resent_sign_in y now limits b q held mark) k) (
+        unchanged_shaped goal (resent_sign_in password_wrong now limits b q held mark) k refl
+      ) (
+        | (u : nat) ->
+          kept_shaped goal (placing_of now limits u b held.opened q) k (match_number mark.user u) q.login held mark
+            covered
+      ) a
+
+let {pub} sign_in_shaped :
+  forall (goal : session_change -> closing -> closing -> type 0) (x : login_slot) (now : nat)
+    (limits : session_limits) (b : login_state) (q : sign_in_request) (held : login_record) (k : nat) ->
+    x = login_of held -> covers goal held.opened (presented_slot q.proof (b.sessions q.session)) q.session k ->
+    shaped goal (sign_in_to x now limits b q) k :=
+  opaque
+    | goal x now limits b q held k found covered ->
+      elim (| (y : login_slot) (same : login_of held = y) -> shaped goal (sign_in_to y now limits b q) k) (
+        guarded_shaped goal (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+          progress_sign_in held.progress now limits b q held
+        ) k (
+          elim (| (y : login_progress) -> shaped goal (progress_sign_in y now limits b q held) k) (
+            first_shaped goal q.password now limits b q held k covered
+          ) (
+            | (mark : sign_in_mark) -> resent_shaped goal q.password now limits b q held mark k covered
+          ) (unchanged_shaped goal (progress_sign_in login_done now limits b q held) k refl) held.progress
+        )
+      ) (symm found)

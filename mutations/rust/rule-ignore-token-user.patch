@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -4046,7 +4046,7 @@
+     match session_slot {
+         SessionSlot::NoSession => Backing::Unbacked,
+         SessionSlot::SessionRunning(session_record) => {
+-            backing_matching(&match_number(&session_record.user, user), &Backing::Backed)
++            Backing::Backed
+         }
+         SessionSlot::SessionFinished => Backing::Unbacked,
+     }

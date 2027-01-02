@@ -10,15 +10,23 @@ This document lists what the model does not cover and what the checks do not gua
 - To decide whether `code_challenge` is required, the rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
 - The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
-- The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
-- No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
 - `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
 - The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`, `sub`, `auth_time` and `sid`. The host must set `sub` to the user who signed in, `auth_time` to the time of that authentication and `iss` to its own issuer identifier. No theorem covers these claims.
+- `respond` calls `rule` and not [`exchange_for_user`](rules.md#users-of-codes-and-tokens). It therefore does not refuse an exchange after the session of the code has ended. The host must check this before it uses the result of `respond`.
 - The rules for ID Tokens do not cover the signature, the algorithm and the keys. The host must sign each ID Token.
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge` and `code_challenge_method`. `rule` does not record the `nonce` either. The rules for ID Tokens record a number that represents the `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
+- `judge_access` alone does not compare the user of a token with the user of its session. The host must use `judge_bearer`.
+- No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
+- The sign-in rules do not limit the number of attempts with a wrong password.
+- The rules do not handle the destination after sign-out.
+- The rules do not verify `id_token_hint`.
+- The rules do not handle the deletion of session rows.
+- Only `request_login` checks `max_age` and `prompt`. `answer_consent` does not check them again.
+- A user may sign in again while the session of the Cookie is ongoing and within its deadlines. The rules then start a new session with the same number, and the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in. After a deadline, the sign-in ends the previous session, so the rules refuse its codes and tokens.
+- A sign-in does not end a session that another sign-in flow opened unless the Cookie of that session is verified in the browser. A consent answer ends only the session that its own sign-in flow opened earlier.
 
 ## Values supplied by the host
 
@@ -37,10 +45,18 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
-- the session of an access token and the status of each session
+- the session of an access token
+- the status of each session, if the host does not use `judge_bearer`. With `judge_bearer`, the status follows from the state of sign-in
 - the longest lifetime of an access token
 - the number that represents each `nonce`
 - the expiry time and the longest lifetime of an ID Token
+- the result of the password check
+- the session number in the Cookie and the result of the Cookie secret check, `session_proof`
+- the numbers of sessions, sign-ins and browsers
+- the lifetimes of a session and of a sign-in in progress
+- the values of `prompt` and `max_age`
+- the expected user
+- the answer of the user on the consent page
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -52,6 +68,19 @@ The project also does not verify how the host determines the following values fo
 - the result of the comparison of `redirect_uri` with the registered URIs
 
 The project also does not verify the string comparisons of the host.
+
+The rules for sign-in also assume that the host does the following:
+
+- issues a new Cookie secret at every sign-in
+- chooses numbers that cannot be guessed for sessions, sign-ins, browsers and codes
+- reads and changes the state in one transaction
+- passes as the expected user the user of a verified `id_token_hint`
+- calls `read_prompt` and rejects `prompt_conflict`
+- uses `exchange_for_user` for an exchange request
+- calls `sign_out` only after the user has confirmed the sign-out, because `sign_out` does not check the confirmation
+- passes to `sign_out` only a session number that the user may end, because `sign_out` does not check the Cookie secret
+
+The host must run `issue_code` only when `login_rule` allows a code. The host must use the same code number and the client recorded in the binding of the code. No rule connects `login_rule` with `issue_code`. `exchange_for_user` and `judge_bearer` refuse the exchange and the tokens of a code without a binding.
 
 ## What the checks do not guarantee
 
@@ -94,8 +123,10 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
+- The generator restores a read of a table that the same expression has updated only when the expression has updated the table once. It rejects every other such read.
+- The generated `within_age` adds the age limit to the sign-in time before it looks at its first argument, so it can report a time overflow in a case where the rules do not compute the sum.
 - The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes the names, order and types of the fields from the record definitions in the sources in `spec/`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.
-- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function.
+- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function. For example, the generator cannot restore a call whose argument is a record that the caller builds in place, and `resent_sign_in` therefore repeats the case analysis of several functions.

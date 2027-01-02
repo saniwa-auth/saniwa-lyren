@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -531,7 +531,7 @@
+           session := q.session,
+           record := add_consent (touch_session now limits r) held.client
+         ),
+-        first := close_earlier held.opened q.session,
++        first := closes_nothing,
+         second := closes_nothing,
+         login := login_stored (login := q.login, record := moved_login held held.opened login_done),
+         binding := code_bound (

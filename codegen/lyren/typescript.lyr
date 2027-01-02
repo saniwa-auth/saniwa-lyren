@@ -29,8 +29,9 @@ let env.ir.(
 )
 let env.model.(constructor_in, model, model_of, record_of, sum_of, sum_of_constructor, table_of)
 let env.representation.(
-  authorization_code, client_id, duration_meaning, identified, identifier_match, meaning,
-  session_id, table_update, time_before, time_meaning, token_id,
+  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
+  login_id, meaning, same_kind_match, session_id, table_update, time_before, time_meaning, token_id,
+  user_id,
 )
 let env.walk.(
   copy_meaning, has_meaning, is_enumeration, number_repeated, pascal_name, some_expression,
@@ -81,6 +82,9 @@ let meaning_type : ref meaning -> str :=
   | (identified client_id)          -> "ClientId"
   | (identified token_id)           -> "TokenId"
   | (identified session_id)         -> "SessionId"
+  | (identified user_id)            -> "UserId"
+  | (identified login_id)           -> "LoginId"
+  | (identified browser_id)         -> "BrowserId"
   | time_meaning                    -> "Time"
   | duration_meaning                -> "Duration"
 
@@ -89,6 +93,9 @@ let meaning_create : ref meaning -> str :=
   | (identified client_id)          -> "clientId"
   | (identified token_id)           -> "tokenId"
   | (identified session_id)         -> "sessionId"
+  | (identified user_id)            -> "userId"
+  | (identified login_id)           -> "loginId"
+  | (identified browser_id)         -> "browserId"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"
 
@@ -97,6 +104,9 @@ let meaning_variable : ref meaning -> str :=
   | (identified client_id)          -> "client"
   | (identified token_id)           -> "token"
   | (identified session_id)         -> "session"
+  | (identified user_id)            -> "user"
+  | (identified login_id)           -> "login"
+  | (identified browser_id)         -> "browser"
   | time_meaning                    -> "currentTime"
   | duration_meaning                -> "duration"
 
@@ -113,7 +123,9 @@ let meaning_test : ref meaning -> str :=
 let every_meaning : () -> list meaning / alloc, fail oom :=
   | () -> (
     let numbers := cons (time_meaning, cons (duration_meaning, nil));
-    let later_identifiers := cons (identified token_id, cons (identified session_id, numbers));
+    let browsers := cons (identified browser_id, numbers);
+    let people := cons (identified user_id, cons (identified login_id, browsers));
+    let later_identifiers := cons (identified token_id, cons (identified session_id, people));
     cons (identified authorization_code, cons (identified client_id, later_identifiers))
   )
 
@@ -845,9 +857,34 @@ let update_source : () -> string / alloc, fail oom :=
     "${head}\n${body}"
   )
 
-let primitive_source : ref primitive -> ref model ->
+let identifier_types : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> match head with
+    | (identified _) -> identifier_types (cons ("${meaning_type head}", made)) rest
+    | _              -> identifier_types made rest
+
+let overload_lines : list string -> ref (list string) -> str -> list string / alloc, fail oom :=
+  | made nil _ -> made
+  | made (cons (head, rest)) result -> (
+    let line := "  (identifier1: ${head}, identifier2: ${head}): ${result};";
+    overload_lines (cons (line, made)) rest result
+  )
+
+// One overload for each kind rejects two kinds, and a value whose kind is not known.
+let shared_source : str -> ref (list string) -> str -> str -> str ->
+    string / alloc, fail oom :=
+  | name identifiers result first second -> (
+    let head := cons ("export const ${name}: {", nil);
+    let declared := overload_lines head identifiers result;
+    let opened := "} = (identifier1: string, identifier2: string): ${result} =>";
+    let body := "  identifier1 === identifier2 ? ${first} : ${second};";
+    let lines := list.reverse (cons (body, cons (opened, declared)));
+    text.join "\n" (ref lines)
+  )
+
+let primitive_source : ref primitive -> ref model -> ref (list string) ->
     string / alloc, diverge, fail oom, fail codegen_error :=
-  | held types -> (
+  | held types identifiers -> (
     let name := value_name (function_view (ref held.name));
     let result_type := match ref held.result with
       | none        -> ""
@@ -866,6 +903,12 @@ let primitive_source : ref primitive -> ref model ->
         let first := quoted (constructor_view before);
         let second := quoted (constructor_view otherwise);
         "export const ${name} = (currentTime: Time, limit: Time): ${result_type} =>\n  currentTime < limit ? ${first} : ${second};"
+      )
+      | (same_kind_match (same, different)) -> (
+        let first := quoted (constructor_view same);
+        let second := quoted (constructor_view different);
+        shared_source (string.view name) identifiers (string.view result_type) (string.view first)
+          (string.view second)
       )
       | table_update -> (
         let tail := update_source ();
@@ -1103,22 +1146,22 @@ let read_blocks : list string -> ref (list table) -> ref model ->
   )
 
 let value_blocks : list string -> ref (list declaration) -> ref model -> ref (list string) ->
-    list string / alloc, diverge, fail oom, fail codegen_error :=
-  | made nil _ _ -> made
-  | made (cons (head, rest)) types taken -> match ref head with
+    ref (list string) -> list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ _ _ -> made
+  | made (cons (head, rest)) types taken identifiers -> match ref head with
     | (primitive_declared held) -> (
-      let next := primitive_source held types;
-      value_blocks (cons (next, made)) rest types taken
+      let next := primitive_source held types identifiers;
+      value_blocks (cons (next, made)) rest types taken identifiers
     )
     | (function_declared held) -> (
       let next := function_source held types taken;
-      value_blocks (cons (next, made)) rest types taken
+      value_blocks (cons (next, made)) rest types taken identifiers
     )
     | (constant_declared held) -> (
       let next := constant_source held types taken;
-      value_blocks (cons (next, made)) rest types taken
+      value_blocks (cons (next, made)) rest types taken identifiers
     )
-    | _ -> value_blocks made rest types taken
+    | _ -> value_blocks made rest types taken identifiers
 
 let helper_blocks : list string -> ref (list declaration) -> bool -> bool -> bool ->
     list string / alloc, diverge, fail oom :=
@@ -1146,7 +1189,10 @@ let written : ref program -> str ->
     let typed := type_blocks branded (ref held.declarations) (ref types);
     let helped := helper_blocks typed (ref held.declarations) timed advancing lasting;
     let read := read_blocks helped (ref held.tables) (ref types);
-    let all := list.reverse (value_blocks read (ref held.declarations) (ref types) (ref taken));
+    let identifiers := identifier_types nil (ref meanings);
+    let made := value_blocks read (ref held.declarations) (ref types) (ref taken)
+      (ref identifiers);
+    let all := list.reverse made;
     let joined := text.join "\n\n" (ref all);
     "${joined}\n"
   )

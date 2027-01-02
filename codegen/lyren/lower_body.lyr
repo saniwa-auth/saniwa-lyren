@@ -40,7 +40,7 @@ let env.lower_parts.(
   refused_successor, counts_match, refused_methods, refused_taking, refused_lambdas, function_of,
   constant_of, from_argument, from_binding, applied_argument, require_readable, read_types,
   wanted_record, require_one, require_time, lambda_parts, require_methods, motive_types, is_number,
-  is_duration, other_operand,
+  is_duration, other_operand, matches_kinds, require_identifier, reduced_update, added_number,
 )
 
 let {pub} lower_expression : ref node_id -> ref (option value_type) -> ref (list variable) -> u32 ->
@@ -102,6 +102,22 @@ let lower_update : ref entry -> ref function_name -> ref (list node_id) -> ref (
     (called (copy_function_name name, values, result), type, third)
   )
 
+let lower_matching : ref entry -> ref function_name -> ref signature -> ref (list node_id) ->
+    ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
+    progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found name signed terms expected scope limit held file made -> (
+    let open := none;
+    let (first, type, next) :=
+      operand (term_at 0 terms) name (ref open) scope limit held file made;
+    require_identifier name (ref type);
+    let (second, last) := one_argument (ref type) terms 1 name scope limit held file next;
+    let values := cons (first, cons (second, nil));
+    checked found expected (ref signed.result);
+    let result := copy_type (ref signed.result);
+    let expression := called (copy_function_name name, values, copy_type (ref signed.result));
+    (expression, result, last)
+  )
+
 let lower_signed : ref entry -> ref function_name -> ref signature -> ref (list node_id) ->
     ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
     progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
@@ -120,8 +136,11 @@ let lower_target : ref entry -> ref callable -> ref (list node_id) -> ref (optio
     ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
     (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
   | found target terms expected scope limit held file made -> match ref target.signature with
-    | some signed ->
-      lower_signed found (ref target.name) signed terms expected scope limit held file made
+    | some signed -> match matches_kinds (ref target.operation) with
+      | true ->
+        lower_matching found (ref target.name) signed terms expected scope limit held file made
+      | false ->
+        lower_signed found (ref target.name) signed terms expected scope limit held file made
     | none -> lower_update found (ref target.name) terms expected scope limit held file made
 
 let lower_call : ref entry -> u32 -> u32 -> ref (list callable) -> ref (list node_id) ->
@@ -249,12 +268,34 @@ let lower_time_after : ref entry -> ref node_id -> ref node_id -> ref (option va
     (time_sum swapped first second, result, last)
   )
 
+// The checker writes a + b + 1 as a + (b + 1), which would add 1 to a duration.
+let lower_sum_then_one : ref entry -> ref node_id -> ref node_id -> ref node_id ->
+    ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
+    progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found left middle one expected scope limit held file made -> (
+    require_one found one file;
+    let open := none;
+    let (sum, _, next) :=
+      lower_time_after found left middle (ref open) scope limit held file made;
+    let result := number_type time_meaning;
+    checked found expected (ref result);
+    (successor sum, result, next)
+  )
+
+let lower_nested_sum : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->
+    ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
+    (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found left right expected scope limit held file made -> match added_number right file with
+    | some (middle, one) -> lower_sum_then_one
+      found left (ref middle) (ref one) expected scope limit held file made
+    | none -> lower_time_after found left right expected scope limit held file made
+
 let lower_sum : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->
     ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
     (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
   | found left right expected scope limit held file made -> match is_number right file with
     | true  -> lower_successor found left right expected scope limit held file made
-    | false -> lower_time_after found left right expected scope limit held file made
+    | false -> lower_nested_sum found left right expected scope limit held file made
 
 let plain_branch : ref constructor_name -> ref node_id -> ref value_type -> ref (list variable) -> u32 ->
     ref world -> ref export_file -> progress ->
@@ -338,11 +379,34 @@ let lower_motive : ref entry -> ref node_id -> ref motive -> ref (list node_id) 
     lower_matched found target (ref name) methods type scope limit held file made
   )
 
+let lower_reduced_read : ref entry -> ref function_name -> ref (list node_id) ->
+    ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
+    progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found name terms expected scope limit held file made -> (
+    let open := none;
+    let (updated, type, first) :=
+      lower_update found name terms (ref open) scope limit held file made;
+    let (keyed, value) := read_types found (ref type) held;
+    let wanted := some keyed;
+    let (key, _, second) := operand (term_at 3 terms) name (ref wanted) scope limit held file first;
+    checked found expected (ref value);
+    (read_from (ref type) updated key, value, second)
+  )
+
+let lower_compared : ref entry -> ref node_id -> ref motive -> ref (list node_id) ->
+    ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
+    progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found target only methods expected scope limit held file made ->
+    match reduced_update found (ref only.sum) held file with
+      | some (name, terms) ->
+        lower_reduced_read found (ref name) (ref terms) expected scope limit held file made
+      | none -> lower_motive found target only methods expected scope limit held file made
+
 let lower_match : ref entry -> ref node_id -> ref (list motive) -> ref (list node_id) ->
     ref (option value_type) -> ref (list variable) -> u32 -> ref world -> ref export_file ->
     progress -> (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
   | found target (cons (only, nil)) methods expected scope limit held file made ->
-    lower_motive found target only methods expected scope limit held file made
+    lower_compared found target only methods expected scope limit held file made
   | found _ _ _ _ _ _ _ _ _ -> fail (at_node found "match must have exactly one motive")
 
 let lower_node : ref entry -> ref (option value_type) -> ref (list variable) -> u32 ->

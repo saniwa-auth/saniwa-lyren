@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1632,7 +1632,7 @@
+ 
+ pub fn silent_consented(consent_mark: ConsentMark, session_record: SessionRecord) -> Step {
+     match consent_mark {
+-        .NotConsented => Step.ConsentRequired,
++        .NotConsented => Step.Proceed(session_record.clone()),
+         .Consented => Step.Proceed(session_record.clone()),
+     }
+ }

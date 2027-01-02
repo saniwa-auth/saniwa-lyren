@@ -7,7 +7,7 @@ import {
   type Table,
   type Type,
 } from "./declarations.ts";
-import { declarationOf, holdsTable, tableOf } from "./proofs.ts";
+import { declarationOf, holdsTable, selectorsOf, tableDepth, tableOf } from "./proofs.ts";
 
 // Identifiers stay within PROBES, and they are few so that equal ones are frequent.
 // The first identifiers of different kinds differ, so that taking one for another is visible.
@@ -17,6 +17,9 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
   client_id: [2, 1],
   token_id: [1, 2],
   session_id: [2, 1],
+  user_id: [1, 2],
+  login_id: [2, 1],
+  browser_id: [1, 2],
   time: [3, 0, 1, 2],
   duration: [0, 1, 2],
 };
@@ -25,6 +28,58 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
 const TIMES_AROUND_THE_END = [2, 3, 4];
 
 export const FULL_PRODUCT_LIMIT = 64;
+
+export const KEPT_LIMIT = 16;
+// Pairwise rows are at least as many as the pairs of the two largest sets.
+export const PAIR_LIMIT = 400;
+export const COMPARISON_BUDGET = 1200;
+const NARROWED_LIMITS = [KEPT_LIMIT, 12, 8, 6, 4];
+
+const featuresOf = (datum: Datum, path: string): readonly string[] => {
+  switch (datum.kind) {
+    case "natural":
+      return [`${path}=${datum.value}`];
+    case "constant":
+      return [`${path}=${datum.name}`];
+    case "constructor": {
+      const inside = datum.argument === null ? [] : featuresOf(datum.argument, `${path}.${datum.name}`);
+      return [`${path}=${datum.name}`, ...inside];
+    }
+    case "record":
+      return [...datum.fields].flatMap(([name, value]) => featuresOf(value, `${path}.${name}`));
+    case "table":
+      return datum.entries.length === 0
+        ? [`${path}=empty`]
+        : datum.entries.flatMap(([, value]) => featuresOf(value, `${path}[]`));
+  }
+};
+
+// Records inside records multiply their values, and a function that only passes one on needs few.
+export const thinned = (
+  values: readonly Datum[],
+  limit: number = FULL_PRODUCT_LIMIT,
+): readonly Datum[] => {
+  if (values.length <= limit) return values;
+  const features = values.map((value) => [...new Set(featuresOf(value, ""))]);
+  const uncovered = new Set(features.flat());
+  const chosen = new Set<number>();
+  while (uncovered.size > 0) {
+    let best = 0;
+    let most = 0;
+    for (const [index, found] of features.entries()) {
+      const gain = found.reduce((count, feature) => count + (uncovered.has(feature) ? 1 : 0), 0);
+      if (gain > most) [best, most] = [index, gain];
+    }
+    chosen.add(best);
+    for (const feature of features[best] ?? []) uncovered.delete(feature);
+  }
+  const kept = Math.min(limit, KEPT_LIMIT);
+  const step = Math.max(1, Math.floor(values.length / kept));
+  for (let index = 0; chosen.size < kept && index < values.length; index += step) {
+    chosen.add(index);
+  }
+  return values.filter((_, index) => chosen.has(index));
+};
 
 export const product = <Value>(
   sets: readonly (readonly Value[])[],
@@ -131,7 +186,7 @@ export const sampler = (program: Program) => {
         const rows = holdsTable(program, type)
           ? rowsWithTables(fields, within)
           : pairwise(fields.map((field) => named(field.name, samples(field.type, within))));
-        return rows.map((row) => record(Object.fromEntries(row)));
+        return thinned(rows.map((row) => record(Object.fromEntries(row))));
       }
       case "sum":
         return constructorsOf(type.name, enclosing).flat();
@@ -255,8 +310,33 @@ export const sampler = (program: Program) => {
         ])
       : samples(type);
 
-  const parameters = (types: readonly Type[]): readonly (readonly Datum[])[] => {
-    const sets = types.map(choicesFor);
+  const comparisonsPerRow = (result: Type): number =>
+    selectorsOf(program, result).reduce(
+      (count, { type }) => count + PROBES.length ** tableDepth(program, type),
+      0,
+    );
+
+  const narrowed = (full: readonly (readonly Datum[])[], comparisons: number) => {
+    const rows = (sets: readonly (readonly Datum[])[]): number => {
+      const [first = 1, second = 1] = sets.map((set) => set.length).sort((a, b) => b - a);
+      return first * second;
+    };
+    const fits = (sets: readonly (readonly Datum[])[]): boolean =>
+      rows(sets) <= PAIR_LIMIT && rows(sets) * comparisons <= COMPARISON_BUDGET;
+    let sets = full;
+    for (const limit of NARROWED_LIMITS) {
+      if (fits(sets)) break;
+      sets = full.map((set) => thinned(set, limit));
+    }
+    return sets;
+  };
+
+  const parameters = (
+    types: readonly Type[],
+    result?: Type,
+  ): readonly (readonly Datum[])[] => {
+    const comparisons = result === undefined ? 1 : comparisonsPerRow(result);
+    const sets = narrowed(types.map(choicesFor), comparisons);
     const enumerations = types.every(
       (type) => type.kind === "sum" && isEnumeration(declarationOf(program, "type", type.name)),
     );

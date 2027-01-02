@@ -1,0 +1,44 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.session.(not_consented, session_limits, session_proven, session_running)
+let env.prompts.(anyone)
+let env.login.(
+  answer_consent, awaiting_consent, code_allowed, consent_allowed, initial_login, login_command, login_of,
+  login_record, login_rule, login_state, none_opened,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let waiting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 5,
+  expected := anyone,
+  opened := none_opened,
+  progress := awaiting_consent (user := 5, at := 0)
+)
+
+let before : login_state := (
+  sessions := | (s : nat) -> session_running (
+      user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> not_consented
+    ),
+  logins := | (l : nat) -> login_of waiting,
+  bindings := initial_login.bindings
+)
+
+let allowed : login_command :=
+  answer_consent (
+    login := 1,
+    browser := 8,
+    decision := consent_allowed,
+    session := 1,
+    proof := session_proven,
+    code := 4
+  )
+
+let {pub} other_browser_agrees_and_a_code_is_allowed :
+  (login_rule (at_time 0) before limits allowed).reply = code_allowed := opaque refl

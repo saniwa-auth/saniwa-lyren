@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens and the claims of ID Tokens. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, the claims of ID Tokens, sessions, sign-in and consent. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -15,8 +15,14 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/apply.lyr`](../spec/apply.lyr): `apply`
 - [`spec/access.lyr`](../spec/access.lyr): the rules for [access tokens](#access-tokens), which have their own state
 - [`spec/identity.lyr`](../spec/identity.lyr): the rules for the claims of [ID Tokens](#id-tokens), which call `rule` and keep the nonce of each code
+- [`spec/session.lyr`](../spec/session.lyr): the rules for [sessions](#sessions)
+- [`spec/prompts.lyr`](../spec/prompts.lyr): the [decision for a request](#decision-for-a-request)
+- [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
+- [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
+
+The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 
@@ -224,7 +230,7 @@ The type `access_state` has two tables. The first state is `initial_access`, in 
 - `terms`: the session that issued each token and the expiry time of the token
 - `sessions`: the status of each session. The values are `unknown_session`, `session_ongoing` and `session_ended`
 
-The rules do not define how a session starts or ends. The host supplies the status of each session.
+`spec/access.lyr` does not define how a session starts or ends, and `judge_access` reads the status from `access_state`. The [rules for sessions](#sessions) supply this status from the state of sign-in.
 
 ### Acceptance
 
@@ -289,13 +295,113 @@ The host uses these functions:
 3. `respond` judges an exchange.
 4. `apply_response` applies the result of `respond`. It does not take a nonce.
 
-### Responsibilities of the host
+### Responsibilities of the host for ID Tokens
 
 - The host must use the same number for the same nonce string and different numbers for different strings. It must put the string into the ID Token without any other processing.
 - The host must omit the claim `nonce` if the rules return `no_nonce`.
 - The host must supply the expiry time and the longest lifetime in the unit of its clock. `iat` and `exp` are numbers of seconds since 1970-01-01T00:00:00Z.
 - The host signs the ID Token and manages the keys.
 - The host must use these rules only for an OpenID Connect request.
+
+## Sessions
+
+[`spec/session.lyr`](../spec/session.lyr) defines the state and the deadlines of a session. A session records the user, the sign-in time, two deadlines and the clients to which the user has given consent.
+
+### State
+
+Each session number has one of three states:
+
+- `no_session`: no session exists, so no one is signed in
+- `session_running`: the session is ongoing
+- `session_finished`: the session has ended
+
+A finished session never becomes ongoing again.
+
+The function `status_of` maps the three states to `unknown_session`, `session_ongoing` and `session_ended` of [access tokens](#access-tokens). The function `access_view` takes one session number and sets the status of that number in an `access_state` from the state of sign-in with this mapping. The host therefore does not keep the status of that session twice.
+
+### Deadlines
+
+A session has two deadlines:
+
+- a deadline for the period without use
+- a deadline counted from sign-in
+
+The rules treat the user as signed in only if the session is ongoing, the Cookie secret matches and the current time is less than both deadlines. Use of the session extends only the deadline for the period without use. The rules count it as use when they show the consent page for a request or allow a code.
+
+## Decision for a request
+
+[`spec/prompts.lyr`](../spec/prompts.lyr) decides whether an authorization request leads to the sign-in page, the consent page, permission for a code or an error. The decision uses `prompt`, `max_age`, the expected user and the consent of the user.
+
+The rules can reuse a session only if all of the following are true:
+
+- The user is signed in.
+- The time since sign-in does not exceed `max_age`. An elapsed time equal to `max_age` is valid. With a `max_age` of 0, the rules always require sign-in.
+- The user of the session is the expected user, if the request has one.
+
+The result depends on `prompt`:
+
+- `login`: the rules show the sign-in page.
+- `none`: the rules return `login_required` if they cannot reuse the session. They return `consent_needed` if the user has not given consent. Otherwise they allow a code.
+- `consent`: the rules show the sign-in page if they cannot reuse the session. Otherwise they show the consent page.
+- no value: the rules show the sign-in page if they cannot reuse the session. They show the consent page if the user has not given consent. Otherwise they allow a code.
+
+The function `read_prompt` reads the values of `prompt`. It returns `prompt_conflict` if `none` appears with a request for sign-in, a request for consent or any other value. If the request has both `login` and `consent`, the rules treat it as `login`.
+
+## Sign-in and consent
+
+[`spec/login.lyr`](../spec/login.lyr) defines the function `login_rule`. It takes the state of `rule`, the state of sign-in, the lifetimes and a command. It returns a reply and an effect, and `apply_login` applies the effect. The state of sign-in has the sessions, the sign-ins in progress and the bindings of codes. A binding records the client, the user, the session and the sign-in time of a code.
+
+`login_rule` has four commands:
+
+- `request_login`: receives an authorization request and follows the [decision for a request](#decision-for-a-request)
+- `sign_in`: receives the result of the password check
+- `answer_consent`: receives the answer of the user on the consent page
+- `sign_out`: ends a session
+
+The rules allow a code only if the user is signed in and has already given consent to the client or gives it in this command. A successful `sign_in` leads to the consent page.
+
+`sign_in` and `answer_consent` return `stale_login` for a sign-in that does not exist, belongs to another browser, has expired or is complete.
+
+### Session number at sign-in
+
+The rules choose the session number as follows:
+
+- The Cookie secret matches, the session of the Cookie is ongoing and within its deadlines, and it belongs to the same user. The rules then start a new session with the same number. The new session carries over no consent.
+- In every other case, the rules open a session with a new number.
+
+The host may send the same sign-in again before the consent answer. The rules keep the session that the sign-in opened earlier only if all of the following are true:
+
+- The session is ongoing and within its deadlines.
+- The session belongs to the same user.
+- The number of the session equals the number of the Cookie, the candidate number or the spare number.
+
+Otherwise the rules choose the number as above.
+
+The host supplies a candidate number and a spare number for a new number. If both are in use, the rules return `number_in_use`.
+
+### Sessions that sign-in ends
+
+After the rules choose the number, they end the following sessions if their numbers differ from it. The rules do not compare the users of these sessions.
+
+- the session that this sign-in in progress opened earlier
+- the ongoing session of the Cookie, if the Cookie secret matches
+
+If the user who signs in is not the expected user, the rules return `login_required`. The rules still open the session of that user and end the sessions above.
+
+When the rules answer a consent answer with `code_allowed` or `access_denied`, they also end the session that the sign-in in progress opened earlier if the Cookie secret matches and the Cookie has an ongoing session with another number. When the rules return the sign-in page for the answer, the next `sign_in` ends the earlier session.
+
+## Users of codes and tokens
+
+[`spec/ownership.lyr`](../spec/ownership.lyr) checks the user of a code and of an access token with the bindings that `login_rule` creates.
+
+- `exchange_for_user`: applies `rule` to an exchange request. It accepts the exchange only if the code has a binding, the client matches the binding, and the bound session is ongoing and belongs to the bound user. If this check fails for an exchange that `rule` accepts, the function returns `invalid_grant` with no event.
+- `judge_bearer`: applies `judge_access` to the result of `access_view` for the session in the terms of the token. It also checks that the user, the client and the session match the binding of the code. It returns the user or `bearer_refused`.
+
+The expiry of a session alone does not make these functions refuse a token. A token ends by its own expiry time. The end of a session makes them refuse the codes and tokens of the session. Sign-out, a sign-in and a consent answer can end a session.
+
+A user may sign in again with the Cookie of their session. Within the deadlines of the session, the number stays the same, so the sign-in does not make these functions refuse the earlier codes and tokens. After a deadline, the sign-in ends the previous session, so the functions refuse them.
+
+`grant_access` takes an `access_state`, so the host passes it the result of `access_view` for the session of the grant.
 
 ## Client registration
 

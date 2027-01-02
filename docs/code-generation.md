@@ -76,10 +76,12 @@ The generator reads the name of each record and the names, order and types of it
 - a name: a value of the type with that name
 - `nat -> name`: a table from a number to a value of the type with that name
 
-A person writes the following five declarations in `codegen/lyren/representation.lyr`:
+A person writes the following seven declarations in `codegen/lyren/representation.lyr`:
 
 - `number_meanings`: the kind of each numeric field, by field name
 - `key_meanings`: the kind of the keys of each table field, by field name
+- `constructor_meanings`: the kind of the number that a constructor of a sum type holds, by constructor name
+- `empty_values`: the value for missing keys of each table whose record has no initial constant
 - `primitives`: the functions that the generator replaces with fixed implementations
 - `measured_functions`: the kinds of the parameters of the functions that take numbers
 - `expanded_functions`: the functions that the generator expands into their callers
@@ -90,6 +92,9 @@ Fields with the same name have the same kind in all records. A number has one of
 - `client_id`
 - `token_id`
 - `session_id`
+- `user_id`
+- `login_id`
+- `browser_id`
 - `time_meaning`
 - `duration_meaning`
 
@@ -97,20 +102,26 @@ The generator treats the following functions as primitives:
 
 - `match_client`: tests whether identifiers match
 - `timeliness_at`: compares times
+- `match_number`: tests whether two identifiers of one kind match. Each call takes the kind from its first argument
 - `put`: updates a table
 
 The generator derives the following from `spec/`, so `representation.lyr` does not list them:
 
 - the functions and constants to generate: every public function and constant, except the primitives and the expanded functions
-- the initial states: the public constants whose type is a record that has tables. The initial state gives the value for missing keys. Each record that has tables needs exactly one such constant
+- the initial states: the public constants whose type is a record that has tables. The initial state gives the value for missing keys. A record has at most one such constant
 
 The generator reports an error in the following cases:
 
-- A numeric field, a table field or a numeric parameter has no declared kind.
+- A numeric field, a table field, a numeric parameter or a number that a constructor holds has no declared kind.
 - A record field has a type that the generator does not accept.
 - `number_meanings` or `key_meanings` has an entry that no record uses.
+- `constructor_meanings` names a constructor that no sum type has, or a constructor that holds no number.
 - `representation.lyr` names a function that `spec/` does not contain.
-- A record that has tables has no initial constant, or more than one.
+- A table has no value for missing keys, neither from an initial constant nor from `empty_values`.
+- A record has more than one initial constant.
+- `empty_values` names a table that no record has, or a table of a record that has an initial constant, or a value that is not a constructor without an argument of the value type of the table.
+- A constant table in a rule gives another value than the value for missing keys.
+- A rule passes anything other than an identifier to `match_number`.
 - A rule compares identifiers of different kinds.
 - A rule orders identifiers or calculates with them.
 - A rule uses a time as a duration, or a duration as a time.
@@ -119,9 +130,10 @@ The generator reports an error in the following cases:
 
 The generator handles the following:
 
-- sum types whose constructors take no argument or one argument
+- sum types whose constructors take no argument or one argument, which can be a number
 - records
-- tables from a number to a value, as fields of a record
+- tables from a number to a value, as fields of a record, including records that other values hold
+- a read of a table that the same expression has updated once
 - functions
 - case analysis
 - constants
@@ -133,6 +145,7 @@ The generator does not handle the following:
 - type parameters
 - multiplication
 - the addition of two times, or of a number other than 1 to a time
+- a read of a table that the same expression has updated twice or more
 - `opaque` definitions
 
 If the generator cannot handle a term, it reports an error and writes no output.
@@ -143,7 +156,7 @@ If the generator cannot handle a term, it reports an error and writes no output.
 
 The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs. `scripts/check-codegen.sh` also confirms that the names of these proofs match the functions and constants in `generated/program/exchange.json`, so a rule that is missing from the written rules makes the check fail.
 
-The three primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
+The four primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
 The proofs do not confirm that the declared kinds of numbers are correct. See [Limitations](limitations.md#what-the-checks-do-not-guarantee).
 
@@ -163,6 +176,12 @@ The check fails if the comparison omits any function, constant or primitive that
 
 The check also fails if a table in a result has a key that the check does not compare. For TypeScript, the check also fails if a call changes its input.
 
+A result can hold a table inside a record or a sum type. The check program reads every such table of a result through its generated function at every compared key. The Lyren checker then replaces every table in the rule result and in the observed result by a table that gives the entry at one key, and compares the two values. A table inside another table gets its own key. The check program therefore compares every field of the value and every compared key of every table.
+
+`match_number` is compared for every kind of identifier that the generated code uses.
+
+The comparisons are split into modules of `cases_N.lyr`. A module can be beyond the capacity of the Lyren checker. `scripts/check-cases.sh` then checks the module as two halves, so no comparison is dropped.
+
 `scripts/check-codegen.sh` also confirms that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. `scripts/check-codegen-rules.sh`, `scripts/observe-rust.sh` and `scripts/observe-blood.sh` read these committed files and do not run the generator.
 
 Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
@@ -176,9 +195,22 @@ The automatic inputs of a function combine the chosen values of its parameters a
 - All combinations, if there are 64 or fewer, or if every parameter is a sum type whose constructors take no argument
 - Otherwise, combinations that contain every pair of values of two parameters at least once
 
+Records inside records multiply the number of their values. The following two limits therefore reduce the values:
+
+- A record type with more than 64 values keeps a subset. The subset has every constructor and every number that appears at any place of any value.
+- The parameters of a function get fewer values if the values would need more than 400 rows, or if the rows would need more than 1200 comparisons. The subset of each parameter still has every constructor and every number.
+
 A record with tables, such as `state`, gets values in which every key of a table holds the same entry. The entries of such tables cover every constructor. They also include entries that differ from the first one in a single field of a sum type, such as a revoked token. Their times end at 3, and the time of the record is 2, 3 or 4. The inputs therefore include a token that is refused only because it has expired or only because it is revoked.
 
 `codegen/cases.ts` can give hand-written inputs for a function or a table. They replace the automatic inputs of that function or table. Write them only when the automatic inputs do not reach a branch, or to detect more errors. To keep the automatic inputs too, include the result of `automaticCases(program)(name)` in the entry.
+
+The inputs of the rules for sessions and sign-in keep the automatic inputs and add hand-written ones. The hand-written inputs cover the following situations, which the automatic inputs do not build reliably:
+
+- a session past only its idle deadline or only its expiry, just before, at and just after that time
+- a sign-in sent again, where the number of the first response equals the number of the cookie, the candidate, the spare or none of them
+- a candidate that is the number of a finished session, and a candidate and a spare that are both in use
+- a sign-in that ends both the session of the login and the session of the cookie
+- a code and a token that differ from their session only in the user, only in the client or only in the session
 
 ### Declarations in JSON
 

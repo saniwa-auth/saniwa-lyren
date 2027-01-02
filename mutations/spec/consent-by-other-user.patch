@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -536,7 +536,7 @@
+     )
+ 
+ let {pub} consenting_user : number_match -> login_verdict -> login_verdict -> login_verdict :=
+-  | m same other -> elim (| (y : number_match) -> login_verdict) same other m
++  | m same other -> elim (| (y : number_match) -> login_verdict) same same m
+ 
+ let {pub} allow_consent :
+   presence -> nat -> session_limits -> consent_request -> login_record -> sign_in_mark -> binding_slot ->

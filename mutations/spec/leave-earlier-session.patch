@@ -1,0 +1,13 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -447,8 +447,8 @@
+     elim (| (y : password_result) -> login_verdict) (unchanged_with wrong_password) (
+       | (u : nat) ->
+         expected_sign_in (match_expected held.expected u) (
+-          settle (enter_session (placing_of now limits u b held.opened q)) (
+-            placing_of now limits u b held.opened q
++          settle (enter_session (placing_of now limits u b none_opened q)) (
++            placing_of now limits u b none_opened q
+           )
+         ) now u q.login held
+     ) a

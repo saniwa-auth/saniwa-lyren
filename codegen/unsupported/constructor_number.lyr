@@ -1,0 +1,11 @@
+// expect: constructor "counted" takes a natural number without a declared meaning
+let env.core.num.(nat)
+let env.core.universe.(type)
+
+let {pub} tally : type 0 := (
+  | uncounted
+  | counted nat
+)
+
+let {pub} keep : tally -> tally :=
+  | x -> x

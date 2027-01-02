@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2845,7 +2845,7 @@
+                                                     match number_match5 {
+                                                         NumberMatch::NumbersMatch => kept_at(session),
+                                                         NumberMatch::NumbersDiffer => {
+-                                                            let number_match6 = match_number(session, &sign_in_request.spare);
++                                                            let number_match6 = NumberMatch::NumbersDiffer;
+                                                             match number_match6 {
+                                                                 NumberMatch::NumbersMatch => kept_at(session),
+                                                                 NumberMatch::NumbersDiffer => {

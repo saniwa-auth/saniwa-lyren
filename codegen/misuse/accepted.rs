@@ -9,6 +9,11 @@ pub fn usage(
     session: &SessionId,
     time: &Time,
     duration: &Duration,
+    record: &SessionRecord,
+    login_state: &LoginState,
+    user: &UserId,
+    login: &LoginId,
+    browser: &BrowserId,
 ) {
     let _ = match_client(client, client);
     let _ = state_codes_at(&state.codes, code);
@@ -19,4 +24,9 @@ pub fn usage(
     let _ = access_state_sessions_at(&access.sessions, session);
     let _ = check_lifetime(time, time, duration);
     let _ = (session.as_str(), duration.get());
+    let _ = session_record_consents_at(&record.consents, client);
+    let _ = login_state_sessions_at(&login_state.sessions, session);
+    let _ = login_state_logins_at(&login_state.logins, login);
+    let _ = (match_number(user, user), match_number(login, login), match_number(browser, browser));
+    let _ = (user.as_str(), login.as_str(), browser.as_str());
 }

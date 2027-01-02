@@ -1,0 +1,115 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(
+  code_exchanged, code_issued, event, exchange_code, exchange_record, happened, invalid_grant,
+  issuance, issued_token, no_event, no_token, outcome, presentation, replay_detected, replay_record, state,
+  time_passed, token_of, token_slot, verdict,
+)
+let env.rules.(rule)
+let env.maps.(put)
+let env.access.(
+  access_accepted, access_reply, access_state, invalid_token, judge_access, no_terms, terms_of, terms_slot,
+  token_terms,
+)
+let env.session.(
+  match_number, no_session, number_match, numbers_match, session_finished, session_record, session_running,
+  session_slot, status_of,
+)
+let env.login.(binding_slot, bound_to, code_binding, login_state, no_binding)
+
+let {pub} backing : type 0 := (
+  | backed
+  | unbacked
+)
+
+let {pub} bearer : type 0 := (
+  | bearer_refused
+  | bearer_user nat
+)
+
+let {pub} backing_matching : number_match -> backing -> backing :=
+  | m x -> elim (| (y : number_match) -> backing) x unbacked m
+
+let {pub} backing_session : session_slot -> nat -> backing :=
+  | x u ->
+    elim (| (y : session_slot) -> backing) unbacked (
+      // Expiry withdraws nothing, because a token ends by its own expiry time.
+      | (r : session_record) -> backing_matching (match_number r.user u) backed
+    ) unbacked x
+
+let {pub} backing_of : login_state -> nat -> binding_slot -> backing :=
+  | b client x ->
+    elim (| (y : binding_slot) -> backing) unbacked (
+      | (k : code_binding) ->
+        backing_matching (match_number k.client client) (backing_session (b.sessions k.session) k.user)
+    ) x
+
+let {pub} backed_verdict : backing -> verdict -> verdict :=
+  | x v ->
+    elim (| (y : backing) -> verdict) v (reply := invalid_grant, outcome := no_event) x
+
+let {pub} checked_event : event -> login_state -> nat -> verdict -> verdict :=
+  | e b code v ->
+    elim (| (y : event) -> verdict) (| (i : issuance) -> v) (
+      | (r : exchange_record) ->
+        backed_verdict (backing_of b r.granted.client (b.bindings code)) v
+    ) (| (r : replay_record) -> v) v e
+
+let {pub} checked_exchange : outcome -> login_state -> nat -> verdict -> verdict :=
+  | o b code v ->
+    elim (| (y : outcome) -> verdict) v (| (e : event) -> checked_event e b code v) o
+
+let {pub} checked_verdict : verdict -> login_state -> nat -> verdict :=
+  | v b code -> checked_exchange v.outcome b code v
+
+let {pub} exchange_for_user : state -> login_state -> presentation -> verdict :=
+  | w b p -> checked_verdict (rule w (exchange_code p)) b p.code
+
+let {pub} access_view : access_state -> login_state -> nat -> access_state :=
+  | a b s ->
+    (
+      terms := a.terms,
+      sessions := put a.sessions s (status_of (b.sessions s))
+    )
+
+let {pub} bearer_backed : backing -> nat -> bearer :=
+  | x u -> elim (| (y : backing) -> bearer) (bearer_user u) bearer_refused x
+
+let {pub} bearer_session : number_match -> bearer -> bearer :=
+  | m x -> elim (| (y : number_match) -> bearer) x bearer_refused m
+
+let {pub} bearer_terms : terms_slot -> code_binding -> backing -> bearer :=
+  | x k held ->
+    elim (| (y : terms_slot) -> bearer) bearer_refused (
+      | (g : token_terms) ->
+        bearer_session (match_number g.session k.session) (bearer_backed held k.user)
+    ) x
+
+let {pub} bearer_binding : binding_slot -> terms_slot -> backing -> bearer :=
+  | b x held ->
+    elim (| (y : binding_slot) -> bearer) bearer_refused (
+      | (k : code_binding) -> bearer_terms x k held
+    ) b
+
+let {pub} bearer_token : token_slot -> terms_slot -> login_state -> bearer :=
+  | v x b ->
+    elim (| (y : token_slot) -> bearer) bearer_refused (
+      | (r : issued_token) ->
+        bearer_binding (b.bindings r.code) x (backing_of b r.client (b.bindings r.code))
+    ) v
+
+let {pub} bearer_checked : access_reply -> bearer -> bearer :=
+  | a x -> elim (| (y : access_reply) -> bearer) x bearer_refused a
+
+let {pub} judge_recorded : terms_slot -> state -> access_state -> login_state -> nat -> bearer :=
+  | x w a b t ->
+    elim (| (y : terms_slot) -> bearer) bearer_refused (
+      | (g : token_terms) ->
+        bearer_checked (judge_access w (access_view a b g.session) t) (
+          bearer_token (w.tokens t) (terms_of g) b
+        )
+    ) x
+
+let {pub} judge_bearer : state -> access_state -> login_state -> nat -> bearer :=
+  | w a b t -> judge_recorded (a.terms t) w a b t

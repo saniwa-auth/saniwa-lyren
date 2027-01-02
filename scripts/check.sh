@@ -73,6 +73,27 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=identity_claims file=identity_claims lemma=issue_time_is_clock code=E38 ;;
     issue-long-id-token)
       module=identity_claims file=identity_claims lemma=issued_lifetime_is_allowed ;;
+    reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
+    use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
+    skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
+    consent-by-other-user)
+      module=login_codes file=login_codes lemma=consent_by_other_user_allows_no_code ;;
+    consent-from-other-browser)
+      module=login_codes file=login_codes lemma=consent_from_other_browser_allows_no_code ;;
+    leave-cookie-session) module=login_replacing file=login_replacing lemma=cookie_closed ;;
+    leave-earlier-session) module=login_replacing file=login_replacing lemma=first_shaped ;;
+    leave-session-at-consent) module=login_consent file=login_consent lemma=consent_answered ;;
+    keep-expired-session)
+      module=login_replacing file=login_replacing lemma=expired_session_is_not_kept ;;
+    forget-spare-session)
+      module=login_resend_examples file=login_resend_examples
+      lemma=sign_in_sent_twice_after_expiry_keeps_the_spare_session ;;
+    accept-none-with-sign-in)
+      module=login_codes file=login_codes lemma=none_with_another_demand_conflicts ;;
+    ignore-token-user)
+      module=ownership_refusals file=ownership_refusals lemma=other_user_bearer_is_refused ;;
+    exchange-after-sign-out)
+      module=ownership_refusals file=ownership_refusals lemma=finished_session_bearer_is_refused ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

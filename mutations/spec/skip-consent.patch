@@ -1,0 +1,11 @@
+--- a/spec/prompts.lyr
++++ b/spec/prompts.lyr
+@@ -110,7 +110,7 @@
+     elim (| (y : reuse) -> step) demand_sign_in (| (r : session_record) -> demand_consent r) u
+ 
+ let {pub} nothing_consented : consent_mark -> session_record -> step :=
+-  | m r -> elim (| (y : consent_mark) -> step) (demand_consent r) (proceed r) m
++  | m r -> elim (| (y : consent_mark) -> step) (proceed r) (proceed r) m
+ 
+ let {pub} nothing_step : reuse -> nat -> step :=
+   | u client ->
