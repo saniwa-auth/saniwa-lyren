@@ -60,6 +60,7 @@ jobs:
           - export
           - rust
           - typescript
+          - blood
           - json
           - readback
           - modules
@@ -155,6 +156,38 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check
         run: sh scripts/check-plugins.sh
+  codegen-blood:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Blood
+        run: |
+          sh toolchain/install-blood.sh "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - name: Typecheck and lint
+        working-directory: generated/blood
+        run: |
+          blood check
+          blood lint
+      - name: Test
+        working-directory: generated/blood
+        run: |
+          blood test --dev
+          blood test --release
+      - name: Observe generated Blood
+        run: sh scripts/observe-blood.sh "$RUNNER_TEMP/observed"
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
+      - name: Check generated Blood
+        run: sh scripts/check-blood.sh "$RUNNER_TEMP/observed"
   plugins-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

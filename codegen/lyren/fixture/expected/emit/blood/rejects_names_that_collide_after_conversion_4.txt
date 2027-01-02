@@ -1,0 +1,13 @@
+saniwa-program 1
+2
+type
+key
+1
+key_value
+none
+primitive
+put
+table_update
+none
+0
+end
