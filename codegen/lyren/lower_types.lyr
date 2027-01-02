@@ -18,17 +18,18 @@ let env.export.(
   pair_node, pi_node, proj_node, sigma_node, sum_node, sumgroup_node, univ_node, var_node,
 )
 let env.ids.(
-  constructor_name_of, copy_field_name, copy_node_id, declaration_name, field_name, field_view,
-  function_name, function_name_of, function_view, name_view, node_id, node_id_of, node_number,
-  parameters_value, projection_side, record_name, record_name_of, record_view, side_value,
-  sum_name, sum_name_of, sum_view,
+  constructor_name, constructor_name_of, constructor_view, copy_constructor_name, copy_field_name,
+  copy_node_id, declaration_name, field_name, field_view, function_name, function_name_of,
+  function_view, name_view, node_id, node_id_of, node_number, parameters_value, projection_side,
+  record_name, record_name_of, record_view, side_value, sum_name, sum_name_of, sum_view,
 )
 let env.ir.(
   constructor, declaration, number_type, record_declared, record_definition, record_field,
   record_type, sum_declared, sum_definition, sum_type, table, table_type, value_type,
 )
 let env.representation.(
-  field, field_type, named_field, number_field, record_representation, table_field,
+  constructor_meaning, empty_value, field, field_type, meaning, named_field, number_field,
+  record_representation, representation, table_field,
 )
 let env.walk.(copy_meaning)
 let env.lower_base.(
@@ -57,6 +58,7 @@ let {pub} known_types := (
   sum_at : list sum_entry,
   record_at : list record_entry,
   ctor_at : list sum_entry,
+  carried : list constructor_meaning,
 )
 
 let {pub} collected := (
@@ -321,6 +323,20 @@ let function_typed : ref node_id -> ref export_file -> bool / alloc, fail oom, f
       | _           -> false
   )
 
+let meant_of : str -> ref (list constructor_meaning) -> option meaning :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match text.equal wanted (constructor_view (ref head.name)) with
+    | true  -> some (copy_meaning (ref head.meaning))
+    | false -> meant_of wanted rest
+
+let number_argument : ref entry -> str -> ref known_types ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | held name known -> match meant_of name (ref known.carried) with
+    | some found -> number_type found
+    | none       -> fail (
+      refused_constructor held name "takes a natural number without a declared meaning"
+    )
+
 let domain_type : ref entry -> str -> ref node_id -> ref node_id -> ref export_file ->
     ref known_types -> value_type / alloc, fail oom, fail codegen_error :=
   | held name domain sum file known -> (
@@ -328,13 +344,19 @@ let domain_type : ref entry -> str -> ref node_id -> ref node_id -> ref export_f
       | true  -> fail (refused_constructor held name "is recursive, which is not supported")
       | false -> match function_typed domain file with
         | true  -> fail (refused_constructor held name "takes a function, which is not supported")
-        | false -> match resolve_type domain known with
-          | some found -> found
-          | none -> fail (
-            refused_constructor held name
-              "takes a type that is not a supported sum or record type declared earlier"
-          )
+        | false -> match natural_typed domain file with
+          | true  -> number_argument held name known
+          | false -> resolved_argument held name domain known
   )
+
+let resolved_argument : ref entry -> str -> ref node_id -> ref known_types ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | held name domain known -> match resolve_type domain known with
+    | some found -> found
+    | none -> fail (
+      refused_constructor held name
+        "takes a type that is not a supported sum or record type declared earlier"
+    )
 
 let argument_of : ref entry -> str -> ref node_id -> ref node_id -> ref export_file ->
     ref known_types -> option value_type / alloc, fail oom, fail codegen_error :=
@@ -396,11 +418,15 @@ let added_constructor : u32 -> ref node_id -> str -> option value_type -> collec
       names := names, ids := ids, known := known, argless := argless, sum_ids := sum_ids,
       sums := sums,
     ) := made;
-    let known_types (sum_at := sum_at, record_at := record_at, ctor_at := ctor_at,) := known;
+    let known_types (
+      sum_at := sum_at, record_at := record_at, ctor_at := ctor_at, carried := carried,
+    ) := known;
     let owning := owner_name sum (ref sum_at);
     let next_argless := noted_argless (ref argument) (number + 0) argless;
     let next_ctor := cons (sum_entry (node := number + 0, name := owning,), ctor_at);
-    let next_known := known_types (sum_at := sum_at, record_at := record_at, ctor_at := next_ctor,);
+    let next_known := known_types (
+      sum_at := sum_at, record_at := record_at, ctor_at := next_ctor, carried := carried,
+    );
     let built := constructor (name := constructor_name_of "${name}", argument := argument,);
     let next := collecting (
       names := cons ("${name}", names), ids := ids, known := next_known, argless := next_argless,
@@ -442,12 +468,14 @@ let registered : ref entry -> str -> collecting -> collecting / alloc, fail oom 
     ) := made;
     let number := node_number (ref sum.id);
     let next_ids := cons (indexed (name := "${name}", number := number + 0,), ids);
-    let known_types (sum_at := sum_at, record_at := record_at, ctor_at := ctor_at,) := known;
+    let known_types (
+      sum_at := sum_at, record_at := record_at, ctor_at := ctor_at, carried := carried,
+    ) := known;
     let next_sums := cons (
       sum_entry (node := number + 0, name := sum_name_of "${name}",), sum_at
     );
     let next_known := known_types (
-      sum_at := next_sums, record_at := record_at, ctor_at := ctor_at,
+      sum_at := next_sums, record_at := record_at, ctor_at := ctor_at, carried := carried,
     );
     collecting (
       names := cons ("${name}", names), ids := next_ids, known := next_known, argless := argless,
@@ -571,6 +599,7 @@ let shape := (
   accessors : list indexed,
   definitions : list definition,
   initial : list function_name,
+  empties : list empty_value,
 )
 
 // Node 0 does not exist, so it stands for a name that no type has.
@@ -794,7 +823,39 @@ let only_initial : str -> ref function_name -> ref (list function_name) -> ref s
           )
   )
 
-let empty_of : str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_file ->
+let declared_empty : str -> str -> ref (list empty_value) ->
+    option constructor_name / alloc, fail oom :=
+  | _ _ nil -> none
+  | record field (cons (head, rest)) ->
+    match text.equal record (record_view (ref head.record))
+      && text.equal field (field_view (ref head.field)) with
+      | true  -> some (copy_constructor_name (ref head.empty))
+      | false -> declared_empty record field rest
+
+// A second source of the value for missing keys could disagree with the initial constant.
+let unused_initial : str -> str -> ref shape ->
+    () / alloc, fail oom, fail codegen_error :=
+  | record label held -> match initial_for record (ref held.initial) held with
+    | none   -> ()
+    | some _ -> (
+      let message :=
+        "${label} has a declared value for missing keys, but its record has an initial constant";
+      fail (stopped (string.view message))
+    )
+
+let empty_of : str -> str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_file ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | record field position length value held file -> (
+    match declared_empty record field (ref held.empties) with
+      | none -> initial_empty record position length value held file
+      | some declared -> (
+        let label := table_label record position;
+        unused_initial record (string.view label) held;
+        "${constructor_view (ref declared)}"
+      )
+  )
+
+let initial_empty : str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_file ->
     string / alloc, diverge, fail oom, fail codegen_error :=
   | record position length value held file -> (
     let label := table_label record position;
@@ -811,7 +872,8 @@ let empty_of : str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_fi
         )
         | none -> (
           let declared := node_at (ref first.id) file;
-          let message := "${label} is not a table of the initial constant";
+          let message :=
+            "${label} has no value for missing keys, none is declared and no initial constant has its record";
           fail (at_node declared (string.view message))
         )
   )
@@ -889,8 +951,8 @@ let field_value : ref entry -> ref node_id -> ref field -> str -> u32 -> ref rea
     | (named_field _)        -> (resolved_field found node label held, none)
     | (table_field (key, _)) -> (
       let value := table_value found node label held file;
-      let empty := empty_of
-        (record_view (ref record.name)) position record.length (ref value) held file;
+      let empty := empty_of (record_view (ref record.name)) (field_view (ref declared.name))
+        position record.length (ref value) held file;
       let made := table (
         record := record_name_of "${record_view (ref record.name)}",
         field := copy_field_name (ref declared.name),
@@ -1089,7 +1151,7 @@ let assembled : shape -> list string -> list u32 -> list declaration -> list u32
   | held names sum_ids sums record_ids record_declarations tables -> (
     let shape (
       known := known, ids := _, argless := _, accessors := _, definitions := definitions,
-      initial := _,
+      initial := _, empties := _,
     ) := held;
     // Their order does not matter, since lower sorts the declarations by node.
     let all_ids := list.append sum_ids record_ids;
@@ -1100,29 +1162,164 @@ let assembled : shape -> list string -> list u32 -> list declaration -> list u32
     )
   )
 
-let finished : ref (list record_representation) -> list definition -> list definition ->
-    list indexed -> collecting -> ref (list function_name) -> ref export_file ->
+let copied_carried : list constructor_meaning -> ref (list constructor_meaning) ->
+    list constructor_meaning / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := constructor_meaning (
+      name := copy_constructor_name (ref head.name), meaning := copy_meaning (ref head.meaning),
+    );
+    copied_carried (cons (next, made)) rest
+  )
+
+let copied_empties : list empty_value -> ref (list empty_value) ->
+    list empty_value / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := empty_value (
+      record := record_name_of "${record_view (ref head.record)}",
+      field := copy_field_name (ref head.field),
+      empty := copy_constructor_name (ref head.empty),
+    );
+    copied_empties (cons (next, made)) rest
+  )
+
+let member_of : str -> ref {r} (list constructor) -> option (ref {r} constructor) :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match text.equal wanted (constructor_view (ref head.name)) with
+    | true  -> some head
+    | false -> member_of wanted rest
+
+let carries_number : ref (option value_type) -> bool :=
+  | (some (number_type _)) -> true
+  | _                      -> false
+
+let carries_nothing : ref (option value_type) -> bool :=
+  | none -> true
+  | _    -> false
+
+let member_in : str -> ref {r} (list declaration) -> option (ref {r} constructor) :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match ref head with
+    | (sum_declared held) -> match member_of wanted (ref held.constructors) with
+      | some found -> some found
+      | none       -> member_in wanted rest
+    | _ -> member_in wanted rest
+
+let refused_meaning : str -> str -> codegen_error / alloc, fail oom :=
+  | name reason -> (
+    let message := "a meaning is declared for the number of the constructor \"${name}\", ${reason}";
+    stopped (string.view message)
+  )
+
+let all_carrying : ref (list constructor_meaning) -> ref (list declaration) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | nil _ -> ()
+  | (cons (head, rest)) sums -> (
+    let name := constructor_view (ref head.name);
+    match member_in name sums with
+      | none       -> fail (refused_meaning name "which no sum has")
+      | some found -> match carries_number (ref found.argument) with
+        | true  -> all_carrying rest sums
+        | false -> fail (refused_meaning name "which takes no number")
+  )
+
+let has_table_named : str -> str -> ref (list table) -> bool :=
+  | _ _ nil -> false
+  | record field (cons (head, rest)) ->
+    match text.equal record (record_view (ref head.record))
+      && text.equal field (field_view (ref head.field)) with
+      | true  -> true
+      | false -> has_table_named record field rest
+
+let sum_named_in : str -> ref {r} (list declaration) -> option (ref {r} sum_definition) :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match ref head with
+    | (sum_declared held) -> match text.equal wanted (sum_view (ref held.name)) with
+      | true  -> some held
+      | false -> sum_named_in wanted rest
+    | _ -> sum_named_in wanted rest
+
+let argumentless : str -> ref sum_definition -> bool :=
+  | wanted held -> match member_of wanted (ref held.constructors) with
+    | none       -> false
+    | some found -> carries_nothing (ref found.argument)
+
+let checked_empty : ref table -> ref (list declaration) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | held sums -> match ref held.value with
+    | (sum_type name) -> (
+      let fits := match sum_named_in (sum_view name) sums with
+        | none       -> false
+        | some found -> argumentless (constructor_view (ref held.empty)) found;
+      match fits with
+        | true  -> ()
+        | false -> (
+          let message :=
+            "\"${constructor_view (ref held.empty)}\" is declared as the value for missing keys of \"${record_view (ref held.record)}.${field_view (ref held.field)}\", but is not a constructor of \"${sum_view name}\" without an argument";
+          fail (stopped (string.view message))
+        )
+    )
+    | _ -> (
+      let message :=
+        "the table \"${record_view (ref held.record)}.${field_view (ref held.field)}\" does not hold a sum type";
+      fail (stopped (string.view message))
+    )
+
+let checked_empty_of : str -> str -> ref (list table) -> ref (list declaration) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | record field nil _ -> ()
+  | record field (cons (head, rest)) sums ->
+    match text.equal record (record_view (ref head.record))
+      && text.equal field (field_view (ref head.field)) with
+      | true  -> checked_empty head sums
+      | false -> checked_empty_of record field rest sums
+
+let all_emptied : ref (list empty_value) -> ref (list table) -> ref (list declaration) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | nil _ _ -> ()
+  | (cons (head, rest)) tables sums -> (
+    let record := record_view (ref head.record);
+    let field := field_view (ref head.field);
+    match has_table_named record field tables with
+      | true -> (
+        checked_empty_of record field tables sums;
+        all_emptied rest tables sums
+      )
+      | false -> (
+        let message :=
+          "a value for missing keys is declared for the table \"${record}.${field}\", which no record has";
+        fail (stopped (string.view message))
+      )
+  )
+
+let finished : ref representation -> list definition -> list definition ->
+    list indexed -> collecting -> ref export_file ->
     collected / alloc, diverge, fail oom, fail codegen_error :=
-  | records record_definitions definitions accessors made initial file -> (
+  | declared record_definitions definitions accessors made file -> (
+    let records := ref declared.records;
     let collecting (
       names := names, ids := ids, known := known, argless := argless, sum_ids := sum_ids,
       sums := sums,
     ) := made;
     let held := shape (
       known := known, ids := ids, argless := argless, accessors := accessors,
-      definitions := definitions, initial := copied_initial nil initial,
+      definitions := definitions, initial := copied_initial nil (ref declared.initial),
+      empties := copied_empties nil (ref declared.empties),
     );
     let (record_ids, record_declarations, tables) :=
       all_fields (ref record_definitions) records (ref held) file nil nil nil;
     counted_accessors (ref held.accessors) records;
+    all_carrying (ref declared.constructors) (ref sums);
+    all_emptied (ref held.empties) (ref tables) (ref sums);
     assembled held names sum_ids sums record_ids record_declarations tables
   )
 
 // The checks run in the order of codegen/lower.ts, which fixes the error that is reported first.
-let {pub} collect_types : ref export_file -> ref export_file ->
-    ref (list record_representation) -> ref (list function_name) ->
+let {pub} collect_types : ref export_file -> ref export_file -> ref representation ->
     collected / alloc, diverge, fail oom, fail codegen_error :=
-  | file base records initial -> (
+  | file base declared -> (
+    let records := ref declared.records;
     let seen := counts_of file base;
     let start := classified (accessors := nil, records := nil, definitions := nil,);
     let classified (accessors := accessors, records := reversed, definitions := found,) :=
@@ -1136,11 +1333,12 @@ let {pub} collect_types : ref export_file -> ref export_file ->
     in_export records (ref ids);
     let known := known_types (
       sum_at := nil, record_at := record_at, ctor_at := nil,
+      carried := copied_carried nil (ref declared.constructors),
     );
     let before := collecting (
       names := names, ids := ids, known := known, argless := nil, sum_ids := nil,
       sums := nil,
     );
     let made := grouped_sums (ref seen) file before;
-    finished records record_definitions definitions accessors made initial file
+    finished declared record_definitions definitions accessors made file
   )

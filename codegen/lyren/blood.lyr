@@ -24,8 +24,9 @@ let env.ir.(
 )
 let env.model.(copy_type, model, model_of, sum_of, table_of)
 let env.representation.(
-  authorization_code, client_id, duration_meaning, identified, identifier_match,
-  identifier_meaning, meaning, session_id, table_update, time_before, time_meaning, token_id,
+  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
+  identifier_meaning, login_id, meaning, same_kind_match, session_id, table_update, time_before,
+  time_meaning, token_id, user_id,
 )
 let env.rust_body.(context, named, scope, variable_name_of)
 let env.rust_names.(
@@ -320,6 +321,13 @@ let primitive_block : ref primitive -> ref model ->
         let body := chosen held "current_time < limit" before otherwise;
         "${signature}\n${body}"
       )
+      | (same_kind_match (same, different)) -> (
+        let generic := "${name}<Id: Identifier + std.Eq>";
+        let signature := pair_signature
+          (string.view generic) "identifier1" "identifier2" "Id" (string.view result);
+        let body := chosen held "identifier1 == identifier2" same different;
+        "${signature}\n${body}"
+      )
       | table_update -> table_update_source name
   )
 
@@ -414,6 +422,19 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | client_id          -> client_id
   | token_id           -> token_id
   | session_id         -> session_id
+  | user_id            -> user_id
+  | login_id           -> login_id
+  | browser_id         -> browser_id
+
+let people_of : ref (list meaning) -> list string / alloc, fail oom :=
+  | used -> (
+    let user := user_id;
+    let login := login_id;
+    let browser := browser_id;
+    let last := used_identifier (ref browser) used nil;
+    let first := used_identifier (ref login) used last;
+    used_identifier (ref user) used first
+  )
 
 let identifiers_of : ref (list meaning) -> list string / alloc, fail oom :=
   | used -> (
@@ -421,7 +442,7 @@ let identifiers_of : ref (list meaning) -> list string / alloc, fail oom :=
     let client := client_id;
     let token := token_id;
     let session := session_id;
-    let last := used_identifier (ref session) used nil;
+    let last := used_identifier (ref session) used (people_of used);
     let first := used_identifier (ref token) used last;
     let second := used_identifier (ref client) used first;
     used_identifier (ref code) used second
@@ -443,9 +464,35 @@ let same_pairs : list (string, string) -> ref (list string) ->
   | made nil -> made
   | made (cons (head, rest)) -> same_pairs (same_pair made (string.view head)) rest
 
+let shares : ref (list declaration) -> bool :=
+  | nil -> false
+  | (cons (head, rest)) -> match ref head with
+    | (primitive_declared held) -> (
+      match ref held.operation with
+        | (same_kind_match _) -> true
+        | _                   -> shares rest
+    )
+    | _ -> shares rest
+
+let marker_lines : list string -> ref (list string) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> marker_lines (cons ("impl Identifier for ${head} {}", made)) rest
+
+let marker_block : list string -> ref (list string) -> bool -> list string / alloc, fail oom :=
+  | made _ false -> made
+  | made identifiers true -> (
+    let lines := list.reverse (marker_lines nil identifiers);
+    let marked := text.join "\n" (ref lines);
+    cons ("pub trait Identifier {}\n\n${marked}", made)
+  )
+
+let marker_pairs : list (string, string) -> bool -> list (string, string) / alloc, fail oom :=
+  | made false -> made
+  | made true  -> same_pair (same_pair made "Identifier") "Id"
+
 let checked_types : ref (list declaration) -> ref (list string) -> ref (list string) -> bool -> bool ->
-    bool -> () / alloc, fail oom, fail codegen_error :=
-  | declarations meanings errors timed measured updating -> (
+    bool -> bool -> () / alloc, fail oom, fail codegen_error :=
+  | declarations meanings errors timed measured shared updating -> (
     let declared := list.look type_pairs nil declarations;
     let first := same_pairs declared meanings;
     let second := match timed with
@@ -458,7 +505,7 @@ let checked_types : ref (list declaration) -> ref (list string) -> ref (list str
     let all := match updating with
       | true  -> same_pair (same_pair third "Key") "Value"
       | false -> third;
-    let pairs := list.reverse all;
+    let pairs := list.reverse (marker_pairs all shared);
     let scope := "${"type"}";
     checked (ref scope) (ref pairs)
   )
@@ -580,13 +627,16 @@ let written : ref program -> str ->
     let lasting := used_by adds_duration (ref held.declarations);
     let errors := errors_of (ref identifiers) (successive || lasting);
     let updating := updates (ref held.declarations);
-    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed measured updating;
+    let shared := shares (ref held.declarations);
+    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed measured shared
+      updating;
     let taken := checked_values held successive lasting;
     let opened := started source;
     let named := identifier_blocks opened (ref identifiers);
     let sized := number_block "Duration" "duration" (number_block "Time" "time" named timed) measured;
     let clocked := error_blocks sized (ref errors);
-    let typed := type_blocks clocked (ref held.declarations) (ref around.model);
+    let marked := marker_block clocked (ref identifiers) shared;
+    let typed := type_blocks marked (ref held.declarations) (ref around.model);
     let stepped := after_block (next_block typed successive) lasting;
     let read := read_blocks stepped (ref held.tables) (ref around.model);
     let made := value_blocks read (ref held.declarations) (ref around) (ref taken);
