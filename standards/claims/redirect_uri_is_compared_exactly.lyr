@@ -1,11 +1,14 @@
 let env.core.universe.(type)
-let env.registration.(application_type, other_host, web_application)
+let env.registration.(
+  application_type, http_scheme, native_application, other_host, web_application,
+)
 let env.request.(
   authorization_request, check_request, known_client_id, only_port_differs, redirect_refused,
   redirect_uri_sent, uri_comparison, uri_differs,
 )
 let env.request_refusals.(
-  differing_uri_is_refused, port_outside_loopback_is_refused, web_application_needs_same_port,
+  differing_uri_is_refused, native_port_needs_http_loopback, port_outside_loopback_is_refused,
+  web_application_needs_same_port,
 )
 
 let {pub} redirect_uri_is_compared_exactly_claim : type 0 := (
@@ -21,11 +24,17 @@ let {pub} redirect_uri_is_compared_exactly_claim : type 0 := (
     forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
       q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
       c.difference = only_port_differs -> c.host = other_host ->
+      check_request q = redirect_refused,
+  native_application_needs_http_to_change_the_port :
+    forall (q : authorization_request) (c : uri_comparison) ->
+      q.client = known_client_id native_application -> q.redirect = redirect_uri_sent c ->
+      c.difference = only_port_differs -> (c.scheme = http_scheme -> 1 <= 0) ->
       check_request q = redirect_refused
 )
 
 let {pub} redirect_uri_is_compared_exactly_evidence : redirect_uri_is_compared_exactly_claim := (
   different_uri_is_refused := differing_uri_is_refused,
   web_application_cannot_change_the_port := web_application_needs_same_port,
-  port_outside_loopback_cannot_change := port_outside_loopback_is_refused
+  port_outside_loopback_cannot_change := port_outside_loopback_is_refused,
+  native_application_needs_http_to_change_the_port := native_port_needs_http_loopback
 )

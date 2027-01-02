@@ -215,7 +215,7 @@ Theorems:
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
-What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials. The exception is a native app with a shared secret that is included in the distributed app. The host must supply `public` for it, as `shared_secret_does_not_identify_app` declares. The host must also verify the credentials and pass the result to the rules.
+What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials. The exception is a native app with a shared secret that is included in the distributed app. The host must register it as `public` with `no_client_authentication` and supply `public` for it, and it must not use the secret to identify the app, as `shared_secret_does_not_identify_app` declares. `check_method` refuses the registration of a public client that declares a client secret or a key. The host must not change the kind to `confidential` because of this refusal. A native app can be `confidential` only if credentials are issued to each instance. The host must also verify the credentials and pass the result to the rules.
 
 ### Section 4.1.3, MUST: `included_authentication_is_checked`
 
@@ -600,7 +600,7 @@ What remains: The proposition covers a native app that uses an `http` URI. The h
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The host registers clients and supplies the kind of the client when it issues a code. The host must supply `public` for a native app unless each instance of the app has its own secret. The rules then issue no code without `code_challenge`. At registration, `check_method` warns about a confidential native app that uses a client secret or a key. The rules cannot tell whether each instance gets its own credentials, so the host must confirm it.
+What the host must do: The host registers clients and supplies the kind of the client when it issues a code. A native app can be `confidential` only if credentials are issued to each instance. Otherwise the host must register the app as `public` with `no_client_authentication` and supply `public` for it. The rules then issue no code without `code_challenge`. The host must not use a secret that is common to all instances to identify the app. `check_method` refuses the registration of a public client that declares a client secret or a key. The host must not change the kind to `confidential` because of this refusal. At registration, `check_method` also warns about a confidential native app that uses a client secret or a key. The rules cannot tell whether each instance gets its own credentials, so the host must confirm it.
 
 ### Section 8.4, MUST: `client_type_is_recorded`
 
@@ -660,7 +660,7 @@ What remains: The theorem shows one example and not every state: the rules accep
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive secrets. The host must supply `public` for such an app when it issues a code, and it must not use the secret to identify the app. The rules treat a public client in the same way whether the host reports `authenticated` or `no_credentials`.
+What the host must do: The rules do not receive secrets. The host must register an app that contains one secret common to all its instances as `public` with `no_client_authentication`. It must also supply `public` for the app when it issues a code, and it must not use the secret to identify the app. `check_method` refuses the registration of a public client that declares a client secret or a key. The host must not change the kind to `confidential` because of this refusal. A native app can be `confidential` only if credentials are issued to each instance. The rules treat a public client in the same way whether the host reports `authenticated` or `no_credentials`.
 
 ## RFC 8414
 
@@ -699,8 +699,9 @@ Theorems:
 - [`differing_uri_is_refused`](../../proofs/request_refusals.lyr)
 - [`web_application_needs_same_port`](../../proofs/request_refusals.lyr)
 - [`port_outside_loopback_is_refused`](../../proofs/request_refusals.lyr)
+- [`native_port_needs_http_loopback`](../../proofs/request_refusals.lyr)
 
-What remains: The rules receive the result of the comparison, not the URI. The host must compare the URI with the registered URIs as strings. It must report `only_port_differs` only for an `http` loopback URI in which every part except the port number matches exactly. After a refusal, the host must not redirect to the URI, including for an error response. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
+What remains: The rules receive the result of the comparison, not the URI. The host must compare the URI with the registered URIs as strings. If a URI differs from a registered URI only in the port number, the host must report `only_port_differs` for any kind of URI. `check_port` decides whether to allow the difference. After a refusal, the host must not redirect to the URI, including for an error response. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
 
 ### Section 2.1.1, MUST: `public_client_uses_pkce`
 

@@ -1,0 +1,33 @@
+// let {pub} ignored : type 0 := (amount : nat)
+let env.core.num.(nat)
+
+let {pub} status : type 0 := (
+  // A sum type is not a record.
+  | opened
+  | closed
+)
+
+let {pub} state : type 0 := (
+  // A comment may hold a parenthesis ) and a field: amount : nat,
+  clock : nat,
+  codes : nat -> code_state,
+  tokens : // after the colon
+    nat
+      -> token_slot, // after the comma
+  terms : nat->terms_slot,
+  sessions // before the colon
+    : nat -> session_status
+)
+
+let {pub} grant
+  : type 0 // before the definition
+  := (
+    client : nat,
+    code : nat,
+
+    token : nat,
+    session : nat,
+    expires_at : nat,
+    longest : nat,
+    status : status,
+  )

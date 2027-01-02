@@ -1,8 +1,8 @@
 namespace consumer
 
 fn usage(
-    state: saniwa_lyren_exchange.State,
-    code: saniwa_lyren_exchange.AuthorizationCode,
+    state: saniwa_oauth.State,
+    code: saniwa_oauth.AuthorizationCode,
 ) -> str {
-    "${saniwa_lyren_exchange.state_tokens_at(state.tokens, code)}"
+    "${saniwa_oauth.state_tokens_at(state.tokens, code)}"
 }

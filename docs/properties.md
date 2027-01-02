@@ -143,5 +143,7 @@ These theorems are about `check_request`, which judges an [authorization request
   - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)
 - `web_application_needs_same_port` and `port_outside_loopback_is_refused`: The rules return `redirect_refused` for a port difference in a web application and for a port difference with `other_host`.
   - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)
+- `native_port_needs_http_loopback`: The rules return `redirect_refused` for a port difference in a native application if the scheme is not `http`, whatever the host is.
+  - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)
 - `native_loopback_port_may_vary` and `native_localhost_port_may_vary`: For a native application, the rules allow a port difference in an `http` URI with a loopback address or `localhost`.
   - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)

@@ -6,9 +6,9 @@
 
 `generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`codegen/lyren/` の生成器が `generated/blood/exchange.blood` を出力します。Blood の出力の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
 
-`generated/blood/` のパッケージの名前は `saniwa_lyren_exchange` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。
+`generated/blood/` のパッケージの名前は `saniwa_oauth` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。
 
-生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。このプロジェクトはパッケージをレジストリに公開しません。
+生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。`LICENSE` はリポジトリのルートにあるファイルの複製です。Blood には中央レジストリがないため、利用者は Git のタグからパッケージを取得します。詳しくは [ライブラリ](libraries.md) で説明します。
 
 ## API
 
@@ -58,7 +58,7 @@ Workspace {
 Package {
     name: "app"
     entry: "app.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 ```
 
@@ -68,35 +68,35 @@ Package {
 namespace app
 
 fn step(
-    state: saniwa_lyren_exchange.State,
-    command: saniwa_lyren_exchange.Command,
-) -> (saniwa_lyren_exchange.State, saniwa_lyren_exchange.Reply) fails { saniwa_lyren_exchange.TimeOverflow } {
-    let verdict = saniwa_lyren_exchange.rule(state, command)
+    state: saniwa_oauth.State,
+    command: saniwa_oauth.Command,
+) -> (saniwa_oauth.State, saniwa_oauth.Reply) fails { saniwa_oauth.TimeOverflow } {
+    let verdict = saniwa_oauth.rule(state, command)
     let next = match verdict.outcome {
         .NoEvent => state.clone(),
-        .Happened(event) => saniwa_lyren_exchange.apply(state, event)?,
+        .Happened(event) => saniwa_oauth.apply(state, event)?,
     }
     (next, verdict.reply)
 }
 
-pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchange.TimeOverflow } {
-    let code = saniwa_lyren_exchange.AuthorizationCode.new("code-1")?
-    let client = saniwa_lyren_exchange.ClientId.new("client-1")?
-    let token = saniwa_lyren_exchange.TokenId.new("token-1")?
+pub fn main() fails { saniwa_oauth.EmptyIdentifier, saniwa_oauth.TimeOverflow } {
+    let code = saniwa_oauth.AuthorizationCode.new("code-1")?
+    let client = saniwa_oauth.ClientId.new("client-1")?
+    let token = saniwa_oauth.TokenId.new("token-1")?
 
-    let issue = saniwa_lyren_exchange.Command.IssueCode(saniwa_lyren_exchange.Issuance {
+    let issue = saniwa_oauth.Command.IssueCode(saniwa_oauth.Issuance {
         code: code.clone(),
         client: client.clone(),
-        expires_at: saniwa_lyren_exchange.Time.new(1),
+        expires_at: saniwa_oauth.Time.new(1),
         version: .Oauth20,
         challenge: .WithChallenge,
         kind: .Confidential,
         nonce: .WithNonce,
     })
-    let (issued, first) = step(saniwa_lyren_exchange.initial(), issue)?
-    assert first == saniwa_lyren_exchange.Reply.Accepted
+    let (issued, first) = step(saniwa_oauth.initial(), issue)?
+    assert first == saniwa_oauth.Reply.Accepted
 
-    let exchange = saniwa_lyren_exchange.Command.ExchangeCode(saniwa_lyren_exchange.Presentation {
+    let exchange = saniwa_oauth.Command.ExchangeCode(saniwa_oauth.Presentation {
         code,
         client,
         token,
@@ -105,7 +105,7 @@ pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchan
         verifier: .VerifierMatches,
     })
     let (_, second) = step(issued, exchange)?
-    assert second == saniwa_lyren_exchange.Reply.Accepted
+    assert second == saniwa_oauth.Reply.Accepted
 }
 ```
 

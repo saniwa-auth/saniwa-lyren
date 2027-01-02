@@ -1,20 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROBES, type Case } from "./cases.ts";
-import type { Datum } from "./data.ts";
+import type { Case } from "./cases.ts";
+import { PROBES, type Datum } from "./data.ts";
 import type { Declaration, Program, Table, Type } from "./declarations.ts";
 import { specModules } from "./spec-modules.ts";
 
 const MODULE_CAPACITY = 100;
-const WEIGHTS: ReadonlyMap<string, number> = new Map([
-  ["rule", 7],
-  ["present_at", 7],
-  ["ruled", 7],
-  ["apply", 7],
-  ["judge_access", 4],
-  ["grant_access", 4],
-  ["apply_grant", 4],
-]);
+const TABLE_WEIGHT = 5;
 const UPDATE_WEIGHT = 4;
 
 export type Proof = {
@@ -224,7 +216,12 @@ export const prover = (program: Program) => {
     const rights = results(lyren);
     if (rights.length !== selectors.length) throw new Error("a case has missing results");
     const used = { names, inputs };
-    const weight = current.kind === "update" ? UPDATE_WEIGHT : (WEIGHTS.get(current.name) ?? 1);
+    const weight =
+      current.kind === "update"
+        ? UPDATE_WEIGHT
+        : types.some((type) => holdsTable(program, type))
+          ? TABLE_WEIGHT
+          : 1;
     return selectors.map(({ field, probe }, index) => {
       const selected = field === null ? applied : `(${applied}).${field}`;
       const left = probe === null ? selected : `${selected} ${probe}`;

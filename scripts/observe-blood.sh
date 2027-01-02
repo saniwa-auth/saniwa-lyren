@@ -26,7 +26,7 @@ prepare() {
 Package {
     name: "observer"
     entry: "observer.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 BLOOD
 }
@@ -73,7 +73,7 @@ compile() {
   cat >"$dir/consumer/package.blood" <<'BLOOD'
 Package {
     name: "consumer"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 BLOOD
   (cd "$dir" && run_blood check)

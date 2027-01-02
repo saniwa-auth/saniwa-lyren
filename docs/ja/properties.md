@@ -143,5 +143,7 @@
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
 - `web_application_needs_same_port` と `port_outside_loopback_is_refused`: ポート番号が異なる場合でも、対象が Web アプリケーションであるか、ホスト名の種類が `other_host` であれば、規則は `redirect_refused` を返します。
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+- `native_port_needs_http_loopback`: ネイティブアプリの URI のポート番号が異なり、scheme が `http` でない場合、規則はホスト名の種類によらず `redirect_refused` を返します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
 - `native_loopback_port_may_vary` と `native_localhost_port_may_vary`: ネイティブアプリの場合、規則はループバックアドレスか `localhost` の `http` の URI でポート番号の違いを許可します。
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)

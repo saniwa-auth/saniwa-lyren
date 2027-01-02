@@ -1,8 +1,9 @@
 let env.core.proof.(elim, refl)
 let env.std.proof.path.(cong, symm, trans)
 let env.registration.(
-  application_type, http_scheme, localhost_name, loopback_address, native_application, other_host,
-  uri_host, uri_scheme, web_application,
+  application_type, http_scheme, https_scheme, localhost_name, loopback_address,
+  native_application, other_host, scheme_with_period, scheme_without_period, uri_host, uri_scheme,
+  web_application,
 )
 let env.request.(
   authorization_request, check_comparison, check_port, check_request, client_refused,
@@ -11,6 +12,7 @@ let env.request.(
   requested_client, requested_redirect, same_uri, uri_comparison, uri_difference, uri_differs,
   unknown_client_id,
 )
+let env.reachable.(absurd)
 
 let sent_by_known_client :
   forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
@@ -145,6 +147,31 @@ let {pub} port_outside_loopback_is_refused :
             ) refl refl refl refl c.scheme
           ) a
         )
+      )
+
+let {pub} native_port_needs_http_loopback :
+  forall (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id native_application -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> (c.scheme = http_scheme -> 1 <= 0) ->
+    check_request q = redirect_refused :=
+  opaque
+    | q c known sent port other_scheme ->
+      trans (port_only native_application q c known sent port) (
+        elim (
+          | (s : uri_scheme) -> (s = http_scheme -> 1 <= 0) ->
+            check_port native_application s c.host = redirect_refused
+        ) (
+          | (unmet : https_scheme = http_scheme -> 1 <= 0) -> refl
+        ) (
+          | (unmet : http_scheme = http_scheme -> 1 <= 0) ->
+            absurd (check_port native_application http_scheme c.host = redirect_refused) (
+              unmet refl
+            )
+        ) (
+          | (unmet : scheme_with_period = http_scheme -> 1 <= 0) -> refl
+        ) (
+          | (unmet : scheme_without_period = http_scheme -> 1 <= 0) -> refl
+        ) c.scheme other_scheme
       )
 
 let {pub} same_uri_may_redirect :

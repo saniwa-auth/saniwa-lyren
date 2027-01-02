@@ -21,8 +21,11 @@ let env.ids.(
   record_name_of, record_view, constructor_name_of,
 )
 let env.ir.(program)
+let env.derived.(derived_representation)
+let env.modules.(spec_module)
+let env.spec_dir.(spec_of)
 let env.representation.(
-  authorization_code, client_id, declared_representation, field, field_type,
+  authorization_code, client_id, field, field_type,
   function_representation, identified, identifier_match, identifier_meaning, meaning, named_field,
   number_field, operation, primitive_representation, record_representation, representation,
   standalone, table_field, table_update, time_before, time_meaning, token_id,
@@ -205,6 +208,31 @@ let helper_set : str -> function_representation -> representation -> representat
     )
   )
 
+let generated_set : str -> function_representation -> representation -> representation /
+    alloc, fail oom :=
+  | name put held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := function_replaced name put nil generated, helpers := helpers,
+    )
+  )
+
+let generated_removed : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := functions_without name nil generated, helpers := helpers,
+    )
+  )
+
 let helper_removed : str -> representation -> representation / alloc, fail oom :=
   | name held -> (
     let representation (
@@ -298,10 +326,10 @@ let constant_as_helper : () -> representation / alloc, fail oom :=
     )
   )
 
-let update_moved : () -> representation / alloc, fail oom :=
-  | () -> (
-    let held := primitive_set "put" (updated_as "revoke") (declared_representation ());
-    helper_added "put" (helper_removed "revoke" held)
+let update_moved : representation -> representation / alloc, fail oom :=
+  | held -> (
+    let moved := primitive_set "put" (updated_as "revoke") held;
+    helper_added "put" (generated_removed "revoke" moved)
   )
 
 let token_identified : () -> field_type :=
@@ -310,69 +338,69 @@ let token_identified : () -> field_type :=
 let keyed : identifier_meaning -> str -> field_type / alloc, fail oom :=
   | key value -> table_field (identified key, declaration_name_of "${value}")
 
-let of_records : str -> option representation / alloc, fail oom :=
-  | "a_record_without_a_declaration" ->
-    some (record_removed "verdict" (declared_representation ()))
-  | "a_declared_record_that_the_export_does_not_have" ->
-    some (ledger_added (declared_representation ()))
-  | "a_record_with_a_missing_field" ->
-    some (with_records (declared_representation ()) "presentation" (field_dropped "token"))
-  | "a_field_that_the_representation_adds" ->
-    some (with_records (declared_representation ()) "grant" owner_added)
-  | "an_accessor_that_reads_another_position" -> some (declared_representation ())
-  | name -> of_types name
+let of_records : str -> representation -> option representation / alloc, fail oom :=
+  | "a_record_without_a_declaration" held ->
+    some (record_removed "verdict" held)
+  | "a_declared_record_that_the_export_does_not_have" held ->
+    some (ledger_added held)
+  | "a_record_with_a_missing_field" held ->
+    some (with_records held "presentation" (field_dropped "token"))
+  | "a_field_that_the_representation_adds" held ->
+    some (with_records held "grant" owner_added)
+  | "an_accessor_that_reads_another_position" held -> some held
+  | name held -> of_types name held
 
-let of_types : str -> option representation / alloc, fail oom :=
-  | "a_field_declared_with_another_type" -> (
+let of_types : str -> representation -> option representation / alloc, fail oom :=
+  | "a_field_declared_with_another_type" held -> (
     let type := keyed authorization_code "token_slot";
-    some (with_records (declared_representation ()) "state" (field_retyped ("codes", type)))
+    some (with_records held "state" (field_retyped ("codes", type)))
   )
-  | "a_time_declared_as_an_identifier" -> (
+  | "a_time_declared_as_an_identifier" held -> (
     let type := token_identified ();
-    some (with_records (declared_representation ()) "grant" (field_retyped ("expires_at", type)))
+    some (with_records held "grant" (field_retyped ("expires_at", type)))
   )
-  | "a_table_keyed_by_another_identifier" -> (
+  | "a_table_keyed_by_another_identifier" held -> (
     let type := keyed client_id "token_slot";
-    some (with_records (declared_representation ()) "state" (field_retyped ("tokens", type)))
+    some (with_records held "state" (field_retyped ("tokens", type)))
   )
-  | name -> of_functions name
+  | name held -> of_functions name held
 
-let of_functions : str -> option representation / alloc, fail oom :=
-  | "a_function_without_a_declaration" ->
-    some (helper_removed "numbered" (declared_representation ()))
-  | "a_declaration_of_a_function_that_does_not_exist" ->
-    some (helper_added "refresh" (declared_representation ()))
-  | "a_function_declared_twice" -> some (helper_added "rule" (declared_representation ()))
-  | "a_natural_number_parameter_without_a_meaning" ->
-    some (helper_set "judge" (helper "judge" nil) (declared_representation ()))
-  | "a_meaning_without_a_natural_number_parameter" -> (
+let of_functions : str -> representation -> option representation / alloc, fail oom :=
+  | "a_function_without_a_declaration" held ->
+    some (generated_removed "numbered" held)
+  | "a_declaration_of_a_function_that_does_not_exist" held ->
+    some (helper_added "refresh" held)
+  | "a_function_declared_twice" held -> some (helper_added "rule" held)
+  | "a_natural_number_parameter_without_a_meaning" held ->
+    some (helper_set "judge" (helper "judge" nil) held)
+  | "a_meaning_without_a_natural_number_parameter" held -> (
     let put := helper "revoke" (cons (time_meaning, nil));
-    some (helper_set "revoke" put (declared_representation ()))
+    some (generated_set "revoke" put held)
   )
-  | name -> of_primitives name
+  | name held -> of_primitives name held
 
-let of_primitives : str -> option representation / alloc, fail oom :=
-  | "a_comparison_of_another_kind_of_identifier" -> (
+let of_primitives : str -> representation -> option representation / alloc, fail oom :=
+  | "a_comparison_of_another_kind_of_identifier" held -> (
     let put := matched_as "match_client" token_id "same_client" "different_client";
-    some (primitive_set "match_client" put (declared_representation ()))
+    some (primitive_set "match_client" put held)
   )
-  | "a_primitive_with_constructors_of_another_type" -> (
+  | "a_primitive_with_constructors_of_another_type" held -> (
     let put := compared_as "timeliness_at" "same_client" "different_client";
-    some (primitive_set "timeliness_at" put (declared_representation ()))
+    some (primitive_set "timeliness_at" put held)
   )
-  | "a_table_update_that_is_left_expanded" ->
-    some (demoted "put" nil (declared_representation ()))
-  | "a_time_comparison_that_is_not_a_primitive" -> (
+  | "a_table_update_that_is_left_expanded" held ->
+    some (demoted "put" nil held)
+  | "a_time_comparison_that_is_not_a_primitive" held -> (
     let naturals := cons (time_meaning, cons (time_meaning, nil));
-    some (demoted "timeliness_at" naturals (declared_representation ()))
+    some (demoted "timeliness_at" naturals held)
   )
-  | name -> of_others name
+  | name held -> of_others name held
 
-let of_others : str -> option representation / alloc, fail oom :=
-  | "tables_without_an_initial_constant" -> some (without_initial (declared_representation ()))
-  | "a_constant_declared_as_a_helper" -> some (constant_as_helper ())
-  | "a_table_update_declared_on_another_function" -> some (update_moved ())
-  | _ -> none
+let of_others : str -> representation -> option representation / alloc, fail oom :=
+  | "tables_without_an_initial_constant" held -> some (without_initial held)
+  | "a_constant_declared_as_a_helper" _ -> some (constant_as_helper ())
+  | "a_table_update_declared_on_another_function" held -> some (update_moved held)
+  | _ _ -> none
 
 let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom, state :=
   | outcome -> match outcome with
@@ -402,13 +430,25 @@ let unknown : str -> exit / io, alloc, fail oom :=
     refused (string.view message)
   )
 
-let run : str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
-  | name fields_path base_path -> match of_records name with
+let changed : str -> representation -> str -> str ->
+    exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | name derived fields_path base_path -> match of_records name derived with
     | none      -> unknown name
     | some held -> lowered held fields_path base_path
 
+let declared : str -> ref (list spec_module) -> str -> str ->
+    exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | name modules fields_path base_path -> match derived_representation modules with
+    | err message -> refused (string.view message)
+    | ok derived  -> changed name derived fields_path base_path
+
+let run : str -> str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | name fields_path base_path spec -> match spec_of spec with
+    | err message -> refused (string.view message)
+    | ok modules  -> declared name (ref modules) fields_path base_path
+
 let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
-  | () -> match (argument 0, argument 1, argument 2) with
-    | (some name, some first, some second) ->
-      run (string.view name) (string.view first) (string.view second)
-    | _ -> refused "usage: lower_represented CASE EXPORT BASE"
+  | () -> match (argument 0, argument 1, argument 2, argument 3) with
+    | (some name, some first, some second, some third) ->
+      run (string.view name) (string.view first) (string.view second) (string.view third)
+    | _ -> refused "usage: lower_represented CASE EXPORT BASE SPEC"

@@ -1,6 +1,6 @@
 // Generated from spec/ by codegen/lyren/main_blood.lyr. Do not edit.
 
-namespace saniwa_lyren_exchange
+namespace saniwa_oauth
 
 @derive(Copy, Eq, Show)
 pub enum Side {

@@ -4,8 +4,9 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 rust=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/packages/rust/Cargo.toml")
 typescript=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$root/packages/typescript/package.json")
-[ "$rust" = "$typescript" ] || {
-  echo "FAIL: the versions differ: Rust $rust, TypeScript $typescript" >&2
+blood=$(sed -n 's/^    version: "\(.*\)"$/\1/p' "$root/generated/blood/package.blood")
+[ "$rust" = "$typescript" ] && [ "$rust" = "$blood" ] || {
+  echo "FAIL: the versions differ: Rust $rust, TypeScript $typescript, Blood $blood" >&2
   exit 1
 }
 printf '%s\n' "$rust" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || {

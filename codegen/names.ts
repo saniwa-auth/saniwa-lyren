@@ -21,7 +21,7 @@ export const rustVariantName = (type: string, constructor: string): string =>
 
 export const rustReadName = ({ record, field }: TableField): string => `${record}_${field}_at`;
 
-export const BLOOD_NAMESPACE = "saniwa_lyren_exchange";
+export const BLOOD_NAMESPACE = "saniwa_oauth";
 
 export const bloodTypeName = (name: string): string => pascalName(name);
 
