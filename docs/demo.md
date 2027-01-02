@@ -6,7 +6,7 @@ English | [日本語](ja/demo.md)
 
 The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The demo is for evaluation. You cannot use it for production authentication.
 
-The provider combines TypeScript that is generated from `spec/` with hand-written Lyren and hand-written TypeScript. The generated TypeScript judges authorization requests, sign-in, consent, sign-out, the limit on sign-in attempts, the issue and the exchange of authorization codes and the acceptance of access tokens. The hand-written code checks the syntax of requests, checks passwords and builds screens. The build compiles the hand-written Lyren in `demo/lyren/` to Wasm.
+The provider combines TypeScript that is generated from `spec/` with hand-written Lyren and hand-written TypeScript. The generated TypeScript judges authorization requests, sign-in, consent, sign-out, the limit on sign-in attempts, the issue and the exchange of authorization codes and the acceptance of access tokens. It also determines the capabilities that the server metadata of Discovery publishes. The hand-written code checks the syntax of requests, checks passwords and builds screens. The build compiles the hand-written Lyren in `demo/lyren/` to Wasm.
 
 ## Scope of verification
 
@@ -20,7 +20,8 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - `issueNoted` and `applyNoted`: judge the issue of an authorization code and update the state, which includes the `nonce` of the code
 - `respond` and `applyResponse`: judge the exchange of a code, determine the claims of the ID Token and update the state. They also judge the revocation of a token when a client presents a used code again
 - `presenceAt`: judges whether the Cookie proves an ongoing session, to decide whether a refused answer to the confirmation page gets a link to `/logout`
-- `judgeBearer`: judges whether to accept an access token
+- `answerUserinfo`: determines the reply of UserInfo. It judges the access token with the judgement of `judgeBearer`
+- `metadataOf`: determines the capabilities that the server metadata of Discovery publishes
 
 `loginRule` also determines the sessions to store or end and the binding of a code. A binding records the client, the user, the session and the sign-in time of a code.
 
@@ -31,7 +32,7 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 
 `respond` determines the claims `sub`, `aud`, `nonce`, `iat`, `exp`, `auth_time` and `sid`. The demo passes the expiry time of the access token as the expiry time of the ID Token, and the lifetime of a token as the longest lifetime. Hand-written code sets `iss` and signs the ID Token.
 
-`judgeBearer` accepts an access token only when all of the following are true:
+`answerUserinfo` returns the user of an access token only when `judgeBearer` accepts the token. `judgeBearer` accepts an access token only when all of the following are true:
 
 - The token is not revoked, and the current time is before the expiry time of the token.
 - The token row records a code and a session, and the code has a binding.
@@ -49,10 +50,12 @@ The following processing is also hand-written:
 - the password check
 - the building of screens and headers
 - the claim `iss`, the JSON and the signature of the ID Token
+- the determination of the two inputs of `metadataOf`
+- the conversion of the result of `metadataOf` into JSON values, and the addition of `issuer`, the URLs and other values to the response of Discovery
 
 For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `attemptRule`, `applyAttempt`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `attemptRule`, `applyAttempt`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse`, `judgeBearer` and `answerUserinfo` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. Each of the two arguments of `metadataOf` also has two values, and this script compares the function on all 4 inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
@@ -80,7 +83,7 @@ No check compares the hand-written Lyren with the proofs about `spec/`. Paths th
 - restoring a session or a sign-in in progress from a row and checking the Cookie secret: `app/provider/domain/session.ts` and `app/provider/domain/login.ts`
 - converting the result of `loginRule` into rows and Cookie values: `app/provider/domain/login-rule.ts`, `app/provider/domain/authorize.ts`, `app/provider/domain/consent.ts`, `app/provider/domain/sign-in.ts`, `app/provider/domain/session.ts`, `app/provider/domain/session-cookie.ts` and `app/provider/domain/login.ts`
 - building the response from the reply of `loginRule`: `demo/lyren/authorize.lyr` and `demo/lyren/signin.lyr`
-- passing the rows and the time of a userinfo request to the function that calls `judgeBearer`: `app/provider/provider.ts` and `app/provider/access-token.ts`
+- passing the rows and the time of a userinfo request to the function that calls `answerUserinfo`: `app/provider/provider.ts` and `app/provider/access-token.ts`
 - converting the rows of an access token, a session and a code into the state of the rules: `app/provider/domain/access.ts`, `app/provider/domain/token.ts`, `app/provider/domain/session.ts`, `app/provider/domain/code.ts` and `app/provider/domain/login-rule.ts`
 - extracting the facts about a sign-out request and an answer from a request: `demo/lyren/logout.lyr` and `demo/lyren/hint.lyr`
 - comparing the values of `id_token_hint` and the post-logout redirect URI, and building the input of `logoutRule`: `app/provider/domain/logout.ts`, `app/provider/domain/session.ts` and `app/provider/domain/login-rule.ts`
@@ -89,6 +92,8 @@ No check compares the hand-written Lyren with the proofs about `spec/`. Paths th
 - the lifetime of a sign-out confirmation: `app/provider/domain/logout.ts`
 - including the session number `shown` in the confirmation page and receiving it with the answer: `demo/lyren/page.lyr` and `demo/lyren/main.lyr`
 - building the response from the reply of `logoutRule`: `demo/lyren/logout.lyr`
+- determining the two inputs of `metadataOf`: `app/provider/domain/metadata.ts`
+- converting the result of `metadataOf` into JSON values, and adding `issuer`, the URLs and other values to the response of Discovery: `app/provider/metadata.ts` and `demo/lyren/main.lyr`
 
 The [conformance tests](plugin-verification.md#conformance-tests) of the TypeScript contract test the storage of authorization codes against the generated rules on selected inputs. These tests do not compare the storage with `spec/`.
 
@@ -146,13 +151,14 @@ demo/worker/
 ├── plugins/                          hand-written TypeScript for storage and cryptography
 ├── app/                              the rest of the hand-written TypeScript
 │   ├── index.ts                      entry point
-│   ├── provider/                     calls to Wasm, authorization requests, consent, sign-in, sign-out, codes, userinfo
+│   ├── provider/                     calls to Wasm, authorization requests, consent, sign-in, sign-out, codes, userinfo, Discovery
 │   │   ├── access-token.ts           judgement of access tokens
 │   │   ├── authorization-code.ts     judgements passed to the storage contract
 │   │   ├── authorization-request.ts  check of client_id and redirect_uri
 │   │   ├── code-storage.ts           conversion between codes and rows
 │   │   ├── login-flow.ts             reading of rows for authorization requests, consent and sign-in
 │   │   ├── logout-flow.ts            reading of rows for sign-out
+│   │   ├── metadata.ts               conversion of the server metadata into JSON values
 │   │   └── domain/                   judgements with the generated rules, update of the state
 │   └── client/                       demo client
 ├── public/                           static files
@@ -191,6 +197,7 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
 - `provider/code-storage.ts`: converts between codes or tokens and rows, and creates the storage plugin from `plugins/authorization-code.ts`
 - `provider/login-flow.ts`: reads the rows and passes them with the facts to `domain/authorize.ts`, `domain/consent.ts` or `domain/sign-in.ts`. It also calls `Login.gate` for a sign-in. It passes the rows of the counts to `domain/attempts.ts` to reserve or return an attempt.
 - `provider/logout-flow.ts`: reads the rows and passes them with the facts to `domain/logout.ts`
+- `provider/metadata.ts`: converts the result of `metadataOf` into JSON values with the standard names. It throws an error for a setting that accepts neither authentication method
 - `provider/domain/`: judges requests with the generated rules and updates the state
   - `rules.ts`: re-exports the generated TypeScript
   - `authorization-request.ts`: reads the facts about an authorization request. It compares `client_id` and `redirect_uri` with the registered values and calls `checkRequest`
@@ -206,10 +213,11 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
   - `issuance.ts`: builds a request to issue a code from a binding and calls `issueNoted` and `applyNoted`
   - `redemption.ts`: checks the facts about an exchange, compares `redirect_uri` and `code_verifier`, and calls `respond` and `applyResponse`
   - `id-token.ts`: converts a `nonce` to and from the form of the rules, and converts the claims that `respond` returns into the claims of the ID Token
-  - `access.ts`: converts the rows of an access token, a session and a code into the state of the rules and calls `judgeBearer`
+  - `access.ts`: converts the rows of an access token, a session and a code into the state of the rules and calls `answerUserinfo`
+  - `metadata.ts`: determines the two inputs of `metadataOf` and calls it
   - `registration.ts`: defines the identifier, the application type, the redirect URI, the OAuth version and the client kind of the demo client and the lifetimes of a code and a token. The post-logout redirect URI that the provider registers is defined only in this file
   - `code.ts`: restores a code from a row, builds the state that `issueNoted` and `respond` receive and the binding of the code, and converts a code to a row
-  - `token.ts`: restores a token from a row, adds it to the state that `respond` and `judgeBearer` receive and converts a token to a row
+  - `token.ts`: restores a token from a row, adds it to the state that `respond` and `answerUserinfo` receive and converts a token to a row
   - `brand.ts`: defines the types of the values and the functions that check them
 - `client/`: the demo client, which runs on the server and not in the browser
 - other files: shared processing such as screens, cookies and languages
@@ -234,7 +242,7 @@ These directories are outside `demo/worker/` and contain the code for the verifi
 1. `app/index.ts` receives the request. `enter` in `app/entry.ts` applies the rate limit and uses the path to choose between the client and the provider. For the provider, the `Provider` Durable Object in `app/index.ts` calls `handle` in `app/provider/provider.ts`.
 2. `app/provider/provider.ts` calls `plan` of the Wasm module. `plan` returns the strings to hash and the rows to read. When needed, `plan` also returns a token whose signature must be verified and the data for password verification. For an authorization request, `plan` also returns facts about `client_id` and `redirect_uri` as `authorization`. Each fact says that the parameter is missing or repeated, or it holds the sent value. A parameter that is sent once with an empty value counts as missing. `app/provider/provider.ts` passes `authorization` to `app/provider/authorization-request.ts`, which returns the result of `checkRequest`.
 3. `app/provider/provider.ts` uses `plugins/crypto.ts` to compute the hashes, generate random values and verify the signature.
-4. In one transaction, `app/provider/provider.ts` reads the rows with `plugins/store.ts` and calls `decide` of the Wasm module. This first call of `decide` checks the syntax of the request. It returns either a result with writes or the facts for a judgement. For facts, TypeScript judges with the generated rules, and a second call of `decide` receives the judgement as `ruled` and builds the response. Without facts, `app/provider/provider.ts` applies the writes of the first call. For an authorization request, `decide` receives the result of `checkRequest` as `request_check`. `demo/lyren/authorize.lyr` returns a refusal page for `client_refused` and `redirect_refused`, and continues the processing for `may_redirect`. It returns status 500 if `request_check` is missing or unknown.
+4. In one transaction, `app/provider/provider.ts` reads the rows with `plugins/store.ts` and calls `decide` of the Wasm module. This first call of `decide` checks the syntax of the request. It returns either a result with writes or the facts for a judgement. For facts, TypeScript judges with the generated rules, and a second call of `decide` receives the judgement as `ruled` and builds the response. Without facts, `app/provider/provider.ts` applies the writes of the first call. For an authorization request, `decide` receives the result of `checkRequest` as `request_check`. `demo/lyren/authorize.lyr` returns a refusal page for `client_refused` and `redirect_refused`, and continues the processing for `may_redirect`. It returns status 500 if `request_check` is missing or unknown. Every call of `decide` also receives `metadata`, which is a JSON string of the [Discovery](#discovery) values that come from the rules.
 5. If the result requires a signature, `app/provider/provider.ts` creates the signature with `plugins/crypto.ts` and passes it to `complete` of the Wasm module. `complete` builds the response. Otherwise, the result of `decide` is the response.
 
 ### Authorization requests, consent and sign-in
@@ -293,10 +301,22 @@ If any other error occurs within this transaction, `app/provider/provider.ts` ro
 When the userinfo endpoint receives a request without a Bearer token, the first call of `decide` returns status 401 and the processing ends. Otherwise, `app/provider/provider.ts` calls the `decide` function of Wasm twice, and the processing takes the following steps in one transaction:
 
 1. The first call of `decide` returns `access` as the result, which asks the host for the judgement.
-2. `app/provider/provider.ts` passes the rows of the token, the session and the code, the hash of the token and the current time to `accessTokenReply` in `app/provider/access-token.ts`. `accessTokenReply` passes them to `bearerOf` in `app/provider/domain/access.ts`. `bearerOf` converts the rows into the state of the rules and calls `judgeBearer`.
+2. `app/provider/provider.ts` passes the rows of the token, the session and the code, the hash of the token and the current time to `accessTokenReply` in `app/provider/access-token.ts`. `accessTokenReply` passes them to `bearerOf` in `app/provider/domain/access.ts`. `bearerOf` converts the rows into the state of the rules and calls `answerUserinfo`.
 3. The second call of `decide` receives the judgement as `ruled` and builds the response.
 
-The response has status 200 and contains the user identifier as `sub` only when `judgeBearer` accepts the token. Otherwise, the response has status 401.
+The response has status 200 and contains the user identifier as `sub` only when `answerUserinfo` returns the user. `answerUserinfo` returns the user only when `judgeBearer` accepts the token. Otherwise, the response has status 401.
+
+### Discovery
+
+`app/provider/provider.ts` builds the values of the server metadata that come from the rules once, when the module loads. `publishedMetadata` in `app/provider/domain/metadata.ts` determines the two inputs of `metadataOf` and calls it. A hand-written constant states that the provider accepts Basic authentication. The kind of the registered client determines whether the provider accepts public clients. `metadataDocument` in `app/provider/metadata.ts` converts the result into JSON values with the standard names. `metadataDocument` throws an error for a setting that accepts neither authentication method.
+
+`app/provider/provider.ts` passes these values to `decide` as `metadata`. For a request to `/.well-known/openid-configuration`, `demo/lyren/main.lyr` adds `issuer`, the URLs of the endpoints, `end_session_endpoint`, `authorization_response_iss_parameter_supported`, `ui_locales_supported` and `prompt_values_supported` to these values and returns the response.
+
+The rules do not check that the inputs of `metadataOf` match the methods that the token endpoint actually accepts. `demo/test/flow.test.ts` confirms that requests with published values succeed and that representative values which are not published are refused. In one flow, the same file also confirms the following:
+
+- `claims_supported` matches the claims of the ID Token.
+- `issuer` of Discovery equals `iss` of the ID Token.
+- `sub` of UserInfo equals `sub` of the ID Token.
 
 ## Dependency direction
 
