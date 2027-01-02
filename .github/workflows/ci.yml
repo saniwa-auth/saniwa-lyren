@@ -180,6 +180,8 @@ jobs:
         run: |
           blood test --dev
           blood test --release
+      - name: Check the Blood package as a dependency
+        run: sh scripts/check-blood-package.sh
       - name: Observe generated Blood
         run: sh scripts/observe-blood.sh "$RUNNER_TEMP/observed"
       - name: Install Lyren

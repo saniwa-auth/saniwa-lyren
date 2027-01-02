@@ -1,5 +1,5 @@
 Package {
-    name: "saniwa_lyren_exchange"
+    name: "saniwa_oauth"
     version: "0.1.0"
     caps: []
 }

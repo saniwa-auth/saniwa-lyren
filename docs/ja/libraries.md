@@ -4,14 +4,13 @@
 
 ## 概要
 
-このライブラリを使うと、プログラムは生成した Rust と TypeScript を利用できます。このプロジェクトは、生成コードを `spec/` の規則から作ります。**ライブラリはまだ公開していません。** そのため、まだ導入できません。
+このライブラリを使うと、プログラムは生成した Rust・TypeScript・Blood を利用できます。このプロジェクトは、生成コードを `spec/` の規則から作ります。**ライブラリはまだ公開していません。** そのため、まだ導入できません。
 
 パッケージは言語ごとに1つです。
 
 - Rust: crates.io の `saniwa-oauth`
 - TypeScript: npm の `@saniwa-auth/oauth`
-
-Blood のライブラリは、Blood の生成コードが `main` に入った後に加える予定です。Blood のライブラリには同じ版を使う計画です。利用者には Git のタグで参照してもらう計画です。
+- Blood: `generated/blood/` の `saniwa_oauth`。Blood には中央レジストリがないため、利用者はこの Git リポジトリのタグを参照する
 
 公開する API は次のとおりです。
 
@@ -20,9 +19,9 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 - 識別子と時刻と期間の生成
 - 状態のテーブルを読む関数
 - 型
-- `RULES_DIGEST`
+- `RULES_DIGEST`。Blood にはなく、Git のタグが規則を特定する
 
-`check_redirect`・`decide`・`decide_access` などの個々の判定関数は公開しません。判定関数を公開すると、公開後に互換性を保つ対象が増えるためです。
+`check_redirect`・`decide`・`decide_access` などの個々の判定関数は、Rust と TypeScript のライブラリでは公開しません。判定関数を公開すると、公開後に互換性を保つ対象が増えるためです。Blood には、別のパッケージにある検査から使える状態を保ったまま、関数を利用者から隠す方法がありません。そのため、公開する API の関数は [Blood のライブラリの README](../../packages/blood/README.md#public-api) に記載します。
 
 ## ライブラリが保証しないこと
 
@@ -50,7 +49,7 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 - 同じ入力への判定結果が変わる変更。型が同じでも該当し、セキュリティの修正も含む
 - enum や union への値の追加
 
-この方針の代償として、利用者は `0.y` の範囲の自動更新ではセキュリティの修正を受け取れません。このためプロジェクトは、修正前の版を crates.io では yank します。npm では deprecate します。
+この方針の代償として、利用者は `0.y` の範囲の自動更新ではセキュリティの修正を受け取れません。このためプロジェクトは、修正前の版を crates.io では yank します。npm では deprecate します。[Blood のパッケージの公式ガイド](https://github.com/anomalyco/blood/blob/v0.0.30/docs/guide/packages.md)には、Git のタグで公開した版を取り下げる方法の記載がありません。Blood の利用者への通知は変更履歴だけです。
 
 [変更履歴](../../packages/CHANGELOG.md)には、判定結果が変わる入力と、根拠となる要求を記載します。
 
@@ -63,6 +62,8 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 `RULES_DIGEST` の値は、`sha256:` の後にこのコマンドが出力する16進数を続けたものです。
 
 ## パッケージの作り方と検査
+
+### Rust と TypeScript
 
 `packages/` にはパッケージの手書きの部分だけを置きます。生成コードの複製は置きません。`scripts/build-packages.sh` が生成コードを `generated/` からコピーして、パッケージを作ります。
 
@@ -86,9 +87,23 @@ sh scripts/check-packages.sh .work/packages
 
 `scripts/build-packages.sh` の出力先は、空のディレクトリか、まだ存在しないディレクトリにする必要があります。片方のパッケージだけを扱う場合は、2つのスクリプトのコマンドの末尾に `rust` か `typescript` を付けます。Rust のパッケージには、rustup と Cargo と crates.io への接続も必要です。
 
+### Blood
+
+利用者は `generated/blood/` のディレクトリをそのまま取得します。そのため、パッケージを作る手順はありません。`packages/blood/` には README と利用例を置きます。
+
+`scripts/check-blood-package.sh` は `codegen-blood` ジョブで動きます。このスクリプトは、このリポジトリのファイルからローカルの Git リポジトリを作り、版のタグを付けます。その後、次のことを検査します。
+
+- `blood pkg add` がタグからパッケージを取得できること
+- 取得したパッケージの各ファイルが `generated/blood/` のファイルと一致すること
+- 利用例が `blood check` と `blood lint` に合格し、実行できること
+
+このスクリプトには Blood 0.0.30 が必要です。スクリプトは GitHub からは取得しません。そのため、README の `github:` を使うコマンドは最初の公開まで確認できません。
+
 ## 公開の流れ
 
-人が GitHub で Release を公開すると、`.github/workflows/publish.yml` が動きます。処理の順序は次のとおりです。
+**Blood のライブラリは、タグ `v<版>` が GitHub に入った時点で利用できるようになります。** その前に `publish.yml` の承認や検査はありません。タグを付ける前に、そのコミットの CI の成功を確認してください。付けたタグは移動しないでください。タグが移動すると、Blood は取得したパッケージを拒否します。
+
+以降は crates.io と npm の説明です。人が GitHub で Release を公開すると、`.github/workflows/publish.yml` が動きます。処理の順序は次のとおりです。
 
 1. `scripts/check-release.sh` が次の項目を検査する
    - 版とタグ
@@ -143,7 +158,7 @@ workflow は、CI で検査済みのパッケージを公開します。crates.i
 
 ## 各 Release の手順
 
-1. `packages/rust/Cargo.toml` と `packages/typescript/package.json` の版を同じ値にする
+1. `packages/rust/Cargo.toml`・`packages/typescript/package.json`・`generated/blood/package.blood` の版を同じ値にする。`packages/blood/README.md` の導入コマンドのタグも同じ版にする
 2. `packages/CHANGELOG.md` に `## <版>` の節を書く。その節に「Not published yet.」の行があれば消す。最初の公開のプルリクエストでは、各 README と `docs/` の未公開の記述も更新する
 3. プルリクエストをマージする
 4. 版が公開済みのどの版よりも高いことを確認する。npm に承認待ちの staged の版がないことも確認する。その後、`main` のコミットにタグ `v<版>` を付けて、GitHub の Release を公開する

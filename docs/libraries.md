@@ -4,14 +4,13 @@ English | [日本語](ja/libraries.md)
 
 ## Overview
 
-The libraries let a program use the Rust and TypeScript that the project generates from the rules in `spec/`. **The libraries have not been published yet**, so you cannot install them.
+The libraries let a program use the Rust, TypeScript and Blood that the project generates from the rules in `spec/`. **The libraries have not been published yet**, so you cannot install them.
 
 There is one package for each language:
 
 - Rust: `saniwa-oauth` on crates.io
 - TypeScript: `@saniwa-auth/oauth` on npm
-
-The project plans to add a library for Blood after the generated Blood code is on `main`. The plan is that the Blood library has the same version and that users refer to it by a Git tag.
+- Blood: `saniwa_oauth` in `generated/blood/`. Blood has no central registry, so users refer to a tag of this Git repository
 
 The public API consists of the following:
 
@@ -20,9 +19,9 @@ The public API consists of the following:
 - the creation of identifiers, times and durations
 - the functions that read the tables of the states
 - the types
-- `RULES_DIGEST`
+- `RULES_DIGEST`, except in Blood. The Git tag identifies the rules of the Blood library
 
-The libraries do not make the individual decision functions public, such as `check_redirect`, `decide` and `decide_access`. Public decision functions would add to what the project has to keep compatible after publication.
+The Rust and TypeScript libraries do not make the individual decision functions public, such as `check_redirect`, `decide` and `decide_access`. Public decision functions would add to what the project has to keep compatible after publication. Blood has no way to hide such a function from users and keep it available to the checks in another package. The [README of the Blood library](../packages/blood/README.md#public-api) therefore lists the functions that are part of the public API.
 
 ## What the libraries do not guarantee
 
@@ -50,7 +49,7 @@ In `0.y.z`, the project increases `y` for an incompatible change. The following 
 - A change of a decision for the same input, even if the types stay the same. This includes security fixes.
 - A new value of an enum or a union.
 
-The cost is that an automatic update within `0.y` does not deliver a security fix to users. The project therefore yanks the versions without the fix on crates.io and deprecates them on npm.
+The cost is that an automatic update within `0.y` does not deliver a security fix to users. The project therefore yanks the versions without the fix on crates.io and deprecates them on npm. The [package guide of Blood](https://github.com/anomalyco/blood/blob/v0.0.30/docs/guide/packages.md) describes no way to withdraw a version that is a Git tag, so the changelog is the only notice for Blood users.
 
 The [changelog](../packages/CHANGELOG.md) lists the inputs whose decision changes and the requirement that is the reason.
 
@@ -63,6 +62,8 @@ The [changelog](../packages/CHANGELOG.md) lists the inputs whose decision change
 `RULES_DIGEST` is `sha256:` followed by the hexadecimal value that the command prints.
 
 ## How the packages are built and checked
+
+### Rust and TypeScript
 
 `packages/` holds only the hand-written parts of the packages. It holds no copy of the generated code. `scripts/build-packages.sh` copies the generated code from `generated/` and builds the packages.
 
@@ -86,9 +87,23 @@ sh scripts/check-packages.sh .work/packages
 
 The output directory of `scripts/build-packages.sh` must be empty or not exist yet. To handle only one package, add `rust` or `typescript` at the end of both script commands. For the Rust package, you also need rustup, Cargo and a connection to crates.io.
 
+### Blood
+
+Users fetch the directory `generated/blood/` itself, so no build step exists. `packages/blood/` holds the README and the usage example.
+
+`scripts/check-blood-package.sh` runs in the `codegen-blood` job. The script creates a local Git repository from the files of this repository and adds the tag of the version. It then checks the following:
+
+- `blood pkg add` fetches the package from the tag.
+- Each file of the fetched package is identical to the file in `generated/blood/`.
+- The usage example passes `blood check` and `blood lint`, and it runs.
+
+The script needs Blood 0.0.30. The script does not fetch from GitHub, so no check confirms the command with `github:` in the README before the first release.
+
 ## Publishing
 
-`.github/workflows/publish.yml` runs when a person publishes a GitHub Release. It proceeds in the following order:
+**The Blood library becomes available as soon as the tag `v<version>` is on GitHub.** No approval and no check of `publish.yml` precedes this. Confirm that CI passed on the commit before you add the tag, and do not move a tag after you have added it. Blood refuses a fetched package when its tag has moved.
+
+The rest of this section describes crates.io and npm. `.github/workflows/publish.yml` runs when a person publishes a GitHub Release. It proceeds in the following order:
 
 1. `scripts/check-release.sh` checks the version, the tag, that the commit is on `main`, and the approval settings of the two environments. It then compares the version with the latest versions on crates.io and npm, as described below.
 2. All jobs of `.github/workflows/ci.yml` run.
@@ -131,7 +146,7 @@ Sources:
 
 ## Releasing a version
 
-1. Set the same version in `packages/rust/Cargo.toml` and `packages/typescript/package.json`.
+1. Set the same version in `packages/rust/Cargo.toml`, `packages/typescript/package.json` and `generated/blood/package.blood`. Set the tag in the installation command of `packages/blood/README.md`.
 2. Add a section `## <version>` to `packages/CHANGELOG.md`. If the section contains the line "Not published yet.", delete the line. In the pull request for the first publication, also update the statements in the READMEs and in `docs/` that say the libraries are not published.
 3. Merge the pull request.
 4. Confirm that the version is higher than every published version, and that npm has no staged version that waits for approval. Add the tag `v<version>` to the commit on `main` and publish a GitHub Release.
