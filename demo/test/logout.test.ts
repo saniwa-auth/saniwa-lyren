@@ -313,19 +313,19 @@ describe("the tokens of a session that was signed out", () => {
     assert.equal(await userinfoStatus(access_token), 401);
   });
 
-  test("a token without the key of a session is refused, and a code without it is still exchanged", async () => {
+  test("a token without the key of a session is refused, and so is a code without it", async () => {
     const { session, access_token } = await signedIn();
     const pending = await reissued(session);
     without("code", "session");
     without("token", "session");
     await signOut(session);
     assert.equal(await userinfoStatus(access_token), 401);
-    const later = await tokens(pending.code, pending.verifier);
-    assert.equal(claims(later.id_token)["sid"], undefined);
-    assert.equal(await userinfoStatus(later.access_token), 401);
+    const later = await exchanged(pending.code, pending.verifier);
+    assert.equal(later.status, 400);
+    assert.deepEqual(await later.json(), { error: "invalid_grant" });
   });
 
-  test("the rows of the version before are read, and only their tokens are refused", async () => {
+  test("the rows of the version before are read, and only their codes and tokens are refused", async () => {
     const { session, access_token } = await signedIn();
     const pending = await reissued(session);
     const waiting = await client.start(send, { prompt: "login" });
@@ -334,7 +334,7 @@ describe("the tokens of a session that was signed out", () => {
     }
     sql.all("UPDATE rows SET expires_at = expires_at - 660 WHERE tbl = 'session'");
     assert.equal(await userinfoStatus(access_token), 401);
-    assert.equal((await exchanged(pending.code, pending.verifier)).status, 200);
+    assert.equal((await exchanged(pending.code, pending.verifier)).status, 400);
     assert.equal(await answered(idOnly(session)), "code");
     assert.equal((await client.login(send, waiting)).status, 200);
   });
@@ -716,6 +716,92 @@ describe("a sign-in that was sent twice", () => {
     const first = client.sessionCookie(await client.login(send, started));
     const repeated = client.sessionCookie(await client.login(send, started, "hanako", jar(started.cookie, first)));
     await assertOne(first, repeated, started);
+  });
+
+  test("the first of two tabs sent again ends the session that the second opened", async () => {
+    const one = await client.start(send, { prompt: "login" });
+    const two = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, one));
+    const second = client.sessionCookie(await client.login(send, two));
+    const repeated = client.sessionCookie(await client.login(send, one, "hanako", jar(one.cookie, second)));
+    assert.equal(rowOf(second)?.["status"], "ended");
+    assert.equal(await answered(second), "Sign in");
+    assert.equal(ongoing().length, 1);
+    assert.equal(parts(repeated).id, parts(first).id);
+    assert.equal(await answered(repeated), "Allow access");
+  });
+
+  test("a tab sent back from its consent screen ends the session that it had opened", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, started));
+    const back = await client.consent(send, started, "allow", started.cookie);
+    assert.equal(await title(back), "Sign in");
+    const again = client.sessionCookie(await client.login(send, started));
+    assert.equal(rowOf(first)?.["status"], "ended");
+    assert.equal(await answered(first), "Sign in");
+    assert.equal(ongoing().length, 1);
+    assert.equal(await answered(again), "Allow access");
+  });
+
+  test("a sign-in with the cookie of an expired session opens another and ends it", async () => {
+    const before = await establish("hanako");
+    now += 86_410_000;
+    const { session } = await signIn("hanako", before.session);
+    assert.notEqual(parts(session).id, parts(before.session).id);
+    assert.equal(rowOf(before.session)?.["status"], "ended");
+    assert.equal(ongoing().length, 1);
+    assert.equal(await answered(session), "Allow access");
+  });
+
+  test("a sign-in with the cookie of an expired session refuses the code and the token of that session", async () => {
+    const before = await establish("hanako");
+    for (let use = 0; use < 7; use++) {
+      now += 86_000_000;
+      assert.equal(await answered(before.session), "code");
+    }
+    now += 604_800_000 - 7 * 86_000_000 - 10_000;
+    const issued = await reissued(before.session);
+    const { access_token } = await tokens(issued.code, issued.verifier);
+    const control = await reissued(before.session);
+    const pending = await reissued(before.session);
+    now += 20_000;
+    assert.equal(await answered(before.session), "Sign in");
+    assert.equal(rowOf(before.session)?.["status"], "ongoing");
+    await tokens(control.code, control.verifier);
+    assert.equal(await userinfoStatus(access_token), 200);
+
+    const after = await establish("hanako", before.session);
+    assert.notEqual(parts(after.session).id, parts(before.session).id);
+    assert.deepEqual(rowOf(before.session), { status: "ended", expires_at: second() + 660 });
+    const codes = stored("code");
+    const response = await exchanged(pending.code, pending.verifier);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid_grant" });
+    assert.deepEqual(stored("code"), codes);
+    const row = codes.find(({ key }) => key === digest(pending.code))?.value;
+    assert.ok(row !== undefined && row["token_key"] === undefined);
+    assert.equal(await userinfoStatus(access_token), 401);
+
+    const fresh = await tokens(after.code, after.verifier);
+    assert.equal(await userinfoStatus(fresh.access_token), 200);
+  });
+
+  test("sent again, it keeps when the session was last used and what it consented to", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, started));
+    const { verifier, challenge } = client.pkce();
+    const path = client.authorizePath({ ...client.authorizationRequest(challenge), prompt: "consent" });
+    const other = await client.startedBy(await send(path, { headers: { cookie: first } }), verifier);
+    assert.equal((await client.consent(send, other, "allow", jar(other.cookie, first))).status, 303);
+    const { secret: before, ...kept } = rowOf(first) ?? {};
+    now += 60_000;
+    const repeated = client.sessionCookie(await client.login(send, started, "hanako", jar(started.cookie, first)));
+    const { secret: after, ...still } = rowOf(repeated) ?? {};
+    assert.deepEqual(still, kept);
+    assert.deepEqual(kept["clients"], [client.clientId]);
+    assert.notEqual(after, before);
+    assert.equal(await answered(first), "Sign in");
+    assert.equal(await answered(repeated), "code");
   });
 
   test("needs the same user and the right password, and is counted", async () => {

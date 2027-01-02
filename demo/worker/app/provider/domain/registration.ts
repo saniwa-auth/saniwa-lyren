@@ -1,7 +1,7 @@
 import { clientOf, RedirectUri, Seconds, type Issuer } from "./brand.ts";
 import type { ApplicationType, ClientId, ClientKind, OauthVersion } from "./rules.ts";
 
-export type Registration = Readonly<{
+type Registration = Readonly<{
   id: ClientId;
   application: ApplicationType;
   redirectUri: (issuer: Issuer) => RedirectUri;

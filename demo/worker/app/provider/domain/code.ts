@@ -6,15 +6,18 @@ import {
   RedirectUri,
   Scope,
   SessionKey,
+  sessionOf,
   Subject,
   timeOf,
   tokenOf,
+  userOf,
 } from "./brand.ts";
 import { demoClient } from "./registration.ts";
 import {
   initial,
   put,
   type AuthorizationCode,
+  type BindingSlot,
   type ClientId,
   type ClientKind,
   type CodeState,
@@ -25,8 +28,8 @@ import {
   type TokenId,
 } from "./rules.ts";
 
-export type Unused = Extract<CodeState, { readonly kind: "unused" }>;
-export type Used = Extract<CodeState, { readonly kind: "used" }>;
+type Unused = Extract<CodeState, { readonly kind: "unused" }>;
+type Used = Extract<CodeState, { readonly kind: "used" }>;
 
 export type Attributes = Readonly<{
   redirectUri: RedirectUri;
@@ -42,7 +45,7 @@ export type UnusedCode = Attributes & Readonly<{ key: AuthorizationCode; held: U
 export type UsedCode = Attributes & Readonly<{ key: AuthorizationCode; held: Used; tokenExpiresAt: Time }>;
 export type Code = UnusedCode | UsedCode;
 
-export type CodeRow = Readonly<{
+type CodeRow = Readonly<{
   client: ClientId;
   redirect_uri: RedirectUri;
   challenge: Challenge | null;
@@ -100,6 +103,15 @@ export const Code = {
 
   spentToken: (code: Code | null): TokenId | null =>
     code !== null && "tokenExpiresAt" in code ? code.held.value.token : null,
+
+  binding: (code: Code | null): BindingSlot => {
+    if (code === null) return { kind: "no_binding" };
+    const user = userOf(code.subject);
+    const session = sessionOf(code.session);
+    if (user === undefined || session === undefined) return { kind: "no_binding" };
+    const { client } = Code.granted(code);
+    return { kind: "bound_to", value: { client, user, session, signedInAt: code.authTime } };
+  },
 
   restore: (key: AuthorizationCode, row: unknown): Result<Code | null, "unreadable_row"> => {
     if (row === null) return ok(null);

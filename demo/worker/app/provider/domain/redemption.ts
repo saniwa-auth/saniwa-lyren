@@ -1,11 +1,12 @@
 import { err, ok, type Result } from "../../result.ts";
 import { Challenge, clientOf, RedirectUri, timeAfter } from "./brand.ts";
 import { Code, type UsedCode } from "./code.ts";
+import { LoginSnapshot } from "./login-rule.ts";
 import { demoClient } from "./registration.ts";
 import {
   apply,
+  exchangeForUser,
   initial,
-  rule,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
@@ -19,22 +20,19 @@ import {
   type State,
   type Time,
   type TokenId,
-  type Verdict,
   type VerifierMatch,
 } from "./rules.ts";
+import { Session } from "./session.ts";
 import { Token, type ActiveToken, type Occupant, type RevokedToken } from "./token.ts";
-
-export type Standing = "backed" | "unbacked";
 
 export type Presented = Readonly<{
   client: ClientId | null;
   authentication: ClientAuthentication;
   redirectUri: RedirectUri | null;
   verifierDigest: Challenge | null;
-  standing: Standing;
 }>;
 
-type Asked = Readonly<Record<"client" | "authentication" | "redirect_uri" | "verifier_digest" | "standing", unknown>>;
+type Asked = Readonly<Record<"client" | "authentication" | "redirect_uri" | "verifier_digest", unknown>>;
 
 export const Presented = {
   parse: (value: unknown): Result<Presented, "malformed_request"> => {
@@ -43,19 +41,18 @@ export const Presented = {
     const client = fields.client === "" ? null : clientOf(fields.client);
     const redirectUri = fields.redirect_uri === null ? null : RedirectUri(fields.redirect_uri);
     const verifierDigest = fields.verifier_digest === null ? null : Challenge(fields.verifier_digest);
-    const { authentication, standing } = fields;
+    const { authentication } = fields;
     if (client === undefined || redirectUri === undefined || verifierDigest === undefined) {
       return err("malformed_request");
     }
     if (authentication !== "authenticated" && authentication !== "unauthenticated") return err("malformed_request");
-    if (standing !== "backed" && standing !== "unbacked") return err("malformed_request");
-    return ok({ client, authentication, redirectUri, verifierDigest, standing });
+    return ok({ client, authentication, redirectUri, verifierDigest });
   },
 } as const;
 
 export type Refusal = Exclude<Reply, "accepted" | "host_reused_number">;
 
-export type Redeemed =
+type Redeemed =
   | Readonly<{ reply: "accepted"; tokenExpiresAt: Time; code: UsedCode; token: ActiveToken }>
   | Readonly<{ reply: Refusal; tokenExpiresAt: Time; revoked: RevokedToken | null }>;
 
@@ -71,11 +68,6 @@ const verifierMatch = (code: Code | null, digest: Challenge | null): VerifierMat
   return code?.challenge === digest ? "verifier_matches" : "verifier_differs";
 };
 
-const withSession = (verdict: Verdict, standing: Standing): Verdict =>
-  standing === "unbacked" && verdict.outcome.kind === "happened" && verdict.outcome.value.kind === "code_exchanged"
-    ? { reply: "invalid_grant", outcome: { kind: "no_event" } }
-    : verdict;
-
 const tokensOf = (
   key: AuthorizationCode,
   code: Code | null,
@@ -90,12 +82,22 @@ const tokensOf = (
   return Token.held(taken, code.held.value.token, occupants.spent, key, client);
 };
 
+const snapshotOf = (key: AuthorizationCode, code: Code | null, row: unknown): LoginSnapshot => {
+  const binding = Code.binding(code);
+  const named = binding.kind === "bound_to" ? binding.value.session : null;
+  return {
+    sessions: new Map(named === null ? [] : [[named, Session.restore(named, row)]]),
+    logins: new Map(),
+    codes: new Map([[key, code]]),
+  };
+};
+
 export const redeemCode = (
   presented: Presented,
   key: AuthorizationCode,
   code: Code | null,
   fresh: TokenId,
-  rows: Readonly<{ fresh: unknown; spent: unknown }>,
+  rows: Readonly<{ fresh: unknown; spent: unknown; session: unknown }>,
   now: Time,
 ): Result<Redeemed, RedeemFailure> => {
   const taken = Token.restore(rows.fresh);
@@ -119,7 +121,7 @@ export const redeemCode = (
     redirect: redirectMatch(code, presented.redirectUri),
     verifier: verifierMatch(code, presented.verifierDigest),
   };
-  const verdict = withSession(rule(state, { kind: "exchange_code", value: presentation }), presented.standing);
+  const verdict = exchangeForUser(state, LoginSnapshot.state(snapshotOf(key, code, rows.session)), presentation);
   if (verdict.reply === "host_reused_number") return err(verdict.reply);
   if (verdict.outcome.kind !== "happened") {
     return verdict.reply === "accepted" ? err("token_not_issued") : refused(verdict.reply);

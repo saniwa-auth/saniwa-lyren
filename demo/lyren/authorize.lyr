@@ -12,57 +12,31 @@ let env.clock
 let env.form
 let env.hint
 let env.hint.(hinted, unhinted, untrusted)
-let env.login
 let env.locale
 let env.locale.(language)
-let env.login.(authorization, login)
 let env.ids.(
-  browser_key_of,
   client_state,
   client_state_of,
-  code_challenge_of,
-  copy_hinted,
-  duration,
-  instant,
   length,
-  nonce,
-  nonce_of,
-  redirect_uri_of,
-  request_key_of,
-  request_text,
-  secret_digest_of,
-  session_key_of,
+  state_text,
   subject,
+  subject_of,
+  subject_text,
 )
 let env.page
-let env.registry
-let env.session
-let env.session.(
-  consent_required,
-  demand,
-  demand_consent,
-  demand_sign_in,
-  demanded,
-  proceed,
-  prompt,
-  session,
-  sign_in_required,
-  undemanded,
-)
 let env.wire
-let env.wire.(json)
+let env.wire.(json, members, null, text, whole)
 let env.words
-let env.shared
 let env.shared.(
-  error_page, digest_at, fresh_part, env_part, outcome, unchanged, broken,
-  accept_of, returned, head_of, proven_session, cookie_after, signature_in,
-  login_cookie, session_header,
-  sign_in_screen, consent_screen, kept_login, kept_session, user_name, code_issued,
+  error_page, fresh_part, env_part, unchanged, broken,
+  accept_of, returned, head_of, signature_in,
+  cookie_fact, session_jar_in, login_jar_in,
+  sign_in_screen, consent_screen, user_name,
 )
 
-let entrance := (
-  | at_sign_in (option subject)
-  | at_consent (subject, instant, option subject)
+let demand := (
+  | demanded
+  | undemanded
 )
 
 let echoed : ref (list (string, string)) -> option client_state / alloc, fail oom :=
@@ -75,9 +49,9 @@ let state_of : option string -> option client_state :=
   | none         -> none
 
 let {pub} authorize :
-  ref (list (string, string)) -> ref (option string) -> str -> ref instant -> ref json ->
+  ref (list (string, string)) -> ref (option string) -> str -> ref json ->
     json / alloc, fail oom :=
-  | pairs cookie issuer now input -> (
+  | pairs cookie issuer input -> (
     let locales := form.value_of "ui_locales" pairs;
     let header  := accept_of input;
     let shown   := locale.chosen (ref locales) (ref header);
@@ -93,8 +67,7 @@ let {pub} authorize :
           match flaw pairs with
             | some error ->
               unchanged (returned "error" (string.view error) (ref state) issuer nil)
-            | none ->
-              hinted_request pairs state cookie issuer shown now input
+            | none -> hinted_request pairs state cookie issuer shown input
         )
         | _ -> broken ()
   )
@@ -127,7 +100,7 @@ let scope_flaw : ref (list (string, string)) -> option string / alloc, fail oom 
     | none -> some "invalid_scope"
     | some scope -> match form.has_word "openid" (string.view scope) with
       | false -> some "invalid_scope"
-      | true  -> prompt_flaw pairs
+      | true  -> age_flaw pairs
 
 let demanded_if : bool -> demand :=
   | true  -> demanded
@@ -142,33 +115,12 @@ let asks_sign_in : str -> demand :=
     | true  -> demanded
     | false -> demanded_if (form.has_word "select_account" given)
 
-let prompt_in :
-  ref (list (string, string)) -> option prompt / alloc, fail oom :=
-  | pairs -> match form.value_of "prompt" pairs with
-    | none -> session.prompt_of undemanded undemanded undemanded undemanded
-    | some value -> (
-      let given := string.view value;
-      session.prompt_of (demanded_if (form.has_word "none" given)) (
-        beside_none given
-      ) (asks_sign_in given) (demanded_if (form.has_word "consent" given))
-    )
-
-let prompt_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
-  | pairs -> match prompt_in pairs with
-    | none   -> some "invalid_request"
-    | some _ -> age_flaw pairs
-
 let age_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
   | pairs -> match form.value_of "max_age" pairs with
     | none -> challenge_flaw pairs
     | some written -> match clock.age_written (string.view written) with
       | none   -> some "invalid_request"
       | some _ -> challenge_flaw pairs
-
-let age_in : ref (list (string, string)) -> option duration / alloc, fail oom :=
-  | pairs -> match form.value_of "max_age" pairs with
-    | none         -> none
-    | some written -> clock.age_written (string.view written)
 
 let challenge_flaw : ref (list (string, string)) -> option string / alloc, fail oom :=
   | pairs ->
@@ -200,142 +152,166 @@ let nonce_length : u32 -> option string / alloc, fail oom :=
 
 let hinted_request :
   ref (list (string, string)) -> option client_state -> ref (option string) -> str ->
-    language -> ref instant -> ref json -> json / alloc, fail oom :=
-  | pairs state cookie issuer shown now input -> match env_part "kid" input with
+    language -> ref json -> json / alloc, fail oom :=
+  | pairs state cookie issuer shown input -> match env_part "kid" input with
     | none -> broken ()
     | some kid -> match hint.read (
       form.value_of "id_token_hint" pairs
     ) (signature_in input) (string.view kid) issuer with
       | untrusted ->
         unchanged (returned "error" "invalid_request" (ref state) issuer nil)
-      | unhinted      -> judged pairs state none cookie issuer shown now input
-      | (hinted who)  -> judged pairs state (some who) cookie issuer shown now input
+      | unhinted      -> judged pairs state none cookie issuer shown input
+      | (hinted who)  -> judged pairs state (some who) cookie issuer shown input
 
-// A used session is written back, and its cookie lasts as long as the row does.
-let refreshed :
-  ref (option session) -> ref (option string) -> ref instant -> ref json ->
-    (list json, list json) / alloc, fail oom :=
-  | (some held) (some cookie) now input -> (
-    match (
-      digest_at 0 input,
-      fresh_part "value" 2 input,
-      fresh_part "digest" 2 input
-    ) with
-      | (some key, some new, some digest) -> (
-        match session.touch held (secret_digest_of "${digest}") now with
-          | none               -> (nil, nil)
-          | some (next, issue) -> (
-            let value := cookie_after issue (string.view cookie) (string.view new);
-            let row   := kept_session (string.view key) (ref next);
-            let jar   := session_header (string.view value) (ref next) now;
-            (cons (row, nil), cons (jar, nil))
-          )
-      )
-      | _                                 -> (nil, nil)
-  )
-  | _ _ _ _ -> (nil, nil)
-
+// The host holds the rules of a login, so the first call asks it for the ruling.
 let judged :
   ref (list (string, string)) -> option client_state -> option subject ->
-    ref (option string) -> str -> language -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | pairs state hinted_user cookie issuer shown now input ->
-    match (form.value_of "code_challenge" pairs, prompt_in pairs) with
-      | (some challenge, some asked_prompt) -> (
-        let asked := login.requested (registry.client ()) (
-          redirect_uri_of (registry.redirect_uri issuer)
-        ) state (
-          nonce_of_parameter (form.value_of "nonce" pairs)
-        ) (code_challenge_of challenge);
-        let terms := session.terms (
-          prompt  := asked_prompt,
-          max_age := age_in pairs,
-          hinted  := copy_hinted (ref hinted_user),
-        );
-        let held   := proven_session 0 1 cookie input;
-        let client := registry.client ();
-        match session.judge (ref held) (ref terms) (ref client) now with
-          | demand_sign_in ->
-            open_request asked (at_sign_in hinted_user) shown nil nil now input
-          | demand_consent (who, auth_time) -> (
-            match refreshed (ref held) cookie now input with
-              | (writes, jars) ->
-                open_request asked (
-                  at_consent (who, auth_time, hinted_user)
-                ) shown writes jars now input
-          )
-          | proceed (who, auth_time) -> (
-            match digest_at 0 input with
-              | none     -> broken ()
-              | some key -> (
-                let from := session_key_of key;
-                match refreshed (ref held) cookie now input with
-                  | (writes, jars) ->
-                    code_issued (ref asked) who auth_time from issuer writes jars input
-              )
-          )
-          | sign_in_required ->
-            unchanged (
-              returned "error" "login_required" (ref asked.state) issuer nil
-            )
-          | consent_required ->
-            unchanged (
-              returned "error" "consent_required" (ref asked.state) issuer nil
-            )
-      )
-      | _                                   -> broken ()
+    ref (option string) -> str -> language -> ref json -> json / alloc, fail oom :=
+  | pairs state hinted_user cookie issuer shown input ->
+    match wire.member "ruled" input with
+      | none       -> facts_of pairs state hinted_user cookie shown
+      | some ruled -> ruled_answer ruled state issuer shown input
 
-let open_request :
-  authorization -> entrance -> language -> list json -> list json -> ref instant ->
-    ref json -> json / alloc, fail oom :=
-  | asked entry shown writes jars now input ->
+let facts_of :
+  ref (list (string, string)) -> option client_state -> option subject ->
+    ref (option string) -> language -> json / alloc, fail oom :=
+  | pairs state hinted_user cookie shown ->
+    match form.value_of "code_challenge" pairs with
+      | none -> broken ()
+      | some challenge -> (
+        let asked := cons (
+          wire.field "challenge" (string.view challenge),
+          cons (
+            wire.field "language" (locale.tag (ref shown)),
+            cons (("cookie", cookie_fact cookie), nil)
+          )
+        );
+        let facts := cons (
+          ("prompt", prompt_fact pairs),
+          cons (
+            ("max_age", age_fact pairs),
+            cons (
+              ("hinted", hinted_fact (ref hinted_user)),
+              cons (
+                ("state", state_fact (ref state)),
+                cons (("nonce", word_fact (form.value_of "nonce" pairs)), asked)
+              )
+            )
+          )
+        );
+        unchanged (members (cons (("authorize", members facts), nil)))
+      )
+
+let word_fact : option string -> json / alloc, fail oom :=
+  | (some value) -> text value
+  | none         -> null
+
+let hinted_fact : ref (option subject) -> json / alloc, fail oom :=
+  | none         -> null
+  | (some value) -> text "${subject_text value}"
+
+let state_fact : ref (option client_state) -> json / alloc, fail oom :=
+  | none         -> null
+  | (some value) -> text "${state_text value}"
+
+let demand_text : demand -> str :=
+  | demanded   -> "demanded"
+  | undemanded -> "undemanded"
+
+let demands : demand -> demand -> demand -> demand -> json / alloc, fail oom :=
+  | unattended others again consent ->
+    members (
+      cons (
+        wire.field "unattended" (demand_text unattended),
+        cons (
+          wire.field "others" (demand_text others),
+          cons (
+            wire.field "again" (demand_text again),
+            cons (wire.field "consent" (demand_text consent), nil)
+          )
+        )
+      )
+    )
+
+let prompt_fact : ref (list (string, string)) -> json / alloc, fail oom :=
+  | pairs -> match form.value_of "prompt" pairs with
+    | none -> demands undemanded undemanded undemanded undemanded
+    | some value -> (
+      let given := string.view value;
+      demands (demanded_if (form.has_word "none" given)) (beside_none given) (
+        asks_sign_in given
+      ) (demanded_if (form.has_word "consent" given))
+    )
+
+let age_fact : ref (list (string, string)) -> json / alloc, fail oom :=
+  | pairs -> match form.value_of "max_age" pairs with
+    | none -> null
+    | some written -> match clock.age_written (string.view written) with
+      | none     -> null
+      | some age -> whole (length (ref age))
+
+let ruled_answer :
+  ref json -> option client_state -> str -> language -> ref json ->
+    json / alloc, fail oom :=
+  | ruled state issuer shown input -> match wire.string_of "reply" ruled with
+    | none      -> broken ()
+    | some said -> match string.view said with
+      | "prompt_conflict" ->
+        unchanged (returned "error" "invalid_request" (ref state) issuer nil)
+      | "login_required"  ->
+        unchanged (returned "error" "login_required" (ref state) issuer nil)
+      | "consent_needed"  ->
+        unchanged (returned "error" "consent_required" (ref state) issuer nil)
+      | "code_allowed"    -> allowed_code ruled state issuer input
+      | "sign_in_page"    -> sign_in_answer ruled shown input
+      | "consent_page"    -> consent_answer ruled shown input
+      | _                 -> broken ()
+
+let allowed_code :
+  ref json -> option client_state -> str -> ref json -> json / alloc, fail oom :=
+  | ruled state issuer input ->
+    match (fresh_part "value" 0 input, session_jar_in ruled) with
+      | (some value, some jar) ->
+        unchanged (
+          returned "code" (string.view value) (ref state) issuer (cons (jar, nil))
+        )
+      | _                      -> broken ()
+
+let sign_in_answer : ref json -> language -> ref json -> json / alloc, fail oom :=
+  | ruled shown input ->
     match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
       | (some id, some key) -> (
-        match (fresh_part "value" 1 input, fresh_part "digest" 1 input) with
-          | (some cookie, some browser) -> (
-            let binding := head_of (string.view key);
-            let jar     := login_cookie (string.view binding) (
-              string.view cookie
-            ) "600";
-            let headers := cons (jar, jars);
-            let request := request_key_of key;
-            match entry with
-              | (at_sign_in wanted_user) -> (
-                match login.begin (
-                  browser_key_of browser
-                ) asked shown wanted_user now with
-                  | none -> broken ()
-                  | some opened -> (
-                    let row      := kept_login (request_text (ref request)) (
-                      ref opened
-                    );
-                    let response := sign_in_screen 200 (string.view id) (
-                      string.view binding
-                    ) (ref opened) "" page.unanswered headers;
-                    outcome (cons (row, writes)) response
-                  )
-              )
-              | (at_consent (who, auth_time, wanted_user)) -> (
-                let name := user_name (ref shown) (ref who);
-                match login.begin_signed_in (
-                  browser_key_of browser
-                ) asked shown who auth_time wanted_user now with
-                  | none -> broken ()
-                  | some opened -> (
-                    let row      := kept_login (request_text (ref request)) (
-                      ref opened
-                    );
-                    let response := consent_screen (string.view id) (
-                      string.view binding
-                    ) (ref opened) (string.view name) headers;
-                    outcome (cons (row, writes)) response
-                  )
-              )
-          )
-          | _                          -> broken ()
+        let binding := head_of (string.view key);
+        match login_jar_in (string.view binding) ruled with
+          | none -> broken ()
+          | some jar ->
+            unchanged (
+              sign_in_screen 200 (string.view id) (string.view binding) (
+                ref shown
+              ) "" page.unanswered (cons (jar, nil))
+            )
       )
       | _                   -> broken ()
 
-let nonce_of_parameter : option string -> option nonce :=
-  | (some value) -> some (nonce_of value)
-  | none         -> none
+let consent_answer : ref json -> language -> ref json -> json / alloc, fail oom :=
+  | ruled shown input ->
+    match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
+      | (some id, some key) -> (
+        let binding := head_of (string.view key);
+        match (
+          wire.string_of "subject" ruled,
+          login_jar_in (string.view binding) ruled,
+          session_jar_in ruled
+        ) with
+          | (some who, some jar, some session) -> (
+            let user := subject_of who;
+            let name := user_name (ref shown) (ref user);
+            unchanged (
+              consent_screen (string.view id) (string.view binding) (ref shown) (
+                string.view name
+              ) (cons (jar, cons (session, nil)))
+            )
+          )
+          | _                                  -> broken ()
+      )
+      | _                   -> broken ()
