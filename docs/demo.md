@@ -14,16 +14,18 @@ Checks confirm that the generated TypeScript agrees with `spec/`. See [Code gene
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
-No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. Paths that start with `app/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
+No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. Paths that start with `app/` or `plugins/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
 
-- passing the code, the time and the new token to the generated functions, and applying the writes: `app/provider/provider.ts`
+- passing the code, the time and the new token to the generated functions, and applying the writes: `app/provider/provider.ts`, `app/provider/authorization-code.ts` and `plugins/authorization-code.ts`
 - building the inputs of `rule`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts` and `app/provider/domain/token.ts`
 - comparing `redirect_uri` and `code_verifier`: `app/provider/domain/redemption.ts`
-- restoring a code or a token from a row and converting it to a row: `app/provider/domain/code.ts`, `app/provider/domain/token.ts` and `app/provider/authorization-code.ts`
+- restoring a code or a token from a row and converting it to a row: `app/provider/domain/code.ts`, `app/provider/domain/token.ts`, `app/provider/code-storage.ts` and `plugins/authorization-code.ts`
 - the OAuth version, the client kind and the lifetimes of a code and a token that are registered for the demo client: `app/provider/domain/registration.ts`
 - the identifier and the `redirect_uri` of the demo client: `demo/lyren/registry.lyr`
 - judging the client authentication: `demo/lyren/main.lyr`
 - the condition that rejects a code whose session has ended: `demo/lyren/main.lyr` and `app/provider/domain/redemption.ts`
+
+The [conformance tests](plugin-verification.md#conformance-tests) of the TypeScript contract test the storage of authorization codes against the generated rules on selected inputs. These tests do not compare the storage with `spec/`.
 
 ## Running the demo
 
@@ -38,6 +40,8 @@ pnpm dev
 ```
 
 `pnpm dev` starts the provider and the demo client at `http://localhost:8787`.
+
+`pnpm build` runs the [verification of the storage plugin](plugin-verification.md#verification-record) as its last step. The verification writes a record for the current sources. If you change a file of the plugin, the contract or the authorization code domain, run `pnpm verify:plugin` again. `node scripts/verify-plugin.ts inputs` lists every file that the record covers. While the record is stale, `pnpm dev` does not answer requests and a deployment fails. Run wrangler in `demo/`, because the path in `build.command` of `worker/wrangler.jsonc` is relative to the current directory.
 
 After the build, the following commands check the demo:
 
@@ -57,7 +61,8 @@ demo/worker/
 ├── app/                           the rest of the hand-written TypeScript
 │   ├── index.ts                   entry point
 │   ├── provider/                  calls to Wasm, the issue and exchange of codes
-│   │   ├── authorization-code.ts  creation of the writes of codes and tokens
+│   │   ├── authorization-code.ts  judgements passed to the storage contract
+│   │   ├── code-storage.ts        conversion between codes and rows
 │   │   └── domain/                judgement of issue and exchange, update of the state
 │   └── client/                    demo client
 ├── public/                        static files
@@ -67,7 +72,7 @@ demo/worker/
 
 ### Generated code
 
-`demo/worker/generated/` contains the build output. `demo/build.sh` creates `idp.wasm` and `idp.abi.json` in this directory from `demo/lyren/*.lyr`. Git does not track these files. Do not edit them by hand. To change the rules, edit `demo/lyren/` and run `pnpm build` in `demo/`.
+`demo/worker/generated/` contains the build output. `demo/build.sh` creates `idp.wasm` and `idp.abi.json` in this directory from `demo/lyren/*.lyr`. `demo/scripts/verify-plugin.ts` writes the verification record `code-storage.verification.json` in the same directory. Git does not track these files. Do not edit them by hand. To change the rules, edit `demo/lyren/` and run `pnpm build` in `demo/`.
 
 `generated/typescript/` at the repository root contains `exchange.ts`, which is TypeScript generated from `spec/`. Git tracks this file. Do not edit it by hand. [TypeScript code generation](code-generation-typescript.md) explains how to regenerate it.
 
@@ -80,16 +85,18 @@ The Wasm module has no imports. The module therefore cannot store data, generate
 - `keys.ts`: creation and storage of the signing key and the secret values
 - `password.ts`: password hashing
 - `durable-object.ts`: storage in the SQLite database of a Durable Object, and the Durable Object that hashes passwords
+- `authorization-code.ts`: the storage plugin for authorization codes and tokens
 
-No check confirms that the code in `plugins/` meets the requirements in [Plugin verification](plugin-verification.md). Those requirements concern a model of a storage method for authorization codes.
+The conformance tests of the [TypeScript contract](plugin-verification.md#typescript-contract) test the storage of authorization codes in `authorization-code.ts`. These tests do not cover other storage, such as logins and sessions, or cryptography. No check confirms that the code in `plugins/` corresponds to the Lyren model in [Plugin verification](plugin-verification.md).
 
 ### `app/`
 
 `app/` contains the hand-written TypeScript that is not in `plugins/`.
 
-- `index.ts`: the entry point, which connects the Wasm in `demo/worker/generated/` and the plugins
+- `index.ts`: the entry point, which connects the Wasm in `demo/worker/generated/` and the plugins. It connects the storage plugin for authorization codes with the verification record
 - `provider/`: calls Wasm and passes work to the plugins
-- `provider/authorization-code.ts`: creates the write of a code row from the `issue` value that Wasm returns. For an exchange, it reads the rows of the code and the tokens and creates the writes of these rows
+- `provider/authorization-code.ts`: passes the judgements of the issue and the exchange to the storage contract. The judgement of an issue uses the `issue` value that Wasm returns. The judgement of an exchange reads the rows of the tokens
+- `provider/code-storage.ts`: converts between codes or tokens and rows, and creates the storage plugin from `plugins/authorization-code.ts`
 - `provider/domain/`: judges the issue and the exchange of a code and updates the state
   - `rules.ts`: re-exports the generated TypeScript
   - `issuance.ts`: checks the values in `issue` and calls `rule` and `apply`
@@ -105,6 +112,17 @@ No check confirms that the code in `plugins/` meets the requirements in [Plugin 
 
 `public/` contains static files such as CSS and images. `cloudflare.d.ts` declares the types of Cloudflare Workers and of the files in `demo/worker/generated/`. `wrangler.jsonc` contains the Cloudflare Workers settings.
 
+### `demo/verification/` and `demo/scripts/`
+
+These directories are outside `demo/worker/` and contain the code for the verification of the storage plugin.
+
+- `verification/worker.ts`: the Worker that runs the conformance tests inside a Durable Object
+- `verification/subject.ts`: the connection between the conformance tests and the plugin
+- `verification/wrangler.jsonc`: the settings of this Worker
+- `scripts/verify-plugin.ts`: writes the verification record and compares the record with the sources
+- `scripts/check-plugin-mutations.sh`: confirms that the conformance tests detect the errors that patches introduce
+- `scripts/conform-on-node.ts`: runs the conformance tests on `node:sqlite`
+
 ## How the provider handles a request
 
 1. `app/index.ts` receives the request. `enter` in `app/entry.ts` applies the rate limit and uses the path to choose between the client and the provider. For the provider, the `Provider` Durable Object in `app/index.ts` calls `handle` in `app/provider/provider.ts`.
@@ -113,16 +131,16 @@ No check confirms that the code in `plugins/` meets the requirements in [Plugin 
 4. In one transaction, `app/provider/provider.ts` reads the rows with `plugins/store.ts` and calls `decide` of the Wasm module. `decide` determines the writes and the result. `app/provider/provider.ts` applies the writes with `plugins/store.ts` in the same transaction. For an exchange of an authorization code, TypeScript determines the writes instead, as described below.
 5. If the result requires a signature, `app/provider/provider.ts` creates the signature with `plugins/crypto.ts` and passes it to `complete` of the Wasm module. `complete` builds the response. Otherwise, the result of `decide` is the response.
 
-When the provider issues a code, the `decide` function of Wasm returns the values that the issue needs as `issue`. In the same transaction, `app/provider/provider.ts` passes `issue` to `app/provider/authorization-code.ts`. That file uses `app/provider/domain/issuance.ts` to call `rule` and `apply` of the generated code, and creates the write of the code row. `app/provider/provider.ts` writes the code row before the writes of `decide`.
+When the provider issues a code, the `decide` function of Wasm returns the values that the issue needs as `issue`. In the same transaction, `app/provider/provider.ts` passes `issue` to `app/provider/authorization-code.ts`. That file calls `issue` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement uses `app/provider/domain/issuance.ts` to call `rule` and `apply` of the generated code. The contract then saves the code row with the plugin. The plugin writes the code row before `app/provider/provider.ts` applies the writes of `decide`.
 
 If `rule` refuses the issue or `issue` cannot be read, `app/provider/provider.ts` rolls back the whole transaction and returns status 500.
 
 When the provider exchanges an authorization code, `app/provider/provider.ts` calls the `decide` function of Wasm twice. If the token request has a wrong form or no client credentials, the first call returns an error response and the processing ends. Otherwise, the processing takes the following steps in one transaction:
 
 1. The first call of `decide` returns the facts that the judgement needs as `exchange`. The facts are the client ID, the result of the client authentication, `redirect_uri`, the hash of `code_verifier` and whether the sign-in session of the code is still valid.
-2. `app/provider/provider.ts` passes the facts to `app/provider/authorization-code.ts`. That file reads the rows of the code and the tokens and uses `app/provider/domain/redemption.ts` to call `rule` and `apply`. The file returns the reply and the expiry of the token as `ruled`, together with the writes of the rows.
-3. The second call of `decide` receives `ruled` and builds the response.
-4. `app/provider/provider.ts` applies the writes that TypeScript created. A refusal can also have a write, such as the revocation of a token.
+2. `app/provider/provider.ts` passes the facts to `app/provider/authorization-code.ts`. That file calls `exchange` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement reads the rows of the tokens and uses `app/provider/domain/redemption.ts` to call `rule` and `apply`.
+3. The contract writes the result of the judgement with the plugin. For an accepted exchange, the plugin writes the rows of the code and the token. For a refusal that revokes a token, the plugin writes the revocation.
+4. `app/provider/authorization-code.ts` returns the reply and the expiry of the token as `ruled`. The second call of `decide` receives `ruled` and builds the response.
 
 If an error occurs within this transaction, `app/provider/provider.ts` rolls back the whole transaction. The code then remains unused if it was unused before. A successful response needs a signature, which `app/provider/provider.ts` creates after the transaction commits. A failure of the signature therefore leaves the code used.
 
@@ -130,10 +148,13 @@ For a sign-in with a password, `app/provider/provider.ts` can call `decide` twic
 
 ## Dependency direction
 
-Imports in the code of `demo/worker/` follow three rules:
+Imports in the code of `demo/worker/` follow four rules:
 
 - Only `app/index.ts` imports `demo/worker/generated/`.
 - Only `app/provider/domain/rules.ts` imports `generated/typescript/` at the repository root.
 - `plugins/` imports nothing from `app/` or from either directory of generated code.
+- No file imports `plugins/typescript/contract/development.ts` at the repository root.
 
 `demo/check-layout.sh` checks these rules during the build. The build fails if the code breaks any of these rules.
+
+`plugins/authorization-code.ts` and files in `app/` import the storage contract from `plugins/typescript/contract/` at the repository root.

@@ -253,7 +253,7 @@ The Rust contract has the following limitations:
 
 ## TypeScript contract
 
-The directory `plugins/typescript/contract/` defines in TypeScript the same four operations as the Rust contract: `issue`, `find`, `exchange` and `revoke`. The operations return results and errors as values. The user of a plugin can choose the types of the attributes that the plugin attaches to a code and to an exchange. This version of the TypeScript contract writes no verification record, and the contract does not refuse a connection to unverified storage.
+The directory `plugins/typescript/contract/` defines in TypeScript the same four operations as the Rust contract: `issue`, `find`, `exchange` and `revoke`. The operations return results and errors as values. The user of a plugin can choose the types of the attributes that the plugin attaches to a code and to an exchange. The function `connect` of the contract connects a plugin only if the plugin has a [verification record](#verification-record).
 
 ### Operations and retries
 
@@ -280,7 +280,10 @@ The contract has two forms of storage:
 | Concurrent issues of one code | not checked | tested |
 | Transitions of the host | checked within bounds (Kani) | tested |
 | Conversion of every grant to its stored form | checked within bounds (Kani) | tested with samples |
-| Connection only with a record | yes | no |
+| Connection only with a record | yes | yes |
+| Comparison of the record with the sources | connection | bundle |
+
+In Rust, the build script of the plugin calculates the hash of the inputs, and the program compares this hash with the record when it connects. In TypeScript, the program does not compare the hash when it connects. The demo compares the hash before wrangler bundles the Worker.
 
 The TypeScript contract has no check that corresponds to the Kani harnesses. Every check of the TypeScript contract is a test on selected inputs, and no test confirms a property for all inputs. The documentation and the reports of results therefore describe the TypeScript guarantees as "tested", not as "checked". TypeScript does not check types at run time. Code that uses a type assertion or `any` can therefore bypass the types of the contract.
 
@@ -299,6 +302,50 @@ To run the conformance tests, pass to `conform` a function that opens a connecti
 
 The tests of this repository confirm that the conformance tests detect the broken implementations in `plugins/typescript/contract/testing/broken.ts`.
 
+### Verification record
+
+The function `connect` in `plugins/typescript/contract/verified.ts` accepts only a plugin that `Verified.of` has accepted. `Verified.of` returns an error in the following cases:
+
+- There is no record.
+- The record cannot be read.
+- The configuration in the record is not the [supported configuration](#supported-configuration).
+- The record names another plugin.
+- The record lacks an item of the conformance tests, repeats an item or has fewer runs of an item than the default number.
+
+The verification writes a record only if every item of the conformance tests completes the default number of runs without a violation.
+
+The function `connectUnverified` in `plugins/typescript/contract/development.ts` connects a plugin without a record for development and tests. `connectUnverified` returns a different type from the type that `connect` returns. `demo/check-layout.sh` rejects an import of `development.ts` by the demo Worker.
+
+To write the record, run `pnpm verify:plugin` in `demo/`. `pnpm build` also runs this command as its last step. The command runs the conformance tests inside a Durable Object on workerd and writes `demo/worker/generated/code-storage.verification.json`. The command deletes the previous record first, so a failed verification leaves no record.
+
+`node scripts/verify-plugin.ts check` compares the record with the current sources and configuration. `build.command` in `demo/worker/wrangler.jsonc` runs this comparison. Wrangler therefore compares them before it bundles the Worker for `pnpm dev` and for a deployment.
+
+The hash in the record covers the following inputs:
+
+- every file that relative imports reach from `demo/verification/worker.ts`, including that file
+- `demo/verification/wrangler.jsonc`
+- `demo/pnpm-lock.yaml`
+- `demo/scripts/verify-plugin.ts`
+
+`node scripts/verify-plugin.ts inputs` lists these files. The verification fails if the script cannot follow an import, such as a dynamic `import()`. The verification also fails if `demo/worker/wrangler.jsonc` and `demo/verification/wrangler.jsonc` have different compatibility settings.
+
+### Supported configuration
+
+The value `SUPPORTED` in `plugins/typescript/contract/scope.ts` defines the only configuration in which a record is valid:
+
+- the runtime workerd, version 1.20261217.1
+- the compatibility date 2026-12-01
+- the compatibility flag `nodejs_compat`
+- the storage of a Durable Object that uses SQLite
+
+The verification writes no record in any other configuration. `connect` also requires a plugin whose storage is a `TransactionStorage`. A plugin with the asynchronous `Storage` can run the conformance tests, but a record does not apply to the plugin, and `connect` cannot connect the plugin.
+
+### Durable Object plugin
+
+`demo/worker/plugins/authorization-code.ts` is a plugin that stores authorization codes and tokens in the SQLite database of a Durable Object. `demo/worker/app/provider/code-storage.ts` gives the plugin the conversion between codes and rows. Every operation of the plugin is synchronous, and no operation has an `await` between a read and a write. Another request therefore cannot interrupt an operation. In the demo, the operations run in the same transaction as the other writes of the issue or the exchange. If an operation returns an error, the demo rolls back the transaction.
+
+`demo/scripts/check-plugin-mutations.sh` applies each patch in `plugins/typescript/mutations/` to a copy of the code and confirms that the conformance tests detect the error. The patches introduce errors into the plugin or into the conversion in `code-storage.ts`.
+
 ### Checks
 
 Run the following commands from the repository root. The checks need neither Lyren nor a database.
@@ -307,6 +354,14 @@ Run the following commands from the repository root. The checks need neither Lyr
 pnpm install --frozen-lockfile
 pnpm typecheck
 sh scripts/check-plugins-typescript.sh
+```
+
+To verify the Durable Object plugin and to run the mutation check, run the following commands in `demo/`. The commands need Node.js 24 or later, pnpm and `git`. `pnpm verify:plugin` does not need Lyren. `pnpm build`, which also runs the verification, needs Lyren.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify:plugin
+sh scripts/check-plugin-mutations.sh
 ```
 
 ### Limits of the TypeScript contract
@@ -319,6 +374,14 @@ The TypeScript contract has the following limits:
 - The conformance tests do not test a process or a database that stops in the middle of an operation.
 - The tests do not detect a malicious plugin.
 - No check connects the Lyren model to the TypeScript contract.
+- A record shows the result of the conformance tests on workerd on a local machine or in CI. The checks cannot confirm the version of workerd that Cloudflare runs in production.
+- The demo compares the hash of the sources only before wrangler bundles the Worker. At run time, `Verified.of` checks only the record, its configuration, the plugin name and the items. `Verified.of` does not compare the hash of the sources.
+- The record has no signature. The checks do not detect a forged record.
+- `Verified.of` identifies a plugin only by its name. `Verified.of` cannot distinguish two different plugins with the same name.
+- All connections that the conformance tests open on workerd belong to one Durable Object. The conformance tests therefore do not read a code or a token again after a restart. The demo tests on workerd confirm that sessions remain after a restart, but no test reads a code or a token again after a restart.
+- The hash does not cover `demo/worker/app/provider/authorization-code.ts`, which passes the judgements of the issue and the exchange to the storage contract. The tests of the demo test these judgements.
+- The caller is responsible for rolling back the whole transaction. The conformance tests run each operation in a separate transaction and do not test a transaction that holds several operations.
+- The mutation check runs the conformance tests on `node:sqlite`, not on workerd. Only the mutation `revoke-does-nothing` also runs on workerd.
 
 ## Limitations
 

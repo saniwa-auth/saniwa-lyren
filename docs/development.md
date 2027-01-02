@@ -14,7 +14,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
-- `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations. `plugins/typescript/` holds the TypeScript contract and its conformance tests
+- `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations. `plugins/typescript/` holds the TypeScript contract, its conformance tests and the mutations of the demo's storage plugin. The demo verifies this plugin on workerd
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
   - the rules
   - the rules written back by the generator
@@ -123,7 +123,7 @@ node codegen/lyren/fixture/lower_expected.mjs
 
 ## Checking plugins
 
-See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`. The [Rust contract](plugin-verification.md#rust-contract) section explains `scripts/check-plugins-rust.sh`. The [TypeScript contract](plugin-verification.md#typescript-contract) section explains `scripts/check-plugins-typescript.sh`.
+See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`. The [Rust contract](plugin-verification.md#rust-contract) section explains `scripts/check-plugins-rust.sh`. The [TypeScript contract](plugin-verification.md#typescript-contract) section explains `scripts/check-plugins-typescript.sh`. The same section explains the verification of the demo's storage plugin on workerd and the mutation check in `demo/scripts/check-plugin-mutations.sh`.
 
 ## CI
 
@@ -133,7 +133,7 @@ GitHub Actions runs the following eight jobs on every pull request and every pus
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-lyren`: installs Lyren and runs each part of `scripts/check-lyren-generator.sh` in a separate run of the job
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
-- `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
+- `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. The build verifies the storage plugin on workerd. The job then runs the mutation check in `demo/scripts/check-plugin-mutations.sh` and checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 - `plugins-typescript`: installs Node.js 24 and the dependencies, then runs the type check and `scripts/check-plugins-typescript.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`

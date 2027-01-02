@@ -253,7 +253,7 @@ Rust の契約には、次の制限があります。
 
 ## TypeScript の契約
 
-`plugins/typescript/contract/` は、Rust の契約と同じ4つの操作 `issue`・`find`・`exchange`・`revoke` を TypeScript で定義します。各操作は、結果とエラーを値として返します。プラグインの利用者は、認可コードと交換に付ける属性の型を決められます。この版の TypeScript の契約は実行記録を作りません。この契約は、検証していない保存の実装の接続も拒否しません。
+`plugins/typescript/contract/` は、Rust の契約と同じ4つの操作 `issue`・`find`・`exchange`・`revoke` を TypeScript で定義します。各操作は、結果とエラーを値として返します。プラグインの利用者は、認可コードと交換に付ける属性の型を決められます。契約の関数 `connect` は、[実行記録](#実行記録)があるプラグインだけを接続します。
 
 ### 操作と再試行
 
@@ -280,7 +280,10 @@ host は、保存の操作を1つのリクエストにつき合計5回まで再�
 | 1つのコードに対する同時の発行 | 未検査 | テスト |
 | host の状態遷移 | Kani の上限付き検査 | テスト |
 | すべての記録の保存形式への変換 | Kani の上限付き検査 | サンプルでテスト |
-| 実行記録がある場合だけの接続 | あり | なし |
+| 実行記録がある場合だけの接続 | あり | あり |
+| 実行記録とソースの照合 | 接続時 | バンドル時 |
+
+Rust では、プラグインのビルドスクリプトが入力のハッシュを計算します。Rust のプログラムは、接続時にこのハッシュを実行記録と照合します。TypeScript のプログラムは、接続時にハッシュを照合しません。デモは、wrangler が Worker をバンドルする前にハッシュを照合します。
 
 TypeScript の契約には、Kani に相当する検査はありません。TypeScript の検査は、すべて選んだ入力に対するテストです。テストは、すべての入力について性質を確認するものではありません。そのため文書と結果の報告は、TypeScript の契約の保証を「テスト済み」と表して「検査済み」とは表しません。TypeScript は実行時に型を検査しません。そのため、型アサーションか `any` を使うコードは、契約の型を回避できます。
 
@@ -299,6 +302,50 @@ TypeScript の契約には、Kani に相当する検査はありません。Type
 
 このリポジトリのテストは、`plugins/typescript/contract/testing/broken.ts` の壊れた実装を適合テストが検出することを確認しています。
 
+### 実行記録
+
+`plugins/typescript/contract/verified.ts` の関数 `connect` は、`Verified.of` が受け付けたプラグインだけを受け取ります。`Verified.of` は、次の場合にエラーを返します。
+
+- 実行記録がない。
+- 実行記録を読み取れない。
+- 実行記録の構成が[対応する構成](#対応する構成-1)と異なる。
+- 実行記録のプラグイン名が、接続するプラグインの名前と異なる。
+- 適合テストの項目の不足か重複、または実行回数が既定より少ない項目がある。
+
+検証が実行記録を書くのは、適合テストの全項目が既定の回数の実行を違反なく終えた場合だけです。
+
+`plugins/typescript/contract/development.ts` の関数 `connectUnverified` は、開発とテストのために、実行記録がないプラグインを接続します。`connectUnverified` の戻り値の型は、`connect` の戻り値の型と異なります。デモの Worker が `development.ts` を import すると、`demo/check-layout.sh` が拒否します。
+
+実行記録を作るには、`demo/` で `pnpm verify:plugin` を実行します。`pnpm build` も、最後の手順でこのコマンドを実行します。このコマンドは、workerd の Durable Object の中で適合テストを実行し、`demo/worker/generated/code-storage.verification.json` を書きます。このコマンドは最初に以前の実行記録を削除するので、検証が失敗すると実行記録は残りません。
+
+`node scripts/verify-plugin.ts check` は、実行記録を現在のソースと構成に照合します。この照合は、`demo/worker/wrangler.jsonc` の `build.command` が実行します。そのため wrangler は、`pnpm dev` とデプロイで Worker をバンドルする前に照合します。
+
+実行記録のハッシュは、次の入力を対象にします。
+
+- `demo/verification/worker.ts` と、このファイルから相対 import でたどれる全ファイル
+- `demo/verification/wrangler.jsonc`
+- `demo/pnpm-lock.yaml`
+- `demo/scripts/verify-plugin.ts`
+
+`node scripts/verify-plugin.ts inputs` は、これらのファイルの一覧を出力します。動的な `import()` のように検証スクリプトがたどれない import があると、検証は失敗します。`demo/worker/wrangler.jsonc` と `demo/verification/wrangler.jsonc` の互換性の設定が異なる場合も、検証は失敗します。
+
+### 対応する構成
+
+実行記録が有効な構成は、`plugins/typescript/contract/scope.ts` の値 `SUPPORTED` が定義する次の1つだけです。
+
+- ランタイムは workerd のバージョン 1.20261217.1
+- 互換性の日付は 2026-12-01
+- 互換性のフラグは `nodejs_compat`
+- 保存先は SQLite を使う Durable Object
+
+検証は、ほかの構成では実行記録を書きません。さらに `connect` には、保存の形が `TransactionStorage` のプラグインが必要です。非同期の `Storage` のプラグインは、適合テストを実行できます。ただし実行記録の対象外なので、`connect` はこのプラグインを接続できません。
+
+### Durable Object のプラグイン
+
+`demo/worker/plugins/authorization-code.ts` は、認可コードとトークンを Durable Object の SQLite に保存するプラグインです。認可コードと行の変換は、`demo/worker/app/provider/code-storage.ts` がプラグインに渡します。プラグインのすべての操作は同期で、読み取りと書き込みの間に `await` がありません。そのため、ほかのリクエストは操作の途中に割り込みません。デモでは、各操作は発行か交換のほかの書き込みと同じトランザクションの中で実行されます。操作がエラーを返した場合、デモはトランザクションを rollback します。
+
+`demo/scripts/check-plugin-mutations.sh` は、`plugins/typescript/mutations/` の各パッチをコードの写しに適用し、適合テストが誤りを検出することを確認します。各パッチは、プラグインか `code-storage.ts` の変換に誤りを加えます。
+
 ### 検査
 
 以下のコマンドは、リポジトリのルートディレクトリで実行してください。検査には、Lyren もデータベースも不要です。
@@ -307,6 +354,14 @@ TypeScript の契約には、Kani に相当する検査はありません。Type
 pnpm install --frozen-lockfile
 pnpm typecheck
 sh scripts/check-plugins-typescript.sh
+```
+
+Durable Object のプラグインの検証と変異の検査を実行するには、`demo/` で次のコマンドを実行してください。必要なものは Node.js 24 以降、pnpm、`git` です。`pnpm verify:plugin` に Lyren は不要です。検証も実行する `pnpm build` には Lyren が必要です。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify:plugin
+sh scripts/check-plugin-mutations.sh
 ```
 
 ### TypeScript の契約の制限
@@ -319,6 +374,14 @@ TypeScript の契約には、次の制限があります。
 - 適合テストは、操作の途中でプロセスやデータベースが停止した場合を試験しません。
 - テストは、悪意のあるプラグインを検出しません。
 - Lyren のモデルと TypeScript の契約の対応を確認する検査はありません。
+- 実行記録が示すのは、手元か CI の workerd で実行した適合テストの結果です。Cloudflare の本番の workerd のバージョンは確認できません。
+- デモがソースのハッシュを照合するのは、wrangler が Worker をバンドルする前だけです。実行時の `Verified.of` が確認するのは、実行記録の有無と内容のうち構成・プラグイン名・項目だけです。`Verified.of` はソースのハッシュを照合しません。
+- 実行記録には署名がありません。検査は、偽造した実行記録を検出しません。
+- `Verified.of` は、プラグインを名前だけで識別します。同じ名前の別のプラグインは区別できません。
+- 適合テストが workerd で開く接続は、すべて同じ Durable Object の中にあります。そのため適合テストは、再起動の後に認可コードとトークンを読み直しません。デモの workerd のテストは、再起動の後もセッションが残ることを確認します。再起動の後に認可コードとトークンを読み直すテストはありません。
+- `demo/worker/app/provider/authorization-code.ts` は、発行と交換の判定を保存の契約に渡します。このファイルはハッシュの対象外です。この判定はデモのテストが試験します。
+- トランザクション全体の rollback は、呼び出し側の責任です。適合テストは各操作を別々のトランザクションで実行し、複数の操作をまとめたトランザクションを試験しません。
+- 変異の検査は、適合テストを workerd ではなく `node:sqlite` で実行します。workerd でも実行する変異は `revoke-does-nothing` だけです。
 
 ## 制限事項
 
