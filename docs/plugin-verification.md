@@ -185,18 +185,41 @@ The provider accepts a plugin only with a verification record for the current so
 - every version, value of `code_challenge` and client kind, read back through a second connection
 - codes, clients and tokens with NUL, with non-ASCII text and with 5000 bytes
 
+### Supported configurations
+
+`plugins/rust/contract/src/scope.rs` defines the configurations in which a record is valid. The record tool first checks the configuration. If one of the following conditions does not hold, the tool writes no record and reports that condition:
+
+- The target is `x86_64-unknown-linux-gnu`. The CI of this repository runs the checks only on this target.
+- The plugin is a member of the workspace `plugins/rust/` in the same copy of the repository as the verification script. The plugin and the contract therefore share one `Cargo.lock`.
+- The plugin links the contract in `plugins/rust/contract/` of that copy, and no other package with the name `saniwa-lyren-plugin`.
+- Every other package comes from crates.io or from a local directory. Git repositories and other registries are not supported.
+- No two local packages have the same name.
+- The directories of the local packages contain only regular files and directories. Symbolic links are not supported.
+
+The library of the plugin must keep the default name, which Cargo derives from the package name. The storage must use a codec that `verify_codec!` names, and the macro must be called in the library of the plugin. The macro connects the codec type with the full module path of its Kani harness. A codec with the same name in another module does not compile as the codec of a storage.
+
+A build outside these configurations still succeeds, so that the development feature works there. In such a build, `verified` returns an error with the reason. `verified` also returns an error if the target of the build is not the target in the record.
+
+### Inputs of the record
+
 The digest in the record covers the following inputs:
 
-- the sources of the plugin and of every local package that the build of the plugin uses, as `cargo tree` reports them
+- every file of the plugin and of every local package in its dependencies. The list of packages includes the dependencies of every target and every feature of the plugin. Hidden files are included
 - the `Cargo.toml` of the workspace of each of these packages
 - `Cargo.lock` of the workspace of the plugin
 - `rust-toolchain.toml`
 
-A record applies only to builds in the workspace of the plugin. For the PostgreSQL plugin, the workspace is `plugins/rust/`. A build from another workspace can resolve other dependency versions than the verified `Cargo.lock`, and the check does not see them.
+The digest excludes only `.git`, `target`, `verification.record` and `.verification.record` directly under the directory of a package.
+
+The build script of the plugin calculates the digest again with `cargo tree`. Cargo needs the packages of every target for this command. Run `cargo fetch --locked` before an offline build.
+
+### PostgreSQL plugin
 
 The PostgreSQL plugin stores each identifier as bytes. The key of a row is the SHA-256 hash of the identifier, and every lookup also compares the identifier itself. `create_tables` takes an advisory lock, so several processes can call it at the same time.
 
-If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin does not run the operation again. The next operation opens a new connection.
+If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin does not run the operation again. The next operation opens a new connection. If the plugin cannot open the new connection, the operation did not run, and the plugin returns the error of the connection.
+
+### Checks of the PostgreSQL plugin
 
 `scripts/check-plugins-rust.sh` runs the verification of the PostgreSQL plugin. The script also applies each patch in `plugins/rust/mutations/` and confirms that the checks detect the violation. The script needs Cargo, Clippy, `cargo-kani` and `git`. The script also needs a PostgreSQL server in `SANIWA_LYREN_POSTGRES` or Docker:
 
@@ -204,9 +227,14 @@ If the PostgreSQL plugin loses its connection, the operation returns `Connection
 sh scripts/check-plugins-rust.sh
 ```
 
+### Limitations of the Rust contract
+
 The Rust contract has the following limitations:
 
 - The checks find mistakes. The checks do not stop a malicious plugin or a forged record.
+- A record applies only to builds in the workspace `plugins/rust/`. A build from another workspace can resolve other dependency versions than the verified `Cargo.lock`, and the check does not see them.
+- The check does not see files that a build reads outside the directories of the local packages, or files under the excluded names.
+- The check does not see a copy of the contract under another package name.
 - The concurrent tests do not cover every order of operations.
 - Kani checks client identifiers of up to four bytes.
 - The digest does not cover `.cargo/config.toml`, environment variables such as `RUSTFLAGS` or the Cargo features that a build enables.
