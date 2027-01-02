@@ -12,7 +12,7 @@
 - モデルは、`redirect_uri` を含まない認可リクエストを扱いません。
 - モデルは、リフレッシュトークンを扱いません。
 - 規則は、コードの有効期限をホストから受け取ります。有効期間の長さは制限しません。
-- 規則は、`redirect_uri`・`code_challenge`・`code_challenge_method` の値を記録しません。ホストは、これらの値をコードとともに保存する必要があります。
+- 規則は、`redirect_uri`・`code_challenge`・`code_challenge_method`・`nonce` の値を記録しません。認可リクエストが OpenID Connect のリクエストだったかどうかも記録しません。ホストは、これらの値と事実をコードとともに保存する必要があります。
 
 ## ホストが渡す値
 

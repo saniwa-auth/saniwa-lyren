@@ -12,7 +12,7 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle an authorization request without `redirect_uri`.
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
-- The rules do not record the values of `redirect_uri`, `code_challenge` and `code_challenge_method`. The host must store these values with the code.
+- The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
 
 ## Values supplied by the host
 
