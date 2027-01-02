@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, the claims of ID Tokens, sessions, sign-in, consent and sign-out. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, the claims of ID Tokens, sessions, sign-in, consent, sign-out and the limit on sign-in attempts. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -21,10 +21,11 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
 - [`spec/departure.lyr`](../spec/departure.lyr): the function `choose_departure` for the [destination after sign-out](#destination-after-sign-out)
 - [`spec/logout.lyr`](../spec/logout.lyr): the function `logout_rule` for [sign-out](#sign-out)
+- [`spec/attempts.lyr`](../spec/attempts.lyr): the function `attempt_rule` for the [limit on sign-in attempts](#limit-on-sign-in-attempts), which has its own state
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client`, `judge_uri` and `judge_post_logout_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
-The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr` and `spec/logout.lyr`. The libraries do not make these rules public.
+The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr`, `spec/logout.lyr` and `spec/attempts.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 
@@ -534,6 +535,94 @@ A browser may send an answer again before the confirmation expires:
 - After a confirmation, a second confirmation gets `logout_complete` with the same destination if it has no valid session. With a valid session it gets `stale_logout`.
 - After a cancellation, a second cancellation gets `cancel_page` with a valid session and `logout_complete` with `stays` without one.
 - An answer with the opposite decision gets `stale_logout`.
+
+## Limit on sign-in attempts
+
+[`spec/attempts.lyr`](../spec/attempts.lyr) limits the number of sign-in attempts whose password the host checks. The rules count attempts separately for a source and for a pair of a source and a user. The host reserves an attempt before it checks the password, so attempts that arrive at the same time stay within the limits. When the password is correct, the host reports it and the rules clear the count of the pair.
+
+The function `attempt_rule` takes the state of `rule`, an `attempt_state`, the limits and a command. It reads only the current time from the state of `rule`. It returns a verdict with a reply and the changes to the records, and `apply_attempt` applies the verdict to the `attempt_state`. [`login_rule`](#sign-in-and-consent) does not call `attempt_rule`, so the host calls both.
+
+### State
+
+The type `attempt_state` has two tables, `sources` and `pairs`. The rules keep two tables, so a source and a pair with the same number stay apart. The first state is `initial_attempts`, in which both tables are empty.
+
+A record holds these values:
+
+- `made`: the number of attempts that the rules count
+- `until`: the end of the window
+- `round`: a number that increases when a correct password clears the record
+
+The limits are arguments of `attempt_rule`. The rules fix none of these values:
+
+- `window`: the length of a window, in the unit of the clock
+- `source_limit`: the limit for a source
+- `pair_limit`: the limit for a pair
+
+### Windows
+
+A window starts when the rules admit an attempt and one of these conditions holds:
+
+- The table has no record for the number.
+- The window of the record has ended.
+- The record counts no attempt.
+
+The end of the new window is the current time plus `window`. The new record keeps the round of the previous record, and the round of a first record is 0. A window has ended when the current time is equal to or later than its end. A later attempt in a running window does not move the end.
+
+### Commands
+
+`attempt_rule` has three commands:
+
+- `reserve_attempt`: reserves an attempt for a source and a pair
+- `clear_failures`: reports a correct password for a pair
+- `return_attempt`: returns a reserved attempt with the pair, the end of the window and the round
+
+It returns these replies:
+
+- `attempt_admitted`: the rules count the attempt
+- `attempt_limited`: a limit is reached. The reply holds the end of a window
+- `failures_cleared`: the rules cleared the count of the pair
+- `attempt_returned`: the rules took one attempt off the count of the pair
+- `nothing_returned`: the rules returned no attempt
+
+### Reservation
+
+For `reserve_attempt`, the rules decide in this order:
+
+1. If the count of the source has reached `source_limit`, the reply is `attempt_limited` with the end of the window of the source.
+2. If the count of the pair has reached `pair_limit`, the reply is `attempt_limited` with the end of the window of the pair.
+3. Otherwise the reply is `attempt_admitted`, and the rules add 1 to the count of the source and to the count of the pair.
+
+A refused reservation changes nothing. If both counts have reached their limits, the reply holds the end of the window of the source. The rules can therefore still refuse a reservation at that time because of the pair. With a limit of 0, the rules refuse every reservation, even after the time in the reply.
+
+### Correct password
+
+For `clear_failures`, the rules set the count of the pair to 0, keep the end of the window and add 1 to the round. The count of the source does not change. The pair now counts no attempt, so the next admitted reservation of the pair starts a new window. If the pair has no record, the rules store a record with a count of 0, the current time as the end and a round of 0.
+
+### Return of an attempt
+
+For `return_attempt`, the rules subtract 1 from the count of the pair only if all of the following are true:
+
+- The pair has a record.
+- The window of the record has not ended.
+- The end in the command equals the end of the record.
+- The round in the command equals the round of the record.
+- The record counts at least one attempt.
+
+The reply is then `attempt_returned`. Every other case gets `nothing_returned` and changes nothing. A return never changes the count of a source.
+
+The round exists so that the return of a reservation made before a correct password does not lower the count of later attempts. A reservation, a correct password and the next reservation can happen at the same clock time. The new window then has the same end as the previous one, so the end alone cannot separate the two reservations.
+
+### Responsibilities of the host for sign-in attempts
+
+- The host decides how it identifies the source and the user of a request. The host must give one source the same number every time, and different sources different numbers. The same applies to pairs.
+- The host must reserve an attempt before it checks the password, and must check the password only after `attempt_admitted`.
+- The host must read the `attempt_state`, call `attempt_rule` and store the result of `apply_attempt` in one transaction.
+- The host must keep the `until` and `round` of the pair record in `from_pair` of an admitted reservation. It passes these values to `return_attempt`.
+- The host must return only an attempt whose password it did not check, and must return each attempt at most once.
+- The host must send `clear_failures` only after a correct password.
+- The host must not delete a record before its window ends.
+- The host must pass a `window` of at least 1. With a `window` of 0, a window ends as soon as it starts, so the counts do not limit attempts.
+- The host chooses the response for `attempt_limited`.
 
 ## Client registration
 

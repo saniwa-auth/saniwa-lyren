@@ -30,13 +30,16 @@ let env.ids.(
 let env.ir.(
   argument_read, bound_read, branch, constant, constant_declared, constructed, constructor,
   declaration, empty_table, expression, field_read, function_declared, function_definition,
-  number_type, record_made, record_type, sum_type, table, table_read, table_type, time_literal,
-  value_type,
+  number_next, number_type, record_made, record_type, successor, sum_type, table, table_read,
+  table_type, time_literal, value_type, zero_number,
 )
 let env.model.(
   constructor_in, copy_type, describe, model, record_of, same_type, sum_of, table_of,
 )
-let env.representation.(duration_meaning, identified, operation, same_kind_match, time_meaning)
+let env.representation.(
+  count_meaning, duration_meaning, identified, meaning, operation, round_meaning, same_kind_match,
+  time_meaning,
+)
 let env.restore.(restore, restorer)
 let env.walk.(copy_meaning)
 let env.lower_base.(
@@ -341,19 +344,35 @@ let {pub} refused_number : ref entry -> str -> codegen_error / alloc, fail oom :
     at_node found (string.view message)
   )
 
+let lowered_zero : ref entry -> ref natural -> meaning -> str -> progress ->
+    (expression, value_type, progress) / alloc, fail oom, fail codegen_error :=
+  | found value kind use made -> match decide_bool (natural_value value = 0) with
+    | true  -> (zero_number (copy_meaning (ref kind)), number_type kind, made)
+    | false -> (
+      let message := "only 0 can be written as a ${use}";
+      fail (at_node found (string.view message))
+    )
+
+let lower_typed_number : ref entry -> ref natural -> ref value_type -> progress ->
+    (expression, value_type, progress) / alloc, fail oom, fail codegen_error :=
+  | found value (number_type time_meaning) made -> (
+    let number := natural_value value;
+    (time_literal (time_value_of (number + 0)), number_type time_meaning, made)
+  )
+  | found value (number_type count_meaning) made ->
+    lowered_zero found value count_meaning "count" made
+  | found value (number_type round_meaning) made ->
+    lowered_zero found value round_meaning "round" made
+  | found _ wanted _ -> (
+    let use := describe wanted;
+    fail (refused_number found (string.view use))
+  )
+
 let {pub} lower_number : ref entry -> ref natural -> ref (option value_type) -> progress ->
     (expression, value_type, progress) / alloc, fail oom, fail codegen_error :=
   | found value expected made -> match expected with
-    | none -> fail (refused_number found "an unknown type")
-    | some wanted -> match is_time wanted with
-      | false -> (
-        let use := describe wanted;
-        fail (refused_number found (string.view use))
-      )
-      | true -> (
-        let number := natural_value value;
-        (time_literal (time_value_of (number + 0)), number_type time_meaning, made)
-      )
+    | none        -> fail (refused_number found "an unknown type")
+    | some wanted -> lower_typed_number found value wanted made
 
 let {pub} is_number : ref node_id -> ref export_file -> bool / alloc, fail oom, fail codegen_error :=
   | id file -> (
@@ -519,6 +538,7 @@ let {pub} require_identifier : ref function_name -> ref value_type ->
     () / alloc, fail oom, fail codegen_error :=
   | name type -> match ref type with
     | (number_type (identified _)) -> ()
+    | (number_type round_meaning)  -> ()
     | _ -> (
       let use := describe type;
       let cause := codegen_error_of "only identifiers can be matched, not \"${use}\"";
@@ -662,13 +682,14 @@ let {pub} require_one : ref entry -> ref node_id -> ref export_file ->
     | true  -> ()
     | false -> fail (at_node found "only adding 1 to a time is supported")
 
-let {pub} require_time : ref entry -> ref value_type -> () / alloc, fail oom, fail codegen_error :=
-  | found type -> (
-    let wanted := number_type time_meaning;
-    match same_type type (ref wanted) with
-      | true  -> ()
-      | false -> fail (refused_successor found type)
-  )
+let {pub} stepped_value : ref entry -> ref value_type -> expression ->
+    (expression, value_type) / alloc, fail oom, fail codegen_error :=
+  | _ (number_type time_meaning) subject -> (successor subject, number_type time_meaning)
+  | _ (number_type count_meaning) subject ->
+    (number_next (count_meaning, subject), number_type count_meaning)
+  | _ (number_type round_meaning) subject ->
+    (number_next (round_meaning, subject), number_type round_meaning)
+  | found type _ -> fail (refused_successor found type)
 
 let {pub} is_duration : ref value_type -> bool :=
   | (number_type duration_meaning) -> true

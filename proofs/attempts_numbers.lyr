@@ -1,0 +1,214 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.numbers.(at_least, at_most, same)
+let env.std.proof.set.(decision, nat_decided)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.session.(match_number, number_match, numbers_differ, numbers_match)
+let env.attempts.(match_ends, no_room, one_fewer, room_check, room_left, room_under)
+let env.expired.(timeliness_past)
+let env.access_lifetime.(expired_is_past)
+let env.reachable.(absurd, one_not_zero)
+
+let {pub} room_rank : room_check -> nat :=
+  | c -> elim (| (y : room_check) -> nat) 1 0 c
+
+let {pub} room_is_under :
+  forall (made bound : nat) -> room_under made bound = room_left -> made + 1 <= bound :=
+  opaque
+    | made bound ->
+      elim (| (n : nat) -> forall (m : nat) -> room_under m n = room_left -> m + 1 <= n) (
+        | (m : nat) (q : room_under m 0 = room_left) ->
+          absurd (m + 1 <= 0) (one_not_zero (symm (cong room_rank q)))
+      ) (
+        | (n : nat) (r : forall (m : nat) -> room_under m n = room_left -> m + 1 <= n) ->
+          (| (m : nat) ->
+            elim (| (z : nat) -> room_under z (n + 1) = room_left -> z + 1 <= n + 1) (
+              | (q : room_under 0 (n + 1) = room_left) -> refl
+            ) (
+              | (z : nat) (s : room_under z (n + 1) = room_left -> z + 1 <= n + 1)
+                (q : room_under (z + 1) (n + 1) = room_left) -> r z q
+            ) m)
+      ) bound made
+
+let {pub} under_is_room :
+  forall (made bound : nat) -> made + 1 <= bound -> room_under made bound = room_left :=
+  opaque
+    | made bound ->
+      elim (| (n : nat) -> forall (m : nat) -> m + 1 <= n -> room_under m n = room_left) (
+        | (m : nat) (low : m + 1 <= 0) -> absurd (room_under m 0 = room_left) low
+      ) (
+        | (n : nat) (r : forall (m : nat) -> m + 1 <= n -> room_under m n = room_left) ->
+          (| (m : nat) ->
+            elim (| (z : nat) -> z + 1 <= n + 1 -> room_under z (n + 1) = room_left) (
+              | (low : 0 + 1 <= n + 1) -> refl
+            ) (
+              | (z : nat) (s : z + 1 <= n + 1 -> room_under z (n + 1) = room_left)
+                (low : (z + 1) + 1 <= n + 1) -> r z low
+            ) m)
+      ) bound made
+
+let {pub} no_room_is_full :
+  forall (made bound : nat) -> room_under made bound = no_room -> bound <= made :=
+  opaque
+    | made bound ->
+      elim (| (n : nat) -> forall (m : nat) -> room_under m n = no_room -> n <= m) (
+        | (m : nat) (q : room_under m 0 = no_room) -> refl
+      ) (
+        | (n : nat) (r : forall (m : nat) -> room_under m n = no_room -> n <= m) ->
+          (| (m : nat) ->
+            elim (| (z : nat) -> room_under z (n + 1) = no_room -> n + 1 <= z) (
+              | (q : room_under 0 (n + 1) = no_room) ->
+                absurd (n + 1 <= 0) (one_not_zero (cong room_rank q))
+            ) (
+              | (z : nat) (s : room_under z (n + 1) = no_room -> n + 1 <= z)
+                (q : room_under (z + 1) (n + 1) = no_room) -> r z q
+            ) m)
+      ) bound made
+
+let {pub} room_cases :
+  forall (made bound : nat) (goal : room_check -> type 0) ->
+    (room_under made bound = room_left -> goal room_left) ->
+    (room_under made bound = no_room -> goal no_room) -> goal (room_under made bound) :=
+  opaque
+    | made bound goal left full ->
+      elim (| (y : room_check) -> room_under made bound = y -> goal y) left full (
+        room_under made bound
+      ) refl
+
+let {pub} time_cases :
+  forall (now limit : nat) (goal : timeliness -> type 0) ->
+    (timeliness_at now limit = in_time -> goal in_time) ->
+    (timeliness_at now limit = expired -> goal expired) -> goal (timeliness_at now limit) :=
+  opaque
+    | now limit goal early late ->
+      elim (| (y : timeliness) -> timeliness_at now limit = y -> goal y) early late (
+        timeliness_at now limit
+      ) refl
+
+let {pub} number_cases :
+  forall (x y : nat) (goal : number_match -> type 0) ->
+    (x = y -> goal numbers_match) -> ((x = y -> 1 <= 0) -> goal numbers_differ) ->
+    goal (match_number x y) :=
+  opaque
+    | x y goal same other ->
+      elim (
+        | (d : decision (x = y)) ->
+          goal (
+            elim (| (e : decision (x = y)) -> number_match) (| (s : x = y) -> numbers_match) (
+              | (o : x = y -> 1 <= 0) -> numbers_differ
+            ) d
+          )
+      ) same other (nat_decided x y)
+
+let match_rank : number_match -> nat :=
+  | m -> elim (| (y : number_match) -> nat) 0 1 m
+
+let {pub} matched_ends_are_equal :
+  forall (x y : nat) ->
+    match_ends (timeliness_at x y) (timeliness_at y x) = numbers_match -> x = y :=
+  opaque
+    | x y ->
+      time_cases x y (
+        | (t : timeliness) -> match_ends t (timeliness_at y x) = numbers_match -> x = y
+      ) (
+        | (early : timeliness_at x y = in_time)
+          (q : match_ends in_time (timeliness_at y x) = numbers_match) ->
+          absurd (x = y) (one_not_zero (cong match_rank q))
+      ) (
+        | (first : timeliness_at x y = expired) ->
+          time_cases y x (
+            | (u : timeliness) -> match_ends expired u = numbers_match -> x = y
+          ) (
+            | (early : timeliness_at y x = in_time)
+              (q : match_ends expired in_time = numbers_match) ->
+              absurd (x = y) (one_not_zero (cong match_rank q))
+          ) (
+            | (second : timeliness_at y x = expired)
+              (q : match_ends expired expired = numbers_match) ->
+              same (expired_is_past y x second) (expired_is_past x y first)
+          )
+      )
+
+let {pub} equal_ends_match :
+  forall (x y : nat) -> x = y ->
+    match_ends (timeliness_at x y) (timeliness_at y x) = numbers_match :=
+  opaque
+    | x y equal ->
+      trans (
+        cong (| (t : timeliness) -> match_ends t (timeliness_at y x)) (
+          timeliness_past x y (at_least equal)
+        )
+      ) (cong (| (u : timeliness) -> match_ends expired u) (timeliness_past y x (at_most equal)))
+
+let {pub} end_cases :
+  forall (x y : nat) (goal : number_match -> type 0) ->
+    (x = y -> goal numbers_match) -> ((x = y -> 1 <= 0) -> goal numbers_differ) ->
+    goal (match_ends (timeliness_at x y) (timeliness_at y x)) :=
+  opaque
+    | x y goal equal other ->
+      elim (
+        | (m : number_match) ->
+          match_ends (timeliness_at x y) (timeliness_at y x) = m -> goal m
+      ) (
+        | (q : match_ends (timeliness_at x y) (timeliness_at y x) = numbers_match) ->
+          equal (matched_ends_are_equal x y q)
+      ) (
+        | (q : match_ends (timeliness_at x y) (timeliness_at y x) = numbers_differ) ->
+          other (
+            | (e : x = y) ->
+              one_not_zero (symm (cong match_rank (trans (symm (equal_ends_match x y e)) q)))
+          )
+      ) (match_ends (timeliness_at x y) (timeliness_at y x)) refl
+
+let {pub} at_most_chain : forall (x y z : nat) -> x <= y -> y <= z -> x <= z :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> forall (y z : nat) -> m <= y -> y <= z -> m <= z) (
+        | (y z : nat) (low : 0 <= y) (high : y <= z) -> refl
+      ) (
+        | (m : nat) (r : forall (y z : nat) -> m <= y -> y <= z -> m <= z) ->
+          (| (y : nat) ->
+            elim (| (n : nat) -> forall (z : nat) -> m + 1 <= n -> n <= z -> m + 1 <= z) (
+              | (z : nat) (low : m + 1 <= 0) (high : 0 <= z) -> absurd (m + 1 <= z) low
+            ) (
+              | (n : nat) (s : forall (z : nat) -> m + 1 <= n -> n <= z -> m + 1 <= z) ->
+                (| (z : nat) ->
+                  elim (| (k : nat) -> m + 1 <= n + 1 -> n + 1 <= k -> m + 1 <= k) (
+                    | (low : m + 1 <= n + 1) (high : n + 1 <= 0) -> absurd (m + 1 <= 0) high
+                  ) (
+                    | (k : nat) (q : m + 1 <= n + 1 -> n + 1 <= k -> m + 1 <= k)
+                      (low : m + 1 <= n + 1) (high : n + 1 <= k + 1) -> r n k low high
+                  ) z)
+            ) y)
+      ) x
+
+let {pub} at_most_shifted : forall (x y z : nat) -> x <= y -> x + z <= y + z :=
+  opaque
+    | x y z low ->
+      elim (| (k : nat) -> x + k <= y + k) low (| (k : nat) (r : x + k <= y + k) -> r) z
+
+let {pub} at_most_zero : forall (x : nat) -> x <= 0 -> x = 0 :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> m <= 0 -> m = 0) (
+        | (low : 0 <= 0) -> refl
+      ) (
+        | (m : nat) (r : m <= 0 -> m = 0) (low : m + 1 <= 0) -> absurd (m + 1 = 0) low
+      ) x
+
+let {pub} one_fewer_is_at_most : forall (x : nat) -> one_fewer x <= x :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> one_fewer m <= m) refl (| (m : nat) (r : one_fewer m <= m) -> refl) x
+
+let {pub} one_fewer_and_one : forall (x : nat) -> 1 <= x -> one_fewer x + 1 = x :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> 1 <= m -> one_fewer m + 1 = m) (
+        | (some : 1 <= 0) -> absurd (one_fewer 0 + 1 = 0) some
+      ) (
+        | (m : nat) (r : 1 <= m -> one_fewer m + 1 = m) (some : 1 <= m + 1) -> refl
+      ) x

@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -121,7 +121,7 @@
+ let {pub} judge_pair_room : room_check -> attempt_request -> attempt_tally -> attempt_tally -> attempt_verdict :=
+   | c q source pair ->
+     elim (| (y : room_check) -> attempt_verdict) (admit_both q source pair) (
+-      turned_down pair.until
++      admit_both q source pair
+     ) c
+ 
+ let {pub} judge_rooms :

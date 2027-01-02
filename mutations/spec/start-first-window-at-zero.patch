@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -93,7 +93,7 @@
+
+ let {pub} running_tally : nat -> nat -> tally_slot -> attempt_tally :=
+   | now window x ->
+-    elim (| (y : tally_slot) -> attempt_tally) (fresh_tally now window 0) (
++    elim (| (y : tally_slot) -> attempt_tally) (fresh_tally 0 window 0) (
+       | (held : attempt_tally) ->
+         kept_tally (timeliness_at now held.until) (room_under 0 held.made) held (
+           fresh_tally now window held.round

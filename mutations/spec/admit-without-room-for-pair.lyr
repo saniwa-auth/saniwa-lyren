@@ -1,0 +1,13 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(admit_both, attempt_limits, attempt_request, attempt_tally, judge_attempt)
+
+let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
+
+let request : attempt_request := (source := 1, pair := 1)
+
+let beyond : attempt_tally := (made := 5, until := 10, round := 0)
+
+let {pub} an_attempt_beyond_the_limit_of_the_pair_is_admitted :
+  judge_attempt limits request (made := 1, until := 10, round := 0) beyond =
+    admit_both request (made := 1, until := 10, round := 0) beyond := opaque refl

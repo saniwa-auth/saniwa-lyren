@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(time: saniwa_oauth.Time, limit: saniwa_oauth.Count) -> str {
+    "${saniwa_oauth.room_under(time, limit)}"
+}

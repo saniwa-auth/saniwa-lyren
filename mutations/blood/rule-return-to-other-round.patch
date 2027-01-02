@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2414,7 +2414,7 @@
+                 timeliness_at(attempt_tally.until, attempt_return.until),
+                 timeliness_at(attempt_return.until, attempt_tally.until),
+             ),
+-            match_number(attempt_tally.round, attempt_return.round),
++            NumberMatch.NumbersMatch,
+             room_under(Count.new(0), attempt_tally.made),
+             attempt_return.pair,
+             attempt_tally,

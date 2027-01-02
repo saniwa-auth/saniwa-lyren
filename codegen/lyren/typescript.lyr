@@ -26,12 +26,14 @@ let env.ir.(
   record_declared, record_definition, record_field, record_made, record_type, successor,
   sum_declared, sum_definition, sum_type, table, table_read, table_type, time_after, time_literal,
   value_type,
+  number_next, zero_number,
 )
 let env.model.(constructor_in, model, model_of, record_of, sum_of, sum_of_constructor, table_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match, login_id,
   logout_id, meaning, nonce_value, same_kind_match, session_id, table_update, time_before, time_meaning,
   token_id, user_id,
+  attempt_pair, attempt_source, count_below, count_meaning, count_previous, round_meaning,
 )
 let env.walk.(
   copy_meaning, has_meaning, is_enumeration, number_repeated, pascal_name, some_expression,
@@ -89,6 +91,10 @@ let meaning_type : ref meaning -> str :=
   | (identified browser_id)         -> "BrowserId"
   | time_meaning                    -> "Time"
   | duration_meaning                -> "Duration"
+  | (identified attempt_source)     -> "AttemptSource"
+  | (identified attempt_pair)       -> "AttemptPair"
+  | count_meaning                   -> "Count"
+  | round_meaning                   -> "Round"
 
 let meaning_create : ref meaning -> str :=
   | (identified authorization_code) -> "authorizationCode"
@@ -102,6 +108,10 @@ let meaning_create : ref meaning -> str :=
   | (identified browser_id)         -> "browserId"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"
+  | (identified attempt_source)     -> "attemptSource"
+  | (identified attempt_pair)       -> "attemptPair"
+  | count_meaning                   -> "count"
+  | round_meaning                   -> "round"
 
 let meaning_variable : ref meaning -> str :=
   | (identified authorization_code) -> "code"
@@ -115,21 +125,31 @@ let meaning_variable : ref meaning -> str :=
   | (identified browser_id)         -> "browser"
   | time_meaning                    -> "currentTime"
   | duration_meaning                -> "duration"
+  | (identified attempt_source)     -> "source"
+  | (identified attempt_pair)       -> "pair"
+  | count_meaning                   -> "currentCount"
+  | round_meaning                   -> "currentRound"
 
 let meaning_base : ref meaning -> str :=
   | (identified _)   -> "string"
   | time_meaning     -> "number"
   | duration_meaning -> "number"
+  | count_meaning    -> "number"
+  | round_meaning    -> "number"
 
 let meaning_test : ref meaning -> str :=
   | (identified _)   -> "value !== \"\""
   | time_meaning     -> "Number.isSafeInteger(value) && value >= 0"
   | duration_meaning -> "Number.isSafeInteger(value) && value >= 0"
+  | count_meaning    -> "Number.isSafeInteger(value) && value >= 0"
+  | round_meaning    -> "Number.isSafeInteger(value) && value >= 0"
 
 let every_meaning : () -> list meaning / alloc, fail oom :=
   | () -> (
-    let numbers := cons (time_meaning, cons (duration_meaning, nil));
-    let browsers := cons (identified logout_id, cons (identified browser_id, numbers));
+    let tallies := cons (count_meaning, cons (round_meaning, nil));
+    let numbers := cons (time_meaning, cons (duration_meaning, tallies));
+    let attempts := cons (identified attempt_source, cons (identified attempt_pair, numbers));
+    let browsers := cons (identified logout_id, cons (identified browser_id, attempts));
     let people := cons (identified user_id, cons (identified login_id, browsers));
     let sessions := cons (identified nonce_value, cons (identified session_id, people));
     let later_identifiers := cons (identified token_id, sessions);
@@ -201,6 +221,7 @@ let matches_twice : ref expression -> ref (list string) -> bool / alloc, diverge
   | (applied (_, _, argument)) seen -> matches_twice argument seen
   | (successor argument) seen       -> matches_twice argument seen
   | (time_after (start, duration)) seen -> matches_twice start seen || matches_twice duration seen
+  | (number_next (_, argument)) seen -> matches_twice argument seen
   | (called (_, arguments, _)) seen -> any_twice arguments seen
   | (record_made (_, fields)) seen  -> any_twice fields seen
   | (field_read (target, _, _)) seen -> matches_twice target seen
@@ -326,8 +347,26 @@ let value_source : ref expression -> ref model -> ref scope -> str -> ref sink -
   )
   | (time_after (start, duration)) types held indent out made ->
     time_sum_source start duration types held indent out made
+  | (zero_number kind) _ _ _ _ made -> (zero_call kind, made)
+  | (number_next (kind, argument)) types held indent out made ->
+    next_call kind argument types held indent out made
   | (matched (target, type, result, branches)) types held indent out made ->
     match_value_source target type result branches types held indent out made
+
+let zero_call : ref meaning -> string / alloc, fail oom :=
+  | kind -> (
+    let type := meaning_type kind;
+    "require${type}(0)"
+  )
+
+let next_call : ref meaning -> ref expression -> ref model -> ref scope -> str -> ref sink ->
+    flow -> (string, flow) / alloc, diverge, fail oom, fail codegen_error :=
+  | kind argument types held indent out made -> (
+    let type := meaning_type kind;
+    let deeper := "${indent}  ";
+    match value_source argument types held (string.view deeper) out made with
+      | (inner, next) -> ("next${type}(${inner})", next)
+  )
 
 let time_sum_source : ref expression -> ref expression -> ref model -> ref scope -> str -> ref sink ->
     flow -> (string, flow) / alloc, diverge, fail oom, fail codegen_error :=
@@ -868,6 +907,7 @@ let identifier_types : list string -> ref (list meaning) -> list string / alloc,
   | made nil -> list.reverse made
   | made (cons (head, rest)) -> match head with
     | (identified _) -> identifier_types (cons ("${meaning_type head}", made)) rest
+    | round_meaning  -> identifier_types (cons ("${meaning_type head}", made)) rest
     | _              -> identifier_types made rest
 
 let overload_lines : list string -> ref (list string) -> str -> list string / alloc, fail oom :=
@@ -877,16 +917,38 @@ let overload_lines : list string -> ref (list string) -> str -> list string / al
     overload_lines (cons (line, made)) rest result
   )
 
+// A round is a number, so the body behind the overloads has to take both.
+let compared_base : ref (list string) -> str :=
+  | identifiers -> match listed "Round" identifiers with
+    | true  -> "string | number"
+    | false -> "string"
+
 // One overload for each kind rejects two kinds, and a value whose kind is not known.
 let shared_source : str -> ref (list string) -> str -> str -> str ->
     string / alloc, fail oom :=
   | name identifiers result first second -> (
     let head := cons ("export const ${name}: {", nil);
     let declared := overload_lines head identifiers result;
-    let opened := "} = (identifier1: string, identifier2: string): ${result} =>";
+    let base := compared_base identifiers;
+    let opened := "} = (identifier1: ${base}, identifier2: ${base}): ${result} =>";
     let body := "  identifier1 === identifier2 ? ${first} : ${second};";
     let lines := list.reverse (cons (body, cons (opened, declared)));
     text.join "\n" (ref lines)
+  )
+
+let below_source : str -> str -> ref constructor_name -> ref constructor_name ->
+    string / alloc, fail oom :=
+  | name result below otherwise -> (
+    let first := quoted (constructor_view below);
+    let second := quoted (constructor_view otherwise);
+    let head := "export const ${name} = (currentCount: Count, limit: Count): ${result} =>";
+    "${head}\n  currentCount < limit ? ${first} : ${second};"
+  )
+
+let previous_source : str -> string / alloc, fail oom :=
+  | name -> (
+    let head := "export const ${name} = (previous: Count): Count =>";
+    "${head}\n  requireCount(previous === 0 ? 0 : previous - 1);"
   )
 
 let primitive_source : ref primitive -> ref model -> ref (list string) ->
@@ -921,6 +983,9 @@ let primitive_source : ref primitive -> ref model -> ref (list string) ->
         let tail := update_source ();
         "export const ${name} = ${tail}"
       )
+      | (count_below (below, otherwise)) ->
+        below_source (string.view name) (string.view result_type) below otherwise
+      | count_previous -> previous_source (string.view name)
   )
 
 let not_a_sum : ref table -> string / alloc, fail oom, fail codegen_error :=
@@ -999,6 +1064,97 @@ let next_time_source : () -> string / alloc, fail oom :=
 
 let time_after_source : () -> string / alloc, fail oom :=
   | () -> "${"const timeAfter = (start: Time, duration: Duration): Time =>\n  requireTime(start + duration);"}"
+
+let helper := (
+  name : string,
+  source : string,
+)
+
+let require_source : str -> str -> string / alloc, fail oom :=
+  | type kind -> (
+    let head := "const require${type} = (value: number): ${type} => {";
+    let guard := "  if (!is${type}(value)) throw new RangeError(\"not a ${kind}\");";
+    "${head}\n${guard}\n  return value;\n};"
+  )
+
+let next_source : str -> string / alloc, fail oom :=
+  | type ->
+    "const next${type} = (previous: ${type}): ${type} => require${type}(previous + 1);"
+
+let zero_count : ref expression -> bool :=
+  | (zero_number count_meaning) -> true
+  | _                           -> false
+
+let zero_round : ref expression -> bool :=
+  | (zero_number round_meaning) -> true
+  | _                           -> false
+
+let next_count : ref expression -> bool :=
+  | (number_next (count_meaning, _)) -> true
+  | _                                -> false
+
+let next_round : ref expression -> bool :=
+  | (number_next (round_meaning, _)) -> true
+  | _                                -> false
+
+let has_zero_count : ref expression -> bool / diverge :=
+  | body -> some_expression zero_count body
+
+let has_zero_round : ref expression -> bool / diverge :=
+  | body -> some_expression zero_round body
+
+let has_next_count : ref expression -> bool / diverge :=
+  | body -> some_expression next_count body
+
+let has_next_round : ref expression -> bool / diverge :=
+  | body -> some_expression next_round body
+
+let counts_down : ref (list declaration) -> bool :=
+  | nil -> false
+  | (cons (head, rest)) -> match ref head with
+    | (primitive_declared held) -> (
+      match ref held.operation with
+        | count_previous -> true
+        | _              -> counts_down rest
+    )
+    | _ -> counts_down rest
+
+let added_helper : bool -> str -> string -> list helper -> list helper / alloc, fail oom :=
+  | false _ _ made       -> made
+  | true name source made -> cons (helper (name := "${name}", source := source,), made)
+
+let round_helpers : bool -> bool -> list helper -> list helper / alloc, fail oom :=
+  | requiring stepping made -> (
+    let second := added_helper stepping "nextRound" (next_source "Round") made;
+    added_helper requiring "requireRound" (require_source "Round" "round") second
+  )
+
+let count_helpers : bool -> bool -> list helper -> list helper / alloc, fail oom :=
+  | requiring stepping made -> (
+    let second := added_helper stepping "nextCount" (next_source "Count") made;
+    added_helper requiring "requireCount" (require_source "Count" "count") second
+  )
+
+let tally_helpers : ref (list declaration) -> list helper / alloc, diverge, fail oom :=
+  | declarations -> (
+    let next_rounds := in_any has_next_round declarations;
+    let zero_rounds := in_any has_zero_round declarations;
+    let rounds := round_helpers (next_rounds || zero_rounds) next_rounds nil;
+    let next_counts := in_any has_next_count declarations;
+    let zero_counts := in_any has_zero_count declarations;
+    let lowered := counts_down declarations;
+    count_helpers (next_counts || zero_counts || lowered) next_counts rounds
+  )
+
+let helper_names : list (string, string) -> ref (list helper) ->
+    list (string, string) / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) ->
+    helper_names (cons (("${head.name}", "${head.name}"), made)) rest
+
+let helper_sources : list string -> ref (list helper) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> helper_sources (cons ("${head.source}", made)) rest
 
 let added : bool -> string -> list string -> list string / alloc, fail oom :=
   | false _ made     -> made
@@ -1116,15 +1272,15 @@ let converted_names : list string -> ref (list (string, string)) ->
   | made nil -> made
   | made (cons ((_, converted), rest)) -> converted_names (cons ("${converted}", made)) rest
 
-let checked_values : ref program -> ref (list meaning) -> bool -> bool -> bool ->
+let checked_values : ref program -> ref (list meaning) -> bool -> bool -> bool -> ref (list helper) ->
     list string / alloc, fail oom, fail codegen_error :=
-  | held meanings timed advancing lasting -> (
+  | held meanings timed advancing lasting tallies -> (
     let declared := value_pairs nil (ref held.declarations);
     let created := creation_pairs declared meanings;
     let read := read_pairs created (ref held.tables);
     let required := helper_pair timed "requireTime" read;
     let stepped := helper_pair advancing "nextTime" required;
-    let pairs := list.reverse (helper_pair lasting "timeAfter" stepped);
+    let pairs := list.reverse (helper_names (helper_pair lasting "timeAfter" stepped) tallies);
     let words := reserved ();
     check_names "value" (ref pairs) (ref words);
     converted_names nil (ref pairs)
@@ -1171,12 +1327,12 @@ let value_blocks : list string -> ref (list declaration) -> ref model -> ref (li
     | _ -> value_blocks made rest types taken identifiers
 
 let helper_blocks : list string -> ref (list declaration) -> bool -> bool -> bool ->
-    list string / alloc, diverge, fail oom :=
-  | made declarations timed advancing lasting -> (
+    ref (list helper) -> list string / alloc, diverge, fail oom :=
+  | made declarations timed advancing lasting tallies -> (
     let matching := added (in_any has_match declarations) (unexpected_source ()) made;
     let requiring := added timed (require_time_source ()) matching;
     let stepping := added advancing (next_time_source ()) requiring;
-    added lasting (time_after_source ()) stepping
+    helper_sources (added lasting (time_after_source ()) stepping) tallies
   )
 
 let written : ref program -> str ->
@@ -1190,11 +1346,13 @@ let written : ref program -> str ->
     let advancing := in_any has_successor (ref held.declarations);
     let lasting := in_any has_time_after (ref held.declarations);
     let timed := advancing || lasting || in_any has_time (ref held.declarations);
-    let taken := checked_values held (ref meanings) timed advancing lasting;
+    let tallies := tally_helpers (ref held.declarations);
+    let taken := checked_values held (ref meanings) timed advancing lasting (ref tallies);
     let header := "// Generated from ${source} by codegen/lyren/main_typescript.lyr. Do not edit.";
     let branded := brand_blocks (cons (header, nil)) (ref meanings);
     let typed := type_blocks branded (ref held.declarations) (ref types);
-    let helped := helper_blocks typed (ref held.declarations) timed advancing lasting;
+    let helped :=
+      helper_blocks typed (ref held.declarations) timed advancing lasting (ref tallies);
     let read := read_blocks helped (ref held.tables) (ref types);
     let identifiers := identifier_types nil (ref meanings);
     let made := value_blocks read (ref held.declarations) (ref types) (ref taken)

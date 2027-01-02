@@ -36,7 +36,7 @@ workspace() {
 
 prepare() {
   workspace "$1" observer
-  cp "$out/build/observer.blood" "$1/observer/main.blood"
+  cp "$out/build/observer/"*.blood "$1/observer/"
   cat >"$1/observer/package.blood" <<'BLOOD'
 Package {
     name: "observer"
@@ -69,7 +69,7 @@ case $(run_blood --version) in
   *) fail "blood $BLOOD_VERSION is required" ;;
 esac
 
-write_observer generated/blood/exchange.blood observer.blood
+write_observer generated/blood/exchange.blood
 
 echo "== observe"
 prepare "$out/build/correct"
@@ -108,6 +108,9 @@ BLOOD
       token_as_session | session_as_token | time_as_duration | duration_as_time) code=type_mismatch ;;
       user_as_client | login_as_session | login_as_logout | browser_as_login | mixed_numbers) code=type_mismatch ;;
       nonce_as_code) code=type_mismatch ;;
+      count_as_time | time_as_count | number_as_count | round_as_count) code=type_mismatch ;;
+      source_as_pair | code_as_source) code=type_mismatch ;;
+      matched_counts) code=trait_impl ;;
       matched_times) code=trait_impl ;;
       read_identifier_field | read_time_field) code=sealed_field_read ;;
       built_identifier | forged_namespace) code=privacy_violation ;;

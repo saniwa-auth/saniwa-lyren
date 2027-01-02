@@ -69,7 +69,7 @@ What the host must do: The rules do not handle connections. The host must requir
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not count failed attempts. The host must protect the endpoint, for example by limiting the number of attempts.
+What the host must do: The rules limit the attempts of users to sign in, and not the attempts to authenticate a client. The host must protect the endpoint, for example by limiting the number of attempts.
 
 ### Section 2.3.1, MAY: `credentials_in_body_may_be_supported`
 

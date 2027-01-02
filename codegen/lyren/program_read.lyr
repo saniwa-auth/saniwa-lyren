@@ -23,15 +23,16 @@ let env.ids.(
 let env.ir.(
   applied, argument_read, bound_read, branch, called, constant, constant_declared, constructed,
   constructor, declaration, empty_table, expression, field_read, function_declared,
-  function_definition, matched, number_type, primitive, primitive_declared, program,
+  function_definition, matched, number_next, number_type, primitive, primitive_declared, program,
   record_declared, record_definition, record_field, record_made, record_type, successor,
   sum_declared, sum_definition, sum_type, table, table_read, table_type, time_after, time_literal,
-  value_type,
+  value_type, zero_number,
 )
 let env.representation.(
-  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  identifier_meaning, login_id, logout_id, meaning, nonce_value, operation, same_kind_match, session_id,
-  table_update, time_before, time_meaning, token_id, user_id,
+  attempt_pair, attempt_source, authorization_code, browser_id, client_id, count_below,
+  count_meaning, count_previous, duration_meaning, identified, identifier_match,
+  identifier_meaning, login_id, logout_id, meaning, nonce_value, operation, round_meaning,
+  same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
 )
 let env.program_format.(text_header)
 
@@ -143,6 +144,8 @@ let identifier : mut {r} (vec string) -> identifier_meaning /
       | "login_id"           -> login_id
       | "logout_id"          -> logout_id
       | "browser_id"         -> browser_id
+      | "attempt_source"     -> attempt_source
+      | "attempt_pair"       -> attempt_pair
       | _                    -> fail (unknown "identifier" (string.view found))
   )
 
@@ -161,7 +164,20 @@ let measured : mut {r} (vec string) -> meaning / alloc, fail oom, fail codegen_e
       | "logout_id"          -> identified logout_id
       | "browser_id"         -> identified browser_id
       | "duration"           -> duration_meaning
+      | "attempt_source"     -> identified attempt_source
+      | "attempt_pair"       -> identified attempt_pair
+      | "count"              -> count_meaning
+      | "round"              -> round_meaning
       | _                    -> fail (unknown "meaning" (string.view found))
+  )
+
+let tallied : mut {r} (vec string) -> meaning / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "count" -> count_meaning
+      | "round" -> round_meaning
+      | _       -> fail (unknown "tally" (string.view found))
   )
 
 let table_kind : mut {r} (vec string) -> value_type /
@@ -317,7 +333,17 @@ let read_expression : mut {r} (vec string) -> expression /
       | "time"        -> time_literal (time_value_of (number 9007199254740991 input))
       | "successor"   -> successor (read_expression input)
       | "time_after"  -> read_time_after input
+      | "zero"        -> zero_number (tallied input)
+      | "next"        -> read_next input
       | _             -> fail (unknown "expression" (string.view found))
+  )
+
+let read_next : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let kind := tallied input;
+    let argument := read_expression input;
+    number_next (kind, argument)
   )
 
 let read_time_after : mut {r} (vec string) -> expression /
@@ -373,6 +399,14 @@ let read_time_before : mut {r} (vec string) -> operation /
     time_before (before, otherwise)
   )
 
+let read_count_below : mut {r} (vec string) -> operation /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let below := constructor_name_of (name input);
+    let otherwise := constructor_name_of (name input);
+    count_below (below, otherwise)
+  )
+
 let read_operation : mut {r} (vec string) -> operation /
     alloc, fail oom, fail codegen_error, state r :=
   | input -> (
@@ -382,6 +416,8 @@ let read_operation : mut {r} (vec string) -> operation /
       | "time_before"      -> read_time_before input
       | "same_kind_match"  -> read_same_kind_match input
       | "table_update"     -> table_update
+      | "count_below"      -> read_count_below input
+      | "count_previous"   -> count_previous
       | _                  -> fail (unknown "operation" (string.view found))
   )
 

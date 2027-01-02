@@ -1,0 +1,7 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(running_tally, tally_held)
+
+let {pub} a_later_attempt_moves_the_end :
+  running_tally 3 5 (tally_held (made := 1, until := 5, round := 0)) =
+    (made := 1, until := 8, round := 0) := opaque refl

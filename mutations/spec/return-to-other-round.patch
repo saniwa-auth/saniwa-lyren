@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -194,7 +194,7 @@
+       | (held : attempt_tally) ->
+         return_matching (timeliness_at now held.until) (
+           match_ends (timeliness_at held.until q.until) (timeliness_at q.until held.until)
+-        ) (match_number held.round q.round) (room_under 0 held.made) q.pair held
++        ) numbers_match (room_under 0 held.made) q.pair held
+     ) x
+ 
+ let {pub} attempt_rule : state -> attempt_state -> attempt_limits -> attempt_command -> attempt_verdict :=

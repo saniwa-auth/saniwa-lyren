@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1945,7 +1945,7 @@
+           return unexpected(roomCheck, "RoomCheck");
+       }
+     case "expired":
+-      return attemptTally2;
++      return attemptTally1;
+     default:
+       return unexpected(timeliness, "Timeliness");
+   }

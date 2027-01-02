@@ -14,6 +14,8 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
+[サインインの試行回数の制限](#サインインの試行回数の制限)の規則は、専用の状態 `attempt_state` を持ちます。証明では、受け付けた試行と返却した試行の履歴を送信元ごとと組ごとに記録します。この履歴は [`proofs/attempts_counted.lyr`](../../proofs/attempts_counted.lyr) で定義しており、規則は参照できません。`source_admissions_stay_within_the_limit`・`pair_admissions_stay_within_the_limit`・`source_counts_stay_within_the_limit`・`pair_counts_stay_within_the_limit` は、`initial_attempts` から始まることを前提とします。
+
 モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
@@ -26,6 +28,13 @@
 - ヒント: ログアウトのリクエストの `id_token_hint`
 - 信頼できるヒント: [`id_token_hint` の確認](rules.md#id_token_hint-の確認)に合格したヒント
 - 有効なセッション: 規則が利用者をログイン中と扱うセッション
+- 試行: ホストがパスワードを照合するサインインの試行
+- 送信元: ホストが識別する試行の発信元
+- 組: 送信元と利用者の組み合わせ
+- 予約: 規則が受け付けた試行
+- 期間: 規則が試行を数える時間の範囲。現在の時刻が終わりの時刻に達すると終了する
+- 上限: 数えた回数がこの値に達すると、規則がそれ以上受け付けない値
+- 世代: 正しいパスワードが記録の回数を0に戻すたびに増える番号
 
 ## 定理
 
@@ -306,6 +315,53 @@
 - `code_of_ended_session_is_refused`: 同じリクエストに、`exchange_for_user` は `invalid_grant` を返します。
   - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
 
+### サインインの試行回数の制限
+
+`attempt_rule` は[規則](rules.md#サインインの試行回数の制限)で説明しています。操作の列についての定理では、各手順のコマンドと時刻は任意です。この列の中で記録を変更するのは規則だけです。そのためこれらの定理は、ホストが記録を変更するか削除する場合を対象にしません。
+
+- `source_admissions_stay_within_the_limit`: 1つの期間に規則が受け付ける送信元の試行は、最大 `source_limit` 件です。前提は3つあります。`window` は1以上です。列は `initial_attempts` から始まります。上限と `window` はすべての手順で同じです。
+  - 証明: [`proofs/attempts_admissions.lyr`](../../proofs/attempts_admissions.lyr)
+- `pair_admissions_stay_within_the_limit`: 組の1つの区切りでは、受け付けた数から返却した数を引いた値が `pair_limit` 以下です。区切りは、正しいパスワードが組の回数を0に戻すと終わります。受け付けた試行の期間の終わりが別の時刻になる場合も終わります。次の区切りでは、受け付けた数を数え直します。前提は3つあります。`window` は1以上です。列は `initial_attempts` から始まります。上限と `window` はすべての手順で同じです。
+  - 証明: [`proofs/attempts_admissions.lyr`](../../proofs/attempts_admissions.lyr)
+- `source_counts_stay_within_the_limit` と `pair_counts_stay_within_the_limit`: 送信元の記録の回数は `source_limit` を超えず、組の記録の回数は `pair_limit` を超えません。前提は2つあります。列は `initial_attempts` から始まります。上限と `window` はすべての手順で同じです。
+  - 証明: [`proofs/attempts_history.lyr`](../../proofs/attempts_history.lyr)
+- `a_limit_of_zero_admits_nothing` と `a_pair_limit_of_zero_admits_nothing`: `source_limit` か `pair_limit` が0の場合、規則はどの状態でもどの時刻でも試行を受け付けません。期間が終わった後も同じです。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `an_admission_needs_room_on_both_sides`: 規則が試行を受け付けるのは、送信元と組の回数がどちらも上限未満の場合だけです。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `a_full_source_is_refused_with_its_end` と `a_full_pair_is_refused_with_its_end`: 上限に達した送信元には、その期間の終わりを持つ `attempt_limited` を返します。送信元が上限未満で組が上限に達している場合、応答は組の期間の終わりを持つ `attempt_limited` です。どちらの拒否も何も保存しません。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `a_refusal_changes_nothing`: `attempt_limited` になるコマンドは何も変更しません。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `an_admitted_attempt_writes_both_records`: 受け付けた試行は、送信元の記録と組の記録の両方を保存します。保存する回数は、判定に使った回数に1を足した値です。終わりの時刻と世代は、判定に使った値と同じです。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `a_first_attempt_of_a_source_starts_its_window` と `a_first_attempt_of_a_pair_starts_its_window`: 対象は、記録のない送信元と記録のない組です。受け付けた試行は、回数が1で世代が0の記録を保存します。期間の終わりは、現在の時刻に `window` を足した時刻です。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `an_admission_counts_one_at_the_source` と `an_admission_counts_one_at_the_pair`: 対象は、期間の途中で1件以上を数えている記録です。受け付けた試行は回数に1を足し、終わりの時刻と世代を変えません。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `a_running_window_is_kept`・`an_ended_window_starts_again`・`a_window_with_nothing_counted_starts_again`: これらの定理の対象は、規則が予約の判定に使う記録です。期間の途中で1件以上を数えている記録は、規則がそのまま判定に使います。期間が終わった記録と1件も数えていない記録では、規則は回数が0の新しい期間を判定に使います。新しい期間は世代を引き継ぎます。規則が記録を保存するのは、試行を受け付けた場合だけです。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `a_source_window_never_moves_back`: 記録が1件以上を数えていれば、どのコマンドも送信元の期間の終わりを前の時刻に移しません。
+  - 証明: [`proofs/attempts_windows.lyr`](../../proofs/attempts_windows.lyr)
+- `a_source_limit_lifts_when_its_window_ends` と `a_pair_limit_lifts_when_its_window_ends`: 対象は、1以上の上限に達した記録です。その期間が終わった後は、もう一方の記録がその時点で上限未満であれば規則は試行を受け付けます。定理は、2つの時点で同じ記録を使います。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `other_sources_are_kept` と `other_pairs_are_kept`: コマンドは、試行を予約しない送信元の記録を変更しません。指定しない組の記録も変更しません。
+  - 証明: [`proofs/attempts_properties.lyr`](../../proofs/attempts_properties.lyr)
+- `clearing_keeps_the_sources` と `returning_keeps_the_sources`: `clear_failures` と `return_attempt` は、送信元の記録を変更しません。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `clearing_opens_a_new_round`: 記録がある組の `clear_failures` は `failures_cleared` になります。保存する記録の回数は0で、世代は1を足した値です。終わりの時刻は変わりません。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `clearing_a_pair_without_a_record_stores_an_ended_window`: 記録がない組の `clear_failures` は `failures_cleared` になります。保存する記録は、回数も世代も0です。終わりの時刻は現在の時刻です。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `a_return_in_its_own_window_counts_one_off`: 対象は、期間の途中で1件以上を数えている組の記録です。終わりの時刻と世代が記録と同じ返却は `attempt_returned` になります。保存する回数は1を引いた値です。終わりの時刻と世代は変わりません。
+  - 証明: [`proofs/attempts_returns.lyr`](../../proofs/attempts_returns.lyr)
+- `an_ended_window_takes_nothing_back`・`another_window_takes_nothing_back`・`another_round_takes_nothing_back`・`a_pair_without_a_record_takes_nothing_back`・`an_empty_count_takes_nothing_back`: 次のどれかに当てはまる返却は `nothing_returned` になり、何も保存しません。コマンドの終わりの時刻に達している場合。終わりの時刻か世代が記録と違う場合。組の記録がない場合。記録が1件も数えていない場合。
+  - 証明: [`proofs/attempts_rules.lyr`](../../proofs/attempts_rules.lyr)
+- `rounds_never_fall`: どの操作の列でも、組の記録はなくならず世代は減りません。前提として、上限と `window` はすべての手順で同じです。
+  - 証明: [`proofs/attempts_rounds.lyr`](../../proofs/attempts_rounds.lyr)
+- `nothing_is_returned_after_a_clear` と `a_reservation_from_before_a_clear_is_never_returned`: 組の正しいパスワードを通知した後は、それより前の予約の返却は回数を減らしません。後にどの操作が続いても同じです。1つ目の定理の対象は、通知の時点の記録の世代以下の世代を持つ返却です。2つ目の定理の対象は、組が以前に持っていた記録の終わりの時刻と世代を持つ返却です。どちらの定理も、上限と `window` がすべての手順で同じであることを前提とします。
+  - 証明: [`proofs/attempts_rounds.lyr`](../../proofs/attempts_rounds.lyr)
+
 ### ログインの例
 
 この節の定理は、特定の状態と値に対する `login_rule` と `read_prompt` の結果を示します。一般の性質ではありません。
@@ -355,6 +411,25 @@
   - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
 - `cancel_after_the_confirmation_is_stale` と `confirmation_after_the_cancel_is_stale`: 確認後の取り消しと、取り消し後の確認は `stale_logout` になります。
   - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
+
+### サインインの試行回数の制限の例
+
+この節の定理は、特定の状態と値に対する[サインインの試行の規則](rules.md#サインインの試行回数の制限)の結果を示します。一般の性質ではありません。
+
+- `one_below_the_limit_of_the_pair_is_admitted`・`the_limit_of_the_pair_is_refused`・`the_limit_of_the_source_is_refused_with_its_own_end`: 上限まで残り1件の組は受け付けます。上限に達した組は拒否します。上限に達した送信元は、送信元の期間の終わりを示して拒否します。
+  - 証明: [`proofs/attempts_examples.lyr`](../../proofs/attempts_examples.lyr)
+- `a_limit_of_zero_refuses_the_first_attempt`: `source_limit` が0の場合、規則は最初の試行を拒否します。
+  - 証明: [`proofs/attempts_examples.lyr`](../../proofs/attempts_examples.lyr)
+- `the_first_attempt_starts_the_window`・`a_window_still_runs_one_second_before_its_end`・`a_window_ends_at_its_end`: 記録のない番号は新しい期間になります。期間は終わりの時刻の1単位前にはまだ続いており、終わりの時刻に終了します。
+  - 証明: [`proofs/attempts_examples.lyr`](../../proofs/attempts_examples.lyr)
+- `the_first_attempt_is_counted_on_both_sides` と `a_source_and_a_pair_with_one_number_stay_apart`: 最初に受け付けた試行は、送信元と組の両方で数えます。同じ番号の送信元と組は別の記録を持ちます。
+  - 証明: [`proofs/attempts_rule_examples.lyr`](../../proofs/attempts_rule_examples.lyr)
+- `the_right_password_keeps_the_end_and_opens_a_round` と `a_window_cleared_in_one_second_starts_again`: 正しいパスワードは、期間の終わりを変えずに世代に1を足します。正しいパスワードと同じ時刻の試行は、新しい期間を始めます。この例では、新しい期間の終わりは前の期間の終わりと同じです。
+  - 証明: [`proofs/attempts_clear_examples.lyr`](../../proofs/attempts_clear_examples.lyr)
+- `an_attempt_from_before_the_clear_is_not_returned` と `an_attempt_of_the_new_round_is_returned`: どちらの例でも、コマンドの終わりの時刻は記録の終わりの時刻と同じです。前の世代の試行は返却されません。現在の世代の試行は返却されます。
+  - 証明: [`proofs/attempts_clear_examples.lyr`](../../proofs/attempts_clear_examples.lyr)
+- `a_returned_attempt_is_counted_off`・`an_attempt_is_not_returned_when_its_window_ends`・`nothing_is_returned_from_an_empty_count`: 期間の途中の返却は回数を減らします。期間の終わりの返却と、回数が0の記録への返却は何も返却しません。
+  - 証明: [`proofs/attempts_return_examples.lyr`](../../proofs/attempts_return_examples.lyr)
 
 ### クライアントの登録
 

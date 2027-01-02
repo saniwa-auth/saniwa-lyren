@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(no_tally, running_tally)
+
+let {pub} a_first_window_ignores_the_time :
+  running_tally 3 5 no_tally = (made := 0, until := 5, round := 0) := opaque refl

@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(attempt_limited, turned_down)
+
+let {pub} a_refusal_names_a_later_time :
+  (turned_down 4).reply = attempt_limited 5 := opaque refl

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2086,7 +2086,7 @@
+ export const takenBack = (
+   attemptTally: AttemptTally,
+ ): AttemptTally => {
+-  return { made: oneFewer(attemptTally.made), until: attemptTally.until, round: attemptTally.round };
++  return { made: attemptTally.made, until: attemptTally.until, round: attemptTally.round };
+ };
+ 
+ export const returnOne = (

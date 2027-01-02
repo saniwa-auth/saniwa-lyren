@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2429,7 +2429,7 @@
+ #[must_use]
+ pub fn taken_back(attempt_tally: &AttemptTally) -> AttemptTally {
+     AttemptTally {
+-        made: one_fewer(&attempt_tally.made),
++        made: attempt_tally.made,
+         until: attempt_tally.until,
+         round: attempt_tally.round,
+     }

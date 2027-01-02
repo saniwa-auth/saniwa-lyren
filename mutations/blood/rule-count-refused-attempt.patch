@@ -1,0 +1,20 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2264,7 +2264,16 @@
+ ) -> AttemptVerdict fails { TimeOverflow } {
+     match room_check {
+         .RoomLeft => admit_both(attempt_request, attempt_tally1, attempt_tally2)?,
+-        .NoRoom => turned_down(attempt_tally2.until),
++        .NoRoom => AttemptVerdict {
++            reply: AttemptReply.AttemptLimited(attempt_tally2.until),
++            from_source: SourceChange.SourceStored(
++                StoredSource {
++                    source: attempt_request.source.clone(),
++                    record: counted_once(attempt_tally1)?,
++                },
++            ),
++            from_pair: PairChange.PairUnchanged,
++        },
+     }
+ }
+ 

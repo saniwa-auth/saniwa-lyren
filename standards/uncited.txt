@@ -83,6 +83,7 @@ login.*: Part of the session design of this project. The requirements of OpenID 
 ownership.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_bindings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_replacing.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_earlier_session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
@@ -104,6 +105,21 @@ logout_answers.*: Part of the sign-out design of this project. The requirements 
 logout_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 logout_repeats.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 logout_history.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+attempts.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_admissions.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_clear_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_history.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_links.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_numbers.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_properties.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_return_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_returns.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_rounds.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_rule_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_rules.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_steps.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_windows.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 sequences.*: Lemmas for the model of browsers in docs/threat-model.md.
 browser_requests.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
 browser_ended.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.

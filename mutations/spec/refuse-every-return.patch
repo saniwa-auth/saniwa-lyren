@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -207,7 +207,7 @@
+     ) (
+       | (pair : nat) -> clear_pair w.clock pair (a.pairs pair)
+     ) (
+-      | (q : attempt_return) -> return_to w.clock q (a.pairs q.pair)
++      | (q : attempt_return) -> return_none
+     ) c
+
+ let {pub} store_source : attempt_state -> source_change -> attempt_state :=

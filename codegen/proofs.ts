@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Case } from "./cases.ts";
 import { natural, PROBES, type Datum } from "./data.ts";
-import type { Declaration, IdentifierMeaning, Program, Table, Type } from "./declarations.ts";
+import type { Declaration, MatchedMeaning, Program, Table, Type } from "./declarations.ts";
 import { specModules } from "./spec-modules.ts";
 
 const MODULE_CAPACITY = 600;
@@ -124,7 +124,7 @@ export const selectorsOf = (program: Program, type: Type): readonly Selector[] =
 export const signatureOf = (
   program: Program,
   name: string,
-  identifier?: IdentifierMeaning,
+  identifier?: MatchedMeaning,
 ): Signature => {
   for (const declaration of program.declarations) {
     if (declaration.kind === "constant" && declaration.name === name) {
@@ -134,7 +134,10 @@ export const signatureOf = (
     if (declaration.kind !== "primitive" || declaration.name !== name) continue;
     const { operation, result } = declaration;
     if (operation.kind === "table_update" || result === null) break;
-    let meaning: IdentifierMeaning | "time";
+    if (operation.kind === "count_previous") {
+      return { parameters: [{ kind: "number", meaning: "count" }], result };
+    }
+    let meaning: MatchedMeaning | "time" | "count";
     switch (operation.kind) {
       case "identifier_match":
         meaning = operation.identifier;
@@ -142,9 +145,12 @@ export const signatureOf = (
       case "time_before":
         meaning = "time";
         break;
+      case "count_below":
+        meaning = "count";
+        break;
       case "same_kind_match":
         if (identifier === undefined) {
-          throw new Error(`"${name}" takes any kind of identifier, so a case has to name the kind`);
+          throw new Error(`"${name}" takes more than one kind of value, so a case has to name the kind`);
         }
         meaning = identifier;
         break;

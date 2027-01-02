@@ -1,0 +1,24 @@
+saniwa-program 1
+2
+function
+step
+1
+number
+count
+number
+count
+next
+count
+argument
+0
+function
+require_count
+1
+number
+time
+number
+time
+argument
+0
+0
+end

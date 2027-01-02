@@ -1,0 +1,63 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.maps.(put)
+let env.model.(state)
+let env.attempts.(
+  attempt_command, attempt_limits, attempt_reply, attempt_request, attempt_return, attempt_rule,
+  attempt_state,
+)
+let env.attempts_rules.(slot_until)
+let env.attempts_history.(attempt_moment, attempt_step)
+let env.attempts_links.(count_admitted, period)
+
+let {pub} source_history :
+  attempt_command -> attempt_reply -> attempt_state -> (nat -> period) -> nat -> period :=
+  | c r b h ->
+    elim (| (y : attempt_command) -> nat -> period) (
+      | (q : attempt_request) ->
+        elim (| (z : attempt_reply) -> nat -> period) (
+          put h q.source (count_admitted (slot_until (b.sources q.source)) (h q.source))
+        ) (| (until : nat) -> h) h h h r
+    ) (| (pair : nat) -> h) (| (q : attempt_return) -> h) c
+
+let {pub} pair_history :
+  attempt_command -> attempt_reply -> attempt_state -> (nat -> period) -> nat -> period :=
+  | c r b h ->
+    elim (| (y : attempt_command) -> nat -> period) (
+      | (q : attempt_request) ->
+        elim (| (z : attempt_reply) -> nat -> period) (
+          put h q.pair (count_admitted (slot_until (b.pairs q.pair)) (h q.pair))
+        ) (| (until : nat) -> h) h h h r
+    ) (
+      | (pair : nat) ->
+        elim (| (z : attempt_reply) -> nat -> period) h (| (until : nat) -> h) (
+          put h pair (until := slot_until (b.pairs pair), accepted := 0, returned := 0)
+        ) h h r
+    ) (
+      | (q : attempt_return) ->
+        elim (| (z : attempt_reply) -> nat -> period) h (| (until : nat) -> h) h (
+          put h q.pair (
+            until := (h q.pair).until,
+            accepted := (h q.pair).accepted,
+            returned := (h q.pair).returned + 1
+          )
+        ) h r
+    ) c
+
+let {pub} source_noted :
+  attempt_limits -> attempt_state -> attempt_moment -> (nat -> period) -> nat -> period :=
+  | limits b m h ->
+    source_history m.command (attempt_rule m.world b limits m.command).reply (
+      attempt_step limits m b
+    ) h
+
+let {pub} pair_noted :
+  attempt_limits -> attempt_state -> attempt_moment -> (nat -> period) -> nat -> period :=
+  | limits b m h ->
+    pair_history m.command (attempt_rule m.world b limits m.command).reply (
+      attempt_step limits m b
+    ) h
+
+let {pub} no_periods : nat -> period :=
+  | k -> (until := 0, accepted := 0, returned := 0)

@@ -1,0 +1,5 @@
+// expect: only 0 can be written as a round
+let env.attempts.(attempt_tally)
+
+let {pub} second_round : attempt_tally -> attempt_tally :=
+  | t -> (made := t.made, until := t.until, round := 1)

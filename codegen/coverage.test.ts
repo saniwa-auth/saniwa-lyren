@@ -25,7 +25,7 @@ type Script = {
   }[];
 };
 
-const HELPERS = ["unexpected", "requireTime", ...MEANINGS.map(typescriptName)];
+const HELPERS = ["unexpected", "requireTime", "requireCount", "requireRound", ...MEANINGS.map(typescriptName)];
 const DEFAULT = /^default:\s+return unexpected\([\w.]+, "\w+"\);$/;
 const NOT_A_TABLE = /^catch \{\s+throw new TypeError\("unexpected table"\);\s+\}$/;
 

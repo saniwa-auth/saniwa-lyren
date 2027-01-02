@@ -1,0 +1,45 @@
+// Generated from spec/ by codegen/lyren/main_typescript.lyr. Do not edit.
+
+declare const brand: unique symbol;
+
+export type Count = number & { readonly [brand]: "Count" };
+
+export type Round = number & { readonly [brand]: "Round" };
+
+export type Parsed<Value> =
+  | { readonly kind: "ok"; readonly value: Value }
+  | { readonly kind: "rejected" };
+
+const isCount = (value: number): value is Count =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const count = (value: number): Parsed<Count> =>
+  isCount(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isRound = (value: number): value is Round =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const round = (value: number): Parsed<Round> =>
+  isRound(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+export type NumberMatch = "numbers_match" | "numbers_differ";
+
+const requireCount = (value: number): Count => {
+  if (!isCount(value)) throw new RangeError("not a count");
+  return value;
+};
+
+export const matchNumber: {
+  (identifier1: Round, identifier2: Round): NumberMatch;
+} = (identifier1: string | number, identifier2: string | number): NumberMatch =>
+  identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
+
+export const oneFewer = (previous: Count): Count =>
+  requireCount(previous === 0 ? 0 : previous - 1);
+
+export const same = (
+  currentRound1: Round,
+  currentRound2: Round,
+): NumberMatch => {
+  return matchNumber(currentRound1, currentRound2);
+};
