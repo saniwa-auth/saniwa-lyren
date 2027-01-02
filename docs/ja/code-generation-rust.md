@@ -39,6 +39,8 @@
 - `match_number` は同じ型の2つの識別子を受け取り、`NumberMatch` を返します。2種類の識別子か `Time` を渡す呼び出しはコンパイルできません。
 - `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64::MAX` を超える場合に、`login_rule` は `Err(TimeOverflow)` を返します。
 - `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64::MAX` を超える場合に、`logout_rule` は `Err(TimeOverflow)` を返します。
+- `apply_logout` はログアウトの状態と `LogoutVerdict` を受け取り、新しいログアウトの状態を返します。
 - `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 
 ### 使用例

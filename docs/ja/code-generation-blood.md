@@ -40,9 +40,11 @@
 - `match_number` は、トレイト `Identifier` を実装する同じ型の2つの識別子を受け取り、`NumberMatch` を返します。
 - `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64` の上限を超える場合に、`login_rule` は `TimeOverflow` で失敗します。
 - `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64` の上限を超える場合に、`logout_rule` は `TimeOverflow` で失敗します。
+- `apply_logout` はログアウトの状態と `LogoutVerdict` を受け取り、新しいログアウトの状態を返します。
 - `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 
-識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule` と、時刻を加算するログインの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
+識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule`・`logout_rule` と、時刻を加算するログインとログアウトの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
 
 ### 使用例
 

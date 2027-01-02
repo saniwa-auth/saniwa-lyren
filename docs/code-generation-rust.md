@@ -39,6 +39,8 @@ The functions generated from the rules take references as arguments and return n
 - `match_number` takes two identifiers of one type and returns a `NumberMatch`. A call with two types of identifier, or with a `Time`, does not compile.
 - `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
 - `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
+- `logout_rule` takes a state, a sign-out state, the lifetime of a sign-out confirmation and a sign-out command and returns a `LogoutVerdict`. `logout_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
+- `apply_logout` takes a sign-out state and a `LogoutVerdict` and returns a new sign-out state.
 - `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 
 ### Example
