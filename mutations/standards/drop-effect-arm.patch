@@ -1,8 +1,8 @@
 diff --git a/standards/effects.lyr b/standards/effects.lyr
 --- a/standards/effects.lyr
 +++ b/standards/effects.lyr
-@@ -64,19 +64,3 @@ let {pub} consequence_of :
-       cons (proof "owner_mismatch" "owner_wrong_redirect_changes_nothing", nil),
+@@ -85,10 +85,3 @@
+       ja := "`redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。",
      ),
    )
 -  | redirect_uri_omission oauth_2_1 third_party -> (
@@ -10,14 +10,5 @@ diff --git a/standards/effects.lyr b/standards/effects.lyr
 -      en := "A request from a client other than the original one changes nothing. A third party that presents a stolen code as the original client cannot exchange the code without the matching `code_verifier`.",
 -      ja := "発行先以外のクライアントからのリクエストは何も変更しません。盗んだコードを発行先のクライアントとして提示する第三者も、一致する `code_verifier` がなければコードを交換できません。",
 -    ),
--    citations := cons (
--      proof "stranger_properties" "stranger_changes_nothing",
--      cons (
--        proof "pkce" "oauth_2_1_requires_pkce",
--        cons (
--          proof "owner_mismatch" "failed_check_changes_nothing",
--          cons (proof "owner_mismatch" "owner_wrong_verifier_changes_nothing", nil),
--        ),
--      ),
--    ),
+-    support := proven,
 -  )

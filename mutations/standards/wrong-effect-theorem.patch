@@ -1,0 +1,10 @@
+diff --git a/standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr b/standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr
+--- a/standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr
++++ b/standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr
+@@ -10,5 +10,4 @@
+     presented_by_stranger w p g -> g.version = oauth_2_0 -> changes_nothing w p
+ 
+ let {pub} redirect_uri_omission_oauth_2_0_third_party_evidence :
+-  redirect_uri_omission_oauth_2_0_third_party_claim := | w p g q old ->
+-    stranger_changes_nothing w p g q.issued q.other
++  redirect_uri_omission_oauth_2_0_third_party_claim := stranger_changes_nothing

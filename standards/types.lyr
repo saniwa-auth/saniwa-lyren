@@ -4,11 +4,6 @@ let env.ids.(document_id, requirement_id)
 
 let {pub} bilingual := (en : str, ja : str,)
 
-let {pub} citation := (module_name : str, theorem_name : str,)
-
-let {pub} proof : str -> str -> citation :=
-  | module_name theorem_name -> (module_name := module_name, theorem_name := theorem_name,)
-
 let {pub} maturity := (
   | published
   | internet_draft
@@ -55,11 +50,18 @@ let {pub} requirement := (
   treatment : treatment,
 )
 
+let {pub} support := (
+  | proven
+  | partly_proven bilingual
+  | unproven bilingual
+)
+
 let {pub} decision := (
+  name : str,
   title : bilingual,
   reason : bilingual,
   requirements : list.list requirement_id,
-  citations : list.list citation,
+  support : support,
 )
 
-let {pub} consequence := (text : bilingual, citations : list.list citation,)
+let {pub} consequence := (text : bilingual, support : support,)

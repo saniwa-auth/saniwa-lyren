@@ -1,10 +1,10 @@
-let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref))
+let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref), text.(str))
 let env.std.(list, list.(cons, nil))
 let env.ids.(
   effect_id, legitimate_client, oauth_2_0, oauth_2_1, oauth_version, redirect_uri_omission, stance,
   third_party, user,
 )
-let env.types.(bilingual, consequence, proof)
+let env.types.(bilingual, consequence, partly_proven, proven, unproven)
 
 let {pub} all_effects : () -> list.list effect_id / alloc, fail oom :=
   | () -> cons (redirect_uri_omission, nil)
@@ -14,6 +14,18 @@ let {pub} all_versions : () -> list.list oauth_version / alloc, fail oom :=
 
 let {pub} all_stances : () -> list.list stance / alloc, fail oom :=
   | () -> cons (user, cons (legitimate_client, cons (third_party, nil)))
+
+let {pub} effect_name : ref effect_id -> str :=
+  | redirect_uri_omission -> "redirect_uri_omission"
+
+let {pub} version_name : ref oauth_version -> str :=
+  | oauth_2_0 -> "oauth_2_0"
+  | oauth_2_1 -> "oauth_2_1"
+
+let {pub} stance_name : ref stance -> str :=
+  | user -> "user"
+  | legitimate_client -> "legitimate_client"
+  | third_party -> "third_party"
 
 let {pub} effect_title : ref effect_id -> bilingual :=
   | redirect_uri_omission -> (
@@ -28,40 +40,49 @@ let {pub} consequence_of :
       en := "The user does not send `redirect_uri`. If the client omits it, the user cannot finish signing in through that client.",
       ja := "利用者は `redirect_uri` を送りません。クライアントがこれを省略すると、利用者はそのクライアントへのログインを完了できません。",
     ),
-    citations := nil,
+    support := unproven (
+      en := "The model has no user and no sign-in. It covers only the issuance and the exchange of codes.",
+      ja := "モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。",
+    ),
   )
   | redirect_uri_omission oauth_2_0 legitimate_client -> (
     text := (
-      en := "The client must send `redirect_uri`, and the host compares it. If a client that passes client authentication omits it, the rules return `invalid_request` and change nothing.",
-      ja := "クライアントは `redirect_uri` を送る必要があります。ホストはその値を照合します。クライアント認証を通ったクライアントがこれを省略すると、規則は `invalid_request` を返して何も変更しません。",
+      en := "The client must send `redirect_uri`. If the client that received the code passes the client check but omits `redirect_uri`, the rules return `invalid_request` and change nothing.",
+      ja := "クライアントは `redirect_uri` を送る必要があります。コードの発行先のクライアントがクライアントの確認を通っても、`redirect_uri` を省略すると、規則は `invalid_request` を返して何も変更しません。",
     ),
-    citations := cons (
-      proof "owner_mismatch" "owner_omitted_redirect_is_invalid_request",
-      cons (proof "examples" "oauth_2_0_accepts_matching_redirect", nil),
+    support := partly_proven (
+      en := "Only one concrete example shows that the rules accept a matching `redirect_uri`. The host compares the values, and the model takes the result of the comparison as input.",
+      ja := "一致する `redirect_uri` を規則が受け付けることを示すのは1つの具体例だけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。",
     ),
   )
   | redirect_uri_omission oauth_2_0 third_party -> (
     text := (
-      en := "A request from a client other than the original one changes nothing, with or without `redirect_uri`. This statement does not cover a third party that can act as the original client.",
-      ja := "発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。発行先のクライアントになりすませる第三者は、この説明の対象外です。",
+      en := "A request from a client other than the original one changes nothing, with or without `redirect_uri`.",
+      ja := "発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。",
     ),
-    citations := cons (proof "stranger_properties" "stranger_changes_nothing", nil),
+    support := partly_proven (
+      en := "The proposition does not cover a third party that can act as the original client.",
+      ja := "命題は、発行先のクライアントになりすませる第三者を対象にしていません。",
+    ),
   )
   | redirect_uri_omission oauth_2_1 user -> (
     text := (
       en := "The user does not send `redirect_uri`. If the client omits it, the user can still finish signing in.",
       ja := "利用者は `redirect_uri` を送りません。クライアントがこれを省略しても、利用者はログインを完了できます。",
     ),
-    citations := nil,
+    support := unproven (
+      en := "The model has no user and no sign-in. It covers only the issuance and the exchange of codes.",
+      ja := "モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。",
+    ),
   )
   | redirect_uri_omission oauth_2_1 legitimate_client -> (
     text := (
-      en := "The client may omit `redirect_uri`. Only one concrete example shows that the rules accept the omission. If the client sends a `redirect_uri` that does not match, the rules change nothing.",
-      ja := "クライアントは `redirect_uri` を省略できます。省略を受け付けることを示すのは1つの具体例だけです。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。",
+      en := "The client may omit `redirect_uri`. If the client sends a `redirect_uri` that does not match, the rules change nothing.",
+      ja := "クライアントは `redirect_uri` を省略できます。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。",
     ),
-    citations := cons (
-      proof "examples" "oauth_2_1_accepts_omitted_redirect",
-      cons (proof "owner_mismatch" "owner_wrong_redirect_changes_nothing", nil),
+    support := partly_proven (
+      en := "Only one concrete example shows that the rules accept a request without `redirect_uri`. For every request, the proposition shows only that the omission passes the redirect check.",
+      ja := "`redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。",
     ),
   )
   | redirect_uri_omission oauth_2_1 third_party -> (
@@ -69,14 +90,5 @@ let {pub} consequence_of :
       en := "A request from a client other than the original one changes nothing. A third party that presents a stolen code as the original client cannot exchange the code without the matching `code_verifier`.",
       ja := "発行先以外のクライアントからのリクエストは何も変更しません。盗んだコードを発行先のクライアントとして提示する第三者も、一致する `code_verifier` がなければコードを交換できません。",
     ),
-    citations := cons (
-      proof "stranger_properties" "stranger_changes_nothing",
-      cons (
-        proof "pkce" "oauth_2_1_requires_pkce",
-        cons (
-          proof "owner_mismatch" "failed_check_changes_nothing",
-          cons (proof "owner_mismatch" "owner_wrong_verifier_changes_nothing", nil),
-        ),
-      ),
-    ),
+    support := proven,
   )

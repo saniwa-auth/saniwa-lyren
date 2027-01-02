@@ -15,10 +15,10 @@
 - `ids.lyr`: 文書・要求・設計判断・影響・OAuth の区分・立場の識別子
 - `types.lyr`: 宣言に使う型
 - `documents.lyr`・`requirements.lyr`・`decisions.lyr`・`effects.lyr`: 以下の各節で説明する宣言
-- `claims/`: 扱いが `met` か `partly` の要求ごとに、要求の意味を述べる命題とその証明
+- `claims/`: 要求・設計判断・影響の命題とその証明
 - `claims/vocabulary.lyr`: 命題で使う語彙。例は `changes_nothing`・`not_accepted`・`presented_by_owner`
 - `words.lyr`・`render.lyr`: 対応表の文言と構成
-- `emit.lyr`: 検査が読み取る引用・識別子・扱いの一覧
+- `emit.lyr`: 検査が読み取る識別子・扱い・`support` の一覧
 - `main.lyr`: 対応表とこれらの一覧を出力するプログラム
 
 `standards/` は単独では build できません。`render.lyr` は、対応表に載せる定理の名前を `cited` モジュールから import します。`scripts/check-standards.sh` は定理の名前を `standards/claims/` のファイルから読み取り、一時ディレクトリに `cited.lyr` を生成します。
@@ -62,18 +62,32 @@
 
 ### 命題と証拠
 
-扱いが `met` か `partly` の要求には、`standards/claims/<識別子>.lyr` というファイルがあります。ほかの扱いの要求には、このファイルがありません。このファイルは Lyren の dependent の方言で書き、次の2つを宣言します。
+命題のファイルは、命題とその証明を持ちます。要求・設計判断・影響は、命題のファイルを同じ方法で使います。
 
-- `<識別子>_claim`: 要求の意味を述べる命題
-- `<識別子>_evidence`: `proofs/` の定理から組み立てた命題の証明
+設計判断と影響の説明は、それぞれ `support` を1つ持ちます。
 
-型検査は、証拠が命題を証明することを確認します。そのため型検査は、命題に合わない定理を拒否します。型検査は命題と原文を照合しません。
+- `proven`: 命題が判断や説明の全体を示す。対応表の表示は「証明済み」
+- `partly_proven`: 命題が判断や説明の一部だけを示す。残る部分の説明も宣言する。対応表の表示は「一部を証明済み」
+- `unproven`: 命題がない。理由を宣言する。対応表の表示は「証明なし」
 
-扱いが `met` か `partly` の要求について、対応表は命題のファイルへのリンクと定理の名前を載せます。`scripts/check-standards.sh` は定理の名前を `<識別子>_evidence` の定義から読み取ります。対応表に載る定理は、次の条件をすべて満たす定理です。
+次の対象には、`standards/claims/<名前>.lyr` というファイルがあります。
+
+- 扱いが `met` か `partly` の要求。`<名前>` は識別子
+- `support` が `proven` か `partly_proven` の設計判断。`<名前>` は識別子
+- `support` が `proven` か `partly_proven` の影響の説明。`<名前>` は `<影響>_<区分>_<立場>` の形式。例は `redirect_uri_omission_oauth_2_0_legitimate_client`
+
+ほかの要求・設計判断・影響の説明には、このファイルがありません。このファイルは Lyren の dependent の方言で書き、次の2つを宣言します。
+
+- `<名前>_claim`: 要求・設計判断・影響の説明の意味を述べる命題
+- `<名前>_evidence`: `proofs/` の定理から組み立てた命題の証明
+
+型検査は、証拠が命題を証明することを確認します。そのため型検査は、命題に合わない定理を拒否します。型検査は命題を原文や説明の文と照合しません。
+
+対応表は、命題のファイルごとにファイルへのリンクと定理の名前を載せます。`scripts/check-standards.sh` は定理の名前を `<名前>_evidence` の定義から読み取ります。対応表に載る定理は、次の条件をすべて満たす定理です。
 
 - `proofs/` が `opaque` を付けて宣言している
 - `standards/claims/` のファイルが名前を指定して import している
-- `<識別子>_evidence` の定義に名前がある
+- `<名前>_evidence` の定義に名前がある
 
 証拠が同じファイルの別の定義を経由して使う定理は、対応表に載りません。そのような補助の補題は `proofs/` に置いてください。
 
@@ -81,14 +95,11 @@
 
 設計判断は、標準仕様の解釈のようなこのプロジェクトの判断です。`standards/decisions.lyr` は、判断ごとに次の項目を記録します。
 
+- 名前: 識別子と同じ文字列
 - 題
 - 理由
 - 関係する要求
-- 引用する定理
-
-設計判断は定理を引用しなくてもかまいません。その場合、対応表はモデルで証明していないことを表示します。
-
-設計判断は、モジュール名と定理名の2つの文字列で定理を引用します。設計判断には `standards/claims/` のファイルがありません。検査は引用した名前が存在することだけを確認します。
+- `support`: 種類は [命題と証拠](#命題と証拠) で説明
 
 ### 選択肢ごとの影響
 
@@ -98,24 +109,26 @@
 - 正規クライアント: `legitimate_client`
 - 第三者: `third_party`
 
-説明ごとに、引用する定理か空の一覧を指定します。影響は設計判断と同じ方法で定理を引用します。宣言している影響は、トークンリクエストでの `redirect_uri` の省略だけです。
+区分と立場の組み合わせは、それぞれ固有の文と `support` を持ちます。`standards/` は各説明の名前を `effects.lyr` の `effect_name`・`version_name`・`stance_name` から組み立てます。
+
+宣言している影響は、トークンリクエストでの `redirect_uri` の省略だけです。この影響の利用者への2つの説明は `unproven` です。理由は、モデルに利用者もログインもないことです。
 
 ## 検査が確認すること
 
 `scripts/check-standards.sh` は次の点を確認します。
 
 - すべての要求に扱いがあること。すべての影響に、区分と立場ごとの説明があること。分岐の書き忘れは Lyren の型検査が拒否します。
-- 扱いが `met` か `partly` のすべての要求に `standards/claims/` のファイルがあること。ほかの扱いの要求にはファイルがないこと。`vocabulary.lyr` 以外のファイル名が要求の識別子と一致すること。
-- `standards/claims/` の各要求のファイルが `proofs/` のモジュールから import する名前は、そのモジュールに宣言があること。各証拠の定義に `proofs/` の定理の名前が1つ以上あること。
+- 扱いが `met` か `partly` のすべての要求に `standards/claims/` のファイルがあること。`support` が `proven` か `partly_proven` のすべての設計判断と影響の説明にもファイルがあること。ほかの要求・設計判断・影響の説明にはファイルがないこと。
+- `standards/claims/` の `vocabulary.lyr` 以外のファイル名が、要求・設計判断・影響の説明のいずれかの名前と一致すること。
+- `standards/claims/` の各ファイルが `proofs/` のモジュールから import する名前は、そのモジュールに宣言があること。各証拠の定義に `proofs/` の定理の名前が1つ以上あること。
 - すべての証拠が型検査を通ること。
-- 設計判断と影響が引用した名前が、指定した `proofs/` のモジュールに存在すること。
 - `standards/ids.lyr` のすべての識別子が、一覧にちょうど1回あること。対象は文書・要求・設計判断・影響・OAuth の区分・立場の一覧です。検査は要求を文書ごとに数えます。そのため、引用元の文書が文書の一覧にない要求も拒否します。
 - `standards/ids.lyr` の OAuth の区分の一覧が `spec/redemption.lyr` と同じであること。対応表を生成するプログラムは `spec/` を import できないため、一覧を2か所に書いています。
 - `generated/standards/` の対応表がプログラムの出力と一致すること。
 
-このスクリプトは検査を段階に分けて実行します。`theorems` の段階は、`standards/claims/` のファイルの import を確認します。`evidence` の段階は、どの要求にファイルがあるかと証拠が型検査を通るかを確認します。`citations` の段階は、設計判断と影響が引用した名前を確認します。
+このスクリプトは検査を段階に分けて実行します。`theorems` の段階は、`standards/claims/` のファイルの import と各証拠が `proofs/` の定理を使うことを確認します。`evidence` の段階は、ファイルの有無と証拠が型検査を通るかを確認します。どちらの段階も、要求・設計判断・影響のすべてを対象にします。
 
-このスクリプトは、`mutations/standards/` の各パッチをそれぞれ別のファイルのコピーに適用します。各パッチは、宣言か `standards/claims/` のファイルか対応表に誤りを加えます。検査がコピーを想定した段階とエラーで拒否しない場合、スクリプトは失敗します。パッチを適用したコピーで `evidence` の段階を実行するのは、`wrong-theorem.patch`・`drop-evidence.patch`・`extra-evidence.patch` の場合だけです。
+このスクリプトは、`mutations/standards/` の各パッチをそれぞれ別のファイルのコピーに適用します。各パッチは、宣言か `standards/claims/` のファイルか対応表に誤りを加えます。検査がコピーを想定した段階とエラーで拒否しない場合、スクリプトは失敗します。パッチを適用したコピーでも、`evidence` の段階は命題のファイルの有無を常に全件確認します。証拠を型検査するのは、`wrong-theorem.patch`・`wrong-effect-theorem.patch`・`rename-module.patch` の場合だけです。このとき型検査の対象は、パッチが対象にする命題1つだけです。
 
 ## 検査が確認しないこと
 
@@ -123,9 +136,9 @@
 
 - 要求の載せ忘れがないこと。検査が見つけるのは、`ids.lyr` にある識別子がどの配列にもない場合だけです。
 - 原文の写し間違いがないこと。
-- 各命題が原文の意味と合っていること。`0 = 0` のような要求と無関係な命題も型検査を通ります。
-- 設計判断と影響が引用した定理が、その判断と説明を裏付けること。
-- 説明の文が命題と定理に合っていること。
+- 各命題が原文・設計判断・影響の説明の意味と合っていること。`0 = 0` のような対象と無関係な命題も型検査を通ります。
+- 命題のない設計判断と影響の説明が正しいこと。
+- 扱いの説明の文と残る部分の説明の文が命題と定理に合っていること。
 
 ## 要求の追加
 
@@ -207,6 +220,10 @@
    - `wrong-theorem.patch`: `code_expires_shortly.lyr` の定理を、命題を証明しない定理に置き換える
    - `drop-evidence.patch`: `matching_verifier_continues.lyr` を削除する
    - `extra-evidence.patch`: 扱いが `host_duty` の要求のファイル `code_lifetime_is_limited.lyr` を追加する
+   - `rename-module.patch`: 影響の命題のファイルの import を、存在しないモジュールに置き換える
+   - `wrong-effect-theorem.patch`: 影響の証拠の定理を、命題を証明しない定理に置き換える
+   - `drop-decision-evidence.patch`: 設計判断の命題のファイルを削除する
+   - `extra-effect-evidence.patch`: `support` が `unproven` の影響の説明に命題のファイルを追加する
 
    次のコマンドが報告したパッチは作り直してください。
 
@@ -232,9 +249,17 @@
 
 ### 影響と設計判断の追加
 
-影響と設計判断には、扱いも `standards/claims/` のファイルもありません。そのため手順4は不要です。影響と設計判断は `proof "<モジュール名>" "<定理名>"` で定理を引用します。残りの手順は同じで、編集するファイルと定義は次のとおりです。
+影響と設計判断には扱いがありません。扱いの代わりに、設計判断と影響の説明はそれぞれ `support` を持ちます。上の手順は、次の点を変えて実施します。
+
+- 手順3: 扱いの代わりに `support` を選ぶ。`proofs/` の定理の主張を読んで判断する。`partly_proven` の場合は、残る部分を英語と日本語で書く。`unproven` の場合は、理由を英語と日本語で書く
+- 手順4: `proven` か `partly_proven` の場合は、`standards/claims/<名前>.lyr` を作成する。`unproven` の場合は、このファイルを作成しない
+  - `<名前>_claim` は、設計判断か影響の説明の内容を表すように書く。定理の主張は写さない
+  - 説明の文が命題より広い内容を述べる場合は、説明の文を直す。直さない場合は、`partly_proven` を選んで残りを残る部分に書く
+  - 手順4のほかの決まりも適用する
+
+ほかの手順で編集するファイルと定義は次のとおりです。
 
 - 設計判断: `ids.lyr` の `decision_id`・`decisions.lyr` の `all_decisions` と `decision_of`・`emit.lyr` の `decision_item`
-- 影響: `ids.lyr` の `effect_id`・`effects.lyr` の `all_effects` と `effect_title` と `consequence_of`・`emit.lyr` の `effect_item`
+- 影響: `ids.lyr` の `effect_id`・`effects.lyr` の `all_effects` と `effect_name` と `effect_title` と `consequence_of`・`emit.lyr` の `effect_item`
 
 `consequence_of` には、影響ごとに6つの分岐が必要です。分岐は2つの区分と3つの立場の組み合わせです。
