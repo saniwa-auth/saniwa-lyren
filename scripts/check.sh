@@ -73,6 +73,20 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=identity_claims file=identity_claims lemma=issue_time_is_clock code=E38 ;;
     issue-long-id-token)
       module=identity_claims file=identity_claims lemma=issued_lifetime_is_allowed ;;
+    ignore-port-for-web-application)
+      module=request_refusals file=request_refusals lemma=web_application_needs_same_port ;;
+    redirect-for-unknown-client)
+      module=request_refusals file=request_refusals lemma=unknown_client_id_is_refused ;;
+    redirect-to-differing-uri)
+      module=request_refusals file=request_refusals lemma=differing_uri_is_refused ;;
+    register-fragment)
+      module=registration_refusals file=registration_refusals lemma=fragment_is_refused ;;
+    register-http-outside-loopback)
+      module=registration_refusals file=registration_refusals lemma=http_outside_loopback_is_refused ;;
+    register-public-client-without-pkce)
+      module=registration_refusals file=registration_refusals lemma=public_client_cannot_omit_pkce ;;
+    register-wildcard)
+      module=registration_refusals file=registration_refusals lemma=wildcard_is_refused ;;
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;

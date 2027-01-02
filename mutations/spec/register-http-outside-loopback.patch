@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -104,7 +104,7 @@
+       // standards: http_redirect_uri_is_not_allowed
+       http_refused
+     ) (
+-      elim (| (h0 : uri_host) -> uri_check) uri_accepted localhost_discouraged http_refused h
++      elim (| (h0 : uri_host) -> uri_check) uri_accepted localhost_discouraged uri_accepted h
+     ) a
+
+ let {pub} check_host : uri_host -> uri_check :=

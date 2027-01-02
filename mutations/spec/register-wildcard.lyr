@@ -1,0 +1,13 @@
+let env.core.proof.(refl)
+let env.registration.(
+  absolute_uri, https_scheme, judge_uri, nothing_found, other_host, web_application, with_wildcard,
+  without_fragment,
+)
+
+let {pub} uri_with_wildcard_is_registered :
+  judge_uri nothing_found web_application (
+    absolute_uri (
+      scheme := https_scheme, host := other_host, fragment := without_fragment,
+      wildcard := with_wildcard
+    )
+  ) = nothing_found := opaque refl

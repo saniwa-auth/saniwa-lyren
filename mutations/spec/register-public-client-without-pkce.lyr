@@ -1,0 +1,12 @@
+let env.core.proof.(refl)
+let env.redemption.(oauth_2_0, public)
+let env.registration.(
+  judge_client, native_application, no_client_authentication, pkce_optional, some_redirect_uris,
+  warned,
+)
+
+let {pub} public_client_without_pkce_is_only_warned :
+  judge_client (
+    kind := public, application := native_application, version := oauth_2_0,
+    pkce := pkce_optional, method := no_client_authentication, redirects := some_redirect_uris
+  ) = warned := opaque refl
