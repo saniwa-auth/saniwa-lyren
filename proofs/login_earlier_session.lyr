@@ -1,0 +1,21 @@
+let env.core.num.(nat)
+let env.model.(state)
+let env.session.(presented_slot, session_finished, session_limits, session_record, session_running)
+let env.login.(
+  apply_login, login_of, login_record, login_rule, login_state, login_stored, opened_as, sign_in,
+  sign_in_request, stored_login,
+)
+let env.login_replacing.(closes_at, earlier_closed, sign_in_shaped)
+
+let {pub} replaced_earlier_session_is_closed :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (r : session_record)
+    (held : login_record) (k : nat) (s : stored_login) (n : nat) ->
+    b.logins q.login = login_of held -> held.opened = opened_as k -> b.sessions k = session_running r ->
+    (login_rule w b limits (sign_in q)).effect.login = login_stored s -> s.record.opened = opened_as n ->
+    (k = n -> 1 <= 0) ->
+    (apply_login b (login_rule w b limits (sign_in q)).effect).sessions k = session_finished :=
+  opaque
+    | w b limits q r held k s n found was running stored opened other ->
+      sign_in_shaped (closes_at b k) (b.logins q.login) w.clock limits b q held k found (
+        earlier_closed b held.opened (presented_slot q.proof (b.sessions q.session)) q.session k r was running
+      ) s n stored opened other

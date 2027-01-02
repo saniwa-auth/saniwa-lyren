@@ -7,6 +7,7 @@ let env.model.(
   time_passed, token_of, token_slot, verdict,
 )
 let env.rules.(rule)
+let env.maps.(put)
 let env.access.(
   access_accepted, access_reply, access_state, invalid_token, judge_access, no_terms, terms_of, terms_slot,
   token_terms,
@@ -65,11 +66,11 @@ let {pub} checked_verdict : verdict -> login_state -> nat -> verdict :=
 let {pub} exchange_for_user : state -> login_state -> presentation -> verdict :=
   | w b p -> checked_verdict (rule w (exchange_code p)) b p.code
 
-let {pub} access_view : access_state -> login_state -> access_state :=
-  | a b ->
+let {pub} access_view : access_state -> login_state -> nat -> access_state :=
+  | a b s ->
     (
       terms := a.terms,
-      sessions := | (s : nat) -> status_of (b.sessions s)
+      sessions := put a.sessions s (status_of (b.sessions s))
     )
 
 let {pub} bearer_backed : backing -> nat -> bearer :=
@@ -101,6 +102,14 @@ let {pub} bearer_token : token_slot -> terms_slot -> login_state -> bearer :=
 let {pub} bearer_checked : access_reply -> bearer -> bearer :=
   | a x -> elim (| (y : access_reply) -> bearer) x bearer_refused a
 
+let {pub} judge_recorded : terms_slot -> state -> access_state -> login_state -> nat -> bearer :=
+  | x w a b t ->
+    elim (| (y : terms_slot) -> bearer) bearer_refused (
+      | (g : token_terms) ->
+        bearer_checked (judge_access w (access_view a b g.session) t) (
+          bearer_token (w.tokens t) (terms_of g) b
+        )
+    ) x
+
 let {pub} judge_bearer : state -> access_state -> login_state -> nat -> bearer :=
-  | w a b t ->
-    bearer_checked (judge_access w (access_view a b) t) (bearer_token (w.tokens t) (a.terms t) b)
+  | w a b t -> judge_recorded (a.terms t) w a b t

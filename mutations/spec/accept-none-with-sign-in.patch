@@ -1,0 +1,11 @@
+--- a/spec/prompts.lyr
++++ b/spec/prompts.lyr
+@@ -56,7 +56,7 @@
+ let {pub} read_alone : demand -> demand -> demand -> prompt_reading :=
+   | others again consent ->
+     elim (| (y : demand) -> prompt_reading) prompt_conflict (
+-      elim (| (z : demand) -> prompt_reading) prompt_conflict (
++      elim (| (z : demand) -> prompt_reading) (prompt_read silent) (
+         elim (| (t : demand) -> prompt_reading) prompt_conflict (prompt_read silent) consent
+       ) again
+     ) others

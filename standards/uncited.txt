@@ -28,6 +28,11 @@ ownership.*: Part of the session design of this project. The requirements of Ope
 login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_replacing.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_earlier_session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_other_user.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_consent_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 departure.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

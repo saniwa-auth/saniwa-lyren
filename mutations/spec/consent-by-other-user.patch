@@ -1,6 +1,6 @@
 --- a/spec/login.lyr
 +++ b/spec/login.lyr
-@@ -500,7 +500,7 @@
+@@ -536,7 +536,7 @@
      )
  
  let {pub} consenting_user : number_match -> login_verdict -> login_verdict -> login_verdict :=

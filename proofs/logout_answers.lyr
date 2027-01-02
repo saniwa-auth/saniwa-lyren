@@ -16,7 +16,7 @@ let env.departure.(
 )
 let env.logout.(
   answer_logout, answer_to, apply_logout, ask_unshown, awaiting_answer, confirm_checked, confirm_shown,
-  cancel_logout, close_login, close_target, complete_logout,
+  cancel_logout, close_target, complete_logout,
   confirm_logout, confirmation_page, decide_done, decide_kept, decide_waiting, finish_matching, finish_target,
   guarded_logout, logout_answer, logout_canceled, logout_change, logout_command, logout_complete, logout_confirmed,
   logout_decision, logout_done, logout_of, logout_progress, logout_record, logout_refused, logout_reply,
@@ -24,7 +24,7 @@ let env.logout.(
   repeat_logout, reply_only, request_as, request_checked, request_logout, stale_logout, store_logout, stored_logout,
   when_logout_free,
 )
-let env.login.(login_state)
+let env.login.(close_session, login_state)
 let env.expired.(timeliness_past)
 let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
 
@@ -751,10 +751,10 @@ let storing_keeps_login :
 
 let closing_keeps_finished :
   forall (b : login_state) (c : closing) (s : nat) ->
-    b.sessions s = session_finished -> (close_login b c).sessions s = session_finished :=
+    b.sessions s = session_finished -> (close_session b c).sessions s = session_finished :=
   opaque
     | b c s held ->
-      elim (| (y : closing) -> (close_login b y).sessions s = session_finished) held (
+      elim (| (y : closing) -> (close_session b y).sessions s = session_finished) held (
         | (k : nat) ->
           at_put b.sessions k (finished_slot (b.sessions k)) s (
             | (y : session_slot) -> y = session_finished

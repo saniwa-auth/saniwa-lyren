@@ -6,10 +6,10 @@ let env.redemption.(timeliness)
 let env.rules.(timeliness_at)
 let env.model.(state)
 let env.session.(
-  close_session, closes_nothing, closes_session, closing, match_number, number_match, presence, presence_at,
+  closes_nothing, closes_session, closing, match_number, number_match, presence, presence_at,
   session_proof, session_record, session_slot,
 )
-let env.login.(initial_login, login_state)
+let env.login.(close_session, initial_login, login_state)
 let env.departure.(
   choose_departure, departure, departure_check, departure_request, stays,
 )
@@ -262,12 +262,8 @@ let {pub} logout_rule : state -> logout_state -> nat -> logout_command -> logout
       | (q : logout_answer) -> answer_to (o.logouts q.logout) w.clock o.login q
     ) c
 
-let {pub} close_login : login_state -> closing -> login_state :=
-  | b c ->
-    (sessions := close_session b.sessions c, logins := b.logins, bindings := b.bindings)
-
 let {pub} close_target : logout_state -> closing -> logout_state :=
-  | o c -> (login := close_login o.login c, logouts := o.logouts)
+  | o c -> (login := close_session o.login c, logouts := o.logouts)
 
 let {pub} store_logout : logout_state -> logout_change -> logout_state :=
   | o e ->
