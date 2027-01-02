@@ -1,0 +1,45 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(authenticated, different_redirect_uri, verifier_matches)
+let env.model.(active, command, exchange_code, presentation, revoked, spent, token_of)
+let env.history.(run, start, world)
+let env.stranger.(grant_of)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(owner_wrong_redirect_changes_nothing)
+let env.examples.(owner_replay_revokes, wrong_redirect_replay_keeps_token)
+let env.vocabulary.(
+  already_used, changes_nothing, example_confidential_issue, example_matching_exchange, never,
+)
+
+let example_exchange_with_different_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := different_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} mismatched_redirect_uri_is_invalid_claim : type 0 := (
+  replay_with_different_redirect_changes_nothing :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> p.redirect = different_redirect_uri -> changes_nothing w p,
+  mismatched_replay_keeps_the_token_example :
+    (run (run (run start example_confidential_issue) example_matching_exchange)
+      example_exchange_with_different_redirect).current.tokens 1 =
+      token_of (code := 0, client := 1, status := active),
+  matching_replay_revokes_the_token_example :
+    (run (run (run start example_confidential_issue) example_matching_exchange)
+      example_matching_exchange).current.tokens 1 =
+      token_of (code := 0, client := 1, status := revoked)
+)
+
+let {pub} mismatched_redirect_uri_is_invalid_evidence : mismatched_redirect_uri_is_invalid_claim := (
+  replay_with_different_redirect_changes_nothing := | w p s replayed differs ->
+    owner_or_stranger p s.granted (changes_nothing w p) (
+      | (own : p.client = s.granted.client) ->
+        owner_wrong_redirect_changes_nothing w p s.granted (cong grant_of replayed) own differs
+    ) (
+      | (other : p.client = s.granted.client -> never) ->
+        stranger_changes_nothing w p s.granted (cong grant_of replayed) other
+    ),
+  mismatched_replay_keeps_the_token_example := wrong_redirect_replay_keeps_token,
+  matching_replay_revokes_the_token_example := owner_replay_revokes
+)

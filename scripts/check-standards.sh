@@ -34,19 +34,32 @@ check_versions() {
 
 # The full program cannot read claim modules, so the theorem names reach the tables through a generated module.
 list_theorems() {
-  constructors requirement_id "$1/standards/ids.lyr" >"$2/requirements" ||
-    { echo "FAIL: cannot read requirement_id in standards/ids.lyr" >&2; return 1; }
+  for kind in requirement_id decision_id effect_id oauth_version stance; do
+    constructors "$kind" "$1/standards/ids.lyr" >"$2/$kind" ||
+      { echo "FAIL: cannot read $kind in standards/ids.lyr" >&2; return 1; }
+  done
   tree=$1
   out=$2
+  {
+    while read -r id; do echo "cited_theorems $id ids.$id"; done <"$out/requirement_id"
+    while read -r id; do echo "decision_theorems $id ids.$id"; done <"$out/decision_id"
+    while read -r effect; do
+      while read -r version; do
+        while read -r stance; do
+          echo "effect_theorems ${effect}_${version}_$stance ids.$effect ids.$version ids.$stance"
+        done <"$out/stance"
+      done <"$out/oauth_version"
+    done <"$out/effect_id"
+  } >"$out/claim_names"
   set -- "$tree"/proofs/*.lyr
-  while read -r requirement; do
-    file="$tree/standards/claims/$requirement.lyr"
+  while read -r kind claim patterns; do
+    file="$tree/standards/claims/$claim.lyr"
     [ ! -f "$file" ] || set -- "$@" "$file"
-  done <"$out/requirements"
+  done <"$out/claim_names"
   awk '
     function finish() {
       if (claim == "") return
-      if (lines != "") { printf "  | ids.%s -> \"%s\"\n", claim, lines; return }
+      if (lines != "") { found[claim] = lines; return }
       printf "FAIL: %s_evidence names no theorem of proofs/\n", claim >"/dev/stderr"
       failed = 1
     }
@@ -54,9 +67,18 @@ list_theorems() {
       print "let env.core.mem.(ref)"
       print "let env.core.text.(str)"
       print "let env.ids"
-      print "let env.ids.(requirement_id)"
-      print ""
-      print "let {pub} cited_theorems : ref requirement_id -> str :="
+      print "let env.ids.(decision_id, effect_id, oauth_version, requirement_id, stance)"
+      signature["cited_theorems"] = "ref requirement_id -> str"
+      signature["decision_theorems"] = "ref decision_id -> str"
+      signature["effect_theorems"] = "ref effect_id -> ref oauth_version -> ref stance -> str"
+    }
+    FILENAME == ARGV[1] {
+      total++
+      group[total] = $1
+      listed[total] = $2
+      pattern[total] = $3
+      for (i = 4; i <= NF; i++) pattern[total] = pattern[total] " " $i
+      next
     }
     FNR == 1 {
       finish()
@@ -110,10 +132,13 @@ list_theorems() {
     }
     END {
       finish()
-      print "  | other -> \"\""
+      for (i = 1; i <= total; i++) {
+        if (group[i] != group[i - 1]) printf "\nlet {pub} %s : %s :=\n", group[i], signature[group[i]]
+        printf "  | %s -> \"%s\"\n", pattern[i], found[listed[i]]
+      }
       exit failed
     }
-  ' "$@" >"$out/cited.lyr"
+  ' "$out/claim_names" "$@" >"$out/cited.lyr"
 }
 
 build_tables() {
@@ -125,16 +150,6 @@ build_tables() {
     { echo "FAIL: unexpected last line from the standards program" >&2; return 1; }
   sed '$d' "$2/standards/output" |
     awk -v dir="$2/standards" '/^%%% / { file = dir "/" $2; next } file != "" { print >file }'
-}
-
-check_citations() {
-  mkdir "$2/citations" && cp "$1"/spec/*.lyr "$1"/proofs/*.lyr "$2/citations/" || return
-  LC_ALL=C sort -u "$2/standards/citations" >"$2/citations/citations.lyr" || return
-  (cd "$2/citations" && lyr check --dependent citations.lyr) || return
-  for module in $(sed -n 's/^let env\.\([a-z0-9_]*\)\..*/\1/p' "$2/citations/citations.lyr"); do
-    [ -f "$1/proofs/$module.lyr" ] ||
-      { echo "FAIL: the cited module $module is not in proofs/" >&2; return 1; }
-  done
 }
 
 # A listed item that is missing leaves elim short of a branch, and a repeated one is imported twice.
@@ -176,27 +191,29 @@ check_claim() {
 }
 
 check_evidence() {
-  while read -r requirement treatment; do
-    file="$1/standards/claims/$requirement.lyr"
-    case $treatment in
-      met | partly)
+  while read -r claim support; do
+    file="$1/standards/claims/$claim.lyr"
+    case $support in
+      met | partly | partly_proven)
         [ -f "$file" ] ||
-          { echo "FAIL: $requirement is $treatment but has no standards/claims/$requirement.lyr" >&2; return 1; } ;;
+          { echo "FAIL: $claim is $support but has no standards/claims/$claim.lyr" >&2; return 1; } ;;
       *)
         [ ! -f "$file" ] ||
-          { echo "FAIL: $requirement is $treatment but has standards/claims/$requirement.lyr" >&2; return 1; } ;;
+          { echo "FAIL: $claim is $support but has standards/claims/$claim.lyr" >&2; return 1; } ;;
     esac
   done <"$2/standards/treatments"
   for file in "$1"/standards/claims/*.lyr; do
-    requirement=$(basename "$file" .lyr)
-    [ "$requirement" = vocabulary ] || grep -q "^$requirement " "$2/standards/treatments" ||
-      { echo "FAIL: standards/claims/$requirement.lyr names no requirement" >&2; return 1; }
+    claim=$(basename "$file" .lyr)
+    [ "$claim" = vocabulary ] || grep -q "^$claim " "$2/standards/treatments" ||
+      { echo "FAIL: standards/claims/$claim.lyr names no requirement, design decision or effect" >&2; return 1; }
   done
+  [ "$evidence" != no ] || return 0
   mkdir "$2/evidence" && cp "$1"/spec/*.lyr "$1"/proofs/*.lyr "$1"/standards/claims/*.lyr "$2/evidence/" ||
     return
-  while read -r requirement treatment; do
-    case $treatment in
-      met | partly) check_claim "$2/evidence" "$requirement" || return ;;
+  while read -r claim support; do
+    [ "$evidence" = yes ] || [ "$evidence" = "$claim" ] || continue
+    case $support in
+      met | partly | partly_proven) check_claim "$2/evidence" "$claim" || return ;;
     esac
   done <"$2/standards/treatments"
 }
@@ -217,14 +234,10 @@ check_tree() {
   list_theorems "$1" "$2" || return
   echo "== program"
   build_tables "$1" "$2" || return
-  echo "== citations"
-  check_citations "$1" "$2" || return
   echo "== completeness"
   check_complete "$1" "$2" || return
-  if [ "$evidence" = yes ]; then
-    echo "== evidence"
-    check_evidence "$1" "$2" || return
-  fi
+  echo "== evidence"
+  check_evidence "$1" "$2" || return
   echo "== tables"
   compare_tables "$1" "$2" || return
 }
@@ -258,18 +271,31 @@ for patch in "$root"/mutations/standards/*.patch; do
       message='FAIL: standards/claims/code_reuse_denied.lyr imports properties.at_most_twice'
       cause='which proofs/ does not declare' ;;
     wrong-theorem)
-      stage=evidence evidence=yes message='error[E37] Argument type mismatch.'
+      stage=evidence evidence=code_expires_shortly message='error[E37] Argument type mismatch.'
       cause='FAIL: the evidence for code_expires_shortly does not check' ;;
+    wrong-effect-theorem)
+      stage=evidence evidence=redirect_uri_omission_oauth_2_0_third_party
+      message='error[E38] Declared result mismatch.'
+      cause='FAIL: the evidence for redirect_uri_omission_oauth_2_0_third_party does not check' ;;
     drop-evidence)
-      stage=evidence evidence=yes errors=0
+      stage=evidence errors=0
       message='FAIL: matching_verifier_continues is partly'
       cause='but has no standards/claims/matching_verifier_continues.lyr' ;;
+    drop-decision-evidence)
+      stage=evidence errors=0
+      message='FAIL: mismatched_redirect_uri_is_invalid is partly_proven'
+      cause='but has no standards/claims/mismatched_redirect_uri_is_invalid.lyr' ;;
+    extra-effect-evidence)
+      stage=evidence errors=0
+      message='FAIL: redirect_uri_omission_oauth_2_0_user is unproven'
+      cause='but has standards/claims/redirect_uri_omission_oauth_2_0_user.lyr' ;;
     extra-evidence)
-      stage=evidence evidence=yes errors=0
+      stage=evidence errors=0
       message='FAIL: code_lifetime_is_limited is host_duty'
       cause='but has standards/claims/code_lifetime_is_limited.lyr' ;;
     rename-module)
-      stage=citations message='error[E32] Unknown name' cause='let env.pkce2.(oauth_2_1_requires_pkce)' ;;
+      stage=evidence evidence=redirect_uri_omission_oauth_2_1_third_party
+      message='error[E32] Unknown name' cause='let env.pkce2.(differs_never_allowed, oauth_2_1_requires_pkce)' ;;
     drop-treatment-arm)
       stage=program message='error[N30] Some values match nothing here'
       cause='such as verifier_mismatch_rejected' ;;

@@ -1,0 +1,41 @@
+let env.core.universe.(type)
+let env.redemption.(confidential, no_redirect_uri, oauth_2_0, with_challenge)
+let env.issue.(without_nonce)
+let env.model.(accepted, command, exchange_code, grant, invalid_request, issue_code, presentation)
+let env.history.(run, start, world)
+let env.owner_mismatch.(
+  owner_omitted_redirect_changes_nothing, owner_omitted_redirect_is_invalid_request,
+)
+let env.examples.(oauth_2_0_accepts_matching_redirect)
+let env.vocabulary.(
+  changes_nothing, example_matching_exchange, passes_client_check, presented_by_owner, refused_with,
+  replies_with,
+)
+
+let example_oauth_2_0_issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
+
+let {pub} redirect_uri_omission_oauth_2_0_legitimate_client_claim : type 0 := (
+  omitted_redirect_gets_invalid_request :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> g.version = oauth_2_0 ->
+      p.redirect = no_redirect_uri -> refused_with w (exchange_code p) invalid_request,
+  omitted_redirect_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> g.version = oauth_2_0 -> p.redirect = no_redirect_uri ->
+      changes_nothing w p,
+  matching_redirect_example :
+    replies_with (run start example_oauth_2_0_issue) example_matching_exchange accepted
+)
+
+let {pub} redirect_uri_omission_oauth_2_0_legitimate_client_evidence :
+  redirect_uri_omission_oauth_2_0_legitimate_client_claim := (
+  omitted_redirect_gets_invalid_request := | w p g q client old omitted ->
+    owner_omitted_redirect_is_invalid_request w.current p g q.issued q.own client old omitted,
+  omitted_redirect_changes_nothing := | w p g q old omitted ->
+    owner_omitted_redirect_changes_nothing w p g q.issued q.own old omitted,
+  matching_redirect_example := oauth_2_0_accepts_matching_redirect
+)

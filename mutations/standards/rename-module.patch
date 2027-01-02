@@ -1,12 +1,12 @@
-diff --git a/standards/effects.lyr b/standards/effects.lyr
---- a/standards/effects.lyr
-+++ b/standards/effects.lyr
-@@ -72,7 +72,7 @@ let {pub} consequence_of :
-     citations := cons (
-       proof "stranger_properties" "stranger_changes_nothing",
-       cons (
--        proof "pkce" "oauth_2_1_requires_pkce",
-+        proof "pkce2" "oauth_2_1_requires_pkce",
-         cons (
-           proof "owner_mismatch" "failed_check_changes_nothing",
-           cons (proof "owner_mismatch" "owner_wrong_verifier_changes_nothing", nil),
+diff --git a/standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr b/standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr
+--- a/standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr
++++ b/standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr
+@@ -10,7 +10,7 @@
+ let env.reachable.(verifier_for)
+ let env.stranger_properties.(stranger_changes_nothing)
+ let env.owner_mismatch.(failed_check_changes_nothing)
+-let env.pkce.(differs_never_allowed, oauth_2_1_requires_pkce)
++let env.pkce2.(differs_never_allowed, oauth_2_1_requires_pkce)
+ let env.refusals.(unchanged_is_not_accepted)
+ let env.vocabulary.(
+   changes_nothing, never, not_accepted, presented_by_owner, presented_by_stranger,
