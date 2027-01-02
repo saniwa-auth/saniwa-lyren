@@ -548,6 +548,35 @@ describe("the end session endpoint", () => {
     assert.equal(await title(await confirm(asked, session)), "Signed out");
   });
 
+  test("a refused answer links to a new confirmation, and only its answer ends the session", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
+    const { request, binding, shown } = asked;
+    const headers = { cookie: jar(asked.cookie, session) };
+    const refused = (form: client.Form, language: string): Promise<Response> =>
+      client.post(send, "/logout/confirm", form, { ...headers, "accept-language": language });
+    const withoutShown = await refused({ request, binding, decision: "signout" }, "ja");
+    assert.equal(withoutShown.status, 400);
+    assert.ok((await withoutShown.text()).includes('<a href="/logout?ui_locales=ja">ログアウトをやり直す</a>'));
+    now += 600_000;
+    const expired = await refused({ request, binding, shown, decision: "signout" }, "en");
+    assert.equal(expired.status, 400);
+    const html = await expired.text();
+    assert.ok(html.includes(">Start the sign-out again</a>"), html);
+    const link = /<a href="(\/logout[^"]*)">/.exec(html)?.[1] ?? "";
+    const again = await confirmation(await send(link, { headers: { cookie: session } }));
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(await title(await confirm(again, session)), "Signed out");
+    assert.equal(rowOf(session)?.["status"], "ended");
+  });
+
+  test("a refused request for a sign-out has no link to start again", async () => {
+    const { session } = await signedIn();
+    const response = await leave({ client_id: "other" }, session);
+    assert.equal(response.status, 400);
+    assert.ok(!(await response.text()).includes('href="/logout'));
+  });
+
   test("a session that ended meanwhile completes", async () => {
     const { session } = await signedIn();
     const asked = await confirmation(await leave({}, session));
