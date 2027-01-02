@@ -1,0 +1,128 @@
+# Libraries
+
+English | [日本語](ja/libraries.md)
+
+## Overview
+
+The libraries let a program use the Rust and TypeScript that the project generates from the rules in `spec/`. **The libraries have not been published yet**, so you cannot install them.
+
+There is one package for each language:
+
+- Rust: `saniwa-oauth` on crates.io
+- TypeScript: `@saniwa-auth/oauth` on npm
+
+The project plans to add a library for Blood after the generated Blood code is on `main`. The plan is that the Blood library has the same version and that users refer to it by a Git tag.
+
+The public API consists of the following:
+
+- `initial`, `rule` and `apply`
+- the creation of identifiers and times
+- the functions that read the tables of the state
+- the types
+- `RULES_DIGEST`
+
+The libraries do not make the individual decision functions public, such as `check_redirect` and `decide`. Public decision functions would add to what the project has to keep compatible after publication.
+
+## What the libraries do not guarantee
+
+- The proofs cover the Lyren rules, not the generated code. Checks compare the generated `rule` and `apply` with the rules on representative inputs only.
+- The libraries do not handle HTTP, authorization requests, sign-in, sessions, ID tokens or refresh tokens.
+- The libraries do not store anything. The state lives in memory, and the libraries do not make concurrent requests safe.
+
+The program that calls a library is the host. The host is responsible for the following:
+
+- Authenticate the client, and compare `redirect_uri` and `code_verifier` with the values of the authorization request.
+- Create codes and tokens that an attacker cannot guess, and never use a value twice.
+- Supply the expiry time of each code and keep the clock of the state up to date.
+- Mark a code as used with an atomic conditional update, so that two requests cannot exchange the same code. See [Plugin verification](plugin-verification.md).
+- Refuse revoked and expired tokens when a token is used.
+
+[Limitations](limitations.md) has the full list. The [host section of Rules](rules.md#host) describes the host and the values that the host supplies.
+
+## Versions
+
+The libraries for all languages share one version, and the same version contains the same rules.
+
+In `0.y.z`, the project increases `y` for an incompatible change. The following changes are incompatible:
+
+- A change of a decision for the same input, even if the types stay the same. This includes security fixes.
+- A new value of an enum or a union.
+
+The cost is that an automatic update within `0.y` does not deliver a security fix to users. The project therefore yanks the versions without the fix on crates.io and deprecates them on npm.
+
+The [changelog](../packages/CHANGELOG.md) lists the inputs whose decision changes and the requirement that is the reason.
+
+`RULES_DIGEST` is a value calculated from the SHA-256 digests of the files in `spec/`. Two packages with the same value were generated from the same rule sources. A change of only a comment also changes the value. The following command does the same calculation as `scripts/build-packages.sh`:
+
+```sh
+(cd spec && LC_ALL=C shasum -a 256 ./*.lyr | shasum -a 256)
+```
+
+`RULES_DIGEST` is `sha256:` followed by the hexadecimal value that the command prints.
+
+## How the packages are built and checked
+
+`packages/` holds only the hand-written parts of the packages. It holds no copy of the generated code. `scripts/build-packages.sh` copies the generated code from `generated/` and builds the packages.
+
+The `packages` job in CI builds the packages and runs `scripts/check-packages.sh`. The job checks the following:
+
+- The list of files in each package is the expected one.
+- The generated code in each package is byte-for-byte identical to the code in `generated/`.
+- The JavaScript in the npm package gives the same results as the generated TypeScript on representative inputs.
+- The usage examples run against the packaged libraries.
+- `cargo publish --dry-run` succeeds.
+
+For npm, the job goes as far as `npm pack`. The JavaScript is the output of a pinned version of the TypeScript compiler, not the output of the generator. The checks do not guarantee that it agrees with the generated TypeScript on all inputs.
+
+To build and check the packages locally, you need Node.js 24 or later and pnpm:
+
+```sh
+pnpm install --frozen-lockfile
+sh scripts/build-packages.sh .work/packages
+sh scripts/check-packages.sh .work/packages
+```
+
+The output directory of `scripts/build-packages.sh` must be empty or not exist yet. To handle only one package, add `rust` or `typescript` at the end of both script commands. For the Rust package, you also need rustup, Cargo and a connection to crates.io.
+
+## Publishing
+
+`.github/workflows/publish.yml` runs when a person publishes a GitHub Release. It proceeds in the following order:
+
+1. `scripts/check-release.sh` checks the version, the tag, that the commit is on `main`, and the approval settings of the two environments.
+2. All jobs of `.github/workflows/ci.yml` run.
+3. A person approves the environments `crates-io` and `npm`.
+4. The workflow publishes the crate to crates.io and sends the npm package with staged publishing.
+5. A person approves the staged package on npm with two-factor authentication. The package is not published on npm before this approval.
+
+The workflow publishes the packages that CI checked. For crates.io, Cargo creates the package again. The workflow therefore confirms before publishing that the new `.crate` file is identical to the checked one.
+
+Only the two publishing jobs have the permission `id-token: write`. The workflow does not publish a pre-release.
+
+## Preparation before the first release
+
+**These steps have not been done yet.** A person does them once.
+
+1. Create the organization `saniwa-auth` on npm. Whether the name is available is not confirmed. Prepare accounts on crates.io and npm, and enable two-factor authentication on npm.
+2. Create the environments `crates-io` and `npm` on GitHub. For both, set Required reviewers, do not allow administrators to bypass the protection, and limit deployments to the tags `v*`. Without the first two settings, `publish.yml` fails before it publishes.
+3. Create an API token on crates.io that can publish a new crate. Register it as the secret `CRATES_IO_TOKEN` of the environment `crates-io`. A token is necessary because crates.io allows trusted publishing only for a crate that is already published.
+4. Create a granular access token with a short lifetime on npm. Register it as the secret `NPM_TOKEN` of the environment `npm`. The permissions that the token needs for the first publication are not confirmed.
+5. Publish the first release as described in [Releasing a version](#releasing-a-version), and approve it. When a new package is staged, npm publishes a placeholder version `0.0.0-stage` before the approval.
+6. After the publication, set up trusted publishing in both registries. Enter the repository `saniwa-auth/saniwa-lyren`, the workflow file name `publish.yml` and the environment name `crates-io` or `npm`. On npm, allow only `npm stage publish`. The setting on npm expires unless the first publication with it succeeds within two days, so create it immediately before the next release.
+7. Revoke both tokens in the registries and delete the two secrets. As long as `CRATES_IO_TOKEN` remains, the workflow does not use trusted publishing for crates.io.
+
+Sources:
+
+- [Staged publishing on npm](https://docs.npmjs.com/staged-publishing)
+- [Trusted publishers on npm](https://docs.npmjs.com/trusted-publishers)
+- [Trusted publishing on crates.io](https://crates.io/docs/trusted-publishing)
+
+## Releasing a version
+
+1. Set the same version in `packages/rust/Cargo.toml` and `packages/typescript/package.json`.
+2. Add a section `## <version>` to `packages/CHANGELOG.md`. If the section contains the line "Not published yet.", delete the line. In the pull request for the first publication, also update the statements in the READMEs and in `docs/` that say the libraries are not published.
+3. Merge the pull request.
+4. Add the tag `v<version>` to the commit on `main` and publish a GitHub Release.
+5. Approve the two environments.
+6. Check the staged package on the npm website and approve it.
+
+If only one of the two publications fails, run only the failed job again.

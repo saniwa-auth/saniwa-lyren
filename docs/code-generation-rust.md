@@ -8,7 +8,7 @@ The generator writes Rust from the Lyren rules. The generator uses the same inte
 
 The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
 
-The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish the crate to crates.io.
+The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish a crate with this name. The `saniwa-oauth` crate, which is not published yet, is planned to contain the generated `exchange.rs`. See [Libraries](libraries.md).
 
 ## API
 

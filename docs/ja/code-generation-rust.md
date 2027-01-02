@@ -8,7 +8,7 @@
 
 `generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
 
-生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトはクレートを crates.io に公開しません。
+生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトは、この名前のクレートを公開しません。まだ公開していない `saniwa-oauth` クレートが、生成した `exchange.rs` を含む予定です。詳しくは[ライブラリ](libraries.md)で説明しています。
 
 ## API
 
