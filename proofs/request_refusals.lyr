@@ -1,0 +1,187 @@
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.registration.(
+  application_type, http_scheme, localhost_name, loopback_address, native_application, other_host,
+  uri_host, uri_scheme, web_application,
+)
+let env.request.(
+  authorization_request, check_comparison, check_port, check_request, client_refused,
+  known_client_id, may_redirect, no_client_id, only_port_differs, redirect_refused,
+  redirect_uri_absent, redirect_uri_repeated, redirect_uri_sent, repeated_client_id,
+  requested_client, requested_redirect, same_uri, uri_comparison, uri_difference, uri_differs,
+  unknown_client_id,
+)
+
+let sent_by_known_client :
+  forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
+    check_request q = check_comparison a c :=
+  opaque
+    | a q c known sent ->
+      trans (
+        cong (| (x : requested_client) -> check_request (client := x, redirect := q.redirect))
+          known
+      ) (
+        cong (
+          | (y : requested_redirect) ->
+            check_request (client := known_client_id a, redirect := y)
+        ) sent
+      )
+
+let port_only :
+  forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> check_request q = check_port a c.scheme c.host :=
+  opaque
+    | a q c known sent port ->
+      trans (sent_by_known_client a q c known sent) (
+        cong (
+          | (d : uri_difference) ->
+            check_comparison a (difference := d, scheme := c.scheme, host := c.host)
+        ) port
+      )
+
+let {pub} missing_client_id_is_refused :
+  forall (q : authorization_request) -> q.client = no_client_id ->
+    check_request q = client_refused :=
+  opaque
+    | q missing ->
+      elim (
+        | (x : requested_client) (e : no_client_id = x) ->
+          check_request (client := x, redirect := q.redirect) = client_refused
+      ) refl (symm missing)
+
+let {pub} repeated_client_id_is_refused :
+  forall (q : authorization_request) -> q.client = repeated_client_id ->
+    check_request q = client_refused :=
+  opaque
+    | q repeated ->
+      elim (
+        | (x : requested_client) (e : repeated_client_id = x) ->
+          check_request (client := x, redirect := q.redirect) = client_refused
+      ) refl (symm repeated)
+
+let {pub} unknown_client_id_is_refused :
+  forall (q : authorization_request) -> q.client = unknown_client_id ->
+    check_request q = client_refused :=
+  opaque
+    | q unknown ->
+      elim (
+        | (x : requested_client) (e : unknown_client_id = x) ->
+          check_request (client := x, redirect := q.redirect) = client_refused
+      ) refl (symm unknown)
+
+let {pub} differing_uri_is_refused :
+  forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
+    c.difference = uri_differs -> check_request q = redirect_refused :=
+  opaque
+    | a q c known sent differs ->
+      trans (sent_by_known_client a q c known sent) (
+        elim (
+          | (d : uri_difference) (e : uri_differs = d) ->
+            check_comparison a (difference := d, scheme := c.scheme, host := c.host) =
+              redirect_refused
+        ) refl (symm differs)
+      )
+
+let {pub} missing_redirect_uri_is_refused :
+  forall (a : application_type) (q : authorization_request) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_absent ->
+    check_request q = redirect_refused :=
+  opaque
+    | a q known absent ->
+      trans (
+        cong (| (x : requested_client) -> check_request (client := x, redirect := q.redirect))
+          known
+      ) (
+        cong (
+          | (y : requested_redirect) ->
+            check_request (client := known_client_id a, redirect := y)
+        ) absent
+      )
+
+let {pub} repeated_redirect_uri_is_refused :
+  forall (a : application_type) (q : authorization_request) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_repeated ->
+    check_request q = redirect_refused :=
+  opaque
+    | a q known repeated ->
+      trans (
+        cong (| (x : requested_client) -> check_request (client := x, redirect := q.redirect))
+          known
+      ) (
+        cong (
+          | (y : requested_redirect) ->
+            check_request (client := known_client_id a, redirect := y)
+        ) repeated
+      )
+
+let {pub} web_application_needs_same_port :
+  forall (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id web_application -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> check_request q = redirect_refused :=
+  opaque
+    | q c known sent port ->
+      trans (port_only web_application q c known sent port) (
+        elim (| (h : uri_host) -> check_port web_application c.scheme h = redirect_refused) refl
+          refl refl c.host
+      )
+
+let {pub} port_outside_loopback_is_refused :
+  forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> c.host = other_host ->
+    check_request q = redirect_refused :=
+  opaque
+    | a q c known sent port outside ->
+      trans (port_only a q c known sent port) (
+        trans (cong (| (h : uri_host) -> check_port a c.scheme h) outside) (
+          elim (| (x : application_type) -> check_port x c.scheme other_host = redirect_refused)
+            refl (
+            elim (
+              | (s : uri_scheme) ->
+                check_port native_application s other_host = redirect_refused
+            ) refl refl refl refl c.scheme
+          ) a
+        )
+      )
+
+let {pub} same_uri_may_redirect :
+  forall (a : application_type) (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id a -> q.redirect = redirect_uri_sent c ->
+    c.difference = same_uri -> check_request q = may_redirect :=
+  opaque
+    | a q c known sent same ->
+      trans (sent_by_known_client a q c known sent) (
+        cong (
+          | (d : uri_difference) ->
+            check_comparison a (difference := d, scheme := c.scheme, host := c.host)
+        ) same
+      )
+
+let {pub} native_loopback_port_may_vary :
+  forall (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id native_application -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> c.scheme = http_scheme -> c.host = loopback_address ->
+    check_request q = may_redirect :=
+  opaque
+    | q c known sent port plain loopback ->
+      trans (port_only native_application q c known sent port) (
+        trans (cong (| (s : uri_scheme) -> check_port native_application s c.host) plain) (
+          cong (| (h : uri_host) -> check_port native_application http_scheme h) loopback
+        )
+      )
+
+let {pub} native_localhost_port_may_vary :
+  forall (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id native_application -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> c.scheme = http_scheme -> c.host = localhost_name ->
+    check_request q = may_redirect :=
+  opaque
+    | q c known sent port plain localhost ->
+      trans (port_only native_application q c known sent port) (
+        trans (cong (| (s : uri_scheme) -> check_port native_application s c.host) plain) (
+          cong (| (h : uri_host) -> check_port native_application http_scheme h) localhost
+        )
+      )

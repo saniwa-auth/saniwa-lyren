@@ -1,0 +1,16 @@
+let env.core.universe.(type)
+let env.registration.(http_scheme, loopback_address, native_application)
+let env.request.(
+  authorization_request, check_request, known_client_id, may_redirect, only_port_differs,
+  redirect_uri_sent, uri_comparison,
+)
+let env.request_refusals.(native_loopback_port_may_vary)
+
+let {pub} loopback_redirect_port_may_vary_claim : type 0 :=
+  forall (q : authorization_request) (c : uri_comparison) ->
+    q.client = known_client_id native_application -> q.redirect = redirect_uri_sent c ->
+    c.difference = only_port_differs -> c.scheme = http_scheme -> c.host = loopback_address ->
+    check_request q = may_redirect
+
+let {pub} loopback_redirect_port_may_vary_evidence : loopback_redirect_port_may_vary_claim :=
+  native_loopback_port_may_vary
