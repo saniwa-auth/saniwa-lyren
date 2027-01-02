@@ -1,0 +1,47 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(argument, exit),
+)
+let env.errors.(error_text)
+let env.export.(export_file, parse_export, parse_message)
+let env.ids.(function_name_of)
+let env.lower.(lower_function)
+let env.program_text.(program_text)
+let env.cli.(printed, refused, source_of)
+
+let lowered : str -> ref export_file -> exit / alloc, diverge, fail oom, io, state :=
+  | wanted file -> (
+    let name := function_name_of "${wanted}";
+    match lower_function (ref name) file with
+      | err cause -> refused (error_text (ref cause))
+      | ok held -> (
+        let output := program_text (ref held);
+        printed (ref output)
+      )
+  )
+
+let run : str -> str -> exit / alloc, diverge, fail oom, io, state :=
+  | wanted source -> match parse_export source with
+    | err cause -> (
+      let message := parse_message (ref cause);
+      refused (string.view message)
+    )
+    | ok parsed -> lowered wanted (ref parsed)
+
+let loaded : str -> str -> exit / alloc, diverge, fail oom, fs.read, io, state :=
+  | wanted path -> match source_of path with
+    | err message -> refused (string.view message)
+    | ok source   -> run wanted (string.view source)
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some wanted, some path, none) -> loaded (string.view wanted) (string.view path)
+    | _                              -> refused "usage: lower_function_check NAME EXPORT"

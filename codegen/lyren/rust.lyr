@@ -35,7 +35,6 @@ let env.rust_names.(
   fallible_names, identifier_type_name, identifier_variable, listed_function, meaning_type, read_name,
   record_type_name, reserved, step, type_name, type_source, variable_of, variant_name,
 )
-let env.rust_prototype.(prototype_source)
 let env.walk.(
   has_meaning, is_enumeration, number_repeated, pascal_name, some_expression, used_meanings,
   with_body,
@@ -584,7 +583,3 @@ let {pub} emit_rust : ref program -> str ->
       written held source;
     outcome
   )
-
-let {pub} function_source : ref program -> ref function_definition ->
-    result string codegen_error / alloc, diverge, fail oom, state :=
-  | held definition -> prototype_source held definition

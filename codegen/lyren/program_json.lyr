@@ -60,9 +60,15 @@ let listed : (str -> ref a -> string / e) -> str -> list string -> ref (list a) 
     enclosed pad "[" "]" (ref items)
   )
   | write pad made (cons (head, rest)) -> (
-    let inner := "${pad}  ";
-    let item := write (string.view inner) head;
+    let item := indented write pad head;
     listed write pad (cons (item, made)) rest
+  )
+
+// A text that the recursion only borrows would still end the loop.
+let indented : (str -> ref a -> string / e) -> str -> ref a -> string / e, alloc, fail oom :=
+  | write pad head -> (
+    let inner := "${pad}  ";
+    write (string.view inner) head
   )
 
 let type_value : str -> ref value_type -> string / alloc, fail oom :=
