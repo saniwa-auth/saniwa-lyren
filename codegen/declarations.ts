@@ -49,6 +49,7 @@ export type Operation =
       readonly same: string;
       readonly different: string;
     }
+  | { readonly kind: "same_kind_match"; readonly same: string; readonly different: string }
   | { readonly kind: "time_before"; readonly before: string; readonly otherwise: string }
   | { readonly kind: "table_update" };
 
@@ -166,6 +167,14 @@ const operationOf = (value: unknown, at: string): Operation => {
         identifier: oneOf(found.identifier, IDENTIFIER_MEANINGS, `${at}.identifier`),
         same: nameOf(found.same, `${at}.same`),
         different: nameOf(found.different, `${at}.different`),
+      };
+    }
+    case "same_kind_match": {
+      const { same, different } = objectOf(value, ["kind", "same", "different"], at);
+      return {
+        kind,
+        same: nameOf(same, `${at}.same`),
+        different: nameOf(different, `${at}.different`),
       };
     }
     case "time_before": {
@@ -330,9 +339,9 @@ const assertReferences = ({ declarations, tables }: Program): void => {
         if (result?.kind !== "sum") throw reject(at, "must give a sum type");
         resolve(result, at);
         const values =
-          operation.kind === "identifier_match"
-            ? [operation.same, operation.different]
-            : [operation.before, operation.otherwise];
+          operation.kind === "time_before"
+            ? [operation.before, operation.otherwise]
+            : [operation.same, operation.different];
         for (const value of values) nullary(result.name, value, at);
         break;
       }

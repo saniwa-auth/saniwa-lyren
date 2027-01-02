@@ -135,11 +135,35 @@ const adapter = (program: Program, generated: Generated) => {
     throw new Error(`${JSON.stringify(value)} is not a value of "${meaning}"`);
   };
 
-  const entries = (type: Table, value: unknown): readonly (readonly [number, Datum])[] => {
+  const mapOf = (type: Table, value: unknown): ReadonlyMap<unknown, unknown> => {
     if (!(value instanceof Map)) throw new Error(`table "${type.field}" is not a Map`);
-    return [...value].map(
-      ([at, entry]) => [number(type.key, at), read(type.value, entry)] as const,
+    return value;
+  };
+
+  // An input is read as it is, to see that it did not change.
+  const stored = (type: Table, value: unknown): readonly (readonly [number, Datum])[] =>
+    [...mapOf(type, value)].map(
+      ([at, entry]) => [number(type.key, at), read(type.value, entry, "input")] as const,
     );
+
+  const assertProbed = (type: Table, value: unknown): void => {
+    const keys = [...mapOf(type, value).keys()].map((at) => number(type.key, at));
+    const unprobed = keys.find((key) => !PROBES.includes(key));
+    if (unprobed !== undefined) {
+      throw new Error(`table "${type.field}" has a key ${unprobed} that is not compared`);
+    }
+  };
+
+  // An output is read through its generated function, which gives the value for missing keys.
+  const looked = (type: Table, value: unknown): readonly (readonly [number, Datum])[] => {
+    assertProbed(type, value);
+    return PROBES.flatMap((probe) => {
+      const found: unknown = invoke(typescriptReadName(type), [value, scalar(type.key, probe)]);
+      const entry = read(type.value, found, "output");
+      const missing =
+        entry.kind === "constructor" && entry.name === type.empty && entry.argument === null;
+      return missing ? [] : [[probe, entry] as const];
+    });
   };
 
   const record = (type: string, value: unknown): object => {
@@ -151,12 +175,14 @@ const adapter = (program: Program, generated: Generated) => {
     );
   };
 
-  const read = (type: Type, value: unknown): Datum => {
+  const read = (type: Type, value: unknown, role: "input" | "output"): Datum => {
     switch (type.kind) {
       case "number":
         return natural(number(type.meaning, value));
-      case "table":
-        return table(entries(tableOf(program, type.record, type.field), value));
+      case "table": {
+        const declared = tableOf(program, type.record, type.field);
+        return table(role === "input" ? stored(declared, value) : looked(declared, value));
+      }
       case "record": {
         const object = record(type.name, value);
         const { fields } = declarationOf(program, "record", type.name);
@@ -165,7 +191,7 @@ const adapter = (program: Program, generated: Generated) => {
           fields: new Map(
             fields.map((field) => {
               const part: unknown = Reflect.get(object, typescriptName(field.name));
-              return [field.name, read(field.type, part)];
+              return [field.name, read(field.type, part, role)];
             }),
           ),
         };
@@ -185,7 +211,7 @@ const adapter = (program: Program, generated: Generated) => {
         if (enumeration) return tagged(constructor.name);
         const object = properties(value, argument === null ? ["kind"] : ["kind", "value"], type.name);
         if (argument === null) return tagged(constructor.name);
-        return tagged(constructor.name, read(argument, Reflect.get(object, "value")));
+        return tagged(constructor.name, read(argument, Reflect.get(object, "value"), role));
       }
     }
   };
@@ -199,18 +225,15 @@ const adapter = (program: Program, generated: Generated) => {
       const part: unknown = Reflect.get(record(result.name, output), typescriptName(field));
       if (probe === null) return part;
       const declared = tableOf(program, result.name, field);
-      const unprobed = entries(declared, part).find(([key]) => !PROBES.includes(key));
-      if (unprobed !== undefined) {
-        throw new Error(`table "${declared.field}" has a key ${unprobed[0]} that is not compared`);
-      }
-      return invoke(typescriptReadName(declared), [part, identifier(probe)]);
+      assertProbed(declared, part);
+      return invoke(typescriptReadName(declared), [part, scalar(declared.key, probe)]);
     };
   };
 
   const resultType = (current: Case): Type =>
     current.kind === "update"
       ? updatedTableOf(program, current).value
-      : signatureOf(program, current.name).result;
+      : signatureOf(program, current.name, current.identifier).result;
 
   const run = (current: Case, values: readonly unknown[]): unknown => {
     if (current.kind === "update") {
@@ -239,16 +262,16 @@ const adapter = (program: Program, generated: Generated) => {
     };
     const values = given.map((datum, index) => materialize(typeAt(index), datum));
     const observed = (): readonly Datum[] =>
-      values.map((value, index) => read(typeAt(index), value));
+      values.map((value, index) => read(typeAt(index), value, "input"));
     const before = observed();
     const output = run(current, values);
     if (current.kind === "call" && !isDeepStrictEqual(observed(), before)) {
       throw new Error(`"${current.name}" changed its input`);
     }
-    return prove(current, before, (lyren) => {
+    return prove(current, before, () => {
       const extract = extractor(resultType(current), output);
       return selectorsFor(program, current).map((selector) =>
-        lyren.term(selector.type, read(selector.type, extract(selector))),
+        read(selector.type, extract(selector), "output"),
       );
     });
   };

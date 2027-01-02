@@ -19,6 +19,8 @@ fail() {
   exit 1
 }
 
+. "$root/scripts/check-cases.sh"
+
 only_mismatches() {
   grep -q "error\[E3[78]\] .* mismatch" "$1" || return 1
   ! grep 'error\[' "$1" | grep -qv "error\[E3[78]\] .* mismatch"
@@ -38,7 +40,10 @@ observe "$work/base" "$root/generated/typescript/exchange.ts"
 if [ "$part" != mutations ]; then
   echo "== agreement"
   while read -r module; do
-    (cd "$work/base" && lyr check --dependent "$module.lyr") || fail "$module does not agree"
+    check_cases "$work/base" "$module" "$work/agreement.log" || {
+      cat "$work/agreement.log"
+      fail "$module does not agree"
+    }
   done <"$work/base/cases.list"
 fi
 
@@ -62,7 +67,7 @@ if [ "$part" != correct ]; then
     while read -r module; do
       cmp -s "$work/base/$module.lyr" "$dir/work/$module.lyr" && continue
       status=0
-      (cd "$dir/work" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
+      check_cases "$dir/work" "$module" "$log" || status=$?
       [ "$status" -eq 0 ] && continue
       cat "$log"
       [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"

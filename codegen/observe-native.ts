@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { casesFor, type Case } from "./cases.ts";
-import { identifier, PROBES, type Datum } from "./data.ts";
+import { identifier, natural, PROBES, record, table, tagged, type Datum } from "./data.ts";
 import {
   isNumberMeaning,
   readProgram,
@@ -24,6 +24,7 @@ import {
   prover,
   selectorsFor,
   signatureOf,
+  tableDepth,
   tableOf,
   updatedTableOf,
   writeModules,
@@ -36,9 +37,21 @@ const CASES_PER_FUNCTION = 50;
 
 export type Pair = readonly [string, string];
 
-export type Arm = { readonly constructorName: string; readonly inner: Printed | null };
+export type Arm = {
+  readonly constructorName: string;
+  readonly inner: Printed | null;
+  readonly holdsTable: boolean;
+};
 
 export type Printed = (source: string) => string;
+
+export type PrintedField =
+  | { readonly kind: "value"; readonly name: string; readonly printed: Printed }
+  | {
+      readonly kind: "table";
+      readonly name: string;
+      readonly entries: (source: string) => readonly (readonly [number, string])[];
+    };
 
 export type Dialect = {
   readonly number: (meaning: NumberMeaning, number: number) => string;
@@ -58,7 +71,7 @@ export type Dialect = {
   readonly keyCheck: (field: string, probes: readonly string[]) => string;
   readonly block: (call: string, checks: readonly string[], printed: readonly string[]) => string;
   readonly sumPrinter: (name: string, arms: readonly Arm[]) => string;
-  readonly recordPrinter: (name: string, fields: readonly (readonly [string, Printed])[]) => string;
+  readonly recordPrinter: (name: string, fields: readonly PrintedField[]) => string;
   readonly program: (parts: {
     readonly printers: readonly string[];
     readonly inputs: readonly string[];
@@ -155,20 +168,36 @@ const writer = (program: Program, dialect: Dialect) => {
       type.constructors.map(({ name, argument }) => ({
         constructorName: name,
         inner: argument === null ? null : (source) => printed(argument, source),
+        holdsTable: argument !== null && tableDepth(program, argument) > 0,
       })),
     );
 
   const recordPrinter = (type: RecordType): string =>
     dialect.recordPrinter(
       type.name,
-      type.fields.map((field) => [field.name, (source) => printed(field.type, source)]),
+      type.fields.map((field): PrintedField => {
+        if (field.type.kind !== "table") {
+          return { kind: "value", name: field.name, printed: (source) => printed(field.type, source) };
+        }
+        const declared = tableOf(program, field.type.record, field.type.field);
+        return {
+          kind: "table",
+          name: field.name,
+          entries: (source) =>
+            PROBES.map((probe) => {
+              const key = scalar(declared.key, probe);
+              const read = dialect.call(dialect.readName(declared), [source, key]);
+              return [probe, printed(declared.value, read)] as const;
+            }),
+        };
+      }),
     );
 
   const selected = (current: Case, { field, probe }: Selector): string => {
     if (field === null) return "result";
     if (probe === null) return `result.${field}`;
     if (current.kind !== "call") throw new Error("only a call gives a record");
-    const type = signatureOf(program, current.name).result;
+    const type = signatureOf(program, current.name, current.identifier).result;
     if (type.kind !== "record") throw new Error(`"${current.name}" does not give a record`);
     const declared = tableOf(program, type.name, field);
     return dialect.call(dialect.readName(declared), [`result.${field}`, scalar(declared.key, probe)]);
@@ -215,17 +244,97 @@ const writer = (program: Program, dialect: Dialect) => {
       groups.push(selectedCases.slice(start, start + CASES_PER_FUNCTION));
     }
     const blocks = groups.map((group) => group.map(block));
+    // A record with tables is split into its fields, unless another value holds it.
+    const held = new Set(
+      program.declarations
+        .flatMap((declaration) => {
+          if (declaration.kind === "record") return declaration.fields.map((field) => field.type);
+          if (declaration.kind !== "type") return [];
+          return declaration.constructors.flatMap(({ argument }) => argument ?? []);
+        })
+        .flatMap((type) => (type.kind === "record" ? [type.name] : [])),
+    );
     const printers = program.declarations.flatMap((declaration) => {
       if (declaration.kind === "type") return [sumPrinter(declaration)];
       if (declaration.kind !== "record") return [];
       const type: Type = { kind: "record", name: declaration.name };
-      return holdsTable(program, type) ? [] : [recordPrinter(declaration)];
+      return holdsTable(program, type) && !held.has(declaration.name)
+        ? []
+        : [recordPrinter(declaration)];
     });
     const inputs = [...shared].map(([written, { name, type }]) =>
       dialect.definition(name, type, written),
     );
     return dialect.program({ printers, inputs, groups: blocks, probes });
   };
+};
+
+const parsed = (program: Program, expected: Type, line: string): Datum => {
+  let at = 0;
+  const reject = (): Error => new Error(`the observed result "${line}" does not fit its type`);
+  const expect = (text: string): void => {
+    if (!line.startsWith(text, at)) throw reject();
+    at += text.length;
+  };
+  const word = (): string => {
+    const found = /^[a-z0-9_]+/.exec(line.slice(at))?.[0];
+    if (found === undefined) throw reject();
+    at += found.length;
+    return found;
+  };
+  const count = (): number => {
+    const found = word();
+    const number = Number(found);
+    if (!/^(?:0|[1-9][0-9]*)$/.test(found) || !Number.isSafeInteger(number)) throw reject();
+    return number;
+  };
+  const value = (type: Type): Datum => {
+    switch (type.kind) {
+      case "number":
+        return natural(count());
+      case "sum": {
+        const applied = line[at] === "(";
+        if (applied) at += 1;
+        const name = word();
+        const { constructors } = declarationOf(program, "type", type.name);
+        const constructor = constructors.find((candidate) => candidate.name === name);
+        if (constructor === undefined || (constructor.argument !== null) !== applied) throw reject();
+        if (constructor.argument === null) return tagged(name);
+        expect(" ");
+        const argument = value(constructor.argument);
+        expect(")");
+        return tagged(name, argument);
+      }
+      case "record": {
+        const { fields } = declarationOf(program, "record", type.name);
+        expect("(");
+        const values = fields.map((field, index): readonly [string, Datum] => {
+          expect(`${index === 0 ? "" : ", "}${field.name} := `);
+          return [field.name, value(field.type)];
+        });
+        expect(")");
+        return record(Object.fromEntries(values));
+      }
+      case "table": {
+        const declared = tableOf(program, type.record, type.field);
+        expect("[");
+        const entries = PROBES.map((probe, index) => {
+          expect(`${index === 0 ? "" : ", "}${probe} `);
+          return [probe, value(declared.value)] as const;
+        });
+        expect("]");
+        return table(
+          entries.filter(
+            ([, entry]) =>
+              !(entry.kind === "constructor" && entry.name === declared.empty && !entry.argument),
+          ),
+        );
+      }
+    }
+  };
+  const result = value(expected);
+  if (at !== line.length) throw reject();
+  return result;
 };
 
 const proofsFrom = (
@@ -238,13 +347,12 @@ const proofsFrom = (
   let next = 0;
   const prove = prover(program);
   const proofs = selected.flatMap((current) =>
-    prove(current, inputsOf(current), (lyren) =>
-      selectorsFor(program, current).map(() => {
+    prove(current, inputsOf(current), () =>
+      selectorsFor(program, current).map((selector) => {
         const line = lines[next];
         next += 1;
         if (line === undefined) throw new Error("the observed output has too few results");
-        for (const [name] of line.matchAll(/[a-z][a-z0-9_]*(?![a-z0-9_]| :=)/g)) lyren.use(name);
-        return line;
+        return parsed(program, selector.type, line);
       }),
     ),
   );

@@ -1,12 +1,24 @@
 import { constantNamed, natural, PROBES, record, table, tagged, type Datum } from "./data.ts";
-import type { Declaration, Program, Table } from "./declarations.ts";
+import {
+  IDENTIFIER_MEANINGS,
+  type Declaration,
+  type IdentifierMeaning,
+  type Program,
+  type Table,
+  type Type,
+} from "./declarations.ts";
 import { signatureOf } from "./proofs.ts";
 import { product, sampler } from "./samples.ts";
 
 type TableName = Pick<Table, "record" | "field">;
 
 export type Case =
-  | { readonly kind: "call"; readonly name: string; readonly arguments: readonly Datum[] }
+  | {
+      readonly kind: "call";
+      readonly name: string;
+      readonly arguments: readonly Datum[];
+      readonly identifier?: IdentifierMeaning;
+    }
   | {
       readonly kind: "update";
       readonly table: TableName;
@@ -49,6 +61,27 @@ const updates = (
   }));
 
 const subjectOf = ({ record, field }: TableName): string => `${record}.${field}`;
+
+// The generated code has a type for a kind only if the program uses it.
+const usedIdentifiers = (program: Program): readonly IdentifierMeaning[] => {
+  const types: readonly Type[] = program.declarations.flatMap((declaration) => {
+    switch (declaration.kind) {
+      case "type":
+        return declaration.constructors.flatMap(({ argument }) => argument ?? []);
+      case "record":
+        return declaration.fields.map((field) => field.type);
+      case "function":
+        return [...declaration.parameters, declaration.result];
+      default:
+        return [];
+    }
+  });
+  const used = new Set<string>([
+    ...types.flatMap((type) => (type.kind === "number" ? [type.meaning] : [])),
+    ...program.tables.map((table) => table.key),
+  ]);
+  return IDENTIFIER_MEANINGS.filter((meaning) => used.has(meaning));
+};
 
 const vocabulary = (program: Program) => {
   const find = <K extends "type" | "record" | "function">(kind: K, name: string) => {
@@ -102,6 +135,351 @@ const vocabulary = (program: Program) => {
   };
 
   return { every, records, one, complete };
+};
+
+// The automatic values do not put a difference in one time, number or owner into a whole state.
+const sessionCases = (program: Program): readonly (readonly [string, readonly Case[]])[] => {
+  const { one } = vocabulary(program);
+  const n = (value: number): readonly Datum[] => [natural(value)];
+
+  const proven = tagged("session_proven");
+  const unproven = tagged("session_unproven");
+  const consented = tagged("consented");
+  const notConsented = tagged("not_consented");
+  const none = tagged("no_session");
+  const finished = tagged("session_finished");
+  const noneOpened = tagged("none_opened");
+  const openedAs = (number: number): Datum => tagged("opened_as", natural(number));
+  const anyone = tagged("anyone");
+  const awaitingUser = tagged("awaiting_user");
+  const awaitingConsent = (user: number): Datum =>
+    tagged("awaiting_consent", one("sign_in_mark", { user: n(user), at: n(1) }));
+
+  type Entries = readonly (readonly [number, Datum])[];
+  const session = (
+    user: number,
+    idleUntil: number,
+    expiresAt: number,
+    consents: Entries = [],
+  ): Datum =>
+    one("session_record", {
+      user: n(user),
+      signed_in_at: n(1),
+      idle_until: n(idleUntil),
+      expires_at: n(expiresAt),
+      consents: [table(consents)],
+    });
+  const running = (record: Datum): Datum => tagged("session_running", record);
+  const login = (
+    progress: Datum,
+    opened: Datum = noneOpened,
+    expected: Datum = anyone,
+  ): Datum =>
+    tagged(
+      "login_of",
+      one("login_record", {
+        browser: n(1),
+        client: n(1),
+        expires_at: n(9),
+        expected: [expected],
+        opened: [opened],
+        progress: [progress],
+      }),
+    );
+  const loginState = (sessions: Entries, held?: Datum, bindings: Entries = []): Datum =>
+    one("login_state", {
+      sessions: [table(sessions)],
+      logins: [table(held === undefined ? [] : [[1, held]])],
+      bindings: [table(bindings)],
+    });
+  const stateAt = (clock: number, codes: Entries = [], tokens: Entries = []): Datum =>
+    one("state", { clock: n(clock), codes: [table(codes)], tokens: [table(tokens)] });
+  const limits = one("session_limits", { idle: n(2), longest: n(5), login_lifetime: n(3) });
+
+  const requestLogin = (prompt: string = "silent", proof: Datum = proven): Datum =>
+    tagged(
+      "request_login",
+      one("login_request", {
+        session: n(1),
+        proof: [proof],
+        client: n(1),
+        prompt: [tagged(prompt)],
+        age: [tagged("any_age")],
+        expected: [anyone],
+        login: n(1),
+        browser: n(1),
+        code: n(1),
+      }),
+    );
+  const signIn = (proof: Datum = proven): Datum =>
+    tagged(
+      "sign_in",
+      one("sign_in_request", {
+        login: n(1),
+        browser: n(1),
+        password: [tagged("password_of", natural(1))],
+        session: n(1),
+        proof: [proof],
+        candidate: n(2),
+        spare: n(3),
+      }),
+    );
+  const answer = (decision: string = "consent_allowed"): Datum =>
+    tagged(
+      "answer_consent",
+      one("consent_request", {
+        login: n(1),
+        browser: n(1),
+        decision: [tagged(decision)],
+        session: n(1),
+        proof: [proven],
+        code: n(1),
+      }),
+    );
+  const loginRule = (clock: number, held: Datum, command: Datum): Case =>
+    call("login_rule", stateAt(clock), held, limits, command);
+
+  const deadlines = [
+    { idleUntil: 3, expiresAt: 9 },
+    { idleUntil: 9, expiresAt: 3 },
+  ].flatMap((deadline) => [2, 3, 4].map((now) => ({ ...deadline, now })));
+  const standing = deadlines.map(({ now, idleUntil, expiresAt }) =>
+    call("session_standing", natural(now), session(1, idleUntil, expiresAt)),
+  );
+  const presence = deadlines.map(({ now, idleUntil, expiresAt }) =>
+    call("presence_at", natural(now), proven, running(session(1, idleUntil, expiresAt))),
+  );
+  const atDeadlines = deadlines.flatMap(({ now, idleUntil, expiresAt }) => {
+    const agreed = running(session(1, idleUntil, expiresAt, [[1, consented]]));
+    const unagreed = running(session(1, idleUntil, expiresAt));
+    return [
+      loginRule(now, loginState([[1, agreed]]), requestLogin()),
+      loginRule(now, loginState([[1, agreed]], login(awaitingUser)), signIn()),
+      loginRule(now, loginState([[4, agreed]], login(awaitingConsent(1), openedAs(4))), signIn()),
+      loginRule(now, loginState([[1, agreed]], login(awaitingConsent(1), openedAs(4))), signIn()),
+      loginRule(now, loginState([[1, unagreed]], login(awaitingConsent(1))), answer()),
+    ];
+  });
+
+  const live = running(session(1, 9, 9));
+  const expired = running(session(1, 3, 3));
+  const others = running(session(2, 9, 9));
+
+  const resent = [1, 2, 3, 4].flatMap((earlier) =>
+    [live, expired].flatMap((kept) =>
+      (earlier === 1 ? [null] : [none, others, finished, live]).flatMap((cookie) => {
+        const sessions: Entries =
+          cookie === null ? [[1, kept]] : [[1, cookie], [earlier, kept]];
+        const held = loginState(sessions, login(awaitingConsent(1), openedAs(earlier)));
+        return [loginRule(4, held, signIn()), loginRule(4, held, signIn(unproven))];
+      }),
+    ),
+  );
+
+  // The sessions of the cookie and of the first response decide which path asks for a new number.
+  const numbers = [none, others, finished];
+  const earliers: readonly (readonly [Datum, Datum | null])[] = [
+    [noneOpened, null],
+    [openedAs(4), null],
+    [openedAs(4), finished],
+    [openedAs(4), others],
+    [openedAs(4), expired],
+    [openedAs(4), live],
+  ];
+  const taken = [none, others, finished, expired, live].flatMap((cookie) =>
+    (cookie === live ? [none] : numbers).flatMap((candidate) =>
+      (cookie === live ? [none] : numbers).flatMap((spare) => {
+        const sessions: Entries = [
+          [1, cookie],
+          [2, candidate],
+          [3, spare],
+        ];
+        return [
+          loginRule(4, loginState(sessions, login(awaitingUser)), signIn()),
+          ...earliers.map(([opened, first]) => {
+            const held = loginState(
+              first === null ? sessions : [...sessions, [4, first]],
+              login(awaitingConsent(1), opened),
+            );
+            return loginRule(4, held, signIn());
+          }),
+        ];
+      }),
+    ),
+  );
+
+  const both: Entries = [
+    [1, others],
+    [4, others],
+  ];
+  const closingBoth = [
+    loginRule(4, loginState(both, login(awaitingUser, openedAs(4))), signIn()),
+    loginRule(
+      4,
+      loginState(both, login(awaitingUser, openedAs(4), tagged("only_user", natural(2)))),
+      signIn(),
+    ),
+    loginRule(
+      4,
+      loginState([[1, others], [4, expired]], login(awaitingConsent(1), openedAs(4))),
+      signIn(),
+    ),
+    ...["consent_allowed", "consent_denied"].map((decision) =>
+      loginRule(
+        4,
+        loginState([[1, live], [4, others]], login(awaitingConsent(1), openedAs(4))),
+        answer(decision),
+      ),
+    ),
+  ];
+
+  const consents: readonly Entries[] = [
+    [],
+    [[2, consented]],
+    [[1, notConsented]],
+    [[1, consented]],
+  ];
+  const agreement = consents.flatMap((entries) =>
+    ["silent", "ask_nothing", "ask_consent", "ask_sign_in"].map((prompt) =>
+      loginRule(4, loginState([[1, running(session(1, 9, 9, entries))]]), requestLogin(prompt)),
+    ),
+  );
+
+  const stored = (number: number): Datum =>
+    tagged("closes_session", natural(number));
+  const applied = [1, 4].map((closed) =>
+    call(
+      "apply_login",
+      loginState(
+        [
+          [1, live],
+          [4, others],
+        ],
+        login(awaitingUser),
+      ),
+      one("login_effect", {
+        session: [
+          tagged(
+            "session_stored",
+            one("stored_session", { session: n(2), record: [session(1, 9, 9, [[1, consented]])] }),
+          ),
+        ],
+        first: [stored(closed)],
+        second: [stored(5 - closed)],
+        login: [tagged("login_unchanged")],
+        binding: [tagged("code_unbound")],
+      }),
+    ),
+  );
+
+  const granted = one("grant", {
+    client: n(1),
+    expires_at: n(9),
+    version: [tagged("oauth_2_0")],
+    challenge: [tagged("with_challenge")],
+    kind: [tagged("confidential")],
+  });
+  const presentation = one("presentation", {
+    code: n(1),
+    client: n(1),
+    token: n(1),
+    authentication: [tagged("authenticated")],
+    redirect: [tagged("same_redirect_uri")],
+    verifier: [tagged("verifier_matches")],
+  });
+  const binding = (client: number, user: number, number: number): Entries => [
+    [
+      1,
+      tagged(
+        "bound_to",
+        one("code_binding", {
+          client: n(client),
+          user: n(user),
+          session: n(number),
+          signed_in_at: n(1),
+        }),
+      ),
+    ],
+  ];
+  const owners: Entries = [
+    [1, live],
+    [2, others],
+    [3, finished],
+  ];
+  const exchanged = [
+    binding(1, 1, 1),
+    binding(2, 1, 1),
+    binding(1, 2, 1),
+    binding(1, 1, 2),
+    binding(1, 1, 3),
+    binding(1, 1, 4),
+  ].map((bindings) =>
+    call(
+      "exchange_for_user",
+      stateAt(1, [[1, tagged("unused", granted)]]),
+      loginState(owners, undefined, bindings),
+      presentation,
+    ),
+  );
+  const issued = stateAt(
+    1,
+    [],
+    [
+      [
+        1,
+        tagged(
+          "token_of",
+          one("issued_token", { code: n(1), client: n(1), status: [tagged("active")] }),
+        ),
+      ],
+    ],
+  );
+  const termsOf = (number: number): Datum =>
+    tagged("terms_of", one("token_terms", { token: n(1), session: n(number), expires_at: n(9) }));
+  const bearers = [
+    { bindings: binding(1, 1, 1), terms: 1 },
+    { bindings: binding(2, 1, 1), terms: 1 },
+    { bindings: binding(1, 2, 1), terms: 1 },
+    { bindings: binding(1, 1, 2), terms: 1 },
+    { bindings: binding(1, 1, 1), terms: 2 },
+  ].map(({ bindings, terms }) => {
+    const access = one("access_state", {
+      terms: [table([[1, termsOf(terms)]])],
+      sessions: [table([])],
+    });
+    const held = loginState(
+      [
+        [1, live],
+        [2, live],
+      ],
+      undefined,
+      bindings,
+    );
+    return { access, held, terms: termsOf(terms) };
+  });
+
+  const automatic = automaticCases(program);
+  const added = (name: string, cases: readonly Case[]): readonly [string, readonly Case[]] => [
+    name,
+    [...automatic(name), ...cases],
+  ];
+  return [
+    added("session_standing", standing),
+    added("presence_at", presence),
+    added("login_rule", [...atDeadlines, ...resent, ...taken, ...closingBoth, ...agreement]),
+    added("apply_login", applied),
+    added("exchange_for_user", exchanged),
+    added(
+      "judge_bearer",
+      bearers.map(({ access, held }) => call("judge_bearer", issued, access, held, natural(1))),
+    ),
+    added(
+      "judge_recorded",
+      bearers.map(({ access, held, terms }) =>
+        call("judge_recorded", terms, issued, access, held, natural(1)),
+      ),
+    ),
+  ];
 };
 
 // These replace the cases made from the types, because they were chosen to reach particular branches.
@@ -443,12 +821,21 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
     ),
     calls("revoke", slots.map((slot) => [slot])),
     calls("match_client", pairs(OPERANDS.map(natural), OPERANDS.map(natural))),
+    [
+      "match_number",
+      usedIdentifiers(program).flatMap((identifier) =>
+        pairs(naturals(1, 2, 3), naturals(1, 2, 3)).map(
+          (operands): Case => ({ kind: "call", name: "match_number", identifier, arguments: operands }),
+        ),
+      ),
+    ],
     calls("timeliness_at", pairs(OPERANDS.map(natural), OPERANDS.map(natural))),
     [
       "state.codes",
       updates({ record: "state", field: "codes" }, codesOf(pkce20, pkce21), UPDATE_KEYS, codeStates),
     ],
     ["state.tokens", updates({ record: "state", field: "tokens" }, tokens, UPDATE_KEYS, slots)],
+    ...sessionCases(program),
   ]);
 };
 
@@ -458,7 +845,8 @@ const automaticCases = (program: Program) => {
   return (subject: string): readonly Case[] => {
     const declared = program.tables.find((table) => subjectOf(table) === subject);
     if (declared === undefined) {
-      return parameters(signatureOf(program, subject).parameters).map((values) =>
+      const signature = signatureOf(program, subject);
+      return parameters(signature.parameters, signature.result).map((values) =>
         call(subject, ...values),
       );
     }

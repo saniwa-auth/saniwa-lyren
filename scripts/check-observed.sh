@@ -22,6 +22,8 @@ fail() {
   exit 1
 }
 
+. "$root/scripts/check-cases.sh"
+
 only_mismatches() {
   grep -q "error\[E3[78]\] .* mismatch" "$1" || return 1
   ! grep 'error\[' "$1" | grep -qv "error\[E3[78]\] .* mismatch"
@@ -46,7 +48,10 @@ case $part in
   all | correct)
     echo "== agreement"
     while read -r module; do
-      (cd "$work/correct" && lyr check --dependent "$module.lyr") || fail "$module does not agree"
+      check_cases "$work/correct" "$module" "$work/agreement.log" || {
+        cat "$work/agreement.log"
+        fail "$module does not agree"
+      }
     done <"$work/correct/cases.list"
     ;;
 esac
@@ -72,7 +77,7 @@ if [ "$part" != correct ]; then
     while read -r module; do
       cmp -s "$work/correct/$module.lyr" "$dir/$module.lyr" && continue
       status=0
-      (cd "$dir" && lyr check --dependent "$module.lyr") >"$log" 2>&1 || status=$?
+      check_cases "$dir" "$module" "$log" || status=$?
       [ "$status" -eq 0 ] && continue
       cat "$log"
       [ "$status" -eq 1 ] || fail "$name: the agreement check exited with $status"
