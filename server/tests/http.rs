@@ -22,10 +22,13 @@ struct Server {
 
 impl Server {
     async fn start(limits: Limits) -> Self {
+        Self::start_with(limits, Bytes::from_static(JWKS.as_bytes())).await
+    }
+
+    async fn start_with(limits: Limits, jwks: Bytes) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel::<()>();
-        let jwks = Bytes::from_static(JWKS.as_bytes());
         let task = tokio::spawn(serve(listener, jwks, limits, async move {
             let _ = stopped.await;
         }));
@@ -127,6 +130,40 @@ async fn refuses_a_header_over_the_limit() {
     let request = format!("GET /healthz HTTP/1.1\r\nHost: test\r\nX-Long: {long}\r\n\r\n");
     let response = server.exchange(&request).await;
     assert!(response.starts_with("http/1.1 431"), "{response}");
+}
+
+#[tokio::test]
+async fn closes_a_connection_that_leaves_a_response_unread() {
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        max_connections: 1,
+        connection_lifetime: Duration::from_secs(1),
+        shutdown_timeout: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    // No socket buffer holds this response, so the server cannot finish writing it.
+    let server = Server::start_with(limits, Bytes::from(vec![b' '; 64 * 1024 * 1024])).await;
+    let unread = server.send(&get("/jwks")).await;
+    assert_response(&server.exchange(HEALTH).await, "200", &[], "ok");
+    drop(unread);
+}
+
+#[tokio::test]
+async fn accepts_the_next_connection_when_another_one_closes() {
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        max_connections: 1,
+        connection_lifetime: Duration::from_secs(300),
+        ..Limits::default()
+    };
+    let server = Server::start(limits).await;
+    let first = server.send(HALF_REQUEST).await;
+    let mut second = server.send(HEALTH).await;
+    let mut byte = [0];
+    assert!(timeout(Duration::from_millis(500), second.peek(&mut byte)).await.is_err());
+
+    drop(first);
+    assert_response(&read_until_close(&mut second).await, "200", &[], "ok");
 }
 
 #[tokio::test]

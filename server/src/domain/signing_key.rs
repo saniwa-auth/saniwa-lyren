@@ -10,6 +10,8 @@ use rustls_pki_types::pem::{PemObject, SectionKind};
 use serde_json::{Value, json};
 
 const MIN_MODULUS_BITS: usize = 2048;
+const RSA_ENCRYPTION: [u8; 15] =
+    [0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01, 0x05, 0x00];
 
 pub struct Pem<'a>(&'a [u8]);
 
@@ -168,11 +170,23 @@ fn private_key(kind: SectionKind, der: &[u8]) -> Result<KeyPair, KeyError> {
 }
 
 fn public_key_jwk(der: &[u8]) -> Result<PublicJwk, KeyError> {
+    // aws-lc-rs also reads a key that is only for RSA-PSS, and drops this restriction.
+    if !names_rsa_encryption(der) {
+        return Err(KeyError::Rejected);
+    }
     let key = PublicKey::from_der(der).map_err(|_| KeyError::Rejected)?;
     if modulus_bits(&PublicKeyComponents::<Vec<u8>>::from(&key).n) < MIN_MODULUS_BITS {
         return Err(KeyError::TooSmall);
     }
     Ok(PublicJwk::of(&key))
+}
+
+fn names_rsa_encryption(spki: &[u8]) -> bool {
+    let header = match spki.get(1) {
+        Some(first) if *first >= 0x80 => 2 + usize::from(first & 0x7F),
+        _ => 2,
+    };
+    spki.get(header..).is_some_and(|members| members.starts_with(&RSA_ENCRYPTION))
 }
 
 fn modulus_bits(modulus: &[u8]) -> usize {
@@ -197,8 +211,12 @@ mod tests {
     use serde_json::Value;
 
     use super::{
-        KeyError, KeySet, Pem, PublishedKey, RepeatedKeyId, SigningKey, modulus_bits, thumbprint,
+        KeyError, KeySet, Pem, PublishedKey, RSA_ENCRYPTION, RepeatedKeyId, SigningKey,
+        modulus_bits, thumbprint,
     };
+
+    const RSA_PSS: [u8; 13] =
+        [0x30, 0x0B, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0A];
 
     fn pem(label: &str, der: &[u8]) -> Vec<u8> {
         let mut text = format!("-----BEGIN {label}-----\n");
@@ -245,6 +263,28 @@ mod tests {
     fn public(key: &KeyPair) -> Vec<u8> {
         let der = AsDer::<PublicKeyX509Der>::as_der(key.public_key()).unwrap();
         pem("PUBLIC KEY", der.as_ref())
+    }
+
+    fn sequence(members: &[&[u8]]) -> Vec<u8> {
+        let content = members.concat();
+        let length = u16::try_from(content.len()).unwrap().to_be_bytes();
+        [&[0x30, 0x82][..], &length, &content].concat()
+    }
+
+    fn public_for(key: &KeyPair, algorithm: &[u8]) -> Vec<u8> {
+        let der = AsDer::<PublicKeyX509Der>::as_der(key.public_key()).unwrap();
+        let (members, _) = element(der.as_ref());
+        let (_, bits) = element(members);
+        pem("PUBLIC KEY", &sequence(&[algorithm, bits]))
+    }
+
+    fn pkcs8_for(key: &KeyPair, algorithm: &[u8]) -> Vec<u8> {
+        let der = AsDer::<Pkcs8V1Der>::as_der(key).unwrap();
+        let (members, _) = element(der.as_ref());
+        let (_, after_version) = element(members);
+        let (version, _) = members.split_at(members.len() - after_version.len());
+        let (_, inner) = element(after_version);
+        pem("PRIVATE KEY", &sequence(&[version, algorithm, inner]))
     }
 
     fn signing(bytes: &[u8]) -> Result<SigningKey, KeyError> {
@@ -362,6 +402,18 @@ mod tests {
         assert_eq!(signing(&private).err(), Some(KeyError::Rejected));
         assert_eq!(published(&private).err(), Some(KeyError::Rejected));
         assert_eq!(published(&pem("PUBLIC KEY", &spki)).err(), Some(KeyError::Rejected));
+    }
+
+    #[test]
+    fn rejects_a_key_that_is_only_for_rsa_pss() {
+        let key = generate();
+        assert!(published(&public_for(&key, &RSA_ENCRYPTION)).is_ok());
+        assert!(signing(&pkcs8_for(&key, &RSA_ENCRYPTION)).is_ok());
+
+        let private = pkcs8_for(&key, &RSA_PSS);
+        assert_eq!(published(&public_for(&key, &RSA_PSS)).err(), Some(KeyError::Rejected));
+        assert_eq!(published(&private).err(), Some(KeyError::Rejected));
+        assert_eq!(signing(&private).err(), Some(KeyError::Rejected));
     }
 
     #[test]
