@@ -1,21 +1,29 @@
 import {
+  attemptPair,
+  attemptSource,
   authorizationCode,
   browserId,
   clientId,
+  count,
   duration,
   loginId,
   logoutId,
+  round,
   sessionId,
   time,
   tokenId,
   userId,
+  type AttemptPair,
+  type AttemptSource,
   type AuthorizationCode,
   type BrowserId,
   type ClientId,
+  type Count,
   type Duration,
   type LoginId,
   type LogoutId,
   type Parsed,
+  type Round,
   type SessionId,
   type Time,
   type TokenId,
@@ -103,6 +111,21 @@ export const timeOf = (value: unknown): Time | undefined =>
 
 export const durationOf = (value: unknown): Duration | undefined =>
   typeof value === "number" ? accepted(duration(value)) : undefined;
+
+export const attemptSourceOf = (value: unknown): AttemptSource | undefined =>
+  typeof value === "string" ? accepted(attemptSource(value)) : undefined;
+
+export const attemptPairOf = (value: unknown): AttemptPair | undefined =>
+  typeof value === "string" ? accepted(attemptPair(value)) : undefined;
+
+export const countOf = (value: unknown): Count | undefined =>
+  typeof value === "number" ? accepted(count(value)) : undefined;
+
+export const roundOf = (value: unknown): Round | undefined =>
+  typeof value === "number" ? accepted(round(value)) : undefined;
+
+// The rules take no count or round below 0, and 0 limits and returns the same as any such value.
+export const atLeastZero = (value: unknown): unknown => (typeof value === "number" ? Math.max(0, value) : value);
 
 export const timeAfter = (at: Time, lifetime: Seconds | Duration): Time | undefined => accepted(time(at + lifetime));
 
