@@ -1,0 +1,13 @@
+let env.core.proof.(refl)
+let env.registration.(https_scheme, other_host, web_application)
+let env.request.(
+  check_request, known_client_id, may_redirect, redirect_uri_sent, uri_differs,
+)
+
+let {pub} differing_uri_is_redirected_to :
+  check_request (
+    client := known_client_id web_application,
+    redirect := redirect_uri_sent (
+      difference := uri_differs, scheme := https_scheme, host := other_host
+    )
+  ) = may_redirect := opaque refl
