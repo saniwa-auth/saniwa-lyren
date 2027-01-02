@@ -1,0 +1,24 @@
+{
+  "name": "@saniwa-auth/oauth",
+  "version": "0.1.0",
+  "description": "OAuth authorization code rules generated from a specification with machine-checked proofs",
+  "keywords": ["oauth", "oauth2", "authorization", "pkce"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saniwa-auth/saniwa-lyren.git",
+    "directory": "packages/typescript"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "src", "CHANGELOG.md"]
+}
