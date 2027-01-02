@@ -15,6 +15,7 @@ For plugin verification, the repository contains the following:
 - the theorem
 - example storage methods and a check script
 - a [Rust contract](#rust-contract) for plugins, a PostgreSQL plugin and their checks
+- a [TypeScript contract](#typescript-contract) for plugins and its checks
 
 No check connects the model to the Rust contract.
 
@@ -249,6 +250,111 @@ The Rust contract has the following limitations:
 - The PostgreSQL plugin stores identifiers without encryption.
 - The PostgreSQL plugin needs PostgreSQL 12 or later. The checks run only on PostgreSQL 16.
 - The PostgreSQL plugin does not migrate existing tables.
+
+## TypeScript contract
+
+The directory `plugins/typescript/contract/` defines in TypeScript the same four operations as the Rust contract: `issue`, `find`, `exchange` and `revoke`. The operations return results and errors as values. The user of a plugin can choose the types of the attributes that the plugin attaches to a code and to an exchange. This version of the TypeScript contract writes no verification record, and the contract does not refuse a connection to unverified storage.
+
+### Operations and retries
+
+The host retries storage operations up to five times in total per request. After a conflict with another request, the host reads the code again up to three times.
+
+- The host retries every operation after a serialization failure.
+- The host retries `find` and `revoke` after a lost connection.
+- The host does not retry `issue` or `exchange` after a lost connection, because the result of the write is unknown.
+
+The host does not wait between retries. The Rust contract has the same limits, and the Rust host also does not wait between retries.
+
+The host returns an error when a request exceeds a limit:
+
+- If the request exceeds the limit of reads after conflicts, the host returns the error `contention`.
+- If the request exceeds the limit of retries, the host returns the last storage error and the stage in which the error occurred. The stage is find, write or revocation.
+
+The caller must not treat such an error as a success or as a refusal. The caller must answer with a server error. If a request reaches the limit during the revocation, the token can remain valid. When the same code is presented again, the host tries the revocation again.
+
+The contract has two forms of storage:
+
+- `Storage`: the operations are asynchronous.
+- `TransactionStorage`: the operations run inside a synchronous transaction of the caller. If an operation returns an error, the caller must roll back the transaction.
+
+When the generated rules detect a replay of a code, the host revokes the token. The result that the host returns depends on the form of storage:
+
+- `Storage`: the host returns the result `revoked`, which is a refusal with a revocation, only after the revocation succeeds.
+- `TransactionStorage`: when the host returns, the transaction of the caller has not yet committed the revocation. The host therefore returns the result `revocation_to_commit`, which differs in kind from the ordinary refusal `refused`. The refusal is in the field `refusalAfterCommit`, so the type check rejects code that reads it as an ordinary refusal. The caller must commit the transaction before the caller answers with the refusal. If the caller rolls back the transaction, the rollback cancels the revocation and the token stays valid.
+
+The host uses only a code that the content of an issue or an exchange contains. The decision function returns no code, and the host attaches the code to the record. The decision function therefore cannot create a record for a different code.
+
+The function `separately` runs each operation of a `TransactionStorage` in one transaction. `separately` requires an argument that is a function to convert a database exception into a `StorageError`. The conversion function must return `serialization` only if the transaction wrote nothing. The conversion function must return `connection_lost` if the result of the commit is unknown. If the conversion function cannot convert an exception, the caller of `separately` receives the exception unchanged.
+
+### Retention of rows
+
+A plugin may delete an unused code after the code expires. The host exchanges neither an expired code nor a code that does not exist.
+
+A plugin must keep the records of a used code and of its token until the time at which the token is no longer accepted. When the code is presented again, the host uses the used code to find the token and revokes the token.
+
+The expiry time of the token determines this time, and the expiry time of the code does not. The types of the contract do not hold the expiry time of a token. The user of the plugin therefore passes the expiry time of the token to the plugin as an attribute. If the user cannot pass this expiry time, the plugin must not delete these rows.
+
+A plugin must not delete the record of a token before the plugin deletes the record of the code. If the plugin deletes the record of the token first, the revocation on a replay results in `token_not_recorded`, and the host returns an error.
+
+### Comparison with the Rust contract
+
+| Guarantee | Rust | TypeScript |
+| --- | --- | --- |
+| Results of the four operations | tested | tested |
+| Concurrent exchanges of one code | tested | tested |
+| Every order of the operations of two exchanges | not checked | tested |
+| Concurrent issues of one code | not checked | tested |
+| Transitions of the host | checked within bounds (Kani) | tested |
+| Conversion of every grant to its stored form | checked within bounds (Kani) | tested with samples |
+| Connection only with a record | yes | no |
+
+The TypeScript contract has no check that corresponds to the Kani harnesses. Every check of the TypeScript contract is a test on selected inputs, and no test confirms a property for all inputs. The documentation and the reports of results therefore describe the TypeScript guarantees as "tested", not as "checked". TypeScript does not check types at run time. Code that uses a type assertion or `any` can therefore bypass the types of the contract.
+
+### Conformance tests
+
+To run the conformance tests, pass to `conform` a function that opens a connection to the plugin and the conversion between a grant and the attributes of the plugin. The tests include the following:
+
+- the results of the operations
+- a comparison with the generated rules
+- concurrent issues of the same code
+- every order of the operations of two exchanges
+- concurrent exchanges
+- a replay during an exchange
+- the boundary of the expiry time, and reading again through another connection
+- identifiers of codes and of tokens with NUL, with non-ASCII text and with 5000 characters
+- identifiers of codes and of tokens that differ only in letter case, trailing whitespace or Unicode normalization, which the plugin must treat as different identifiers
+
+The tests that confirm that rows remain use an expiry time far in the future. A plugin that deletes expired rows can therefore run these tests. The conformance tests close every connection that the tests open.
+
+In a test of concurrent requests, serialization failures can continue until a request reaches the limit of retries. The conformance tests count such a request as `unsettled`, not as a violation. The conformance tests also test the stored state in this case. The conformance tests report a violation if every attempt has an `unsettled` request.
+
+The conformance tests can compare attributes that consist of primitives, plain objects, arrays and typed arrays. The conformance tests report any other value, such as a `Date`, a `Map` or a `Set`, as a violation.
+
+The tests of this repository confirm that the conformance tests detect the broken implementations in `plugins/typescript/contract/testing/broken.ts`.
+
+### Checks
+
+Run the following commands from the repository root. The checks need neither Lyren nor a database.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck
+sh scripts/check-plugins-typescript.sh
+```
+
+### Limits of the TypeScript contract
+
+The TypeScript contract has the following limits:
+
+- The test of every order covers only the orders in which one operation finishes before the next operation starts. Only the tests of concurrent issues and exchanges examine an interruption in the middle of an operation, and these tests do not examine every interruption.
+- A time is an integer up to 2^53-1.
+- The tests do not use identifiers that contain an unpaired surrogate. A plugin that converts identifiers to UTF-8 for storage can store different identifiers as the same value.
+- The conformance tests do not test a process or a database that stops in the middle of an operation.
+- The conformance tests do not test the conditions of retention by letting time pass. The conformance tests only confirm that used rows with an expiry time far in the future remain. They do not detect a plugin that deletes a used code at the expiry time of the code. The tests of each plugin must cover this case.
+- The tests do not detect a malicious plugin.
+- The conformance tests do not test the conversion function that the caller passes to `separately`.
+- The conformance tests do not test that the caller commits the transaction after the result `revocation_to_commit`.
+- No check connects the Lyren model to the TypeScript contract.
 
 ## Limitations
 
