@@ -1,9 +1,12 @@
 import { readRow, type Sql } from "../../plugins/store.ts";
+import { AttemptKeys, Attempts, places, type Reservation, type TallyWrite } from "./domain/attempts.ts";
 import { AuthorizeFacts } from "./domain/authorization-request.ts";
 import { authorize, AuthorizeKeys, type Authorized } from "./domain/authorize.ts";
 import { browserOf, Issuer, timeOf } from "./domain/brand.ts";
 import { consent, ConsentFacts, ConsentKeys, type Consented } from "./domain/consent.ts";
+import type { LoginWrite } from "./domain/login-rule.ts";
 import { Login } from "./domain/login.ts";
+import type { AttemptReturn } from "./domain/rules.ts";
 import { signIn, SignInFacts, SignInKeys, type SignedIn } from "./domain/sign-in.ts";
 
 export const authorizationFlow = (
@@ -60,16 +63,36 @@ export const signInGate = (row: unknown, digest: unknown, now: unknown): "accept
   return Login.gate(Login.readable(row), browser, time);
 };
 
+export const attemptFlow = (read: readonly unknown[], digests: readonly unknown[], now: unknown): Reservation => {
+  const keys = AttemptKeys.parse(digests);
+  const time = timeOf(now);
+  if (keys.kind === "err" || time === undefined) throw new Error("the attempt cannot be read");
+  const rows = { source: read[places.source.row], pair: read[places.pair.row] };
+  const reserved = Attempts.reserve(keys.value, rows, time);
+  if (reserved.kind === "err") throw new Error(`the attempt is not counted: ${reserved.error}`);
+  return reserved.value;
+};
+
+export const returnFlow = (sql: Sql, counted: AttemptReturn, now: unknown): readonly TallyWrite[] => {
+  const time = timeOf(now);
+  if (time === undefined) throw new Error("the attempt cannot be read");
+  return Attempts.returned(counted, readRow(sql, "throttle", counted.pair), time);
+};
+
 export const signInFlow = (
   sql: Sql,
   facts: unknown,
   drawn: Parameters<typeof SignInKeys.parse>,
+  attempted: readonly unknown[],
   now: unknown,
-): SignedIn => {
+): Omit<SignedIn, "writes"> & Readonly<{ writes: readonly (LoginWrite | TallyWrite)[] }> => {
   const read = SignInFacts.parse(facts);
   const keys = SignInKeys.parse(...drawn);
+  const attempt = AttemptKeys.parse(drawn[0]);
   const time = timeOf(now);
-  if (read.kind === "err" || keys.kind === "err" || time === undefined) throw new Error("the sign-in cannot be read");
+  if (read.kind === "err" || keys.kind === "err" || attempt.kind === "err" || time === undefined) {
+    throw new Error("the sign-in cannot be read");
+  }
   const login = readRow(sql, "login", keys.value.login);
   const opened = Login.openedBy(Login.readable(login));
   const rows = {
@@ -81,5 +104,7 @@ export const signInFlow = (
   };
   const signedIn = signIn(read.value, keys.value, rows, time);
   if (signedIn.kind === "err") throw new Error(`the sign-in is not answered: ${signedIn.error}`);
-  return signedIn.value;
+  const { ruled, writes, issue } = signedIn.value;
+  const forgiven = Attempts.forgiven(ruled.reply, attempt.value.pair, attempted[places.pair.row], time);
+  return { ruled, writes: [...writes, ...forgiven], issue };
 };

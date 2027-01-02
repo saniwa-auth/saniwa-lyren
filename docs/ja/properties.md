@@ -16,7 +16,7 @@
 
 [サインインの試行回数の制限](#サインインの試行回数の制限)の規則は、専用の状態 `attempt_state` を持ちます。証明では、受け付けた試行と返却した試行の履歴を送信元ごとと組ごとに記録します。この履歴は [`proofs/attempts_counted.lyr`](../../proofs/attempts_counted.lyr) で定義しており、規則は参照できません。`source_admissions_stay_within_the_limit`・`pair_admissions_stay_within_the_limit`・`source_counts_stay_within_the_limit`・`pair_counts_stay_within_the_limit` は、`initial_attempts` から始まることを前提とします。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。`answer_ends_only_a_session_shown_to_its_browser` も同じ種類の列を対象とします。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -286,6 +286,8 @@
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `session_that_was_never_shown_is_not_closed`: ログアウトのコマンドの任意の列で、規則は確認画面で示したことのないセッションを終了しません。列は空の `logouts` から始まり、確認の有効期間はすべての手順で同じです。手順の間に、時刻とログインの状態はどのように変わってもかまいません。この定理は、すべての回答の `shown` が、それより前の手順で規則が返した確認画面のセッションであることを前提とします。この前提は利用者のブラウザーについてのもので、規則は確認しません。
   - 証明: [`proofs/logout_history.lyr`](../../proofs/logout_history.lyr)
+- `answer_ends_only_a_session_shown_to_its_browser`: ログアウトのコマンドのどの列の後も、回答が終了できるのは、規則がその回答のブラウザーに確認画面で示したセッションだけです。列は空の `logouts` から始まります。時刻、有効期間、ログインの状態は、手順の間でどのように変わってもかまいません。定理は回答した画面について何も仮定しないため、偽造された回答も対象とします。
+  - 証明: [`proofs/browser_confirmations.lyr`](../../proofs/browser_confirmations.lyr)
 - `confirmed_logout_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答の `shown` は、記録のセッションです。回答が持つセッションの番号は、記録のセッションです。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `confirmed_logout_without_user_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答の `shown` は、記録のセッションです。回答には有効なセッションがありません。
@@ -361,6 +363,17 @@
   - 証明: [`proofs/attempts_rounds.lyr`](../../proofs/attempts_rounds.lyr)
 - `nothing_is_returned_after_a_clear` と `a_reservation_from_before_a_clear_is_never_returned`: 組の正しいパスワードを通知した後は、それより前の予約の返却は回数を減らしません。後にどの操作が続いても同じです。1つ目の定理の対象は、通知の時点の記録の世代以下の世代を持つ返却です。2つ目の定理の対象は、組が以前に持っていた記録の終わりの時刻と世代を持つ返却です。どちらの定理も、上限と `window` がすべての手順で同じであることを前提とします。
   - 証明: [`proofs/attempts_rounds.lyr`](../../proofs/attempts_rounds.lyr)
+
+### 確認画面の例
+
+特定の値での、1件のリクエストと1件の回答の例です。ブラウザーが `answer_ends_only_a_session_shown_to_its_browser` の条件を満たせることを示します。
+
+- `request_shows_the_session`: ブラウザー7のログアウトのリクエストに、規則はセッション2の確認画面を返します。
+  - 証明: [`proofs/browser_confirmation_examples.lyr`](../../proofs/browser_confirmation_examples.lyr)
+- `page_is_seen_by_its_browser` と `page_is_not_seen_by_another_browser`: モデルは、この画面をブラウザー7について記録し、ブラウザー8については記録しません。
+  - 証明: [`proofs/browser_confirmation_examples.lyr`](../../proofs/browser_confirmation_examples.lyr)
+- `answer_ends_the_shown_session`: ブラウザー7の回答は、セッション2を終了します。
+  - 証明: [`proofs/browser_confirmation_examples.lyr`](../../proofs/browser_confirmation_examples.lyr)
 
 ### ログインの例
 
