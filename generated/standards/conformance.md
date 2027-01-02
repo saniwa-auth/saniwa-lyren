@@ -820,13 +820,13 @@ Theorems:
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
 
-What remains: Only one concrete example shows that the rules accept a request without `redirect_uri`. For every request, the proposition shows only that the omission passes the redirect check.
+What remains: Only one concrete example shows that the rules accept a request without `redirect_uri`. For every request, the proposition shows only that the omission passes the redirect check. The host compares the values, and the model takes the result of the comparison as input.
 
 #### OAuth 2.1: third party
 
 A request from a client other than the original one changes nothing. A third party that presents a stolen code as the original client cannot exchange the code without the matching `code_verifier`.
 
-- Proof: proven
+- Proof: partly proven
 
 Proposition and proof: [`redirect_uri_omission_oauth_2_1_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr)
 
@@ -837,6 +837,8 @@ Theorems:
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`differs_never_allowed`](../../proofs/pkce.lyr)
 - [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+
+What remains: The host compares `code_verifier` with the code challenge, and the model takes the result of the comparison as input.
 
 ## What this check cannot tell
 

@@ -169,10 +169,6 @@ let {pub} proof_name : ref language -> str :=
   | english -> "Proof"
   | japanese -> "証明"
 
-let {pub} proven_name : ref language -> str :=
-  | english -> "proven"
-  | japanese -> "証明済み"
-
 let {pub} partly_proven_name : ref language -> str :=
   | english -> "partly proven"
   | japanese -> "一部を証明済み"

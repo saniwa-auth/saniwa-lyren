@@ -66,15 +66,14 @@ A claim file holds a proposition and its proof. Requirements, design decisions a
 
 Each design decision and each explanation of an effect has one `support`:
 
-- `proven`: the proposition shows the whole decision or explanation. The table shows "proven"
 - `partly_proven`: the proposition shows only a part of the decision or explanation. The declaration also explains what remains. The table shows "partly proven"
 - `unproven`: there is no proposition. The declaration gives the reason. The table shows "not proven"
 
 Each of the following has the file `standards/claims/<name>.lyr`:
 
 - a requirement that is `met` or `partly`. `<name>` is the identifier
-- a design decision that is `proven` or `partly_proven`. `<name>` is the identifier
-- an explanation of an effect that is `proven` or `partly_proven`. `<name>` is `<effect>_<version>_<party>`, such as `redirect_uri_omission_oauth_2_0_legitimate_client`
+- a design decision that is `partly_proven`. `<name>` is the identifier
+- an explanation of an effect that is `partly_proven`. `<name>` is `<effect>_<version>_<party>`, such as `redirect_uri_omission_oauth_2_0_legitimate_client`
 
 No other requirement, design decision or explanation has such a file. The file is written in the dependent dialect of Lyren and declares two items:
 
@@ -118,7 +117,7 @@ The only declared effect is the omission of `redirect_uri` in the token request.
 `scripts/check-standards.sh` confirms the following:
 
 - Every requirement has a treatment, and every effect has an explanation for each OAuth version and party. The Lyren type checker rejects a missing branch.
-- Every `met` or `partly` requirement has a claim file. Every `proven` or `partly_proven` design decision and explanation of an effect also has one. No other requirement, design decision or explanation has one.
+- Every `met` or `partly` requirement has a claim file. Every `partly_proven` design decision and explanation of an effect also has one. No other requirement, design decision or explanation has one.
 - Every file in `standards/claims/` except `vocabulary.lyr` is named after a requirement, a design decision or an explanation of an effect.
 - Every name that a claim file imports from a module of `proofs/` is declared in that module. Every `<name>_evidence` definition names at least one theorem of `proofs/`.
 - The evidence in every claim file passes the type check.
@@ -252,9 +251,10 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
 An effect and a design decision have no treatment. Instead, each design decision and each explanation of an effect has a `support`. Follow the steps above with the following differences:
 
 - Step 3: choose a `support` instead of a treatment. Judge from the statements of the theorems in `proofs/`. For `partly_proven`, write what remains in English and Japanese. For `unproven`, write the reason in English and Japanese.
-- Step 4: for `proven` or `partly_proven`, create `standards/claims/<name>.lyr`. For `unproven`, do not create the file.
+- Step 4: for `partly_proven`, create `standards/claims/<name>.lyr`. For `unproven`, do not create the file.
   - Write `<name>_claim` so that it states the content of the design decision or of the explanation. Do not copy the statement of a theorem.
-  - If the explanation says more than the proposition, correct the explanation. Otherwise, choose `partly_proven` and describe the rest in what remains.
+  - If the design decision or the explanation says something that the proposition does not show, correct the text or describe that content in what remains.
+  - Describe content that depends on the result of a comparison by the host in what remains.
   - The other rules of step 4 also apply.
 
 In the other steps, edit the following files and definitions:

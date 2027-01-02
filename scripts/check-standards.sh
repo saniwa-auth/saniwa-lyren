@@ -194,7 +194,7 @@ check_evidence() {
   while read -r claim support; do
     file="$1/standards/claims/$claim.lyr"
     case $support in
-      met | partly | proven | partly_proven)
+      met | partly | partly_proven)
         [ -f "$file" ] ||
           { echo "FAIL: $claim is $support but has no standards/claims/$claim.lyr" >&2; return 1; } ;;
       *)
@@ -213,7 +213,7 @@ check_evidence() {
   while read -r claim support; do
     [ "$evidence" = yes ] || [ "$evidence" = "$claim" ] || continue
     case $support in
-      met | partly | proven | partly_proven) check_claim "$2/evidence" "$claim" || return ;;
+      met | partly | partly_proven) check_claim "$2/evidence" "$claim" || return ;;
     esac
   done <"$2/standards/treatments"
 }

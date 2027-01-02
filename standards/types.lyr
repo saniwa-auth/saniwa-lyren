@@ -51,7 +51,6 @@ let {pub} requirement := (
 )
 
 let {pub} support := (
-  | proven
   | partly_proven bilingual
   | unproven bilingual
 )

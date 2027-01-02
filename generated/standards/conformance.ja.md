@@ -820,13 +820,13 @@
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
 
-残る部分: `redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。
+残る部分: `redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 #### OAuth 2.1 の第三者
 
 発行先以外のクライアントからのリクエストは何も変更しません。盗んだコードを発行先のクライアントとして提示する第三者も、一致する `code_verifier` がなければコードを交換できません。
 
-- 証明: 証明済み
+- 証明: 一部を証明済み
 
 命題と証明: [`redirect_uri_omission_oauth_2_1_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr)
 
@@ -837,6 +837,8 @@
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`differs_never_allowed`](../../proofs/pkce.lyr)
 - [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+
+残る部分: `code_verifier` とコードチャレンジの照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 ## この検査で分からないこと
 

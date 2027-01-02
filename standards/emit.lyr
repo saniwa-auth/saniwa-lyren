@@ -12,7 +12,7 @@ let env.ids.(
   rfc7636, rfc9700, stance,
 )
 let env.types.(
-  host_duty, met, not_applicable, partly, partly_proven, proven, support, treatment, unaddressed,
+  host_duty, met, not_applicable, partly, partly_proven, support, treatment, unaddressed,
   unproven,
 )
 let env.documents.(all_documents)
@@ -37,7 +37,6 @@ let treatment_line : ref requirement_id -> () / alloc, fail oom, log :=
   )
 
 let support_kind : ref support -> str :=
-  | proven -> "proven"
   | (partly_proven remaining) -> "partly_proven"
   | (unproven reason) -> "unproven"
 

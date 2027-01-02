@@ -9,7 +9,7 @@ let env.std.io.(println)
 let env.std.(list)
 let env.ids.(decision_id, document_id, effect_id, oauth_version, requirement_id, stance)
 let env.types.(
-  host_duty, met, not_applicable, partly, partly_proven, proven, support, treatment, unaddressed,
+  host_duty, met, not_applicable, partly, partly_proven, support, treatment, unaddressed,
   unproven,
 )
 let env.documents.(all_documents, document_number, document_of)
@@ -25,7 +25,7 @@ let env.words.(
   decisions_heading, document_title, duty_name, edition, effect_heading, effects_heading,
   heading_meaning, host_duty_name, language, maturity_name, maturity_note, met_name,
   not_applicable_name, partly_meaning, partly_name, partly_proven_name, pick, proof_name,
-  proposition_name, proven_name, purpose, reason_name, reference,
+  proposition_name, purpose, reason_name, reference,
   related_name, remaining_name, scope_name, section_heading, show_limits, switcher, theorems_name,
   title, treatment_name, unaddressed_name,
   unproven_name, unproven_reason_name, versions_name,
@@ -131,10 +131,6 @@ let proof_status : ref language -> str -> () / alloc, fail oom, log :=
 
 let show_support :
   ref language -> string -> str -> ref support -> () / alloc, fail oom, log :=
-  | l name cited proven -> (
-    proof_status l (proven_name l);
-    proposition l name cited
-  )
   | l name cited (partly_proven remaining) -> (
     proof_status l (partly_proven_name l);
     proposition l name cited;

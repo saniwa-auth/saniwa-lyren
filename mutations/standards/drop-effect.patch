@@ -2,7 +2,7 @@ diff --git a/standards/effects.lyr b/standards/effects.lyr
 --- a/standards/effects.lyr
 +++ b/standards/effects.lyr
 @@ -7,7 +7,7 @@
- let env.types.(bilingual, consequence, partly_proven, proven, unproven)
+ let env.types.(bilingual, consequence, partly_proven, unproven)
  
  let {pub} all_effects : () -> list.list effect_id / alloc, fail oom :=
 -  | () -> cons (redirect_uri_omission, nil)
