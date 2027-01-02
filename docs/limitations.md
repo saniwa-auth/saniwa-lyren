@@ -12,12 +12,17 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle an authorization request without `redirect_uri`.
 - The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
-- The lifetime conditions apply to access tokens only. The rules accept any expiry time for a code.
+- The model does not handle refresh tokens.
+- The rules take the expiry time of a code from the host and do not limit the lifetime.
+- The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
 
 ## Values supplied by the host
 
 [Rules](rules.md#host) describes the host and the values that the host supplies. The project does not verify how the host determines the following values:
 
+- the client that receives a code and the client that sends an exchange request
+- the expiry time of a code
+- the clock in the state
 - the OAuth version of a code
 - the client kind
 - whether the authorization request contained `code_challenge`
@@ -42,7 +47,12 @@ The project also does not verify the string comparisons of the host.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
-See [Rust code generation](code-generation-rust.md#limitations) for the limitations specific to Rust.
+The following documents describe the limitations of their own subjects:
+
+- [Rust code generation](code-generation-rust.md#limitations): the generated Rust and its checks
+- [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
+- [Plugin verification](plugin-verification.md#limitations): the model of storage methods
+- [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`
 
 ## Assumptions of the checks
 

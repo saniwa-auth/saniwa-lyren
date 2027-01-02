@@ -1,0 +1,22 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(fs)
+let env.errors.(error_text)
+let env.ir.(program)
+let env.program_read.(read_program)
+let env.cli.(source_of)
+
+let parsed : str -> result program string / alloc, diverge, fail oom, state :=
+  | source -> match read_program source with
+    | err cause -> err "${error_text (ref cause)}"
+    | ok held   -> ok held
+
+let {pub} program_of : str -> result program string / alloc, diverge, fail oom, fs.read, state :=
+  | path -> match source_of path with
+    | err message -> err message
+    | ok source   -> parsed (string.view source)

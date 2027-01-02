@@ -1,0 +1,308 @@
+let env.core.(
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  host.(exit, failure, print, success),
+)
+let env.format.(quoted)
+let env.fixture.(fixture_modules, fixture_program)
+let env.ids.(
+  binding_id, binding_number, constructor_view, field_view, function_view, index_of, module_view,
+  record_view, sum_view, time_number,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant_declared, constructed, constructor,
+  declaration, empty_table, expression, field_read, function_declared, matched, number_type,
+  primitive_declared, program, record_declared, record_field, record_made, record_type, successor,
+  sum_declared, sum_type, table, table_read, table_type, time_literal, value_type,
+)
+let env.modules.(spec_module)
+let env.representation.(
+  authorization_code, client_id, identifier_match, identifier_meaning, operation, table_update,
+  time_before, token_id,
+)
+let env.walk.(meaning_name)
+
+// The names of codegen/ir.ts, so that the TypeScript emitters take the value that the Lyren ones take.
+let property : str -> str -> string / alloc, fail oom :=
+  | key value -> "\"${key}\":${value}"
+
+let word : str -> str -> string / alloc, fail oom :=
+  | key value -> (
+    let text_value := quoted value;
+    "\"${key}\":${text_value}"
+  )
+
+let braced : list string -> string / alloc, fail oom :=
+  | members -> (
+    let joined := text.join "," (ref members);
+    "{${joined}}"
+  )
+
+let bracketed : list string -> string / alloc, fail oom :=
+  | items -> (
+    let joined := text.join "," (ref items);
+    "[${joined}]"
+  )
+
+let each : (ref a -> string / e) -> list string -> ref (list a) ->
+    string / e, alloc, fail oom :=
+  | _ made nil -> bracketed (list.reverse made)
+  | write made (cons (head, rest)) -> each write (cons (write head, made)) rest
+
+let object_of : str -> list string -> string / alloc, fail oom :=
+  | kind members -> braced (cons (word "kind" kind, members))
+
+let type_json : ref value_type -> string / alloc, fail oom :=
+  | (sum_type name)    -> object_of "sum" (cons (word "name" (sum_view name), nil))
+  | (record_type name) -> object_of "record" (cons (word "name" (record_view name), nil))
+  | (number_type held) -> object_of "number" (cons (word "meaning" (meaning_name held), nil))
+  | (table_type (record, field)) -> object_of "table" (
+    cons (word "record" (record_view record), cons (word "field" (field_view field), nil))
+  )
+
+let optional_type : str -> ref (option value_type) -> string / alloc, fail oom :=
+  | key none -> property key "null"
+  | key (some held) -> (
+    let written := type_json held;
+    property key (string.view written)
+  )
+
+let typed : str -> ref value_type -> string / alloc, fail oom :=
+  | key held -> (
+    let written := type_json held;
+    property key (string.view written)
+  )
+
+let constructor_json : ref constructor -> string / alloc, diverge, fail oom :=
+  | held -> braced (
+    cons (
+      word "name" (constructor_view (ref held.name)),
+      cons (optional_type "argument" (ref held.argument), nil)
+    )
+  )
+
+let field_json : ref record_field -> string / alloc, diverge, fail oom :=
+  | held -> braced (
+    cons (word "name" (field_view (ref held.name)), cons (typed "type" (ref held.type), nil))
+  )
+
+let optional_binding : ref (option binding_id) -> string / alloc, fail oom :=
+  | none -> property "binding" "null"
+  | (some held) -> (
+    let number := "${binding_number held}";
+    property "binding" (string.view number)
+  )
+
+let branch_json : ref branch -> string / alloc, diverge, fail oom :=
+  | held -> braced (
+    cons (
+      word "constructorName" (constructor_view (ref held.constructor)),
+      cons (
+        optional_binding (ref held.binding),
+        cons (nested "body" (ref held.body), nil)
+      )
+    )
+  )
+
+let nested : str -> ref expression -> string / alloc, diverge, fail oom :=
+  | key held -> (
+    let written := expression_json held;
+    property key (string.view written)
+  )
+
+let listed : str -> ref (list expression) -> string / alloc, diverge, fail oom :=
+  | key held -> (
+    let written := each expression_json nil held;
+    property key (string.view written)
+  )
+
+let paired : str -> str -> list string -> list string / alloc, fail oom :=
+  | record field rest ->
+    cons (word "record" record, cons (word "field" field, rest))
+
+let expression_json : ref expression -> string / alloc, diverge, fail oom :=
+  | (argument_read index) -> (
+    let number := "${index_of index}";
+    object_of "argument" (cons (property "index" (string.view number), nil))
+  )
+  | (bound_read binding) -> (
+    let number := "${binding_number binding}";
+    object_of "binding" (cons (property "binding" (string.view number), nil))
+  )
+  | (constructed (_, name)) ->
+    object_of "constructor" (cons (word "name" (constructor_view name), nil))
+  | (applied (_, name, argument)) -> object_of "application" (
+    cons (word "constructorName" (constructor_view name), cons (nested "argument" argument, nil))
+  )
+  | (matched (target, name, result, branches)) -> (
+    let written := each branch_json nil branches;
+    object_of "match" (
+      cons (
+        nested "target" target,
+        cons (
+          word "matched" (sum_view name),
+          cons (typed "result" result, cons (property "branches" (string.view written), nil))
+        )
+      )
+    )
+  )
+  | (called (name, arguments, result)) -> object_of "call" (
+    cons (
+      word "callee" (function_view name),
+      cons (listed "arguments" arguments, cons (typed "result" result, nil))
+    )
+  )
+  | (record_made (name, fields)) -> object_of "record" (
+    cons (word "name" (record_view name), cons (listed "fields" fields, nil))
+  )
+  | (field_read (target, record, field)) -> object_of "field" (
+    cons (nested "target" target, paired (record_view record) (field_view field) nil)
+  )
+  | (table_read (record, field, held, key)) -> object_of "read" (
+    paired (record_view record) (field_view field) (
+      cons (nested "table" held, cons (nested "key" key, nil))
+    )
+  )
+  | (empty_table (record, field)) ->
+    object_of "empty" (paired (record_view record) (field_view field) nil)
+  | (time_literal time) -> (
+    let number := "${time_number time}";
+    object_of "time" (cons (property "value" (string.view number), nil))
+  )
+  | (successor argument) -> object_of "successor" (cons (nested "argument" argument, nil))
+
+let operation_json : ref operation -> string / alloc, fail oom :=
+  | (identifier_match (identifier, same, different)) -> object_of "identifier_match" (
+    cons (
+      word "identifier" (identifier_name identifier),
+      cons (
+        word "same" (constructor_view same),
+        cons (word "different" (constructor_view different), nil)
+      )
+    )
+  )
+  | (time_before (before, otherwise)) -> object_of "time_before" (
+    cons (
+      word "before" (constructor_view before),
+      cons (word "otherwise" (constructor_view otherwise), nil)
+    )
+  )
+  | table_update -> object_of "table_update" nil
+
+let identifier_name : ref identifier_meaning -> str :=
+  | authorization_code -> "authorization_code"
+  | client_id          -> "client_id"
+  | token_id           -> "token_id"
+
+let declaration_json : ref declaration -> string / alloc, diverge, fail oom :=
+  | (sum_declared held) -> (
+    let written := each constructor_json nil (ref held.constructors);
+    object_of "type" (
+      cons (
+        word "name" (sum_view (ref held.name)),
+        cons (property "constructors" (string.view written), nil)
+      )
+    )
+  )
+  | (record_declared held) -> (
+    let written := each field_json nil (ref held.fields);
+    object_of "record" (
+      cons (
+        word "name" (record_view (ref held.name)),
+        cons (property "fields" (string.view written), nil)
+      )
+    )
+  )
+  | (primitive_declared held) -> (
+    let written := operation_json (ref held.operation);
+    object_of "primitive" (
+      cons (
+        word "name" (function_view (ref held.name)),
+        cons (
+          property "operation" (string.view written),
+          cons (optional_type "result" (ref held.result), nil)
+        )
+      )
+    )
+  )
+  | (function_declared held) -> (
+    let written := each type_json nil (ref held.parameters);
+    object_of "function" (
+      cons (
+        word "name" (function_view (ref held.name)),
+        cons (
+          property "parameters" (string.view written),
+          cons (typed "result" (ref held.result), cons (nested "body" (ref held.body), nil))
+        )
+      )
+    )
+  )
+  | (constant_declared held) -> object_of "constant" (
+    cons (
+      word "name" (function_view (ref held.name)),
+      cons (typed "type" (ref held.type), cons (nested "value" (ref held.value), nil))
+    )
+  )
+
+let table_json : ref table -> string / alloc, diverge, fail oom :=
+  | held -> braced (
+    paired (record_view (ref held.record)) (field_view (ref held.field)) (
+      cons (
+        word "key" (meaning_name (ref held.key)),
+        cons (
+          typed "value" (ref held.value),
+          cons (word "empty" (constructor_view (ref held.empty)), nil)
+        )
+      )
+    )
+  )
+
+let name_json : ref string -> string / alloc, diverge, fail oom :=
+  | name -> (
+    let written := quoted (string.view name);
+    written
+  )
+
+let module_json : ref spec_module -> string / alloc, diverge, fail oom :=
+  | held -> (
+    let written := each name_json nil (ref held.names);
+    braced (
+      cons (
+        word "name" (module_view (ref held.name)),
+        cons (property "names" (string.view written), nil)
+      )
+    )
+  )
+
+let program_json : ref program -> string / alloc, diverge, fail oom :=
+  | held -> (
+    let declarations := each declaration_json nil (ref held.declarations);
+    let tables := each table_json nil (ref held.tables);
+    braced (
+      cons (
+        property "declarations" (string.view declarations),
+        cons (property "tables" (string.view tables), nil)
+      )
+    )
+  )
+
+let main : () -> exit / io, alloc, diverge, fail oom :=
+  | () -> (
+    let made := fixture_program ();
+    let modules := fixture_modules ();
+    let program_text := program_json (ref made);
+    let modules_text := each module_json nil (ref modules);
+    let output := "{\"program\":${program_text},\"modules\":${modules_text}}\n";
+    match print (ref output) with
+      | ok _  -> success
+      | err _ -> failure 1
+  )

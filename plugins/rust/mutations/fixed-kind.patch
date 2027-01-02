@@ -1,0 +1,15 @@
+--- a/plugins/rust/postgres/src/codec.rs
++++ b/plugins/rust/postgres/src/codec.rs
+@@ -36,9 +36,9 @@
+                 CodeChallenge::WithChallenge => true,
+                 CodeChallenge::WithoutChallenge => false,
+             },
+-            public_client: match kind {
+-                ClientKind::Public => true,
+-                ClientKind::Confidential => false,
++            public_client: {
++                let _ = kind;
++                false
+             },
+         }
+     }

@@ -1,0 +1,12 @@
+--- a/plugins/rust/postgres/src/storage.rs
++++ b/plugins/rust/postgres/src/storage.rs
+@@ -78,9 +78,6 @@
+     pub fn create_tables(&mut self) -> Result<(), StorageError> {
+         self.with_client(|client| {
+             let mut transaction = client.transaction().map_err(failure)?;
+-            transaction
+-                .execute("SELECT pg_advisory_xact_lock($1)", &[&SCHEMA_LOCK])
+-                .map_err(failure)?;
+             transaction.batch_execute(TABLES).map_err(failure)?;
+             transaction.commit().map_err(failure)
+         })

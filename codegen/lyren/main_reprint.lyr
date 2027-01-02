@@ -1,0 +1,36 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(argument, exit),
+)
+let env.export.(parse_export, parse_message)
+let env.reprint.(reprinted)
+let env.cli.(printed, refused, source_of)
+
+let run : str -> exit / alloc, diverge, fail oom, io, state :=
+  | source -> match parse_export source with
+    | err cause -> (
+      let message := parse_message (ref cause);
+      refused (string.view message)
+    )
+    | ok parsed -> (
+      let output := reprinted (ref parsed);
+      printed (ref output)
+    )
+
+let loaded : str -> exit / alloc, diverge, fail oom, fs.read, io, state :=
+  | path -> match source_of path with
+    | err message -> refused (string.view message)
+    | ok source   -> run (string.view source)
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1) with
+    | (some path, none) -> loaded (string.view path)
+    | _                 -> refused "usage: lyren-reprint EXPORT"

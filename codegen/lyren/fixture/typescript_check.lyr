@@ -1,0 +1,25 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  result.(err, ok),
+)
+let env.std.(
+  host.(exit, failure, print, success),
+)
+let env.errors.(error_text)
+let env.fixture.(fixture_program)
+let env.typescript.(emit_typescript)
+
+let main : () -> exit / io, alloc, diverge, fail oom, state :=
+  | () -> (
+    let held := fixture_program ();
+    match emit_typescript (ref held) "spec/" with
+      | err cause -> (
+        let _ := print "codegen: ${error_text (ref cause)}\n";
+        failure 1
+      )
+      | ok output -> match print (ref output) with
+        | ok _  -> success
+        | err _ -> failure 1
+  )

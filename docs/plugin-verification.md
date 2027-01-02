@@ -8,14 +8,15 @@ The modules in `plugins/lyren/` define the requirements of a plugin that stores 
 
 The Lyren checker checks a model of a storage method. The Lyren checker does not check implementations in languages such as Rust or TypeScript.
 
-For plugin verification, the repository contains only the following:
+For plugin verification, the repository contains the following:
 
 - the model of storage methods
 - the requirements
 - the theorem
 - example storage methods and a check script
+- a [Rust contract](#rust-contract) for plugins, a PostgreSQL plugin and their checks
 
-The repository does not yet have a contract that plugin implementations follow.
+No check connects the model to the Rust contract.
 
 ## Requirements
 
@@ -168,7 +169,90 @@ Run the checks on macOS with Docker:
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-plugins.sh
 ```
 
+## Rust contract
+
+The crate in `plugins/rust/contract/` defines the contract of a plugin that stores authorization codes and tokens. The crate in `plugins/rust/postgres/` is a plugin for PostgreSQL. Both crates use the [generated Rust](code-generation-rust.md).
+
+A plugin implements the four operations `issue`, `find`, `exchange` and `revoke` and the conversion between a grant and its stored form. A grant holds the client, the expiry time, the OAuth version, the presence of `code_challenge` and the kind of the client. A plugin must return every field as the plugin received it. The presence of `nonce` is not part of a grant, because the rules use `nonce` only when the code is issued.
+
+The host calls `rule` for every request, so the generated rules make every decision. `rule` also calls `check_issue`, and the host refuses an issue without a required `code_challenge` with `invalid_request`.
+
+The host repeats a storage operation up to five times per request in the following cases:
+
+- The database aborted the operation with a serialization failure.
+- The connection was lost during `find` or `revoke`. `find` only reads, and a second `revoke` of the same token has the same result as the first.
+
+The host does not repeat `issue` or `exchange` after a lost connection, because the result of the write is unknown. The host then returns an error.
+
+The provider accepts a plugin only with a verification record for the current sources and for the same storage type and codec type. `scripts/verify-plugin.sh` writes the record only if the build, the tests, the Kani harnesses and the conformance tests all pass. The conformance tests run against a real database and include the following:
+
+- the results of the four operations
+- a comparison with the generated rules on pseudo-random operations
+- concurrent exchanges of one code
+- every version, value of `code_challenge` and client kind, read back through a second connection
+- codes, clients and tokens with NUL, with non-ASCII text and with 5000 bytes
+
+### Supported configurations
+
+`plugins/rust/contract/src/scope.rs` defines the configurations in which a record is valid. The record tool first checks the configuration. If one of the following conditions does not hold, the tool writes no record and reports that condition:
+
+- The target is `x86_64-unknown-linux-gnu`. The CI of this repository runs the checks only on this target.
+- The plugin is a member of the workspace `plugins/rust/` in the same copy of the repository as the verification script. The plugin and the contract therefore share one `Cargo.lock`.
+- The plugin links the contract in `plugins/rust/contract/` of that copy, and no other package with the name `saniwa-lyren-plugin`.
+- Every other package comes from crates.io or from a local directory. Git repositories and other registries are not supported.
+- No two local packages have the same name.
+- The directories of the local packages contain only regular files and directories. Symbolic links are not supported.
+
+The library of the plugin must keep the default name, which Cargo derives from the package name. The storage must use a codec that `verify_codec!` names, and the macro must be called in the library of the plugin. The macro connects the codec type with the full module path of its Kani harness. A codec with the same name in another module does not compile as the codec of a storage.
+
+A build outside these configurations still succeeds, so that the development feature works there. In such a build, `verified` returns an error with the reason. `verified` also returns an error if the target of the build is not the target in the record.
+
+### Inputs of the record
+
+The digest in the record covers the following inputs:
+
+- every file of the plugin and of every local package in its dependencies. The list of packages includes the dependencies of every target and every feature of the plugin. Hidden files are included
+- the `Cargo.toml` of the workspace of each of these packages
+- `Cargo.lock` of the workspace of the plugin
+- `rust-toolchain.toml`
+
+The digest excludes only `.git`, `target`, `verification.record` and `.verification.record` directly under the directory of a package.
+
+The build script of the plugin calculates the digest again with `cargo tree`. Cargo needs the packages of every target for this command. Run `cargo fetch --locked` before an offline build.
+
+### PostgreSQL plugin
+
+The PostgreSQL plugin stores each identifier as bytes. The key of a row is the SHA-256 hash of the identifier, and every lookup also compares the identifier itself. `create_tables` takes an advisory lock, so several processes can call it at the same time.
+
+If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin itself does not run the operation again. The next operation opens a new connection. If the plugin cannot open the new connection, the operation did not run, and the plugin returns the error of the connection.
+
+### Checks of the PostgreSQL plugin
+
+`scripts/check-plugins-rust.sh` runs the verification of the PostgreSQL plugin. The script also applies each patch in `plugins/rust/mutations/` and confirms that the checks detect the violation. The script needs Cargo, Clippy, `cargo-kani` and `git`. The script also needs a PostgreSQL server in `SANIWA_LYREN_POSTGRES` or Docker:
+
+```sh
+sh scripts/check-plugins-rust.sh
+```
+
+### Limitations of the Rust contract
+
+The Rust contract has the following limitations:
+
+- The checks find mistakes. The checks do not stop a malicious plugin or a forged record.
+- A record applies only to builds in the workspace `plugins/rust/`. A build from another workspace can resolve other dependency versions than the verified `Cargo.lock`, and the check does not see them.
+- The check does not see files that a build reads outside the directories of the local packages, or files under the excluded names.
+- The check does not see a copy of the contract under another package name.
+- The concurrent tests do not cover every order of operations.
+- Kani checks client identifiers of up to four bytes.
+- The digest does not cover `.cargo/config.toml`, environment variables such as `RUSTFLAGS` or the Cargo features that a build enables.
+- The PostgreSQL plugin does not support TLS.
+- The PostgreSQL plugin stores identifiers without encryption.
+- The PostgreSQL plugin needs PostgreSQL 12 or later. The checks run only on PostgreSQL 16.
+- The PostgreSQL plugin does not migrate existing tables.
+
 ## Limitations
+
+The following limitations apply to the Lyren model.
 
 - The model assumes that no other operation interrupts a single operation. This assumption includes the conditional update `claim`.
 - The checks do not confirm that the model corresponds to a database or an implementation.

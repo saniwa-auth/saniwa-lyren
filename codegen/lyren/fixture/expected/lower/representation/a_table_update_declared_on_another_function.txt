@@ -1,0 +1,25 @@
+primitive revoke table_update
+initial initial
+generated check_redirect
+generated check_client
+generated check_verifier
+generated check_issue
+generated decide
+generated initial
+generated rule
+generated apply
+helper choose
+helper check_absent_pair
+helper judge time
+helper exchange_with
+helper replay_of
+helper answer
+helper numbered_reply
+helper numbered
+helper reply_for
+helper ruled
+helper unknown_code_reply
+helper present_at
+helper issue_at
+helper issue_checked
+helper put

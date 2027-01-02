@@ -1,0 +1,215 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+  result.(result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.format.(quoted)
+let env.ids.(constructor_view, field_view, function_name, function_view, record_view, sum_view)
+let env.ir.(
+  constant, constant_declared, constructor, declaration, function_declared, number_type, primitive_declared,
+  program, record_declared, record_field, record_type, sum_declared, sum_type, table, table_type,
+  value_type,
+)
+let env.representation.(identified, identifier_match, operation, table_update, time_before)
+let env.rust_names.(fallible_names, listed_function)
+let env.walk.(meaning_name)
+
+let enclosed : str -> str -> str -> ref (list string) -> string / alloc, fail oom :=
+  | _ open close nil -> "${open}${close}"
+  | pad open close items -> (
+    let gap := ",\n${pad}  ";
+    let joined := text.join (string.view gap) items;
+    "${open}\n${pad}  ${joined}\n${pad}${close}"
+  )
+
+let member : str -> str -> string / alloc, fail oom :=
+  | key value -> "\"${key}\": ${value}"
+
+let word : str -> str -> string / alloc, fail oom :=
+  | key value -> (
+    let text_value := quoted value;
+    member key (string.view text_value)
+  )
+
+let object_of : str -> list string -> string / alloc, fail oom :=
+  | pad members -> enclosed pad "{" "}" (ref members)
+
+let two : string -> string -> list string / alloc, fail oom :=
+  | first second -> cons (first, cons (second, nil))
+
+let three : string -> string -> string -> list string / alloc, fail oom :=
+  | first second third -> cons (first, two second third)
+
+let four : string -> string -> string -> string -> list string / alloc, fail oom :=
+  | first second third fourth -> cons (first, three second third fourth)
+
+let listed : (str -> ref a -> string / e) -> str -> list string -> ref (list a) ->
+    string / e, alloc, fail oom :=
+  | _ pad made nil -> (
+    let items := list.reverse made;
+    enclosed pad "[" "]" (ref items)
+  )
+  | write pad made (cons (head, rest)) -> (
+    let item := indented write pad head;
+    listed write pad (cons (item, made)) rest
+  )
+
+// A text that the recursion only borrows would still end the loop.
+let indented : (str -> ref a -> string / e) -> str -> ref a -> string / e, alloc, fail oom :=
+  | write pad head -> (
+    let inner := "${pad}  ";
+    write (string.view inner) head
+  )
+
+let type_value : str -> ref value_type -> string / alloc, fail oom :=
+  | pad (sum_type name) ->
+    object_of pad (two (word "kind" "sum") (word "name" (sum_view name)))
+  | pad (record_type name) ->
+    object_of pad (two (word "kind" "record") (word "name" (record_view name)))
+  | pad (number_type held) ->
+    object_of pad (two (word "kind" "number") (word "meaning" (meaning_name held)))
+  | pad (table_type (record, field)) -> object_of pad (
+    three
+      (word "kind" "table")
+      (word "record" (record_view record))
+      (word "field" (field_view field))
+  )
+
+let typed : str -> str -> ref value_type -> string / alloc, fail oom :=
+  | pad key held -> (
+    let written := type_value pad held;
+    member key (string.view written)
+  )
+
+let optional_typed : str -> str -> ref (option value_type) -> string / alloc, fail oom :=
+  | _ key none -> member key "null"
+  | pad key (some held) -> typed pad key held
+
+let constructor_value : str -> ref constructor -> string / alloc, fail oom :=
+  | pad held -> (
+    let inner := "${pad}  ";
+    let name := word "name" (constructor_view (ref held.name));
+    let argument := optional_typed (string.view inner) "argument" (ref held.argument);
+    object_of pad (two name argument)
+  )
+
+let field_value : str -> ref record_field -> string / alloc, fail oom :=
+  | pad held -> (
+    let inner := "${pad}  ";
+    let name := word "name" (field_view (ref held.name));
+    let type := typed (string.view inner) "type" (ref held.type);
+    object_of pad (two name type)
+  )
+
+let operation_value : str -> ref operation -> string / alloc, fail oom :=
+  | pad (identifier_match (identifier, same, different)) -> object_of pad (
+    four
+      (word "kind" "identifier_match")
+      (word "identifier" (meaning_name (ref (identified identifier))))
+      (word "same" (constructor_view same))
+      (word "different" (constructor_view different))
+  )
+  | pad (time_before (before, otherwise)) -> object_of pad (
+    three
+      (word "kind" "time_before")
+      (word "before" (constructor_view before))
+      (word "otherwise" (constructor_view otherwise))
+  )
+  | pad table_update -> object_of pad (cons (word "kind" "table_update", nil))
+
+let flag : bool -> str :=
+  | true  -> "true"
+  | false -> "false"
+
+let constant_value : bool -> str -> ref constant -> string / alloc, fail oom, fail codegen_error :=
+  | true _ held -> (
+    let message := "constant \"${function_view (ref held.name)}\" can overflow the time";
+    fail (codegen_error_of message)
+  )
+  | false pad held -> (
+    let inner := "${pad}  ";
+    let kind := word "kind" "constant";
+    let name := word "name" (function_view (ref held.name));
+    let type := typed (string.view inner) "type" (ref held.type);
+    object_of pad (three kind name type)
+  )
+
+let declaration_value : ref (list function_name) -> str -> ref declaration ->
+    string / alloc, fail oom, fail codegen_error :=
+  | _ pad (sum_declared held) -> (
+    let inner := "${pad}  ";
+    let items := listed constructor_value (string.view inner) nil (ref held.constructors);
+    let kind := word "kind" "type";
+    let name := word "name" (sum_view (ref held.name));
+    let constructors := member "constructors" (string.view items);
+    object_of pad (three kind name constructors)
+  )
+  | _ pad (record_declared held) -> (
+    let inner := "${pad}  ";
+    let items := listed field_value (string.view inner) nil (ref held.fields);
+    let kind := word "kind" "record";
+    let name := word "name" (record_view (ref held.name));
+    let fields := member "fields" (string.view items);
+    object_of pad (three kind name fields)
+  )
+  | _ pad (primitive_declared held) -> (
+    let inner := "${pad}  ";
+    let made := operation_value (string.view inner) (ref held.operation);
+    let kind := word "kind" "primitive";
+    let name := word "name" (function_view (ref held.name));
+    let operation := member "operation" (string.view made);
+    let result := optional_typed (string.view inner) "result" (ref held.result);
+    object_of pad (four kind name operation result)
+  )
+  | fallible pad (function_declared held) -> (
+    let inner := "${pad}  ";
+    let items := listed type_value (string.view inner) nil (ref held.parameters);
+    let kind := word "kind" "function";
+    let name := word "name" (function_view (ref held.name));
+    let parameters := member "parameters" (string.view items);
+    let result := typed (string.view inner) "result" (ref held.result);
+    let failing := member "fallible" (flag (listed_function (ref held.name) fallible));
+    object_of pad (cons (kind, four name parameters result failing))
+  )
+  | fallible pad (constant_declared held) ->
+    constant_value (listed_function (ref held.name) fallible) pad held
+
+let table_value : str -> ref table -> string / alloc, fail oom :=
+  | pad held -> (
+    let inner := "${pad}  ";
+    let record := word "record" (record_view (ref held.record));
+    let field := word "field" (field_view (ref held.field));
+    let key := word "key" (meaning_name (ref held.key));
+    let value := typed (string.view inner) "value" (ref held.value);
+    let empty := word "empty" (constructor_view (ref held.empty));
+    object_of pad (cons (record, four field key value empty))
+  )
+
+let written : ref program -> string / alloc, diverge, fail oom, fail codegen_error :=
+  | held -> (
+    let fallible := fallible_names held;
+    let found := listed (declaration_value (ref fallible)) "  " nil (ref held.declarations);
+    let shown := listed table_value "  " nil (ref held.tables);
+    let declarations := member "declarations" (string.view found);
+    let tables := member "tables" (string.view shown);
+    let whole := object_of "" (two declarations tables);
+    "${whole}\n"
+  )
+
+let {pub} emit_program : ref program ->
+    result string codegen_error / alloc, diverge, fail oom, state :=
+  | held -> (
+    let outcome := with attempt codegen_error
+      written held;
+    outcome
+  )

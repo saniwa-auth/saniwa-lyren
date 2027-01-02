@@ -8,13 +8,13 @@
 
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
-- `standards/`: 標準仕様の要求の扱いを示す宣言。詳しくは [標準仕様の宣言](standards.md) で説明します
+- `standards/`: 標準仕様の要求の扱い・設計判断・選択肢ごとの影響を示す宣言と、命題と証明。詳しくは [標準仕様の宣言](standards.md) で説明します
 - `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
-- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ
+- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
   - 規則
   - 生成器が逆変換した規則
@@ -24,11 +24,11 @@
 - `scripts/`: 検査スクリプトと生成スクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 - `docs/`: 詳しい説明の文書
-- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。構成は [デモ](demo.md) で説明します
+- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。詳しくは [デモ](demo.md) で説明します
 
 ## 使用する Lyren
 
-検証には Lyren の `nightly-2026-12-31.244` を使用します。`toolchain/lyren.lock` は、このバージョンと Linux x86_64 版アーカイブの SHA-256 ハッシュを固定しています。`toolchain/install.sh` はアーカイブをダウンロードし、ハッシュを検証してから展開します。
+検証には Lyren の `nightly-2027-01-02.1` を使用します。`toolchain/lyren.lock` は、このバージョンと Linux x86_64 版アーカイブの SHA-256 ハッシュを固定しています。`toolchain/install.sh` はアーカイブをダウンロードし、ハッシュを検証してから展開します。
 
 ## 規則の検査
 
@@ -96,22 +96,46 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 - `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること
 - `codegen/testdata/exchange.exp` と `codegen/testdata/standard.exp` が型検査器の出力と一致すること
+- `generated/program/` の3つの JSON ファイルが生成器の出力と完全に一致すること
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
+## Lyren 版の生成器の検査
+
+`codegen/lyren/` には、Lyren で書いた生成器があります。`generated/` のファイルは、現在も TypeScript 版の生成器が出力します。`scripts/check-lyren-generator.sh` は、Lyren 版の結果が TypeScript 版の結果と一致することを検査します。検査の対象には、拒否する入力に対するエラーメッセージも含まれます。
+
+このスクリプトは、検査する部分の名前を引数で受け取ります。引数を指定しない場合は、すべての部分を検査します。Docker ですべての部分の検査が170秒を超える場合は、複数回に分けて実行してください。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
+```
+
+`codegen/lyren/fixture/expected/` の期待する結果は、TypeScript 版の生成器が出力します。`codegen/testdata/`、生成器のテスト、生成器のどれかを変更した場合は、Node.js 24 で期待する結果を再生成してください。`codegen/representation.ts` を変更した場合は、`codegen/lyren/representation.lyr` にも同じ変更を加えてください。
+
+```sh
+node codegen/lyren/fixture/expected.mjs
+node codegen/lyren/fixture/lower_expected.mjs
+```
+
+## 標準仕様の宣言の検査
+
+`scripts/check-standards.sh` は、`standards/` の宣言・命題・証明と、対応表を検査します。確認する内容は [標準仕様の宣言](standards.md#検査が確認すること) で説明します。実行するコマンドは [要求の追加](standards.md#要求の追加) の最後の手順に記載しています。
+
 ## プラグインの検査
 
-`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。
+`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の5つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の6つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
+- `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
+- `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
 
 ## `spec/` に関数を追加する場合
 
@@ -130,13 +154,13 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 手順8から10は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
 
-`spec/redemption.lyr` に関数を追加する場合は、次の内容も更新します。
+`spec/redemption.lyr` か `spec/issue.lyr` に関数を追加する場合は、次の内容も更新します。
 
 - `scripts/check-codegen.sh` の照合の指定
 - 照合の証明。例は `codegen/agrees_check_redirect.lyr`。証明のファイルを加えるだけでは検査されないため、ファイルをコピーする行と `lyr check` を実行する行を `scripts/check-codegen.sh` に加えます。これらの行を加え忘れても検査は合格するので注意してください
-- `codegen/testdata/redemption.exp`
-- `generated/program/redemption.json`
-- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値
+- `codegen/testdata/redemption.exp`。`spec/redemption.lyr` の関数の場合だけ
+- `generated/program/issue.json`。`spec/redemption.lyr` の関数の場合は `generated/program/redemption.json` も
+- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値。`spec/redemption.lyr` の関数の場合だけ
 
 `redemption.exp` を型検査器の出力と直接比較する検査はありません。`pnpm test` は `redemption.json` を、生成器が `redemption.exp` から作る出力と比較します。`scripts/check-codegen.sh` は `redemption.json` を、生成器が新しいエクスポートから作る出力と比較します。そのためこの2つの検査が古い `redemption.exp` を検出するのは、差分が JSON を変える場合だけです。
 
@@ -149,11 +173,13 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 ### エクスポートの更新
 
-`codegen/testdata/` には次の3つのエクスポートがあります。
+`codegen/testdata/` には、規則の次の3つのエクスポートがあります。
 
 - `exchange.exp`: `representation_fields.exp` のコピー
 - `standard.exp`: `representation_base.exp` のコピー
 - `redemption.exp`: `spec/redemption.lyr` のエクスポート
+
+`mixed.exp` は、同じディレクトリの `mixed.lyr` のエクスポートです。使うのは生成器のテストだけで、`spec/` の変更の影響を受けません。
 
 Linux x86_64 では、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。最初の2つのエクスポートは、そのディレクトリに残ります。`redemption.exp` を取得するには、`spec/*.lyr` を一時ディレクトリにコピーします。そのディレクトリで `lyr check --dependent --export r.exp redemption.lyr` を実行してください。
 
