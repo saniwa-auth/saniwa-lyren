@@ -6,7 +6,7 @@ This document explains what `standards/` declares, what its check confirms and h
 
 `standards/` declares in Lyren how this repository treats the requirements of the standards. A program generates a conformance table from these declarations. The table is available in [English](../generated/standards/conformance.md) and in [Japanese](../generated/standards/conformance.ja.md).
 
-So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares the requirements of the OAuth 2.1 draft on the same subject that differ from the declared requirements of the RFCs or add to them. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
+So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares some of the requirements of the OAuth 2.1 draft on the same subject. For example, it does not declare the `iss` parameter of the authorization response, which section 4.1.2 of the draft describes. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
 
 ## Declarations
 
@@ -49,7 +49,7 @@ A requirement is one statement quoted from a document. `standards/requirements.l
 - the OAuth versions: `both_versions`, `only_2_0` or `only_2_1`
   - Declare `only_2_0` if a requirement of an RFC conflicts with the OAuth 2.1 draft. Describe how the draft treats the point in the explanation of the treatment. For example, `challenge_method_defaults_to_plain` is `only_2_0` because the draft prohibits `plain`.
   - Declare `both_versions` if the wording differs from the draft but the requirement does not conflict with the draft.
-  - Declare `only_2_1` for a requirement of the OAuth 2.1 draft that applies only to OAuth 2.1. For example, `plain_method_is_forbidden` is `only_2_1`. If the draft only repeats a requirement of an RFC that is declared as `both_versions`, do not declare it again.
+  - Declare `only_2_1` for a requirement of the OAuth 2.1 draft that applies only to OAuth 2.1. For example, `plain_method_is_forbidden` is `only_2_1`. You may declare a requirement whose wording is specific to the draft, even if it overlaps with a requirement of an RFC. For example, `access_token_is_returned_once` overlaps with `code_reuse_denied`. If the draft repeats the wording of a requirement that is declared as `both_versions`, do not declare it again.
 
 The same branch gives each requirement one treatment. There are five treatments:
 
