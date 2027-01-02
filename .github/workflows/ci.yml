@@ -364,3 +364,15 @@ jobs:
         run: rustup toolchain install
       - name: Check the CLI
         run: sh scripts/check-cli.sh
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        working-directory: server
+        run: rustup toolchain install
+      - name: Check the server
+        run: sh scripts/check-server.sh

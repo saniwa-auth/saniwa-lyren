@@ -62,6 +62,10 @@ impl PostLogoutRedirectUri {
 pub struct SecretRef(String);
 
 impl SecretRef {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     fn parse(text: &str) -> Option<Self> {
         let mut bytes = text.bytes();
         let valid = text.len() <= 64
@@ -199,11 +203,32 @@ impl ClientDeclaration {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Issuer(String);
+
+impl Issuer {
+    fn parse(text: &str) -> Option<Self> {
+        let has_no_path = text
+            .strip_prefix("https://")
+            .is_some_and(|rest| !rest.contains(['/', '?', '#']));
+        (has_no_path && uri::parse(text).is_some()).then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 pub struct IdpDeclaration {
+    issuer: Issuer,
     allowed_oauth_versions: Vec<OauthVersion>,
 }
 
 impl IdpDeclaration {
+    pub fn issuer(&self) -> &Issuer {
+        &self.issuer
+    }
+
     pub fn allows(&self, version: OauthVersion) -> bool {
         self.allowed_oauth_versions.contains(&version)
     }
@@ -380,6 +405,7 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
         return Err(vec![FieldProblem::not_an_object()]);
     };
     let mut problems = Vec::new();
+    let mut issuer = None;
     let mut allowed_oauth_versions = Vec::new();
 
     for (name, value) in members {
@@ -388,10 +414,10 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
                 read_string(value, name, |_| Some(()), "must be a string", &mut problems);
             }
             "issuer" => {
-                read_string(
+                issuer = read_string(
                     value,
                     name,
-                    |text| is_issuer(text).then_some(()),
+                    Issuer::parse,
                     "must be a valid URI that starts with https:// and has no path, query or fragment",
                     &mut problems,
                 );
@@ -435,16 +461,12 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
         ],
         &mut problems,
     );
-    if problems.is_empty() {
-        Ok(IdpDeclaration { allowed_oauth_versions })
-    } else {
-        Err(problems)
+    match issuer {
+        Some(issuer) if problems.is_empty() => {
+            Ok(IdpDeclaration { issuer, allowed_oauth_versions })
+        }
+        _ => Err(problems),
     }
-}
-
-fn is_issuer(text: &str) -> bool {
-    text.strip_prefix("https://").is_some_and(|rest| !rest.contains(['/', '?', '#']))
-        && uri::parse(text).is_some()
 }
 
 fn has_member(members: &[(String, Json)], name: &str) -> bool {

@@ -1,0 +1,41 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.model.(state)
+let env.session.(presence, presence_at, session_record, signed_in)
+let env.departure.(choose_departure, departure, departure_check)
+let env.logout.(
+  logout_record, logout_request, logout_rule, logout_slot, logout_state, logout_verdict, request_as, request_checked,
+  request_logout,
+)
+let env.browser_pages.(newly_asked, nothing_stored, traced_change)
+
+let {pub} traced : nat -> logout_state -> logout_verdict -> type 0 :=
+  | browser o v -> traced_change browser o v.reply v.change
+
+let {pub} request_is_traced :
+  forall (w : state) (o : logout_state) (lifetime : nat) (q : logout_request) ->
+    traced q.browser o (logout_rule w o lifetime (request_logout q)) :=
+  opaque
+    | w o lifetime q ->
+      elim (
+        | (c : departure_check) ->
+          traced q.browser o (
+            request_checked c (presence_at w.clock q.proof (o.login.sessions q.session)) w.clock lifetime q (
+              o.logouts q.logout
+            )
+          )
+      ) nothing_stored (
+        | (d : departure) ->
+          elim (
+            | (v : presence) -> traced q.browser o (request_as v d w.clock lifetime q (o.logouts q.logout))
+          ) nothing_stored (
+            | (r : session_record) ->
+              elim (
+                | (x : logout_slot) ->
+                  traced q.browser o (request_as (signed_in r) d w.clock lifetime q x)
+              ) (newly_asked (owner := refl, page := refl)) (| (held : logout_record) -> nothing_stored) (
+                o.logouts q.logout
+              )
+          ) (presence_at w.clock q.proof (o.login.sessions q.session))
+      ) (choose_departure q.departure)

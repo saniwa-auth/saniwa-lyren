@@ -4,7 +4,7 @@ English | [日本語](ja/threat-model.md)
 
 This document describes the design of a model of attackers and browsers around the rules in `spec/`. The model covers a user with several tabs and an attacker who can send requests in any order. The purpose is to prove which attacks the rules prevent, and to state which attacks they leave to the client or the host.
 
-Most of the model is a plan. `proofs/` contains the sequences of requests and the theorems about [old tabs after sign-out](#old-tabs-after-sign-out).
+Most of the model is a plan. `proofs/` contains the sequences of requests and the theorems about [old tabs after sign-out](#old-tabs-after-sign-out) and [old confirmation pages](#old-confirmation-pages).
 
 ## Scope
 
@@ -20,7 +20,7 @@ The following table shows the result for each property under the current rules. 
 | [Code of the attacker in the browser of the user](#code-of-the-attacker-in-the-browser-of-the-user) | Partly | Planned |
 | [Users in several tabs](#users-in-several-tabs) | Holds | Planned |
 | [Old tabs after sign-out](#old-tabs-after-sign-out) | Partly | Proved for this part |
-| [Old confirmation pages](#old-confirmation-pages) | Holds | Planned |
+| [Old confirmation pages](#old-confirmation-pages) | Holds | Proved |
 
 [Properties that do not hold](#properties-that-do-not-hold) describes the counterexamples and the decisions.
 
@@ -174,11 +174,12 @@ After a sign-out, a request from an old tab does not resume the session and does
 
 ### Old confirmation pages
 
-An answer on an old confirmation page does not end a session that the page did not show.
+An answer on an old confirmation page does not end a session that the page did not show. An answer never ends a session that the provider has not shown to the browser of the answer.
 
 - Basis: sections 2 and 6 of OpenID Connect RP-Initiated Logout 1.0, which require a confirmation from the user
-- Existing: `session_that_was_never_shown_is_not_closed` covers every sequence of logout commands. It assumes that every answer comes from a page that the provider showed, and does not distinguish browsers.
-- To prove: a record of a logout request always names a session that the provider showed to the browser of this record. The theorem then needs no assumption about the page, and it also covers forged answers.
+- Existing: `only_the_shown_session_is_closed` covers the page. An answer carries the session of its page as `shown`, and it ends no other session.
+- Proved: `answer_ends_only_a_session_shown_to_its_browser` covers the browser, for every sequence of logout commands. The theorem needs no assumption about the page, so it also covers forged answers. Its proof shows that a record of a logout request always names a session that the provider showed to the browser of this record.
+- The state of sign-in may change in any way between two logout commands. This covers every command of `login_rule`, because these commands do not change the records of logout requests.
 
 ## Properties that do not hold
 

@@ -11,12 +11,9 @@ let env.std.(
 )
 let env.clock
 let env.locale
-let env.throttle
-let env.throttle.(tally)
 let env.locale.(language)
 let env.grant.(claims)
 let env.ids.(
-  attempts_made, attempts_of, round_count, round_of,
   client_id_of, client_state,
   client_state_of, client_text, instant, nonce, nonce_of, nonce_text,
   seconds, session_key, session_key_of, session_text,
@@ -76,28 +73,6 @@ let nonce_in : ref json -> option nonce / alloc, fail oom :=
   | row -> match wire.string_of "nonce" row with
     | some value -> some (nonce_of value)
     | none       -> none
-
-let {pub} tally_row : ref tally -> json / alloc, fail oom :=
-  | held ->
-    members (
-      cons (
-        wire.number_field "attempts" (attempts_made (ref held.made)),
-        cons (
-          wire.number_field "until" (seconds (ref held.until)),
-          cons (wire.number_field "round" (round_count (ref held.round)), nil)
-        )
-      )
-    )
-
-let {pub} tally_from_row : ref json -> option tally / alloc, fail oom :=
-  | row -> match (wire.number_of "attempts" row, instant_in "until" row) with
-    | (some made, some until) -> (
-      match wire.number_of "round" row with
-        | some round ->
-          some (throttle.restore_tally (attempts_of made) until (round_of round))
-        | none       -> none
-    )
-    | _                       -> none
 
 let {pub} claims_from : ref json -> option claims / alloc, fail oom :=
   | ruled ->
