@@ -8,7 +8,7 @@
 
 - `spec/`: 正本の状態モデルと規則
 - `proofs/`: 規則に関する定理と具体例
-- `standards/`: 標準仕様の要求の扱いを示す宣言。詳しくは [標準仕様の宣言](standards.md) で説明します
+- `standards/`: 標準仕様の要求の扱い・設計判断・選択肢ごとの影響を示す宣言と、命題と証明。詳しくは [標準仕様の宣言](standards.md) で説明します
 - `codegen/`: TypeScript と Rust の生成器。比較プログラム・テスト・未対応のサンプル・誤用のサンプルを含む
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
@@ -24,7 +24,7 @@
 - `scripts/`: 検査スクリプトと生成スクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 - `docs/`: 詳しい説明の文書
-- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。構成は [デモ](demo.md) で説明します
+- `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。詳しくは [デモ](demo.md) で説明します
 
 ## 使用する Lyren
 
@@ -96,8 +96,13 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 - `generated/rust/src/exchange.rs` が生成器の出力と完全に一致すること
 - `codegen/testdata/exchange.exp` と `codegen/testdata/standard.exp` が型検査器の出力と一致すること
+- `generated/program/` の3つの JSON ファイルが生成器の出力と完全に一致すること
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
+
+## 標準仕様の宣言の検査
+
+`scripts/check-standards.sh` は、`standards/` の宣言・命題・証明と、対応表を検査します。確認する内容は [標準仕様の宣言](standards.md#検査が確認すること) で説明します。実行するコマンドは [要求の追加](standards.md#要求の追加) の最後の手順に記載しています。
 
 ## プラグインの検査
 
@@ -131,13 +136,13 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 手順8から10は、追加した関数が生成コードに独立した関数として出力される場合にだけ必要です。`judge` のように呼び出し元に展開される関数では不要です。
 
-`spec/redemption.lyr` に関数を追加する場合は、次の内容も更新します。
+`spec/redemption.lyr` か `spec/issue.lyr` に関数を追加する場合は、次の内容も更新します。
 
 - `scripts/check-codegen.sh` の照合の指定
 - 照合の証明。例は `codegen/agrees_check_redirect.lyr`。証明のファイルを加えるだけでは検査されないため、ファイルをコピーする行と `lyr check` を実行する行を `scripts/check-codegen.sh` に加えます。これらの行を加え忘れても検査は合格するので注意してください
-- `codegen/testdata/redemption.exp`
-- `generated/program/redemption.json`
-- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値
+- `codegen/testdata/redemption.exp`。`spec/redemption.lyr` の関数の場合だけ
+- `generated/program/issue.json`。`spec/redemption.lyr` の関数の場合は `generated/program/redemption.json` も
+- `codegen/table.test.ts`・`codegen/export.test.ts`・`codegen/lower.test.ts` の期待値。`spec/redemption.lyr` の関数の場合だけ
 
 `redemption.exp` を型検査器の出力と直接比較する検査はありません。`pnpm test` は `redemption.json` を、生成器が `redemption.exp` から作る出力と比較します。`scripts/check-codegen.sh` は `redemption.json` を、生成器が新しいエクスポートから作る出力と比較します。そのためこの2つの検査が古い `redemption.exp` を検出するのは、差分が JSON を変える場合だけです。
 
@@ -150,11 +155,13 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 ### エクスポートの更新
 
-`codegen/testdata/` には次の3つのエクスポートがあります。
+`codegen/testdata/` には、規則の次の3つのエクスポートがあります。
 
 - `exchange.exp`: `representation_fields.exp` のコピー
 - `standard.exp`: `representation_base.exp` のコピー
 - `redemption.exp`: `spec/redemption.lyr` のエクスポート
+
+`mixed.exp` は、同じディレクトリの `mixed.lyr` のエクスポートです。使うのは生成器のテストだけで、`spec/` の変更の影響を受けません。
 
 Linux x86_64 では、`lyr` を `PATH` に追加して `scripts/generate.sh` に既存のディレクトリを引数として渡します。最初の2つのエクスポートは、そのディレクトリに残ります。`redemption.exp` を取得するには、`spec/*.lyr` を一時ディレクトリにコピーします。そのディレクトリで `lyr check --dependent --export r.exp redemption.lyr` を実行してください。
 

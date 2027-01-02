@@ -3,13 +3,14 @@ let env.std.(list, list.(cons, nil))
 let env.ids.(
   code_reuse_revokes, decision_id, invalid_replay_keeps_tokens, mismatched_redirect_uri_is_invalid,
 )
-let env.types.(decision, proof)
+let env.types.(decision, partly_proven)
 
 let {pub} all_decisions : () -> list.list decision_id / alloc, fail oom :=
   | () -> cons (mismatched_redirect_uri_is_invalid, nil)
 
 let {pub} decision_of : ref decision_id -> decision / alloc, fail oom :=
   | mismatched_redirect_uri_is_invalid -> (
+    name := "mismatched_redirect_uri_is_invalid",
     title := (
       en := "A mismatched `redirect_uri` is also an invalid parameter",
       ja := "一致しない `redirect_uri` も不正なパラメーターとみなす",
@@ -19,8 +20,8 @@ let {pub} decision_of : ref decision_id -> decision / alloc, fail oom :=
       ja := "規則は、一致しない `redirect_uri` を含む再提示ではトークンを失効させません。OAuth 2.1 の草案の 7.5.3 節が不正なパラメーターの例に挙げるのは、`code_verifier` とクライアント認証だけです。草案は `redirect_uri` を名指ししていません。そのため、この判断はこのプロジェクトの解釈です。",
     ),
     requirements := cons (invalid_replay_keeps_tokens, cons (code_reuse_revokes, nil)),
-    citations := cons (
-      proof "owner_mismatch" "owner_wrong_redirect_changes_nothing",
-      cons (proof "examples" "wrong_redirect_replay_keeps_token", nil),
+    support := partly_proven (
+      en := "The proposition covers only what the rules do. It does not show what the draft says, so a person has to confirm the reading of section 7.5.3.",
+      ja := "命題が示すのは規則の動作だけです。命題は草案の内容を示さないため、7.5.3 節の読み方は人が確認する必要があります。",
     ),
   )

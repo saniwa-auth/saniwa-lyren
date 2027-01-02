@@ -215,7 +215,7 @@
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
-残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
+残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。例外は、配布物に共有シークレットを含むネイティブアプリです。`shared_secret_does_not_identify_app` で宣言しているとおり、ホストはこのアプリに `public` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
 
 ### 4.1.3 節 MUST: `included_authentication_is_checked`
 
@@ -539,6 +539,107 @@
 
 残る部分: 定理は2つの具体例を示すもので、すべての状態を対象にしません。ホストは、値を比較した結果を規則に渡す必要があります。
 
+## RFC 8252
+
+- 題名: OAuth 2.0 for Native Apps
+- 版: RFC 8252, 2017-10
+- 成熟度: 公開済み
+- URL: <https://www.rfc-editor.org/rfc/rfc8252>
+
+### 7.3 節 MUST: `loopback_redirect_port_may_vary`
+
+> The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ループバック IP の URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。ポート番号以外の部分は、完全に一致する必要があります。localhost の URI についての RFC 9700 の要求は `native_app_localhost_port_may_vary` で宣言しています。
+
+### 8.4 節 MUST: `native_app_is_public_client`
+
+> Except when using a mechanism like Dynamic Client Registration [RFC7591] to provision per-instance secrets, native apps are classified as public clients, as defined by Section 2.1 of OAuth 2.0 [RFC6749]; they MUST be registered with the authorization server as such.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: クライアントの登録はホストが行い、ホストはコードの発行時にクライアントの種別を渡します。ホストは、アプリのインスタンスごとに個別のシークレットがある場合を除き、ネイティブアプリに `public` を指定する必要があります。`public` を受け取った規則は、`code_challenge` がなければコードを発行しません。
+
+### 8.4 節 MUST: `client_type_is_recorded`
+
+> Authorization servers MUST record the client type in the client registration details in order to identify and process requests accordingly.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はクライアントの登録情報を保持しません。ホストは、クライアントの種別を登録情報に記録し、コードの発行時に規則へ渡す必要があります。規則は、この種別をコードとともに保存し、交換のときに使います。
+
+### 8.4 節 MUST: `native_app_redirect_uri_is_registered`
+
+> Authorization servers MUST require clients to register their complete redirect URI (including the path component) and reject authorization requests that specify a redirect URI that doesn't exactly match the one that was registered; the exception is loopback redirects, where an exact match is required except for the port URI component.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は、リダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、登録時に完全な URI を必須にする必要があります。ホストは、ループバックの URI のポート番号を除いて、登録済みの URI と完全に一致しない認可リクエストを拒否する必要があります。エラー応答を含めて、一致しない URI にリダイレクトしてはいけません。ポート番号の例外は `loopback_redirect_port_may_vary` で宣言しています。
+
+### 8.4 節 SHOULD: `private_use_scheme_is_domain_based`
+
+> For private-use URI scheme-based redirects, authorization servers SHOULD enforce the requirement in Section 7.1 that clients use schemes that are reverse domain name based.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、アプリが管理するドメイン名を逆順にしたスキームを要求してください。同じスキームを登録した別のアプリは、認可コードを受け取る可能性があります。
+
+### 8.4 節 SHOULD: `private_use_scheme_without_period_is_rejected`
+
+> At a minimum, any private-use URI scheme that doesn't contain a period character (".") SHOULD be rejected.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ピリオドを含まないプライベート用途の URI スキームを、クライアントの登録時と認可リクエストの処理時に拒否してください。
+
+### 8.5 節 SHOULD NOT: `shared_secret_is_not_required`
+
+> For this reason, and those stated in Section 5.3.1 of [RFC6819], it is NOT RECOMMENDED for authorization servers to require client authentication of public native apps clients using a shared secret, as this serves little value beyond client identification which is already provided by the "client_id" request parameter.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`shared_secret_is_not_required.lyr`](../../standards/claims/shared_secret_is_not_required.lyr)
+
+引用した定理:
+
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
+
+残る部分: 定理が示すのは1つの例で、すべての状態ではありません。この例のコードは OAuth 2.1 の区分です。規則は、認証情報がなく `code_verifier` が一致する公開クライアントの交換を受理します。OAuth 2.0 では、ホストは、公開クライアントのネイティブアプリに共有シークレットによるクライアント認証を要求しないでください。OAuth 2.1 では、草案の 8.1 節が禁止しているため、ホストはこの認証を要求してはいけません。ホストは、アプリに `public` を指定し、認証情報のないリクエストを `no_credentials` として渡す必要があります。
+
+### 8.5 節 MUST: `shared_secret_does_not_identify_app`
+
+> Authorization servers that still require a statically included shared secret for native app clients MUST treat the client as a public client (as defined by Section 2.1 of OAuth 2.0 [RFC6749]), and not accept the secret as proof of the client's identity.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則はシークレットを受け取りません。ホストは、コードの発行時に、このようなアプリに `public` を指定する必要があります。ホストは、シークレットをアプリの特定に使ってはいけません。公開クライアントについて、規則は `authenticated` と `no_credentials` を同じ扱いにします。
+
+## RFC 8414
+
+- 題名: OAuth 2.0 Authorization Server Metadata
+- 版: RFC 8414, 2018-06
+- 成熟度: 公開済み
+- URL: <https://www.rfc-editor.org/rfc/rfc8414>
+
+### 2 節 MAY: `pkce_methods_are_published`
+
+> OPTIONAL. JSON array containing a list of Proof Key for Code Exchange (PKCE) [RFC7636] code challenge methods supported by this authorization server.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 引用した文は、メタデータの項目 `code_challenge_methods_supported` の定義です。規則はメタデータを公開しません。メタデータを公開するホストは、この項目を含めてください。RFC 8414 は、この項目がない認可サーバーは PKCE に対応していないと定めています。対応を検出する手段についての RFC 9700 の要求は `pkce_support_is_detectable` で宣言しています。
+
 ## RFC 9700
 
 - 題名: Best Current Practice for OAuth 2.0 Security
@@ -658,7 +759,7 @@
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-残る部分: 定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、1つの例で示しています。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントを `confidential` として渡し、認証情報を検証して、結果を規則に渡す必要があります。
+残る部分: 定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、1つの例で示しています。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。例外は、配布物に共有シークレットを含むネイティブアプリです。`shared_secret_does_not_identify_app` で宣言しているとおり、ホストはこのアプリに `public` を指定する必要があります。ホストは、認証情報を検証して結果を規則に渡す必要もあります。
 
 ### 2.6 節 MUST NOT: `authorization_response_is_encrypted`
 
@@ -686,6 +787,207 @@
 - 扱い: ホストの責任
 
 ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリのループバックの URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ポート番号以外の部分は、完全に一致する必要があります。
+
+## OpenID Connect Core 1.0
+
+- 題名: OpenID Connect Core 1.0 incorporating errata set 2
+- 版: OpenID Connect Core 1.0 errata set 2, 2023-12-15
+- 成熟度: 公開済み
+- URL: <https://openid.net/specs/openid-connect-core-1_0.txt>
+
+### 2 節 MUST: `nonce_is_included_in_id_token`
+
+> If present in the Authentication Request, Authorization Servers MUST include a "nonce" Claim in the ID Token with the Claim Value being the nonce value sent in the Authentication Request.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は、ID トークンを作成せず、`nonce` の値も受け取りません。ホストは、値をコードとともに保存し、同じ値を ID トークンに含める必要があります。OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。この場合、クライアントがコードの注入を検出するには、このクレームが必要です。RFC 9700 の 4.5.3.2 節はこの利用に追加の注意事項を求めていますが、規則はこの注意事項を確認しません。
+
+### 2 節 SHOULD: `nonce_value_is_not_processed`
+
+> Authorization Servers SHOULD perform no other processing on "nonce" values used.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則が受け取るのは、認可リクエストに `nonce` があるかどうかだけです。規則は、この有無を `code_challenge` が必須かどうかの判断に使い、値は受け取りません。ホストは、値にほかの処理をせずに ID トークンへ含めてください。
+
+### 3.1.2.1 節 MUST: `openid_scope_is_requested`
+
+> OpenID Connect requests MUST contain the "openid" scope value.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。対応するトークンエンドポイントの検査は `code_is_from_openid_request` で宣言しています。
+
+### 3.1.2.1 節 MUST: `openid_request_contains_redirect_uri`
+
+> REQUIRED. Redirection URI to which the response will be sent.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 引用した文は `redirect_uri` パラメーターの定義です。規則は、すべての認可リクエストが `redirect_uri` を含むと仮定し、その有無を検査しません。3.1.2.2 節は、必須のパラメーターがあることの確認を認可サーバーに求めています。ホストは、`redirect_uri` のない認証リクエストを拒否する必要があります。このようなリクエストにコードを発行してはいけません。
+
+### 3.1.2.1 節 MUST: `openid_redirect_uri_matches_registration`
+
+> This URI MUST exactly match one of the Redirection URI values for the Client pre-registered at the OpenID Provider, with the matching performed as described in Section 6.2.1 of [RFC3986] (Simple String Comparison).
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: ホストの責任
+
+ホストがすること: 引用した文の「This URI」は、`redirect_uri` パラメーターの値です。規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。この文にはネイティブアプリの例外がありません。ネイティブアプリのループバックの URI では、ホストは、この文ではなく RFC 8252 と RFC 9700 に従い、任意のポート番号を許可する必要があります。この2つの要求は `loopback_redirect_port_may_vary` と `native_app_localhost_port_may_vary` で宣言しています。OAuth 2.1 の草案も文字列の単純な比較を求めています。ただし、草案の 4.1.1 節と 8.4.2 節は、ネイティブアプリのループバックの URI で任意のポート番号を許可することを認可サーバーに求めています。
+
+### 3.1.2.1 節 SHOULD: `openid_redirect_uri_uses_https`
+
+> When using this flow, the Redirection URI SHOULD use the "https" scheme; however, it MAY use the "http" scheme, provided that the Client Type is "confidential", as defined in Section 2.1 of OAuth 2.0, and provided the OP allows the use of "http" Redirection URIs in this case.
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: ホストの責任
+
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは `https` を要求してください。`http` を許可する場合は、機密クライアントとネイティブアプリに限る必要があります。この節の次の文は、ホスト名が `localhost`、`127.0.0.1`、`[::1]` のいずれかである場合に、ネイティブアプリの `http` を許可しています。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書でも、例外はループバックインターフェースを使うネイティブアプリだけです。
+
+### 3.1.2.2 節 MUST: `authentication_request_error_is_returned`
+
+> If the Authorization Server encounters any error, it MUST return an error response, per Section 3.1.2.6.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則が検出する認可リクエストの誤りは、PKCE が必須の場合に `code_challenge` がないことだけです。このエラーは `missing_challenge_error` で宣言しています。ほかのパラメーターと利用者の認証は、ホストが確認する必要があります。ホストは、自身が見つけた誤りと規則が報告した誤りの両方について、エラーを返す必要があります。登録済みの URI と一致しない `redirect_uri` にはリダイレクトしてはいけません。
+
+### 3.1.3.1 節 MUST: `openid_confidential_client_authenticates`
+
+> If the Client is a Confidential Client, then it MUST authenticate to the Token Endpoint using the authentication method registered for its "client_id", as described in Section 9.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 対象外
+
+理由: これはクライアントに対する要求です。対応する認可サーバーへの要求は `openid_client_is_authenticated` で宣言しています。
+
+### 3.1.3.2 節 MUST: `openid_client_is_authenticated`
+
+> The Authorization Server MUST validate the Token Request as follows: Authenticate the Client if it was issued Client Credentials or if it uses another Client Authentication method, per Section 9.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`openid_client_is_authenticated.lyr`](../../standards/claims/openid_client_is_authenticated.lyr)
+
+引用した定理:
+
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
+
+残る部分: 定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、機密クライアントと OAuth 2.1 の区分のコードの1つの例で示しています。規則が区別するのは、機密クライアントと公開クライアントだけです。ホストは、認証情報を持つクライアントと別の認証方式を使うクライアントのすべてに `confidential` を指定する必要があります。例外は、配布物に共有シークレットを含むネイティブアプリです。`shared_secret_does_not_identify_app` で宣言しているとおり、ホストはこのアプリに `public` を指定する必要があります。ホストは、登録された方式で認証を検証し、結果を規則に渡す必要もあります。
+
+### 3.1.3.2 節 MUST: `openid_code_belongs_to_client`
+
+> The Authorization Server MUST validate the Token Request as follows: Ensure the Authorization Code was issued to the authenticated Client.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`openid_code_belongs_to_client.lyr`](../../standards/claims/openid_code_belongs_to_client.lyr)
+
+引用した定理:
+
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+
+残る部分: 定理は、コードに記録されたクライアントとは別のクライアントのリクエストが何も変えず、受理されないことを示します。発行先のクライアントをコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。リクエストを送ったクライアントは、ホストが特定して規則に渡す必要があります。ホストは、機密クライアントを認証の結果から特定し、公開クライアントを `client_id` から特定します。
+
+### 3.1.3.2 節 MUST: `openid_code_is_valid`
+
+> The Authorization Server MUST validate the Token Request as follows: Verify that the Authorization Code is valid.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`openid_code_is_valid.lyr`](../../standards/claims/openid_code_is_valid.lyr)
+
+引用した定理:
+
+- [`unknown_code_is_not_accepted`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+
+残る部分: 定理は、記録のないコードと、記録された有効期限を過ぎたコードを規則が受理しないことを示します。ホストが渡した有効期限をコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。使用済みのコードは `openid_code_is_not_reused` で扱います。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。
+
+### 3.1.3.2 節 MUST: `openid_code_is_not_reused`
+
+> The Authorization Server MUST validate the Token Request as follows: If possible, verify that the Authorization Code has not been previously used.
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: 一部を満たす
+
+命題と証明: [`openid_code_is_not_reused.lyr`](../../standards/claims/openid_code_is_not_reused.lyr)
+
+引用した定理:
+
+- [`used_is_not_unused`](../../proofs/replies.lyr)
+- [`accepted_only_on_exchange`](../../proofs/replies.lyr)
+- [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
+- [`at_most_once`](../../proofs/properties.lyr)
+- [`owner_replay_is_invalid_grant`](../../proofs/examples.lyr)
+
+残る部分: 定理は、規則が使用済みのコードを受理しないことと、どのコードも交換が1回以下であることを示します。発行と交換から2回目のリクエストの拒否までは、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。
+
+### 3.1.3.2 節 MUST: `openid_redirect_uri_is_identical`
+
+> The Authorization Server MUST validate the Token Request as follows: Ensure that the "redirect_uri" parameter value is identical to the "redirect_uri" parameter value that was included in the initial Authorization Request.
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: 一部を満たす
+
+命題と証明: [`openid_redirect_uri_is_identical.lyr`](../../standards/claims/openid_redirect_uri_is_identical.lyr)
+
+引用した定理:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_0_requires_redirect`](../../proofs/examples.lyr)
+- [`oauth_2_1_checks_a_sent_redirect`](../../proofs/examples.lyr)
+
+残る部分: 定理は、`redirect_uri` が異なるトークンリクエストが受理されないことを示します。OAuth 2.0 の区分と記録されたコードでは、`redirect_uri` を省略した場合も同じです。ホストが渡した OAuth の区分をコードが記録することは、すべてのコードについてはどの定理も示していません。発行から拒否までは、機密クライアントの2つの例で示しています。OAuth 2.0 の例は `redirect_uri` を省略し、OAuth 2.1 の例は異なる値を送ります。OAuth 2.1 の区分のコードでは、規則は省略を許可します。OAuth 2.1 の草案の 10.2 節が、このパラメーターをトークンリクエストから削除しているためです。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは、値をコードとともに保存し、2つの値を比較した結果を規則に渡す必要があります。
+
+### 3.1.3.2 節 MAY: `omitted_redirect_uri_may_be_accepted`
+
+> If the "redirect_uri" parameter value is not present when there is only one registered "redirect_uri" value, the Authorization Server MAY return an error (since the Client should have included the parameter) or MAY proceed without an error (since OAuth 2.0 permits the parameter to be omitted in this case).
+
+- 対象の区分: OAuth 2.0 だけ
+- 扱い: 対象外
+
+理由: この文は2つの動作を許可するもので、どちらも義務ではありません。OAuth 2.0 の区分のコードでは、規則は `redirect_uri` のないトークンリクエストを受理しません。OAuth 2.1 の草案の 10.2 節は、このパラメーターをトークンリクエストから削除しています。そのため、OAuth 2.1 の区分のコードでは、規則は省略を許可します。規則は、登録済みの URI の数を受け取りません。
+
+### 3.1.3.2 節 MUST: `code_is_from_openid_request`
+
+> The Authorization Server MUST validate the Token Request as follows: Verify that the Authorization Code used was issued in response to an OpenID Connect Authentication Request (so that an ID Token will be returned from the Token Endpoint).
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は `scope` を受け取らず、認可リクエストが OpenID Connect のリクエストだったかを記録しません。ホストは、この事実をコードとともに保存し、トークンリクエストの検証時に確認する必要があります。
+
+### 9 節 要求語なし: `default_authentication_method_is_basic`
+
+> If no method is registered, the default method is "client_secret_basic".
+
+- 対象の区分: OAuth 2.0 と OAuth 2.1
+- 扱い: ホストの責任
+
+ホストがすること: 規則は、クライアントの認証方式を受け取りません。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。
 
 ## OAuth 2.1 の草案
 
@@ -738,15 +1040,24 @@
 
 理由: 規則は、一致しない `redirect_uri` を含む再提示ではトークンを失効させません。OAuth 2.1 の草案の 7.5.3 節が不正なパラメーターの例に挙げるのは、`code_verifier` とクライアント認証だけです。草案は `redirect_uri` を名指ししていません。そのため、この判断はこのプロジェクトの解釈です。
 
+- 証明: 一部を証明済み
+
+命題と証明: [`mismatched_redirect_uri_is_invalid.lyr`](../../standards/claims/mismatched_redirect_uri_is_invalid.lyr)
+
+引用した定理:
+
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
+- [`owner_replay_revokes`](../../proofs/examples.lyr)
+
+残る部分: 命題が示すのは規則の動作だけです。命題は草案の内容を示さないため、7.5.3 節の読み方は人が確認する必要があります。
+
 関係する要求:
 
 - OAuth 2.1 の草案: 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
 - RFC 6749: 4.1.2 節 SHOULD: `code_reuse_revokes`
-
-引用した定理:
-
-- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
 
 ## 選択肢ごとの影響
 
@@ -756,57 +1067,86 @@
 
 利用者は `redirect_uri` を送りません。クライアントがこれを省略すると、利用者はそのクライアントへのログインを完了できません。
 
-このモデルでは証明していません。
+- 証明: 証明なし
+
+証明しない理由: モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。
 
 #### OAuth 2.0 の正規クライアント
 
-クライアントは `redirect_uri` を送る必要があります。ホストはその値を照合します。クライアント認証を通ったクライアントがこれを省略すると、規則は `invalid_request` を返して何も変更しません。
+クライアントは `redirect_uri` を送る必要があります。コードの発行先のクライアントがクライアントの確認を通っても、`redirect_uri` を省略すると、規則は `invalid_request` を返して何も変更しません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_0_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_legitimate_client.lyr)
 
 引用した定理:
 
 - [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`oauth_2_0_accepts_matching_redirect`](../../proofs/examples.lyr)
+
+残る部分: 一致する `redirect_uri` を規則が受け付けることを示すのは1つの具体例だけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 #### OAuth 2.0 の第三者
 
-発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。発行先のクライアントになりすませる第三者は、この説明の対象外です。
+発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_0_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr)
 
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+残る部分: 命題は、発行先のクライアントになりすませる第三者を対象にしていません。
 
 #### OAuth 2.1 の利用者
 
 利用者は `redirect_uri` を送りません。クライアントがこれを省略しても、利用者はログインを完了できます。
 
-このモデルでは証明していません。
+- 証明: 証明なし
+
+証明しない理由: モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。
 
 #### OAuth 2.1 の正規クライアント
 
-クライアントは `redirect_uri` を省略できます。省略を受け付けることを示すのは1つの具体例だけです。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。
+クライアントは `redirect_uri` を省略できます。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_1_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_legitimate_client.lyr)
 
 引用した定理:
 
-- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
+
+残る部分: `redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 #### OAuth 2.1 の第三者
 
 発行先以外のクライアントからのリクエストは何も変更しません。盗んだコードを発行先のクライアントとして提示する第三者も、一致する `code_verifier` がなければコードを交換できません。
 
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_1_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr)
+
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
-- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`differs_never_allowed`](../../proofs/pkce.lyr)
+- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+
+残る部分: `code_verifier` とコードチャレンジの照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 ## この検査で分からないこと
 
-要求については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。設計判断と影響については、引用した名前がモジュールにあることだけを確認します。この検査で分からないことは次のとおりです。
+命題がある要求、設計判断、影響については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。この検査で分からないことは次のとおりです。
 
 - 要求の載せ忘れがあるかどうか
 - 原文の写し間違いがあるかどうか
-- 命題が原文の意味と合っているかどうか
-- 設計判断と影響が引用した定理が、その内容を裏付けるかどうか
-- 説明の文が命題と定理に合っているかどうか
+- 命題が原文や説明の意味と合っているかどうか
+- 命題のない説明が正しいかどうか

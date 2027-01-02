@@ -94,6 +94,7 @@ The generator handles the following:
 
 - sum types whose constructors take no argument or one argument
 - records
+- tables from a number to a value, as fields of a record
 - functions
 - case analysis
 - constants
@@ -128,10 +129,14 @@ The Lyren checker compares the run results of the generated code with `spec/`. T
 
 The check fails if the comparison omits any function, constant or primitive that the JSON declares. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
 
+The check also fails if a table in a result has a key that the check does not compare. For TypeScript, the check also fails if a call changes its input.
+
 The checks also confirm that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. The following scripts confirm this:
 
 - TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
+
+Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
 
 ### Declarations in JSON
 
@@ -149,12 +154,10 @@ The following checks detect a committed JSON file that differs from the generato
 The generator could omit a declaration from the JSON. The programs for the comparison on representative inputs therefore also check the generated code against `exchange.json`:
 
 - TypeScript: the check fails if the module exports a value that the JSON does not declare. The functions that create identifiers and times are exceptions
-- Rust: the check fails if the code has a public function that the JSON does not declare, an unknown public item or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
+- Rust: the check fails if the code has a public function that the JSON does not declare, a public item other than a function, a struct or an enum, or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
 
-These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code.
+These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code. A public struct or enum that the JSON does not declare therefore does not make the Rust check fail.
 
 See [Regenerating the declarations in JSON](development.md#regenerating-the-declarations-in-json) for the commands.
-
-Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.
