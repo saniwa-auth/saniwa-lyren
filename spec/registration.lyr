@@ -110,7 +110,7 @@ let {pub} check_http : application_type -> uri_host -> uri_check :=
 let {pub} check_host : uri_host -> uri_check :=
   | h ->
     elim (| (h0 : uri_host) -> uri_check) uri_accepted (
-      // RFC 8252 section 8.3: the use of localhost is NOT RECOMMENDED.
+      // RFC 8252 section 8.3 discourages localhost for http. Warning about https as well is our decision.
       localhost_discouraged
     ) uri_accepted h
 
@@ -133,7 +133,7 @@ let {pub} check_parts : application_type -> uri_parts -> uri_check :=
       fragment_refused
     ) (
       elim (| (w0 : wildcard_presence) -> uri_check) (
-        // No standard names wildcards. Refusing them is our decision, because the comparison is exact.
+        // Refusing wildcards is our decision, because RFC 9700 section 2.1 requires an exact comparison.
         wildcard_refused
       ) (check_scheme a p.scheme p.host) p.wildcard
     ) p.fragment
@@ -153,11 +153,11 @@ let {pub} check_pkce : oauth_version -> client_kind -> pkce_policy -> pkce_check
           // standards: confidential_client_uses_pkce
           omission_discouraged
         ) (
-          // standards: public_client_uses_pkce
+          // standards: public_client_uses_pkce. Refusing the registration is our decision.
           omission_refused
         ) k
       ) (
-        // standards: request_without_challenge_is_rejected
+        // standards: request_without_challenge_is_rejected. Refusing the registration is our decision.
         omission_refused
       ) o
     ) p
@@ -165,7 +165,7 @@ let {pub} check_pkce : oauth_version -> client_kind -> pkce_policy -> pkce_check
 let {pub} check_credentials_holder : application_type -> method_check :=
   | a ->
     elim (| (a0 : application_type) -> method_check) method_accepted (
-      // standards: native_app_is_public_client. The declaration does not show whether each instance gets its own credentials.
+      // standards: native_app_is_public_client, shared_secret_does_not_identify_app. The declaration does not show whether each instance gets its own credentials.
       native_credentials_discouraged
     ) a
 
