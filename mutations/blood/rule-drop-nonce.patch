@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1782,7 +1782,7 @@
+ ) -> IdentityClaims {
+     IdentityClaims {
+         audience: exchange_record.granted.client.clone(),
+-        nonce: identity_state_nonces_at(identity_state.nonces, exchange_record.code),
++        nonce: NonceSlot.NoNonce,
+         issued_at: identity_state.current.clock,
+         expires_at: identity_request.expires_at,
+     }

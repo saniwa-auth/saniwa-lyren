@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -72,7 +72,7 @@
+     elim (| (y : event) -> identity_state) (
+       | (i : issuance) -> (
+         current := apply t.current (code_issued i),
+-        nonces := put t.nonces i.code n
++        nonces := t.nonces
+       )
+     ) (
+       | (r : exchange_record) -> (

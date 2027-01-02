@@ -96,6 +96,7 @@ Lyren の規則は、識別子・時刻・期間を自然数で表現します�
 - `authorization_code`
 - `client_id`
 - `token_id`
+- `nonce_value`
 - `session_id`
 - `user_id`
 - `login_id`

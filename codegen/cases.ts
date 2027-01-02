@@ -641,6 +641,113 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
   ];
 };
 
+// The automatic values do not put a recorded nonce, or an expiry time next to a limit, into a whole response.
+const identityCases = (program: Program): readonly (readonly [string, readonly Case[]])[] => {
+  const { one } = vocabulary(program);
+  const nonceOf = (value: number): Datum => tagged("nonce_of", natural(value));
+  const terms = {
+    version: [tagged("oauth_2_0")],
+    challenge: [tagged("with_challenge")],
+    kind: [tagged("confidential")],
+  };
+  const grantTo = (client: number): Datum =>
+    one("grant", { client: naturals(client), expires_at: naturals(9), ...terms });
+  const spent = one("spent", { granted: [grantTo(1)], token: naturals(1) });
+  const clock = 3;
+  const held = one("identity_state", {
+    current: [
+      one("state", {
+        clock: naturals(clock),
+        codes: [
+          table([
+            [1, tagged("unused", grantTo(1))],
+            [2, tagged("unused", grantTo(2))],
+            [3, tagged("used", spent)],
+          ]),
+        ],
+        tokens: [table([])],
+      }),
+    ],
+    nonces: [
+      table([
+        [1, nonceOf(2)],
+        [3, nonceOf(1)],
+      ]),
+    ],
+  });
+  const requested = (code: number, client: number, expiresAt: number): Datum =>
+    one("identity_request", {
+      presentation: [
+        one("presentation", {
+          code: naturals(code),
+          client: naturals(client),
+          token: naturals(2),
+          authentication: [tagged("authenticated")],
+          redirect: [tagged("same_redirect_uri")],
+          verifier: [tagged("verifier_matches")],
+        }),
+      ],
+      expires_at: naturals(expiresAt),
+      longest: naturals(2),
+    });
+  const exchanges = [
+    [1, 1],
+    [2, 2],
+    [1, 2],
+    [3, 1],
+  ] as const;
+  const responses = exchanges.flatMap(([code, client]) =>
+    [clock, clock + 1, clock + 2, clock + 3].map((expiresAt) =>
+      call("respond", held, requested(code, client, expiresAt)),
+    ),
+  );
+
+  const issuance = one("issuance", {
+    code: naturals(2),
+    client: naturals(1),
+    expires_at: naturals(9),
+    ...terms,
+    nonce: [tagged("with_nonce")],
+  });
+  const exchange = one("exchange_record", {
+    code: naturals(1),
+    granted: [grantTo(1)],
+    token: naturals(2),
+  });
+  const applied = [tagged("code_issued", issuance), tagged("code_exchanged", exchange)].map(
+    (event) =>
+      call(
+        "apply_response",
+        held,
+        tagged(
+          "response_issued",
+          one("issued_response", {
+            verdict: [
+              one("verdict", {
+                reply: [tagged("accepted")],
+                outcome: [tagged("happened", event)],
+              }),
+            ],
+            claims: [
+              one("identity_claims", {
+                audience: naturals(1),
+                nonce: [nonceOf(2)],
+                issued_at: naturals(clock),
+                expires_at: naturals(clock + 1),
+              }),
+            ],
+          }),
+        ),
+      ),
+  );
+
+  const automatic = automaticCases(program);
+  return [
+    ["respond", [...automatic("respond"), ...responses]],
+    ["apply_response", [...automatic("apply_response"), ...applied]],
+  ];
+};
+
 // These replace the cases made from the types, because they were chosen to reach particular branches.
 const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> => {
   const { every, records, one, complete } = vocabulary(program);
@@ -1032,6 +1139,7 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
       }).map((value) => [value]),
     ),
     ...sessionCases(program),
+    ...identityCases(program),
   ]);
 };
 

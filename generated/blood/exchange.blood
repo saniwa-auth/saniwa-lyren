@@ -69,6 +69,28 @@ impl std.Show for TokenId {
 }
 
 @derive(Eq, Hash)
+pub struct NonceValue {
+    priv text: str,
+}
+
+pub fn NonceValue.new(text: str) -> NonceValue fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    NonceValue { text: text.clone() }
+}
+
+pub fn NonceValue.as_str(identifier: NonceValue) -> view str {
+    identifier.text
+}
+
+impl std.Show for NonceValue {
+    fn show(identifier: NonceValue, mut out: str) {
+        out.push("NonceValue(..)")
+    }
+}
+
+@derive(Eq, Hash)
 pub struct SessionId {
     priv text: str,
 }
@@ -215,6 +237,7 @@ pub trait Identifier {}
 impl Identifier for AuthorizationCode {}
 impl Identifier for ClientId {}
 impl Identifier for TokenId {}
+impl Identifier for NonceValue {}
 impl Identifier for SessionId {}
 impl Identifier for UserId {}
 impl Identifier for LoginId {}
@@ -581,6 +604,58 @@ pub enum Departure {
 pub enum DepartureCheck {
     DepartureRefused,
     DepartureAllowed(Departure),
+}
+
+@derive(Eq, Show)
+pub enum NonceSlot {
+    NoNonce,
+    NonceOf(NonceValue),
+}
+
+@derive(Eq, Show)
+pub struct IdentityState {
+    pub current: State,
+    pub nonces: Map<AuthorizationCode, NonceSlot>,
+}
+
+@derive(Eq, Show)
+pub struct NotedIssuance {
+    pub issuance: Issuance,
+    pub nonce: NonceSlot,
+}
+
+@derive(Eq, Show)
+pub struct NotedVerdict {
+    pub verdict: Verdict,
+    pub nonce: NonceSlot,
+}
+
+@derive(Eq, Show)
+pub struct IdentityRequest {
+    pub presentation: Presentation,
+    pub expires_at: Time,
+    pub longest: Duration,
+}
+
+@derive(Eq, Show)
+pub struct IdentityClaims {
+    pub audience: ClientId,
+    pub nonce: NonceSlot,
+    pub issued_at: Time,
+    pub expires_at: Time,
+}
+
+@derive(Eq, Show)
+pub struct IssuedResponse {
+    pub verdict: Verdict,
+    pub claims: IdentityClaims,
+}
+
+@derive(Eq, Show)
+pub enum TokenResponse {
+    ResponseWithheld,
+    ResponseRefused(Verdict),
+    ResponseIssued(IssuedResponse),
 }
 
 @derive(Copy, Eq, Show)
@@ -1184,6 +1259,13 @@ pub fn access_state_sessions_at(
     key: SessionId,
 ) -> SessionStatus {
     table.get_cloned(key) ?? SessionStatus.UnknownSession
+}
+
+pub fn identity_state_nonces_at(
+    table: Map<AuthorizationCode, NonceSlot>,
+    key: AuthorizationCode,
+) -> NonceSlot {
+    table.get_cloned(key) ?? NonceSlot.NoNonce
 }
 
 pub fn session_record_consents_at(table: Map<ClientId, ConsentMark>, key: ClientId) -> ConsentMark {
@@ -1888,6 +1970,246 @@ pub fn depart(hint_trust: HintTrust, departure_request: DepartureRequest) -> Dep
 
 pub fn choose_departure(departure_request: DepartureRequest) -> DepartureCheck {
     depart(trust_hint(departure_request.hint), departure_request)
+}
+
+pub fn initial_identity() -> IdentityState {
+    IdentityState {
+        current: State { clock: Time.new(0), codes: Map.new(), tokens: Map.new() },
+        nonces: Map.new(),
+    }
+}
+
+pub fn presence_of_nonce(nonce_slot: NonceSlot) -> NoncePresence {
+    match nonce_slot {
+        .NoNonce => NoncePresence.WithoutNonce,
+        .NonceOf(_) => NoncePresence.WithNonce,
+    }
+}
+
+pub fn issuance_noted(noted_issuance: NotedIssuance) -> Issuance {
+    Issuance {
+        code: noted_issuance.issuance.code.clone(),
+        client: noted_issuance.issuance.client.clone(),
+        expires_at: noted_issuance.issuance.expires_at,
+        version: noted_issuance.issuance.version,
+        challenge: noted_issuance.issuance.challenge,
+        kind: noted_issuance.issuance.kind,
+        nonce: presence_of_nonce(noted_issuance.nonce),
+    }
+}
+
+pub fn issue_noted(state: State, noted_issuance: NotedIssuance) -> NotedVerdict {
+    NotedVerdict {
+        verdict: issue_checked(
+            check_issue(
+                noted_issuance.issuance.version,
+                noted_issuance.issuance.kind,
+                noted_issuance.issuance.challenge,
+                presence_of_nonce(noted_issuance.nonce),
+            ),
+            numbered(issue_at(
+                issuance_noted(noted_issuance),
+                state_codes_at(state.codes, noted_issuance.issuance.code),
+            )),
+        ),
+        nonce: noted_issuance.nonce.clone(),
+    }
+}
+
+pub fn apply_noted_event(
+    identity_state: IdentityState,
+    nonce_slot: NonceSlot,
+    event: Event,
+) -> IdentityState fails { TimeOverflow } {
+    match event {
+        .CodeIssued(issuance) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    identity_state.current.codes,
+                    issuance.code,
+                    CodeState.Unused(Grant {
+                        client: issuance.client.clone(),
+                        expires_at: issuance.expires_at,
+                        version: issuance.version,
+                        challenge: issuance.challenge,
+                        kind: issuance.kind,
+                    }),
+                ),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: put(identity_state.nonces, issuance.code, nonce_slot),
+        },
+        .CodeExchanged(exchange_record) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    identity_state.current.codes,
+                    exchange_record.code,
+                    CodeState.Used(Spent {
+                        granted: exchange_record.granted.clone(),
+                        token: exchange_record.token.clone(),
+                    }),
+                ),
+                tokens: put(
+                    identity_state.current.tokens,
+                    exchange_record.token,
+                    TokenSlot.TokenOf(IssuedToken {
+                        code: exchange_record.code.clone(),
+                        client: exchange_record.granted.client.clone(),
+                        status: TokenStatus.Active,
+                    }),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+        .ReplayDetected(replay_record) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: identity_state.current.codes.clone(),
+                tokens: put(
+                    identity_state.current.tokens,
+                    replay_record.token,
+                    revoke(state_tokens_at(identity_state.current.tokens, replay_record.token)),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+        .TimePassed => IdentityState {
+            current: State {
+                clock: next_time(identity_state.current.clock)?,
+                codes: identity_state.current.codes.clone(),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+    }
+}
+
+pub fn apply_noted(
+    identity_state: IdentityState,
+    noted_verdict: NotedVerdict,
+) -> IdentityState fails { TimeOverflow } {
+    match noted_verdict.verdict.outcome {
+        .NoEvent => identity_state.clone(),
+        .Happened(event) => apply_noted_event(identity_state, noted_verdict.nonce, event)?,
+    }
+}
+
+pub fn claims_of(
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+    exchange_record: ExchangeRecord,
+) -> IdentityClaims {
+    IdentityClaims {
+        audience: exchange_record.granted.client.clone(),
+        nonce: identity_state_nonces_at(identity_state.nonces, exchange_record.code),
+        issued_at: identity_state.current.clock,
+        expires_at: identity_request.expires_at,
+    }
+}
+
+pub fn respond_within(
+    lifetime_check: LifetimeCheck,
+    verdict: Verdict,
+    identity_claims: IdentityClaims,
+) -> TokenResponse {
+    match lifetime_check {
+        .LifetimeAllowed => TokenResponse.ResponseIssued(
+            IssuedResponse { verdict: verdict.clone(), claims: identity_claims.clone() },
+        ),
+        .LifetimeEmpty => TokenResponse.ResponseWithheld,
+        .LifetimeTooLong => TokenResponse.ResponseWithheld,
+    }
+}
+
+pub fn respond_event(
+    event: Event,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match event {
+        .CodeIssued(_) => TokenResponse.ResponseRefused(verdict.clone()),
+        .CodeExchanged(exchange_record) => respond_within(
+            check_lifetime(
+                identity_state.current.clock,
+                identity_request.expires_at,
+                identity_request.longest,
+            )?,
+            verdict,
+            claims_of(identity_state, identity_request, exchange_record),
+        ),
+        .ReplayDetected(_) => TokenResponse.ResponseRefused(verdict.clone()),
+        .TimePassed => TokenResponse.ResponseRefused(verdict.clone()),
+    }
+}
+
+pub fn respond_outcome(
+    outcome: Outcome,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match outcome {
+        .NoEvent => TokenResponse.ResponseRefused(verdict.clone()),
+        .Happened(event) => respond_event(event, verdict, identity_state, identity_request)?,
+    }
+}
+
+pub fn respond_reply(
+    reply: Reply,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match reply {
+        .Accepted => respond_outcome(verdict.outcome, verdict, identity_state, identity_request)?,
+        .InvalidClient => TokenResponse.ResponseRefused(verdict.clone()),
+        .InvalidGrant => TokenResponse.ResponseRefused(verdict.clone()),
+        .HostReusedNumber => TokenResponse.ResponseRefused(verdict.clone()),
+        .InvalidRequest => TokenResponse.ResponseRefused(verdict.clone()),
+    }
+}
+
+pub fn respond_verdict(
+    verdict: Verdict,
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    respond_reply(verdict.reply, verdict, identity_state, identity_request)?
+}
+
+pub fn respond(
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    respond_verdict(
+        present_at(
+            identity_state.current,
+            identity_request.presentation,
+            state_codes_at(identity_state.current.codes, identity_request.presentation.code),
+        ),
+        identity_state,
+        identity_request,
+    )?
+}
+
+pub fn apply_response(
+    identity_state: IdentityState,
+    token_response: TokenResponse,
+) -> IdentityState fails { TimeOverflow } {
+    match token_response {
+        .ResponseWithheld => identity_state.clone(),
+        .ResponseRefused(verdict) => match verdict.outcome {
+            .NoEvent => identity_state.clone(),
+            .Happened(event) => apply_noted_event(identity_state, NonceSlot.NoNonce, event)?,
+        },
+        .ResponseIssued(issued_response) => match issued_response.verdict.outcome {
+            .NoEvent => identity_state.clone(),
+            .Happened(event2) => apply_noted_event(identity_state, NonceSlot.NoNonce, event2)?,
+        },
+    }
 }
 
 pub fn match_number<Id: Identifier + std.Eq>(identifier1: Id, identifier2: Id) -> NumberMatch {

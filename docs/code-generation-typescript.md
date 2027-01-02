@@ -23,8 +23,12 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `checkRequest`: the function that decides whether the host may redirect to the requested `redirect_uri`. The rules name this function `check_request`
 - `loginRule`, `applyLogin` and `initialLogin`: the decision of the rules for sign-in and consent, the application of its effect and the initial state
 - `exchangeForUser` and `judgeBearer`: the functions that refuse a code or a token whose user does not match its session
+- `issueNoted` and `applyNoted`: the decision on the issuance of a code with its nonce and the application of the result
+- `respond` and `applyResponse`: the function that decides the claims of an ID Token for an exchange and the application of the result
+- `initialIdentity`: the initial state with no nonces
+- `identityStateNoncesAt`: the function that reads one entry from the table of nonces
 - `matchNumber`: the function that tests whether two identifiers of one kind match
-- `authorizationCode`, `clientId`, `tokenId`, `sessionId`, `userId`, `loginId` and `browserId`: the functions that create identifiers
+- `authorizationCode`, `clientId`, `tokenId`, `nonceValue`, `sessionId`, `userId`, `loginId` and `browserId`: the functions that create identifiers
 - `time` and `duration`: the functions that create a time and a duration
 - `stateCodesAt`: the function that reads one entry from the table of authorization codes
 - `stateTokensAt`: the function that reads one entry from the table of tokens
@@ -39,7 +43,7 @@ The file also exports the functions that these functions use and the implementat
 
 The generated TypeScript uses branded types for identifiers, times and durations:
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId`: separate branded string types
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId`: separate branded string types
 - `Time` and `Duration`: separate branded integer types
 
 A creation function validates a value and returns a result of type `Parsed`. The result is `{ kind: "ok", value }` for an accepted value and `{ kind: "rejected" }` for a rejected one. The functions reject the following values:
