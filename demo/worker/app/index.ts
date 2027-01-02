@@ -1,11 +1,14 @@
 import abi from "../generated/idp.abi.json" with { type: "json" };
 import module from "../generated/idp.wasm";
+import record from "../generated/code-storage.verification.json" with { type: "json" };
+import { connect, Verified } from "../../../plugins/typescript/contract/verified.ts";
 import { hasherOf, Stored, type HasherEnv } from "../plugins/durable-object.ts";
 import { loadSetup, readClientSecret } from "../plugins/keys.ts";
 import { createSchema, maximumRows } from "../plugins/store.ts";
 import { handleClient } from "./client/app.ts";
 import { loadSessions, type Sessions } from "./client/sessions.ts";
 import { enter, type Limiter } from "./entry.ts";
+import { codeStorage } from "./provider/code-storage.ts";
 import { loadCore } from "./provider/core.ts";
 import { handle, type Host } from "./provider/provider.ts";
 
@@ -23,6 +26,10 @@ type Env = HasherEnv & {
 
 const core = loadCore(module, abi);
 
+const verified = Verified.of(record, codeStorage);
+if (verified.kind === "err") throw new Error(`the code storage is not verified: ${verified.error.kind}`);
+const codes = connect(verified.value);
+
 export class Provider extends Stored {
   #host: Host | undefined;
 
@@ -34,6 +41,7 @@ export class Provider extends Stored {
       this.#host = {
         core,
         sql: this.sql,
+        codes,
         setup,
         issuer: env.ISSUER,
         now: Date.now,

@@ -1,0 +1,14 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -77,9 +77,9 @@
+     revoke: ({ code, token }) => {
+       const found = find(code);
+       if (found.kind === "err") return found;
+-      if (found.value.kind !== "used" || codec.tokenOf(found.value.value) !== token) return ok("token_not_recorded");
+       if (readToken(context, token) === null) return ok("token_not_recorded");
+-      const written = write(context, [writeOf("token", token, codec.revokedRow(token, found.value.value))]);
++      const revoked = { value: { status: "revoked" }, expiresAt: Number.MAX_SAFE_INTEGER };
++      const written = write(context, [writeOf("token", token, revoked)]);
+       return written.kind === "ok" ? ok("revoked") : written;
+     },
+   };

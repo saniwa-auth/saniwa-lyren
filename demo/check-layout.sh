@@ -9,6 +9,10 @@ rules="$worker/app/provider/domain/rules.ts"
 for file in "$worker/app/index.ts" "$rules"; do
   [ -f "$file" ] || { echo "FAIL: $file is missing" >&2; exit 1; }
 done
+if grep -rnE --include='*.ts' "[\"'\`]\.\.?/([^\"'\`]*/)?contract/development(\.ts)?[\"'\`]" "$worker"; then
+  echo "FAIL: the Worker connects only verified plugins, so nothing of it imports contract/development.ts" >&2
+  exit 1
+fi
 if grep -rnE "[\"'\`]\.\.?/([^\"'\`]*/)?(app|generated)/" "$worker/plugins"; then
   echo "FAIL: the plugins import nothing of app/ or of either generated/" >&2
   exit 1

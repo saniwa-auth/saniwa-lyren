@@ -1,0 +1,16 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -25,11 +25,11 @@
+ 
+ export const STORE_FULL: Cause = Cause("the store is full");
+ 
+-export const readToken = (context: Context, id: TokenId): unknown => readRow(context.sql, "token", id);
++export const readToken = (context: Context, id: TokenId): unknown => readRow(context.sql, "token", id.split("\0", 1).join(""));
+ 
+ const writeOf = (table: string, key: string, row: Row): Write => ({
+   table,
+-  key,
++  key: table === "token" ? key.split("\0", 1).join("") : key,
+   value: row.value,
+   expires_at: row.expiresAt,
+ });

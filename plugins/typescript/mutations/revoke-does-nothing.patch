@@ -1,0 +1,10 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -75,6 +75,7 @@
+     },
+ 
+     revoke: ({ code, token }) => {
++      return ok("revoked");
+       const found = find(code);
+       if (found.kind === "err") return found;
+       if (found.value.kind !== "used" || codec.tokenOf(found.value.value) !== token) return ok("token_not_recorded");
