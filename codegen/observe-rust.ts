@@ -2,8 +2,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { casesFor, PROBES, type Case } from "./cases.ts";
 import { IDENTIFIERS, identifier, type Datum } from "./data.ts";
-import type { Program, RecordType, SumType, Type } from "./ir.ts";
-import { loadProgram } from "./modules.ts";
+import {
+  IDENTIFIER_MEANINGS,
+  readProgram,
+  type Meaning,
+  type Program,
+  type RecordType,
+  type SumType,
+  type Type,
+} from "./declarations.ts";
+import { assertRustDeclared } from "./inventory.ts";
+import { rustReadName, rustTypeName, rustVariantName } from "./names.ts";
 import {
   assertAllObserved,
   declarationOf,
@@ -18,21 +27,20 @@ import {
   type Proof,
   type Selector,
 } from "./proofs.ts";
-import { representation, type IdentifierMeaning, type Meaning } from "./representation.ts";
-import { fallibleNames, identifierTypeName, readName, typeName, variantName } from "./rust.ts";
 
-const USAGE = "usage: node codegen/observe-rust.ts program|proofs SPEC WORK [OUTPUT]";
+const USAGE =
+  "usage: node codegen/observe-rust.ts program PROGRAM RUST, " +
+  "or proofs SPEC PROGRAM WORK OUTPUT";
 const CASES_PER_FUNCTION = 50;
 const LIBRARY = "library";
-const IDENTIFIER_MEANINGS: readonly IdentifierMeaning[] = [
-  "authorization_code",
-  "client_id",
-  "token_id",
-];
 
 const writer = (program: Program) => {
   const shared = new Map<string, { readonly name: string; readonly type: string }>();
-  const fallible = fallibleNames(program);
+  const fallible = new Set(
+    program.declarations.flatMap((declaration) =>
+      declaration.kind === "function" && declaration.fallible ? [declaration.name] : [],
+    ),
+  );
 
   const scalar = (meaning: Meaning, number: number): string => {
     if (meaning === "time") return `${LIBRARY}::Time::new(${number})`;
@@ -42,10 +50,7 @@ const writer = (program: Program) => {
 
   const value = (type: Type, datum: Datum): string => {
     const reject = (): Error => new Error("a case value does not fit its type");
-    if (datum.kind === "constant") {
-      const call = `${LIBRARY}::${datum.name}()`;
-      return fallible.has(datum.name) ? `${call}.expect("time overflow")` : call;
-    }
+    if (datum.kind === "constant") return `${LIBRARY}::${datum.name}()`;
     switch (type.kind) {
       case "number":
         if (datum.kind !== "natural") throw reject();
@@ -69,11 +74,11 @@ const writer = (program: Program) => {
           if (part === undefined) throw reject();
           return `${field.name}: ${value(field.type, part)}`;
         });
-        const written = `${LIBRARY}::${typeName(type.name)} { ${items.join(", ")} }`;
+        const written = `${LIBRARY}::${rustTypeName(type.name)} { ${items.join(", ")} }`;
         if (!holdsTable(program, type)) return written;
         const known = shared.get(written) ?? {
           name: `input_${shared.size + 1}`,
-          type: typeName(type.name),
+          type: rustTypeName(type.name),
         };
         shared.set(written, known);
         return `${known.name}()`;
@@ -85,7 +90,7 @@ const writer = (program: Program) => {
         if (constructor === undefined) throw reject();
         const { argument } = constructor;
         if ((argument === null) !== (datum.argument === null)) throw reject();
-        const name = `${LIBRARY}::${variantName(type.name, datum.name)}`;
+        const name = `${LIBRARY}::${rustVariantName(type.name, datum.name)}`;
         if (argument === null || datum.argument === null) return name;
         return `${name}(${value(argument, datum.argument)})`;
       }
@@ -108,13 +113,13 @@ const writer = (program: Program) => {
 
   const sumPrinter = (type: SumType): string => {
     const arms = type.constructors.map(({ name, argument }) => {
-      const variant = `${LIBRARY}::${variantName(type.name, name)}`;
+      const variant = `${LIBRARY}::${rustVariantName(type.name, name)}`;
       if (argument === null) return `        ${variant} => "${name}".to_string(),`;
       const inner = printed(argument, "(*argument)");
       return `        ${variant}(argument) => format!("({} {})", "${name}", atom(&${inner})),`;
     });
     return [
-      `fn term_${type.name}(value: &${LIBRARY}::${typeName(type.name)}) -> String {`,
+      `fn term_${type.name}(value: &${LIBRARY}::${rustTypeName(type.name)}) -> String {`,
       "    match value {",
       ...arms,
       "    }",
@@ -125,7 +130,7 @@ const writer = (program: Program) => {
   const recordPrinter = (type: RecordType): string => {
     const items = type.fields.map((field) => `${field.name} := {}`).join(", ");
     return [
-      `fn term_${type.name}(value: &${LIBRARY}::${typeName(type.name)}) -> String {`,
+      `fn term_${type.name}(value: &${LIBRARY}::${rustTypeName(type.name)}) -> String {`,
       "    format!(",
       `        "(${items})",`,
       ...type.fields.map((field) => `        ${printed(field.type, `value.${field.name}`)},`),
@@ -141,7 +146,7 @@ const writer = (program: Program) => {
     const type = signatureOf(program, current.name).result;
     if (type.kind !== "record") throw new Error(`"${current.name}" does not give a record`);
     const declared = tableOf(program, type.name, field);
-    return `${LIBRARY}::${readName(declared)}(&result.${field}, &${scalar(declared.key, probe)})`;
+    return `${LIBRARY}::${rustReadName(declared)}(&result.${field}, &${scalar(declared.key, probe)})`;
   };
 
   const keyChecks = (selectors: readonly Selector[]): readonly string[] => {
@@ -168,7 +173,7 @@ const writer = (program: Program) => {
       const [base = "", entry = ""] = values;
       const key = scalar(declared.key, current.key);
       const updated = `${LIBRARY}::put(&${base}, &${key}, &${entry})`;
-      call = `${LIBRARY}::${readName(declared)}(&${updated}, &${scalar(declared.key, current.at)})`;
+      call = `${LIBRARY}::${rustReadName(declared)}(&${updated}, &${scalar(declared.key, current.at)})`;
     } else {
       const references = values.map((source) => `&${source}`).join(", ");
       call = `${LIBRARY}::${current.name}(${references})`;
@@ -202,7 +207,7 @@ const writer = (program: Program) => {
       return holdsTable(program, type) ? [] : [recordPrinter(declaration)];
     });
     const identifiers = IDENTIFIER_MEANINGS.map((meaning) => {
-      const type = `${LIBRARY}::${identifierTypeName(meaning)}`;
+      const type = `${LIBRARY}::${rustTypeName(meaning)}`;
       return [
         `fn ${meaning}(number: usize) -> ${type} {`,
         `    ${type}::new(IDENTIFIERS[number].to_string()).expect("empty identifier")`,
@@ -268,14 +273,38 @@ const proofsFrom = (
   return proofs;
 };
 
-const run = (args: readonly string[]): string => {
-  const [command, spec, work, output, ...rest] = args;
-  if (spec === undefined || work === undefined || rest.length > 0) throw new Error(USAGE);
-  const program = loadProgram(work, representation);
+const observedProgram = (path: string) => {
+  const program = readProgram(path);
   const selected = casesFor(program);
   assertAllObserved(program, selected);
-  if (command === "program" && output === undefined) return writer(program)(selected);
-  if (command !== "proofs" || output === undefined) throw new Error(USAGE);
+  return { program, selected };
+};
+
+const observer = (args: readonly string[]): string => {
+  const [programPath, sourcePath, ...rest] = args;
+  if (programPath === undefined || sourcePath === undefined || rest.length > 0) {
+    throw new Error(USAGE);
+  }
+  const { program, selected } = observedProgram(programPath);
+  assertRustDeclared(readFileSync(sourcePath, "utf8"), program);
+  return writer(program)(selected);
+};
+
+const run = (args: readonly string[]): string => {
+  const [command, ...operands] = args;
+  if (command === "program") return observer(operands);
+  const [spec, programPath, work, output, ...rest] = operands;
+  if (
+    command !== "proofs" ||
+    spec === undefined ||
+    programPath === undefined ||
+    work === undefined ||
+    output === undefined ||
+    rest.length > 0
+  ) {
+    throw new Error(USAGE);
+  }
+  const { program, selected } = observedProgram(programPath);
   const proofs = proofsFrom(program, selected, readFileSync(output, "utf8"));
   const written = writeModules(spec, work, program, proofs);
   writeFileSync(join(work, "proofs.count"), `${proofs.length}\n`);

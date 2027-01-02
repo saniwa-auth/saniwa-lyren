@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { exportText, sideNodes } from "./testdata/exports.ts";
 
 const work = mkdtempSync(join(tmpdir(), "codegen-table-"));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -14,7 +13,46 @@ const file = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 const generated = file("../generated/typescript/exchange.ts");
 const mixedModule = file("testdata/mixed.ts");
 
-const specs = ["--spec", `redemption=${file("testdata/redemption.exp")}`];
+const sum = (name: string) => ({ kind: "sum", name });
+const sumType = (name: string, ...constructors: readonly (readonly [string, string?])[]) => ({
+  kind: "type",
+  name,
+  constructors: constructors.map(([constructor, argument]) => ({
+    name: constructor,
+    argument: argument === undefined ? null : sum(argument),
+  })),
+});
+const constant = (name: string, type: string) => ({ kind: "constant", name, type: sum(type) });
+const declared = (name: string, parameters: readonly string[], result: string) => ({
+  kind: "function",
+  name,
+  parameters: parameters.map(sum),
+  result: sum(result),
+  fallible: false,
+});
+
+const program = (name: string, declarations: readonly object[]): string => {
+  const path = join(work, `${name}.json`);
+  writeFileSync(path, JSON.stringify({ declarations, tables: [] }));
+  return path;
+};
+
+const side = sumType("side", ["left"], ["right"]);
+const mixed = program("mixed", [
+  side,
+  sumType("box", ["boxed", "side"]),
+  constant("default_box", "box"),
+  declared("unbox", ["box"], "side"),
+  sumType("choice", ["nothing"], ["some_side", "side"]),
+  sumType("nested", ["wrapped", "choice"], ["empty"]),
+  constant("fallback", "nested"),
+  declared("flip", ["side"], "side"),
+  declared("pick", ["choice", "side"], "side"),
+  declared("wrap", ["side"], "nested"),
+  declared("open_flipped", ["nested", "side"], "side"),
+]);
+
+const specs = ["--spec", `redemption=${file("../generated/program/redemption.json")}`];
 const targets = [
   "decide=observed",
   "check_redirect=observed_check_redirect",
@@ -22,7 +60,7 @@ const targets = [
   "check_absent_pair=observed_check_absent_pair",
   "check_verifier=observed_check_verifier",
 ];
-const mixedSpec = ["--spec", `mixed=${file("testdata/mixed.exp")}`];
+const mixedSpec = ["--spec", `mixed=${mixed}`];
 const mixedTargets = [
   "fallback=o_fallback",
   "flip=o_flip",
@@ -63,8 +101,8 @@ const rejectsFallback = (name: string, value: string, message: RegExp): void => 
 };
 
 test("imports each name from the first module that declares it", () => {
-  const sideExport = fakeModule("side.exp", exportText(1, sideNodes));
-  const text = output([mixedModule, "--spec", `side=${sideExport}`, ...mixedSpec, ...mixedTargets]);
+  const sideSpec = ["--spec", `side=${program("side", [side])}`];
+  const text = output([mixedModule, ...sideSpec, ...mixedSpec, ...mixedTargets]);
   assert.equal(
     text.slice(0, text.indexOf("\n\n")),
     [
@@ -108,7 +146,7 @@ test("writes constants and computed choices from the generated module", () => {
 });
 
 test("omits the import of a module that provides no name", () => {
-  const unused = ["--spec", `unused=${file("testdata/mixed.exp")}`];
+  const unused = ["--spec", `unused=${mixed}`];
   const text = output([generated, ...unused, ...specs, ...targets]);
   assert.doesNotMatch(text, /env\.unused/);
 });
@@ -120,6 +158,22 @@ test("applies constructors inside nested values", () => {
     text,
     /elim \(\| \(y1 : side\) -> nested\) \(wrapped \(some_side right\)\) \(wrapped \(some_side left\)\) x1/,
   );
+});
+
+const rejectsProgram = (name: string, declarations: readonly object[], message: RegExp): void => {
+  rejected([mixedModule, "--spec", `${name}=${program(name, declarations)}`], message);
+};
+
+test("rejects a program with an unknown key", () => {
+  rejectsProgram("key", [{ ...side, extra: true }], /has an unknown key "extra"/);
+});
+
+test("rejects a program with an unknown kind", () => {
+  rejectsProgram("unknown", [{ ...side, kind: "other" }], /has an unknown kind "other"/);
+});
+
+test("rejects a program that refers to a missing type", () => {
+  rejectsProgram("missing", [constant("fallback", "nested")], /missing type "nested"/);
 });
 
 test("rejects a declaration that is not compared", () => {

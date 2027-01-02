@@ -1,5 +1,7 @@
-import { copyFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseExport } from "./export.ts";
+import { lowerStandalone } from "./lower.ts";
 import {
   BASE,
   baseModule,
@@ -9,15 +11,21 @@ import {
   READBACK,
   scanSpec,
 } from "./modules.ts";
+import { emitProgram } from "./program-json.ts";
 import { readbackModule } from "./readback.ts";
 import { representation } from "./representation.ts";
 import { emitRust } from "./rust.ts";
 import { emitTypeScript } from "./typescript.ts";
 
-const USAGE = "usage: node codegen/main.ts modules|typescript|rust|readback SPEC WORK";
+const USAGE =
+  "usage: node codegen/main.ts modules|typescript|rust|readback|program SPEC WORK, " +
+  "or standalone EXPORT";
 
 const run = (args: readonly string[]): string => {
   const [command, spec, work, ...rest] = args;
+  if (command === "standalone" && spec !== undefined && work === undefined) {
+    return emitProgram(lowerStandalone(parseExport(readFileSync(spec, "utf8"))));
+  }
   if (spec === undefined || work === undefined || rest.length > 0) throw new Error(USAGE);
   switch (command) {
     case "modules": {
@@ -33,6 +41,8 @@ const run = (args: readonly string[]): string => {
       return emitTypeScript(loadProgram(work, representation), "spec/");
     case "rust":
       return emitRust(loadProgram(work, representation), "spec/");
+    case "program":
+      return emitProgram(loadProgram(work, representation));
     case "readback": {
       const program = loadProgram(work, representation);
       writeFileSync(join(work, `${READBACK}.lyr`), readbackModule(program, scanSpec(spec)));

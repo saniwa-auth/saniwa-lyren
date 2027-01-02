@@ -44,6 +44,8 @@
 - `scripts/check-codegen.sh`: `checkRedirect`・`checkClient`・`checkVerifier`・`checkIssue`・`decide` を全入力で比較
 - `scripts/check-codegen-rules.sh`: 代表的な入力で結果を比較
 
+この2つのスクリプトは、型とシグネチャを[宣言の JSON](code-generation.md#宣言の-json) から読みます。`scripts/check-codegen.sh` は `redemption.json` と `issue.json` を読み、`scripts/check-codegen-rules.sh` は `exchange.json` を読みます。
+
 比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
 
 `scripts/check-codegen-rules.sh` は引数を1つ受け取ります。この引数は省略できます。引数 `correct` は生成した TypeScript を検査し、引数 `mutations` は誤りを加えた TypeScript を検査します。省略した場合は両方を実行します。
@@ -68,6 +70,8 @@
 ## 再生成
 
 Lyren と Node.js は [開発](development.md) の説明に従って準備してください。以下のコマンドは、リポジトリのルートディレクトリで実行してください。
+
+生成ファイルの更新が必要な変更では、[宣言の JSON](development.md#宣言の-json-の再生成) の更新も必要になることがあります。
 
 出力は一時ファイルに書き込み、その後で生成先に移動します。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。そのため生成に失敗すると、空のファイルが残ります。
 

@@ -4,8 +4,16 @@ import { pathToFileURL } from "node:url";
 import type * as Exchange from "../generated/typescript/exchange.ts";
 import { casesFor, PROBES, type Case } from "./cases.ts";
 import { identifier, natural, numberOf, table, tagged, type Datum } from "./data.ts";
-import type { Program, Table, Type } from "./ir.ts";
-import { loadProgram } from "./modules.ts";
+import {
+  isEnumeration,
+  readProgram,
+  type Meaning,
+  type Program,
+  type Table,
+  type Type,
+} from "./declarations.ts";
+import { assertTypeScriptDeclared } from "./inventory.ts";
+import { typescriptName, typescriptReadName } from "./names.ts";
 import {
   assertAllObserved,
   declarationOf,
@@ -19,11 +27,8 @@ import {
   type Proof,
   type Selector,
 } from "./proofs.ts";
-import { representation, type Meaning } from "./representation.ts";
-import { readName, valueName } from "./typescript.ts";
-import { isEnumeration } from "./walk.ts";
 
-const USAGE = "usage: node codegen/observe.ts SPEC WORK MODULE";
+const USAGE = "usage: node codegen/observe.ts SPEC PROGRAM WORK MODULE";
 
 type Generated = typeof Exchange;
 
@@ -59,7 +64,7 @@ const adapter = (program: Program, generated: Generated) => {
   };
 
   const materialize = (type: Type, datum: Datum): unknown => {
-    if (datum.kind === "constant") return exported(valueName(datum.name));
+    if (datum.kind === "constant") return exported(typescriptName(datum.name));
     const reject = (): Error => new Error("a case value does not fit its type");
     switch (type.kind) {
       case "number":
@@ -80,7 +85,7 @@ const adapter = (program: Program, generated: Generated) => {
           fields.map((field) => {
             const part = datum.fields.get(field.name);
             if (part === undefined) throw reject();
-            return [valueName(field.name), materialize(field.type, part)];
+            return [typescriptName(field.name), materialize(field.type, part)];
           }),
         );
       }
@@ -128,7 +133,7 @@ const adapter = (program: Program, generated: Generated) => {
     const { fields } = declarationOf(program, "record", type);
     return properties(
       value,
-      fields.map((field) => valueName(field.name)),
+      fields.map((field) => typescriptName(field.name)),
       type,
     );
   };
@@ -146,7 +151,7 @@ const adapter = (program: Program, generated: Generated) => {
           kind: "record",
           fields: new Map(
             fields.map((field) => {
-              const part: unknown = Reflect.get(object, valueName(field.name));
+              const part: unknown = Reflect.get(object, typescriptName(field.name));
               return [field.name, read(field.type, part)];
             }),
           ),
@@ -178,14 +183,14 @@ const adapter = (program: Program, generated: Generated) => {
   ): ((selector: Selector) => unknown) => {
     return ({ field, probe }) => {
       if (field === null || result.kind !== "record") return output;
-      const part: unknown = Reflect.get(record(result.name, output), valueName(field));
+      const part: unknown = Reflect.get(record(result.name, output), typescriptName(field));
       if (probe === null) return part;
       const declared = tableOf(program, result.name, field);
       const unprobed = entries(declared, part).find(([key]) => !PROBES.includes(key));
       if (unprobed !== undefined) {
         throw new Error(`table "${declared.field}" has a key ${unprobed[0]} that is not compared`);
       }
-      return invoke(readName(declared), [part, identifier(probe)]);
+      return invoke(typescriptReadName(declared), [part, identifier(probe)]);
     };
   };
 
@@ -200,12 +205,12 @@ const adapter = (program: Program, generated: Generated) => {
       const [base, value] = values;
       if (!(base instanceof Map)) throw new Error("the updated value is not a Map");
       const updated = generated.put(base, scalar(declared.key, current.key), value);
-      return invoke(readName(declared), [updated, scalar(declared.key, current.at)]);
+      return invoke(typescriptReadName(declared), [updated, scalar(declared.key, current.at)]);
     }
     const declared = program.declarations.find(
       (declaration) => declaration.kind !== "type" && declaration.name === current.name,
     );
-    const name = valueName(current.name);
+    const name = typescriptName(current.name);
     return declared?.kind === "constant" ? exported(name) : invoke(name, values);
   };
 
@@ -237,12 +242,19 @@ const adapter = (program: Program, generated: Generated) => {
 };
 
 const observe = async (args: readonly string[]): Promise<string> => {
-  const [spec, work, modulePath, ...rest] = args;
-  if (spec === undefined || work === undefined || modulePath === undefined || rest.length > 0) {
+  const [spec, programPath, work, modulePath, ...rest] = args;
+  if (
+    spec === undefined ||
+    programPath === undefined ||
+    work === undefined ||
+    modulePath === undefined ||
+    rest.length > 0
+  ) {
     throw new Error(USAGE);
   }
-  const program = loadProgram(work, representation);
+  const program = readProgram(programPath);
   const generated: Generated = await import(pathToFileURL(resolve(modulePath)).href);
+  assertTypeScriptDeclared(Object.keys(generated), program);
   const selected = casesFor(program);
   assertAllObserved(program, selected);
 
