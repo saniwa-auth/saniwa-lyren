@@ -137,7 +137,7 @@ GitHub Actions runs the following eight jobs on every pull request and every pus
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
-- `packages`: installs the dependencies with Node.js 24 and installs Rust, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
+- `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
 
 `.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 

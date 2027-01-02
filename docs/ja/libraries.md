@@ -92,10 +92,22 @@ sh scripts/check-packages.sh .work/packages
    - 版とタグ
    - コミットが `main` に含まれること
    - 2つの environment の承認設定
+   - crates.io と npm の最新版との比較。結果は後で説明する
 2. `.github/workflows/ci.yml` の全ジョブを実行する
 3. 人が environment `crates-io` と `npm` の実行を承認する
 4. workflow がクレートを crates.io に公開し、npm のパッケージを staged publishing で送る
 5. 人が npm で staged のパッケージを2要素認証で承認する。この承認までは npm で公開されない
+
+公開済みの版との比較の結果に応じて、workflow は次のように動きます。
+
+- 版が両方のレジストリの最新版より高い場合は、両方に公開する。まだ版がないレジストリにも公開する
+- 片方のレジストリだけでこの版が最新版になっている場合は、そのレジストリを飛ばしてもう片方に公開する
+- 版がどちらかのレジストリの最新版より低い場合は、公開の前に失敗する。両方のレジストリにこの版がある場合も失敗する
+- レジストリが応答しない場合は、公開の前に失敗する。応答を読み取れない場合も失敗する
+
+npm で stage しただけで承認していない版は、公開済みとして扱いません。
+
+workflow は Release を1つずつ処理します。後続の Release は、待機を始めた順に100件まで待機します。この件数を超えた実行は GitHub が取り消し、取り消された実行として表示します。
 
 workflow は、CI で検査済みのパッケージを公開します。crates.io では、Cargo がパッケージを作り直します。そのため workflow は、新しい `.crate` ファイルが検査済みのものと一致することを公開前に確認します。
 
@@ -132,8 +144,8 @@ workflow は、CI で検査済みのパッケージを公開します。crates.i
 1. `packages/rust/Cargo.toml` と `packages/typescript/package.json` の版を同じ値にする
 2. `packages/CHANGELOG.md` に `## <版>` の節を書く。その節に「Not published yet.」の行があれば消す。最初の公開のプルリクエストでは、各 README と `docs/` の未公開の記述も更新する
 3. プルリクエストをマージする
-4. `main` のコミットにタグ `v<版>` を付けて、GitHub の Release を公開する
+4. 版が公開済みのどの版よりも高いことを確認する。npm に承認待ちの staged の版がないことも確認する。その後、`main` のコミットにタグ `v<版>` を付けて、GitHub の Release を公開する
 5. 2つの environment の実行を承認する
 6. npm の画面で staged のパッケージを確認して承認する
 
-片方の公開だけが失敗した場合は、失敗したジョブだけを再実行します。
+片方の公開が失敗した場合は、GitHub Actions で「Re-run all jobs」を選択します。この版の npm のパッケージが既に staged になっている場合は、先に承認します。workflow は公開済みの版をもう一度確認し、この版があるレジストリを飛ばします。「Re-run failed jobs」ではこの確認が行われないため、公開のジョブは実行を拒否します。

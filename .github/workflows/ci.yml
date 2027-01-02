@@ -201,6 +201,8 @@ jobs:
       - name: Install Rust
         working-directory: generated/rust
         run: rustup toolchain install
+      - name: Read the published versions
+        run: node scripts/check-published.ts latest
       - name: Build the packages
         run: sh scripts/build-packages.sh "$RUNNER_TEMP/packages"
       - name: Check the packages

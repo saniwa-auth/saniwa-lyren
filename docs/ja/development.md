@@ -137,7 +137,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
-- `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
+- `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
 
 `.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 

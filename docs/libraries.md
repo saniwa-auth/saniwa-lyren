@@ -88,11 +88,22 @@ The output directory of `scripts/build-packages.sh` must be empty or not exist y
 
 `.github/workflows/publish.yml` runs when a person publishes a GitHub Release. It proceeds in the following order:
 
-1. `scripts/check-release.sh` checks the version, the tag, that the commit is on `main`, and the approval settings of the two environments.
+1. `scripts/check-release.sh` checks the version, the tag, that the commit is on `main`, and the approval settings of the two environments. It then compares the version with the latest versions on crates.io and npm, as described below.
 2. All jobs of `.github/workflows/ci.yml` run.
 3. A person approves the environments `crates-io` and `npm`.
 4. The workflow publishes the crate to crates.io and sends the npm package with staged publishing.
 5. A person approves the staged package on npm with two-factor authentication. The package is not published on npm before this approval.
+
+The comparison with the published versions has the following results:
+
+- The version is higher than the latest version on both registries, or a registry has no version yet: the workflow publishes to both.
+- Only one registry has this version as its latest version: the workflow skips that registry and publishes to the other one.
+- The version is lower than the latest version on a registry, or both registries already have it: the workflow fails before it publishes.
+- A registry does not answer, or its answer cannot be read: the workflow fails before it publishes.
+
+A version that is staged on npm but not approved does not count as published.
+
+The workflow handles one release at a time. Up to 100 further releases wait in the order in which they started to wait. GitHub cancels a run beyond this number, and the run then appears as canceled.
 
 The workflow publishes the packages that CI checked. For crates.io, Cargo creates the package again. The workflow therefore confirms before publishing that the new `.crate` file is identical to the checked one.
 
@@ -121,8 +132,8 @@ Sources:
 1. Set the same version in `packages/rust/Cargo.toml` and `packages/typescript/package.json`.
 2. Add a section `## <version>` to `packages/CHANGELOG.md`. If the section contains the line "Not published yet.", delete the line. In the pull request for the first publication, also update the statements in the READMEs and in `docs/` that say the libraries are not published.
 3. Merge the pull request.
-4. Add the tag `v<version>` to the commit on `main` and publish a GitHub Release.
+4. Confirm that the version is higher than every published version, and that npm has no staged version that waits for approval. Add the tag `v<version>` to the commit on `main` and publish a GitHub Release.
 5. Approve the two environments.
 6. Check the staged package on the npm website and approve it.
 
-If only one of the two publications fails, run only the failed job again.
+If one of the two publications fails, choose "Re-run all jobs" in GitHub Actions. If the npm package of this version is already staged, approve it first. The workflow checks the published versions again and skips the registry that already has the version. "Re-run failed jobs" does not repeat this check, so the publishing jobs refuse to run.

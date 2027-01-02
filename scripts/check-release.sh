@@ -23,4 +23,6 @@ for environment in crates-io npm; do
   ' >/dev/null || fail "the environment $environment needs required reviewers and must not let administrators bypass them"
 done
 
+node "$root/scripts/check-published.ts" plan "$version" >>"$GITHUB_OUTPUT"
+
 echo "OK"
