@@ -1,0 +1,4 @@
+let env.emit.(items)
+
+let main :=
+  | () -> items ()

@@ -1,0 +1,11 @@
+--- a/spec/request.lyr
++++ b/spec/request.lyr
+@@ -41,7 +41,7 @@
+
+ let {pub} check_port : application_type -> uri_scheme -> uri_host -> request_check :=
+   | a s h ->
+-    elim (| (a0 : application_type) -> request_check) redirect_refused (
++    elim (| (a0 : application_type) -> request_check) may_redirect (
+       elim (| (s0 : uri_scheme) -> request_check) redirect_refused (
+         elim (| (h0 : uri_host) -> request_check) (
+           // standards: loopback_redirect_port_may_vary, native_app_localhost_port_may_vary

@@ -297,13 +297,14 @@ build_tables() {
   # The full dialect cannot import constructors from a type declared with ": type 0", which the dependent checks require.
   sed 's/^\(let {pub} [a-z0-9_]*\) : type 0 := ($/\1 := (/' "$1/standards/ids.lyr" \
     >"$2/standards/ids.lyr" || return
-  (cd "$2/standards" && lyr check --dialect full main.lyr) || return
-  (cd "$2/standards" && lyr build --dialect full main.lyr --out main) || return
-  "$2/standards/main" >"$2/standards/output" || return
-  [ "$(tail -n 1 "$2/standards/output")" = 'value ()' ] ||
-    { echo "FAIL: unexpected last line from the standards program" >&2; return 1; }
-  sed '$d' "$2/standards/output" |
-    awk -v dir="$2/standards" '/^%%% / { file = dir "/" $2; next } file != "" { print >file }'
+  # One native program for all the output exceeds the generator's limits at about 100 requirements.
+  for output in print_en:conformance.md print_ja:conformance.ja.md print_items:items print_treatments:treatments; do
+    file="$2/standards/${output#*:}"
+    (cd "$2/standards" && lyr run --interpret --dialect full "${output%%:*}.lyr") >"$file.out" || return
+    [ "$(tail -n 1 "$file.out")" = 'value ()' ] ||
+      { echo "FAIL: unexpected last line from standards/${output%%:*}.lyr" >&2; return 1; }
+    sed '$d' "$file.out" >"$file" || return
+  done
 }
 
 # A listed item that is missing leaves elim short of a branch, and a repeated one is imported twice.

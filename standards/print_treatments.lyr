@@ -1,0 +1,4 @@
+let env.emit.(treatments)
+
+let main :=
+  | () -> treatments ()

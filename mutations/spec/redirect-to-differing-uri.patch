@@ -1,0 +1,11 @@
+--- a/spec/request.lyr
++++ b/spec/request.lyr
+@@ -54,7 +54,7 @@
+   | a c ->
+     elim (| (d0 : uri_difference) -> request_check) may_redirect (check_port a c.scheme c.host) (
+       // standards: redirect_uri_is_compared_exactly
+-      redirect_refused
++      may_redirect
+     ) c.difference
+
+ let {pub} check_requested_redirect : application_type -> requested_redirect -> request_check :=
