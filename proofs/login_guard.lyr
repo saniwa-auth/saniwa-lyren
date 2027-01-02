@@ -1,0 +1,33 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.session.(session_record, session_running, session_slot)
+let env.login.(
+  flow_open, flow_over, flow_standing, login_state, login_verdict, opened_as, opened_session,
+  slot_standing, stale_login, standing_of, unchanged_with, unless_over,
+)
+
+let moved :
+  forall (goal : login_verdict -> type 0) (x y : login_verdict) -> x = y -> goal x -> goal y :=
+  opaque
+    | goal x y same held ->
+      elim (| (z : login_verdict) (e : x = z) -> goal x -> goal z) (| (kept : goal x) -> kept) same held
+
+let {pub} guard_holds :
+  forall (goal : login_verdict -> type 0) (s : flow_standing) (v : login_verdict) ->
+    goal (unchanged_with stale_login) -> goal v -> goal (unless_over s v) :=
+  opaque
+    | goal s v refused kept ->
+      elim (| (y : flow_standing) -> goal (unless_over y v)) (moved goal v (unless_over flow_open v) refl kept) (
+        moved goal (unchanged_with stale_login) (unless_over flow_over v) refl refused
+      ) s
+
+let {pub} running_session_is_open :
+  forall (b : login_state) (o : opened_session) (k : nat) (r : session_record) ->
+    o = opened_as k -> b.sessions k = session_running r -> standing_of o b = flow_open :=
+  opaque
+    | b o k r opened running ->
+      trans (cong (| (y : opened_session) -> standing_of y b) opened) (
+        cong (| (x : session_slot) -> slot_standing x) running
+      )

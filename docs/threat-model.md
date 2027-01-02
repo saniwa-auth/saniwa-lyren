@@ -172,7 +172,7 @@ After a sign-out, a request from an old tab does not resume the session and does
 - Basis: section 2 of [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout) requires the OP to log out the user who confirms the sign-out.
 - Existing: `finished_session_stays_finished` and `finished_session_stays_finished_after_logout` cover one command of each rule.
 - Proved: in every sequence that mixes both rules, a finished session stays finished, and the rules refuse the exchange of its codes and the use of its tokens. [Properties](properties.md#requests-after-the-end-of-a-session) lists the theorems. They use the binding of the code after the sequence. [Users in several tabs](#users-in-several-tabs) includes the proof that a binding never changes.
-- Does not hold in a wider sense: an old tab can start a new session. See [Repeated password after sign-out](#repeated-password-after-sign-out).
+- Does not hold in a wider sense: an old tab can start a new session. The tab can start a new session if the sign-out did not end the session that the sign-in of the tab opened, for example because the session had expired. See [Repeated password after sign-out](#repeated-password-after-sign-out).
 
 ### Old confirmation pages
 
@@ -185,7 +185,7 @@ An answer on an old confirmation page does not end a session that the page did n
 
 ## Properties that do not hold
 
-Each item describes the steps, the evidence and the decision. This design does not change the rules. The evidence is one of the following:
+Each item describes the steps, the evidence and the decision. This design does not change the rules, except for the decision that is marked "implemented". The evidence is one of the following:
 
 - Checked: an example passes the Lyren checker.
 - Read: we read the rules or the existing theorems, and no check covers the case.
@@ -198,13 +198,15 @@ We have not confirmed any of these cases in a real browser. Each item also state
 2. The user signs out in another tab.
 3. Before the sign-in in progress expires, the old tab sends the same password again.
 
-The rules open a new session with a new number. The finished session stays finished, and a code still needs consent.
+The previous rules opened a new session with a new number at step 3. The current rules return `stale_login`, change no session and allow no code.
 
-An answer on the old consent page does not always prevent this. If the old tab allows consent after the sign-out, the rules find no signed-in user and return the sign-in in progress to `awaiting_user`. The same password then opens a new session. The rules return `stale_login` only if the answer completed the sign-in in progress, with `code_allowed` or `access_denied`.
+The rules refuse a consent answer in the same way. If the old tab allows consent after the sign-out, the rules return `stale_login` and keep the sign-in in progress as it is. The rules also refuse a repeated password after this answer.
 
-- Evidence: checked for step 3. The example starts from a state in which the session of the sign-in is finished. The behavior after an answer comes from reading the rules. Reading the code of the demo suggests that the case also occurs there, because the record of the sign-in and its Cookie remain after the sign-out.
-- Effect: on a shared device, the next person may be able to sign in again with the function of the browser that sends a form again.
-- Decision (decided, not implemented): change the rule. If the session that this sign-in opened is finished, the rules return `stale_login` for a repeated password and for a consent answer. If the session has only expired, the rules keep the current behavior. The change also refuses a repetition after a sign-in in another tab has ended the session, so the user has to start again from the client.
+The rules do not refuse the repetition if the sign-out of step 2 did not end the session that this sign-in opened. For example, a sign-out does not end a session that has already expired, as [Sign-out after the expiry of a session](#sign-out-after-the-expiry-of-a-session) describes. If the session expires before step 2, the repeated password of step 3 still opens a new session, and a code still needs consent.
+
+- Evidence: checked for the refusal, and read for a session that the sign-out did not end. The theorems `sign_in_is_refused_once_its_session_is_over` and `consent_is_refused_once_its_session_is_over` in [`proofs/login_over.lyr`](../proofs/login_over.lyr) pass the Lyren checker and prove the refusal. They cover any state in which the session that the sign-in opened has finished or is not in the state. The tests of the demo in [`demo/test/logout.test.ts`](../demo/test/logout.test.ts) cover a repeated password after a sign-out in another tab. They also cover a repeated password after the old consent page allows or denies consent. The statement about a session that the sign-out did not end comes from reading the rules.
+- Effect: if the sign-out did not end the session, on a shared device the next person may be able to sign in again with the function of the browser that sends a form again.
+- Decision (implemented): we changed the rule. If the session that this sign-in opened has finished or is not in the state, the rules return `stale_login` for a repeated password and for a consent answer. If the session has only expired, the rules keep the previous behavior. The rules also refuse a repetition after a sign-in in another tab has ended the session, so the user has to start again from the client.
 
 ### Requests in the name of a public client
 
@@ -260,8 +262,10 @@ The rules reply `logout_complete` and end no session, because an expired session
 2. The rules open two sessions, and the browser keeps only the Cookie of the later response.
 3. A sign-out ends only the session of this Cookie.
 
-- Evidence: checked for step 2. In the example, the second sign-in opens another session and ends none. The rest comes from reading the rules. [Limitations](limitations.md#outside-the-model) already describes this behavior.
-- Decision: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines, and no browser has its Cookie.
+The other session continues after this sign-out. If the tab that opened the other session sends the same password again before the sign-in in progress expires, the browser receives the Cookie of the other session. If the tab first allows consent on the old page, the repeated password ends the other session and opens a new session.
+
+- Evidence: checked for step 2. In the example, the second sign-in opens another session and ends none. [Limitations](limitations.md#outside-the-model) already describes this behavior. The tests of the demo in [`demo/test/logout.test.ts`](../demo/test/logout.test.ts) cover step 3 and a repeated password after step 3. These tests are neither theorems nor examples about the rules.
+- Decision: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines. The browser receives the Cookie of the other session again only if the tab that opened the other session sends the same password again.
 
 ### Planted Cookies
 

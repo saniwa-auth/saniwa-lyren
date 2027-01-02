@@ -1047,6 +1047,12 @@ pub struct LoginVerdict {
     pub effect: LoginEffect,
 }
 
+@derive(Copy, Eq, Show)
+pub enum FlowStanding {
+    FlowOpen,
+    FlowOver,
+}
+
 @derive(Eq, Show)
 pub struct Placing {
     pub before: LoginState,
@@ -3092,6 +3098,28 @@ pub fn guarded_login(
     }
 }
 
+pub fn slot_standing(session_slot: SessionSlot) -> FlowStanding {
+    match session_slot {
+        .NoSession => FlowStanding.FlowOver,
+        .SessionRunning(_) => FlowStanding.FlowOpen,
+        .SessionFinished => FlowStanding.FlowOver,
+    }
+}
+
+pub fn standing_of(opened_session: OpenedSession, login_state: LoginState) -> FlowStanding {
+    match opened_session {
+        .NoneOpened => FlowStanding.FlowOpen,
+        .OpenedAs(session) => slot_standing(login_state_sessions_at(login_state.sessions, session)),
+    }
+}
+
+pub fn unless_over(flow_standing: FlowStanding, login_verdict: LoginVerdict) -> LoginVerdict {
+    match flow_standing {
+        .FlowOpen => login_verdict.clone(),
+        .FlowOver => unchanged_with(LoginReply.StaleLogin),
+    }
+}
+
 pub fn placing_of(
     current_time: Time,
     session_limits: SessionLimits,
@@ -4671,14 +4699,17 @@ pub fn sign_in_to(
         .LoginOf(login_record) => guarded_login(
             match_number(login_record.browser, sign_in_request.browser),
             timeliness_at(current_time, login_record.expires_at),
-            progress_sign_in(
-                login_record.progress,
-                current_time,
-                session_limits,
-                login_state,
-                sign_in_request,
-                login_record,
-            )?,
+            unless_over(
+                standing_of(login_record.opened, login_state),
+                progress_sign_in(
+                    login_record.progress,
+                    current_time,
+                    session_limits,
+                    login_state,
+                    sign_in_request,
+                    login_record,
+                )?,
+            ),
         ),
     }
 }
@@ -4870,14 +4901,17 @@ pub fn consent_to(
         .LoginOf(login_record) => guarded_login(
             match_number(login_record.browser, consent_request.browser),
             timeliness_at(current_time, login_record.expires_at),
-            progress_consent(
-                login_record.progress,
-                current_time,
-                login_state,
-                session_limits,
-                consent_request,
-                login_record,
-            )?,
+            unless_over(
+                standing_of(login_record.opened, login_state),
+                progress_consent(
+                    login_record.progress,
+                    current_time,
+                    login_state,
+                    session_limits,
+                    consent_request,
+                    login_record,
+                )?,
+            ),
         ),
     }
 }

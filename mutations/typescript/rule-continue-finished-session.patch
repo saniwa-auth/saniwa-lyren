@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -3038,7 +3038,7 @@
+     case "session_running":
+       return "flow_open";
+     case "session_finished":
+-      return "flow_over";
++      return "flow_open";
+     default:
+       return unexpected(sessionSlot, "SessionSlot");
+   }

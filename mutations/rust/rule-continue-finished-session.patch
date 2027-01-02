@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -3140,7 +3140,7 @@
+     match session_slot {
+         SessionSlot::NoSession => FlowStanding::FlowOver,
+         SessionSlot::SessionRunning(_) => FlowStanding::FlowOpen,
+-        SessionSlot::SessionFinished => FlowStanding::FlowOver,
++        SessionSlot::SessionFinished => FlowStanding::FlowOpen,
+     }
+ }
+ 

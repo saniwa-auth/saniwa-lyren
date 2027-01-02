@@ -472,7 +472,7 @@ let now_of : ref json -> option instant :=
 
 let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom :=
   | (settled response) _ _ _ -> unchanged response
-  | discover issuer _ _      -> unchanged (reply.public_data (discovery issuer))
+  | discover issuer _ input  -> discovered issuer input
   | publish_keys _ _ input   -> keys input
   | (start_request (pairs, cookie)) issuer _ input ->
     authorize (ref pairs) (ref cookie) issuer input
@@ -487,16 +487,29 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
   | (read_user _) _ _ input                -> user_info input
 
-let listed : str -> json / alloc, fail oom :=
-  | value -> items (cons (text "${value}", nil))
+// The metadata comes as a string, since wire.member only lends a value and wire.read gives an owned one.
+let discovered : str -> ref json -> json / alloc, fail oom :=
+  | issuer input -> match wire.string_of "metadata" input with
+    | none         -> broken ()
+    | some written -> match wire.read (string.view written) with
+      | some (members published) ->
+        unchanged (reply.public_data (discovery issuer published))
+      | _                        -> broken ()
 
-let discovery : str -> json / alloc, fail oom :=
-  | issuer -> (
+let discovery : str -> list (string, json) -> json / alloc, fail oom :=
+  | issuer published -> (
     let authorize_at := "${issuer}/authorize";
     let token_at     := "${issuer}/token";
     let userinfo_at  := "${issuer}/userinfo";
     let keys_at      := "${issuer}/jwks";
     let leave_at     := "${issuer}/logout";
+    let switches     := cons (
+      ("authorization_response_iss_parameter_supported", flag true),
+      cons (
+        ("ui_locales_supported", locales ()),
+        cons (("prompt_values_supported", prompts ()), published)
+      )
+    );
     let endpoints    := cons (
       wire.field "issuer" issuer,
       cons (
@@ -508,7 +521,7 @@ let discovery : str -> json / alloc, fail oom :=
             cons (
               wire.field "jwks_uri" (string.view keys_at),
               cons (
-                wire.field "end_session_endpoint" (string.view leave_at), supported ()
+                wire.field "end_session_endpoint" (string.view leave_at), switches
               )
             )
           )
@@ -516,31 +529,6 @@ let discovery : str -> json / alloc, fail oom :=
       )
     );
     members endpoints
-  )
-
-let supported : () -> list (string, json) / alloc, fail oom :=
-  | () -> (
-    let rest       := switches ();
-    let algorithms := cons (
-      ("subject_types_supported", listed "public"),
-      cons (
-        ("id_token_signing_alg_values_supported", listed "RS256"),
-        cons (
-          ("token_endpoint_auth_methods_supported", listed "client_secret_basic"),
-          cons (("code_challenge_methods_supported", listed "S256"), rest)
-        )
-      )
-    );
-    cons (
-      ("scopes_supported", listed "openid"),
-      cons (
-        ("response_types_supported", listed "code"),
-        cons (
-          ("response_modes_supported", listed "query"),
-          cons (("grant_types_supported", listed "authorization_code"), algorithms)
-        )
-      )
-    )
   )
 
 let prompts : () -> json / alloc, fail oom :=
@@ -554,44 +542,6 @@ let prompts : () -> json / alloc, fail oom :=
 
 let locales : () -> json / alloc, fail oom :=
   | () -> items (cons (text "ja", cons (text "en", nil)))
-
-let switches : () -> list (string, json) / alloc, fail oom :=
-  | () -> (
-    let claimed := items (
-      cons (
-        text "iss",
-        cons (
-          text "sub",
-          cons (
-            text "aud",
-            cons (
-              text "exp",
-              cons (
-                text "iat",
-                cons (text "auth_time", cons (text "nonce", cons (text "sid", nil)))
-              )
-            )
-          )
-        )
-      )
-    );
-    cons (
-      ("claims_supported", claimed),
-      cons (
-        ("request_parameter_supported", flag false),
-        cons (
-          ("request_uri_parameter_supported", flag false),
-          cons (
-            ("authorization_response_iss_parameter_supported", flag true),
-            cons (
-              ("ui_locales_supported", locales ()),
-              cons (("prompt_values_supported", prompts ()), nil)
-            )
-          )
-        )
-      )
-    )
-  )
 
 let keys : ref json -> json / alloc, fail oom :=
   | input -> match (env_part "kid" input, env_part "n" input) with

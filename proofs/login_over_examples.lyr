@@ -1,0 +1,42 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.model.(initial)
+let env.prompts.(anyone)
+let env.session.(
+  no_session, not_consented, session_finished, session_limits, session_proven, session_record,
+  session_running, session_slot,
+)
+let env.login.(
+  apply_login, awaiting_user, initial_login, login_of, login_rule, login_state, opened_as, password_of,
+  sign_in, sign_in_request, stale_login,
+)
+
+let limits : session_limits := (idle := 5, longest := 9, login_lifetime := 5)
+
+let other : session_record :=
+  (user := 2, signed_in_at := 0, idle_until := 5, expires_at := 9, consents := | (c : nat) -> not_consented)
+
+let before : login_state := (
+  sessions := | (s : nat) -> elim (| (n : nat) -> session_slot) session_finished (
+    | (k : nat) (x : session_slot) -> elim (| (n : nat) -> session_slot) (session_running other) (
+      | (j : nat) (y : session_slot) -> no_session
+    ) k
+  ) s,
+  logins := | (l : nat) -> login_of (
+    browser := 0, client := 0, expires_at := 5, expected := anyone, opened := opened_as 0,
+    progress := awaiting_user
+  ),
+  bindings := initial_login.bindings
+)
+
+let again : sign_in_request := (
+  login := 0, browser := 0, password := password_of 1, session := 1, proof := session_proven,
+  candidate := 2, spare := 3
+)
+
+let {pub} other_user_stays_signed_in_when_the_sign_in_is_over :
+  (
+    reply : (login_rule initial before limits (sign_in again)).reply = stale_login,
+    session : (apply_login before (login_rule initial before limits (sign_in again)).effect).sessions 1 =
+      session_running other
+  ) := opaque (reply := refl, session := refl)

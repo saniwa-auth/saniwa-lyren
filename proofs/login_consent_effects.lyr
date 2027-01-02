@@ -8,13 +8,14 @@ let env.session.(
 let env.login.(
   allow_consent, awaiting_user, consent_decision, consent_request, consent_to, consenting_user,
   decided_consent, deny_consent, issue_consented, login_done, login_of, login_progress, login_record,
-  login_slot, login_state, moved_login, no_login, not_signed_in, progress_consent, sign_in_again,
-  sign_in_mark, sign_out_of, stale_login, when_code_free,
+  login_slot, login_state, login_verdict, moved_login, no_login, not_signed_in, progress_consent, sign_in_again,
+  sign_in_mark, sign_out_of, stale_login, standing_of, unless_over, when_code_free,
 )
 let env.login_effects.(
   code_free_fits, guarded_fits, held_record_fits, presence_has, present_session, reply_fits,
   running_fits, verdict_fits,
 )
+let env.login_guard.(guard_holds)
 let env.reachable.(zero)
 
 let again_fits :
@@ -119,8 +120,12 @@ let {pub} consent_fits :
       ) (
         | (held : login_record) (found : b.logins q.login = login_of held) ->
           guarded_fits b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-            progress_consent held.progress now b limits q held
-          ) (progress_fits held.progress now b limits q held found)
+            unless_over (standing_of held.opened b) (progress_consent held.progress now b limits q held)
+          ) (
+            guard_holds (| (v : login_verdict) -> verdict_fits b v) (standing_of held.opened b) (
+              progress_consent held.progress now b limits q held
+            ) (reply_fits b stale_login) (progress_fits held.progress now b limits q held found)
+          )
       ) x
 
 let {pub} sign_out_fits :

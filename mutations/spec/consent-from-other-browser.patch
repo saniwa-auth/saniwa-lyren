@@ -7,5 +7,5 @@
 -    ) (unchanged_with stale_login) m
 +    ) (elim (| (z : timeliness) -> login_verdict) v (unchanged_with stale_login) t) m
  
- let {pub} placing : type 0 := (
-   before : login_state,
+ let {pub} flow_standing : type 0 := (
+   | flow_open

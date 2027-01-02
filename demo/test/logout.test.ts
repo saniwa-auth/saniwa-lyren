@@ -843,6 +843,114 @@ describe("the end session endpoint", () => {
   });
 });
 
+describe("an old tab after a sign-out in another tab", () => {
+  const signedOutElsewhere = async () => {
+    const { started, session } = await signIn();
+    const asked = await confirmation(await leave({}, session));
+    assert.equal((await confirm(asked, session)).status, 200);
+    assert.equal(rowOf(session)?.["status"], "ended");
+    return { started, rows: stored("session") };
+  };
+
+  const countHashes = (): (() => number) => {
+    let computed = 0;
+    host = {
+      ...host,
+      derive: async (input) => {
+        computed += 1;
+        return hashing.derive(input);
+      },
+    };
+    return () => computed;
+  };
+
+  const assertNeverHashed = async (started: client.Started): Promise<() => number> => {
+    const computed = countHashes();
+    const counted = stored("throttle");
+    for (let sent = 0; sent < 6; sent++) {
+      assert.equal((await client.login(send, started)).status, 400);
+      assert.deepEqual(stored("throttle"), counted);
+    }
+    assert.equal(computed(), 0);
+    return computed;
+  };
+
+  test("the same password sent again is refused before it is counted or hashed, and a new login works", async () => {
+    const { started } = await signedOutElsewhere();
+    const computed = await assertNeverHashed(started);
+    const fresh = await client.start(send, { prompt: "login" });
+    assert.equal((await client.login(send, fresh)).status, 200);
+    assert.equal(computed(), 1);
+  });
+
+  test("the same password is refused before it is counted or hashed once the session has no row", async () => {
+    const { started } = await signIn();
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    await assertNeverHashed(started);
+  });
+
+  test("the same password is still accepted and hashed once the session has only expired", async () => {
+    const { started, session } = await signIn();
+    sql.all("UPDATE rows SET value = json_set(value, '$.used_at', ?) WHERE tbl = 'session'", second() - 86_401);
+    assert.equal(await answered(session), "Sign in");
+    const computed = countHashes();
+    assert.equal((await client.login(send, started)).status, 200);
+    assert.equal(computed(), 1);
+  });
+
+  test("the same password sent again opens no session", async () => {
+    const { started, rows } = await signedOutElsewhere();
+    const repeated = await client.login(send, started);
+    assert.equal(repeated.status, 400);
+    assert.equal(sessionSet(repeated), undefined);
+    assert.deepEqual(stored("session"), rows);
+  });
+
+  for (const decision of ["allow", "deny"]) {
+    test(`${decision} on the old consent screen and the same password after it open no session`, async () => {
+      const { started, rows } = await signedOutElsewhere();
+      const logins = stored("login");
+      assert.equal((await client.consent(send, started, decision, started.cookie)).status, 400);
+      assert.deepEqual(stored("login"), logins);
+      assert.equal((await client.login(send, started)).status, 400);
+      assert.deepEqual(stored("session"), rows);
+      assert.deepEqual(stored("code"), []);
+    });
+  }
+});
+
+describe("the other session of two sign-ins at the same time, after a sign-out", () => {
+  const signedOutOfOne = async () => {
+    const other = await signIn();
+    const kept = await signIn();
+    const asked = await confirmation(await leave({}, kept.session));
+    assert.equal((await confirm(asked, kept.session)).status, 200);
+    assert.equal(rowOf(kept.session)?.["status"], "ended");
+    assert.equal(rowOf(other.session)?.["status"], "ongoing");
+    return other;
+  };
+
+  test("the same password sent again returns the Cookie of the session", async () => {
+    const other = await signedOutOfOne();
+    const repeated = await client.login(send, other.started);
+    assert.equal(repeated.status, 200);
+    const session = client.sessionCookie(repeated);
+    assert.equal(parts(session).id, parts(other.session).id);
+    assert.equal(await answered(session), "Allow access");
+  });
+
+  test("the same password sent again after the consent was allowed opens a new session", async () => {
+    const other = await signedOutOfOne();
+    assert.equal(await title(await client.consent(send, other.started, "allow", other.started.cookie)), "Sign in");
+    const repeated = await client.login(send, other.started);
+    assert.equal(repeated.status, 200);
+    const session = client.sessionCookie(repeated);
+    assert.notEqual(parts(session).id, parts(other.session).id);
+    assert.equal(rowOf(other.session)?.["status"], "ended");
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+  });
+});
+
 describe("a sign-in that was sent twice", () => {
   const twice = async (previous?: string) => {
     const started = await client.start(send, { prompt: "login" });
@@ -869,6 +977,18 @@ describe("a sign-in that was sent twice", () => {
   test("with no session before", async () => {
     const { started, first, repeated } = await twice();
     await assertOne(first, repeated, started);
+  });
+
+  test("at the same time, and the last answer finishes", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const answers = await Promise.all([1, 2].map(() => client.login(send, started)));
+    assert.deepEqual(answers.map((answer) => answer.status), [200, 200]);
+    assert.equal(ongoing().length, 1);
+    const cookies = answers.map((answer) => jar(started.cookie, client.sessionCookie(answer)));
+    const valid = await Promise.all(cookies.map((cookie) => answered(cookie)));
+    assert.deepEqual([...valid].sort(), ["Allow access", "Sign in"]);
+    const last = cookies[valid.indexOf("Allow access")] ?? "";
+    assert.ok(client.location(await client.consent(send, started, "allow", last)).searchParams.has("code"));
   });
 
   test("with a session of the same user before", async () => {

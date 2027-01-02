@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -273,7 +273,7 @@
+ 
+ let {pub} slot_standing : session_slot -> flow_standing :=
+   | x ->
+-    elim (| (y : session_slot) -> flow_standing) flow_over (| (held : session_record) -> flow_open) flow_over x
++    elim (| (y : session_slot) -> flow_standing) flow_open (| (held : session_record) -> flow_open) flow_over x
+ 
+ let {pub} standing_of : opened_session -> login_state -> flow_standing :=
+   | o b ->

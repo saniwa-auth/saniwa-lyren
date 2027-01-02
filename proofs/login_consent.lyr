@@ -16,8 +16,9 @@ let env.login.(
   decided_consent, deny_consent, guarded_login, issue_consented, login_of, login_progress, login_record,
   login_reply, login_rule, login_slot, login_state, login_verdict, number_in_use, opened_as, opened_session,
   progress_consent, sign_in_again, sign_in_mark, sign_in_page, stale_login, store_session, unchanged_with,
-  when_code_free,
+  when_code_free, standing_of, unless_over,
 )
+let env.login_guard.(guard_holds)
 let env.reachable.(absurd, one, one_not_zero, zero)
 let env.login_replacing.(closes_at, earlier_closed, stored_spares, unchanged_spares)
 
@@ -60,17 +61,19 @@ let consent_answered :
           | (m : number_match) ->
             answered want goal (
               guarded_login m (timeliness_at now held.expires_at) (
-                progress_consent held.progress now b limits q held
+                unless_over (standing_of held.opened b) (progress_consent held.progress now b limits q held)
               )
             )
         ) (
           elim (
             | (t : timeliness) ->
               answered want goal (
-                guarded_login numbers_match t (progress_consent held.progress now b limits q held)
+                guarded_login numbers_match t (unless_over (standing_of held.opened b) (progress_consent held.progress now b limits q held))
               )
           ) (
-            elim (
+            guard_holds (answered want goal) (standing_of held.opened b) (
+              progress_consent held.progress now b limits q held
+            ) (unanswered want goal (unchanged_with stale_login) refl high) (elim (
               | (c : login_progress) -> answered want goal (progress_consent c now b limits q held)
             ) (unanswered want goal (unchanged_with stale_login) refl high) (
               | (mark : sign_in_mark) ->
@@ -114,7 +117,7 @@ let consent_answered :
                       )
                   ) (presence_at now q.proof (b.sessions q.session))
                 ) (| (same : access_denied = want) -> denied same) q.decision
-            ) (unanswered want goal (unchanged_with stale_login) refl high) held.progress
+            ) (unanswered want goal (unchanged_with stale_login) refl high) held.progress)
           ) (unanswered want goal (unchanged_with stale_login) refl high) (timeliness_at now held.expires_at)
         ) (unanswered want goal (unchanged_with stale_login) refl high) (match_number held.browser q.browser)
       ) (symm found)

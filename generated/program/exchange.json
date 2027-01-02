@@ -4652,6 +4652,73 @@
       "fallible": false
     },
     {
+      "kind": "type",
+      "name": "flow_standing",
+      "constructors": [
+        {
+          "name": "flow_open",
+          "argument": null
+        },
+        {
+          "name": "flow_over",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "slot_standing",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "flow_standing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "standing_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "flow_standing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "unless_over",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "flow_standing"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
       "kind": "record",
       "name": "placing",
       "fields": [

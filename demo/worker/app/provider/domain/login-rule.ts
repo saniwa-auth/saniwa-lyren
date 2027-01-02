@@ -10,7 +10,9 @@ import {
   initialLogin,
   loginRule,
   put,
+  standingOf,
   type AuthorizationCode,
+  type FlowStanding,
   type LoginCommand,
   type LoginEffect,
   type LoginId,
@@ -74,6 +76,16 @@ export const LoginSnapshot = {
     logins: [...logins].reduce((table, [id, held]) => put(table, id, Login.slot(held)), initialLogin.logins),
     bindings: [...codes].reduce((table, [key, code]) => put(table, key, Code.binding(code)), initialLogin.bindings),
   }),
+  unread: ({ sessions, logins }: LoginSnapshot): readonly SessionId[] =>
+    [...logins.values()].flatMap((held) => {
+      const opened = Login.openedBy(held);
+      return opened === null || sessions.has(opened) ? [] : [opened];
+    }),
+  standing: (held: LoginRow, sessions: LoginSnapshot["sessions"]): Result<FlowStanding, "row_not_read"> => {
+    const opened = Login.openedBy(held);
+    if (opened !== null && !sessions.has(opened)) return err("row_not_read");
+    return ok(standingOf(held.record.opened, LoginSnapshot.state({ sessions, logins: new Map(), codes: new Map() })));
+  },
 } as const;
 
 export const decideLogin = (command: LoginCommand, snapshot: LoginSnapshot, now: Time): Decided => {
@@ -122,6 +134,7 @@ export const writesOf = (
   materials: Materials,
   now: Time,
 ): Result<readonly LoginWrite[], WriteFailure> => {
+  if (LoginSnapshot.unread(snapshot).length > 0) return err("row_not_read");
   const { login } = decided.effect;
   const { screen } = materials;
   if (login.kind === "login_stored" && screen === null) return err("row_not_read");

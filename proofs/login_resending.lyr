@@ -16,7 +16,9 @@ let env.login.(
   login_state, login_stored, login_verdict, moved_login, opened_as, opened_session, password_of,
   password_result, placing, placing_of, progress_sign_in, resent_sign_in, same_user_sign_in, settle, sign_in,
   sign_in_mark, sign_in_request, sign_in_to, store_login, store_session, target, target_at, targeted,
+  flow_open, flow_standing, standing_of, unless_over,
 )
+let env.login_guard.(running_session_is_open)
 let env.reachable.(absurd, one, one_not_zero, put_here)
 let env.login_resend_targets.(
   same_matches, reply_rank, was_running, carry, spares_others, cookie_left_alone, keeps, owns, suits,
@@ -115,13 +117,14 @@ let resent_route :
     b.logins q.login = login_of held -> match_number held.browser q.browser = numbers_match ->
     timeliness_at now held.expires_at = in_time -> held.progress = awaiting_consent mark ->
     q.password = password_of u -> match_number mark.user u = numbers_match ->
+    standing_of held.opened b = flow_open ->
     goal (
       admitted (
         settle (keep_session (placing_of now limits u b held.opened q)) (placing_of now limits u b held.opened q)
       ) q.login held (awaiting_consent mark)
     ) -> goal (sign_in_to (b.logins q.login) now limits b q) :=
   opaque
-    | goal now limits b q held mark u found browser early waiting password marked arrived ->
+    | goal now limits b q held mark u found browser early waiting password marked open arrived ->
       carry login_slot (| (y : login_slot) -> goal (sign_in_to y now limits b q)) (login_of held) (
         b.logins q.login
       ) (symm found) (
@@ -129,14 +132,17 @@ let resent_route :
           | (m : number_match) ->
             goal (
               guarded_login m (timeliness_at now held.expires_at) (
-                progress_sign_in held.progress now limits b q held
+                unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
               )
             )
         ) numbers_match (match_number held.browser q.browser) (symm browser) (
           carry timeliness (
             | (t : timeliness) ->
-              goal (guarded_login numbers_match t (progress_sign_in held.progress now limits b q held))
+              goal (guarded_login numbers_match t (unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)))
           ) in_time (timeliness_at now held.expires_at) (symm early) (
+            carry flow_standing (
+              | (s : flow_standing) -> goal (unless_over s (progress_sign_in held.progress now limits b q held))
+            ) flow_open (standing_of held.opened b) (symm open) (
             carry login_progress (
               | (c : login_progress) -> goal (progress_sign_in c now limits b q held)
             ) (awaiting_consent mark) held.progress (symm waiting) (
@@ -154,7 +160,7 @@ let resent_route :
                     )
                 ) numbers_match (match_number mark.user u) (symm marked) arrived
               )
-            )
+            ))
           )
         )
       )
@@ -191,6 +197,8 @@ let second_sign_in :
     | goal after later later_limits q moved mark u k r found browser early waiting opened password marked running
       standing owner among quiet arrived ->
       resent_route goal later.clock later_limits after q moved mark u found browser early waiting password marked (
+        running_session_is_open after moved.opened k r opened running
+      ) (
         carry login_verdict goal (
           kept_verdict q.login closes_nothing closes_nothing (moved_login moved (opened_as k) (awaiting_consent mark))
         ) (

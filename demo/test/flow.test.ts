@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 import { CoreFailure } from "../worker/app/provider/core.ts";
+import { metadataOf, type BasicSupport, type PublicClientSupport } from "../worker/app/provider/domain/rules.ts";
+import { metadataDocument } from "../worker/app/provider/metadata.ts";
 import { loadSetup, type Setup } from "../worker/plugins/keys.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import {
@@ -75,9 +77,29 @@ describe("metadata", () => {
     assert.equal(discovery.headers.get("cache-control"), null);
     assertCommonHeaders(discovery);
     const metadata = await json(discovery);
-    assert.equal(metadata["issuer"], issuer);
-    assert.equal(metadata["token_endpoint"], `${issuer}/token`);
-    assert.equal(metadata["request_uri_parameter_supported"], false);
+    assert.deepEqual(metadata, {
+      issuer,
+      authorization_endpoint: `${issuer}/authorize`,
+      token_endpoint: `${issuer}/token`,
+      userinfo_endpoint: `${issuer}/userinfo`,
+      jwks_uri: `${issuer}/jwks`,
+      end_session_endpoint: `${issuer}/logout`,
+      scopes_supported: ["openid"],
+      response_types_supported: ["code"],
+      response_modes_supported: ["query"],
+      grant_types_supported: ["authorization_code"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      token_endpoint_auth_methods_supported: ["client_secret_basic"],
+      code_challenge_methods_supported: ["S256"],
+      claims_supported: ["iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "sid"],
+      request_parameter_supported: false,
+      request_uri_parameter_supported: false,
+      claims_parameter_supported: false,
+      authorization_response_iss_parameter_supported: true,
+      ui_locales_supported: ["ja", "en"],
+      prompt_values_supported: ["none", "login", "consent", "select_account"],
+    });
 
     const keys = await send("/jwks");
     assert.equal(keys.headers.get("cache-control"), null);
@@ -123,6 +145,86 @@ describe("metadata", () => {
     assert.equal(JSON.parse(claims).iss, issuer);
     await other(client.authorizePath({ ...client.authorizationRequest("x"), scope: "none" }), { redirect: "manual" });
     for (const text of [...answered, claims]) assert.ok(!text.includes("elsewhere"), text);
+  });
+});
+
+describe("what discovery declares", () => {
+  const discovered = async (): Promise<Record<string, unknown>> =>
+    json(await send("/.well-known/openid-configuration"));
+
+  test("the ID Token has the listed claims, the issuer of discovery and the subject of user info", async () => {
+    const metadata = await discovered();
+    const started = await client.start(send, { nonce: "nonce-2" });
+    await client.login(send, started);
+    const code = client.location(await client.consent(send, started)).searchParams.get("code") ?? "";
+    const token = await json(await client.exchange(send, secret, client.tokenRequest(code, started.verifier)));
+    const payload = String(token["id_token"]).split(".")[1] ?? "";
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(claims).sort(), (metadata["claims_supported"] as string[]).toSorted());
+    assert.equal(claims["iss"], metadata["issuer"]);
+    const user = await json(await client.userinfo(send, String(token["access_token"])));
+    assert.equal(user["sub"], claims["sub"]);
+  });
+
+  test("a request made of the listed values succeeds, and one of other values is refused", async () => {
+    const metadata = await discovered();
+    const listed = (name: string): string[] => metadata[name] as string[];
+    const scope = listed("scopes_supported").join(" ");
+    const credentials: Record<string, Record<string, string>> = {
+      client_secret_basic: { authorization: client.basic(secret) },
+    };
+    const exchanged = async (
+      authorization: Record<string, string>,
+      grantType = "authorization_code",
+      method = "client_secret_basic",
+    ): Promise<number> => {
+      const started = await client.start(send, { scope, ...authorization });
+      await client.login(send, started);
+      const code = client.location(await client.consent(send, started)).searchParams.get("code") ?? "";
+      const form = { ...client.tokenRequest(code, started.verifier), grant_type: grantType };
+      return (await client.post(send, "/token", form, credentials[method])).status;
+    };
+    for (const value of listed("response_types_supported")) {
+      assert.equal(await exchanged({ response_type: value }), 200, value);
+    }
+    for (const value of listed("response_modes_supported")) {
+      assert.equal(await exchanged({ response_mode: value }), 200, value);
+    }
+    for (const value of listed("code_challenge_methods_supported")) {
+      assert.equal(await exchanged({ code_challenge_method: value }), 200, value);
+    }
+    for (const value of listed("grant_types_supported")) assert.equal(await exchanged({}, value), 200, value);
+    for (const value of listed("token_endpoint_auth_methods_supported")) {
+      assert.equal(await exchanged({}, undefined, value), 200, value);
+    }
+
+    const unlisted: [string, string[]][] = [
+      ["response_types_supported", ["token", "id_token"]],
+      ["response_modes_supported", ["fragment", "form_post"]],
+      ["code_challenge_methods_supported", ["plain"]],
+      ["grant_types_supported", ["client_credentials", "password"]],
+      ["token_endpoint_auth_methods_supported", ["client_secret_post", "none"]],
+    ];
+    for (const [name, values] of unlisted) {
+      for (const value of values) assert.ok(!listed(name).includes(value), `${name} ${value}`);
+    }
+    // The other values above are refused by the tests of the two endpoints.
+    const asked = { ...client.authorizationRequest(client.pkce().challenge), response_type: "id_token" };
+    assertErrorRedirect(await send(client.authorizePath(asked), { redirect: "manual" }), "unsupported_response_type");
+    const { code, verifier } = await client.obtainCode(send);
+    const form = client.tokenRequest(code, verifier);
+    const ownGrant = { ...form, grant_type: "client_credentials" };
+    await refused(await client.exchange(send, secret, ownGrant), 400, "unsupported_grant_type");
+    await refused(await client.post(send, "/token", { ...form, client_id: client.clientId }), 401, "invalid_client");
+  });
+
+  test("the methods of client authentication follow what is accepted, and none at all is an error", () => {
+    const methods = (basic: BasicSupport, publicClients: PublicClientSupport): readonly string[] =>
+      metadataDocument(metadataOf(basic, publicClients)).token_endpoint_auth_methods_supported;
+    assert.deepEqual(methods("basic_accepted", "public_clients_refused"), ["client_secret_basic"]);
+    assert.deepEqual(methods("basic_refused", "public_clients_accepted"), ["none"]);
+    assert.deepEqual(methods("basic_accepted", "public_clients_accepted"), ["client_secret_basic", "none"]);
+    assert.throws(() => methods("basic_refused", "public_clients_refused"), /no client can authenticate/);
   });
 });
 
