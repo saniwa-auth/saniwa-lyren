@@ -4,24 +4,56 @@
 
 ## 概要
 
-`demo/` のデモは、Cloudflare Workers で動く OpenID Provider とそれに接続するデモ用クライアントです。このデモは評価用です。本番の認証には使用できません。プロバイダの規則は `demo/lyren/` に手書きした Lyren です。ビルドはこれらのファイルを Wasm にコンパイルします。プロバイダは認可コードの発行と交換の判定と状態の更新に、`spec/` から生成した TypeScript を使います。使用済みのコードが再提示された場合のトークンの失効にも、プロバイダはこの TypeScript を使います。userinfo エンドポイントでアクセストークンを受理するかの判定にも、プロバイダはこの TypeScript を使います。認可リクエストの `client_id` と `redirect_uri` の確認にも、プロバイダはこの TypeScript を使います。
+`demo/` のデモは、Cloudflare Workers で動く OpenID Provider とそれに接続するデモ用クライアントです。このデモは評価用です。本番の認証には使用できません。
+
+プロバイダは、`spec/` から生成した TypeScript を手書きの Lyren と手書きの TypeScript に組み合わせています。生成した TypeScript は、認可リクエスト・サインイン・同意・認可コードの発行と交換・アクセストークンの受理を判定します。手書きのコードは、リクエストの構文の検査・パスワードの照合・画面の組み立て・サインアウトを担当します。ビルドは `demo/lyren/` の手書きの Lyren を Wasm にコンパイルします。
 
 ## 検証の範囲
 
-認可コードの発行と交換では、デモは `generated/typescript/exchange.ts` の `rule` と `apply` でリクエストを判定して状態を更新します。使用済みのコードが再提示された場合のトークンの失効も、この2つの関数が判定します。Wasm モジュールは交換の規則を含みません。交換では、Wasm モジュールはトークンリクエストの形式の確認とクライアント認証の判定とセッションの確認を担当します。Wasm モジュールは `rule` の応答から HTTP の応答も組み立てます。デモは生成した Rust を使いません。
+デモは `generated/typescript/exchange.ts` の次の関数を使います。
+
+- `checkRequest`: 認可リクエストの `redirect_uri` へのリダイレクトの可否の判定
+- `readPrompt`: `prompt` の値の解釈
+- `loginRule` と `applyLogin`: コマンド `request_login`・`answer_consent`・`sign_in` による認可リクエスト・同意の回答・サインインの判定と状態の更新
+- `rule` と `apply`: 認可コードの発行の判定と状態の更新
+- `exchangeForUser` と `apply`: コードの交換の判定と状態の更新。使用済みのコードが再提示された場合のトークンの失効も判定する
+- `judgeBearer`: アクセストークンを受理するかの判定
+
+`loginRule` は、保存するセッション・終了するセッション・コードの対応も決めます。コードの対応は、コードのクライアント・利用者・セッション・サインインの時刻の記録です。
+
+`exchangeForUser` は `rule` と同じ判定を行います。そのうえで次の条件をすべて満たす交換だけを受け付けます。
+
+- コードに対応があり、クライアントが対応と一致する。
+- 対応のセッションが継続中で、対応の利用者のものである。
+
+`judgeBearer` は、次の条件をすべて満たすアクセストークンだけを受理します。
+
+- トークンが失効しておらず、現在時刻が有効期限より前である。
+- トークンの行がコードとセッションを記録し、そのコードに対応がある。
+- トークンのクライアントとセッションが対応と一致する。
+- セッションが継続中で、対応の利用者のものである。
+
+デモは `grantAccess` と `applyGrant` を使いません。トークンの有効期限の計算とトークンの行の書き込みは、手書きのコードが担当します。デモは `loginRule` のコマンド `sign_out` と、生成したサインアウトの規則を使いません。サインアウトは手書きです。デモは生成した Rust を使いません。
+
+次の処理も手書きです。
+
+- リクエストの構文の検査
+- フォームと Cookie の解析
+- `id_token_hint` の検証
+- クライアント認証
+- パスワードの照合と試行回数の制限
+- 画面・ヘッダー・ID トークンの組み立て
 
 認可リクエストの場合、デモは `generated/typescript/exchange.ts` の `checkRequest` を使ってリクエストの `redirect_uri` へのリダイレクトの可否を判定します。Wasm モジュールがリクエストの `client_id` と `redirect_uri` を返し、手書きの TypeScript がこれらを登録値と文字列で比較します。Web アプリケーションには、規則がポート番号の違いを許可しません。そのためデモは `only_port_differs` を渡しません。デモは `judge_client` と `judge_uri` を使いません。そのためデモ用クライアントの登録は、規則で判定していません。理由は、規則が Web アプリケーションの `http` のリダイレクト URI を拒否することです。登録を規則で判定すると、`http://localhost` で動く開発環境が使えなくなります。
 
-userinfo エンドポイントでは、デモは `generated/typescript/exchange.ts` の `judgeAccess` でアクセストークンを受理するかを判定します。`judgeAccess` がトークンを受理するのは、トークンが失効しておらず、現在時刻が有効期限より前で、トークンのセッションが継続中の場合だけです。`spec/` の規則は利用者を扱いません。そのため、トークンの利用者とセッションの利用者は、Wasm モジュールの手書きの Lyren が比較します。デモは `grantAccess` と `applyGrant` を使いません。トークンの有効期限の計算とトークンの行の書き込みは、引き続き手書きのコードが担当します。
-
-生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が状態遷移の `rule` と `apply`、および関数 `judgeAccess` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。詳しくは [制限](limitations.md) を参照してください。
+生成した TypeScript と `spec/` の一致は、検査のスクリプトが確認します。この検査は [コード生成](code-generation.md) で説明します。検査が `rule`・`apply`・`loginRule`・`applyLogin`・`exchangeForUser`・`judgeBearer` を `spec/` と比較する入力は、代表的な入力だけです。そのため検査は、すべての入力での一致を保証しません。`checkRequest` については、`codegen/cases.ts` が全入力を列挙しています。`scripts/check-codegen-rules.sh` はこの全入力で関数を `spec/` と比較します。`readPrompt` の4つの引数はそれぞれ2値なので、このスクリプトは全16通りの入力で関数を比較します。詳しくは [制限](limitations.md) を参照してください。
 
 `pnpm test` が実行する `codegen/exchange.test.ts` のテストは、交換に対する `rule` の結果を `checkClient`・`checkRedirect`・`checkVerifier`・`decide` の合成と比較します。テストが比較するのは、応答とイベントの種類です。テストは OAuth のバージョンやコードの使用の有無などの値の全1728通りを入力にします。`scripts/check-codegen.sh` はこの4つの関数を全入力で `spec/` と比較します。テストは `apply` が返す状態を比較せず、未発行のコードも扱いません。
 
-Wasm に残る規則を `spec/` の証明と照合する検査はありません。この規則は認可リクエストの残りの検査・ログイン・同意・セッション・ID トークン・ログアウトなどを扱います。`app/` か `plugins/` で始まるパスは、`demo/worker/` からの相対パスです。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
+手書きの Lyren を `spec/` の証明と照合する検査はありません。`app/` か `plugins/` で始まるパスは、`demo/worker/` からの相対パスです。生成した関数の前後で動く次の手書きのコードについても、`spec/` と照合する検査はありません。
 
 - 生成した関数へのコード・時刻・新しいトークンの受け渡しと、書き込みの適用: `app/provider/provider.ts`・`app/provider/authorization-code.ts`・`plugins/authorization-code.ts`
-- `rule` に渡す入力の組み立て: `app/provider/domain/issuance.ts`・`app/provider/domain/redemption.ts`・`app/provider/domain/code.ts`・`app/provider/domain/token.ts`
+- `rule` と `exchangeForUser` に渡す入力の組み立て: `app/provider/domain/issuance.ts`・`app/provider/domain/redemption.ts`・`app/provider/domain/code.ts`・`app/provider/domain/token.ts`・`app/provider/domain/session.ts`・`app/provider/domain/login-rule.ts`
 - `redirect_uri` と `code_verifier` の比較: `app/provider/domain/redemption.ts`
 - 行からのコードとトークンの復元と行への変換: `app/provider/domain/code.ts`・`app/provider/domain/token.ts`・`app/provider/code-storage.ts`・`plugins/authorization-code.ts`
 - 認可リクエストの `client_id` と `redirect_uri` を事実として取り出す処理: `demo/lyren/main.lyr`
@@ -30,12 +62,30 @@ Wasm に残る規則を `spec/` の証明と照合する検査はありません
 - デモ用クライアントに登録したアプリケーションの種類・OAuth のバージョン・クライアントの種別・コードとトークンの寿命: `app/provider/domain/registration.ts`
 - 2か所に記録しているデモ用クライアントの識別子と `redirect_uri`: `demo/lyren/registry.lyr`・`app/provider/domain/registration.ts`
 - クライアント認証の判定: `demo/lyren/main.lyr`
-- セッションが終了したコードを拒否する条件: `demo/lyren/main.lyr` と `app/provider/domain/redemption.ts`
-- `judgeAccess` を呼び出す関数への、userinfo のリクエストの行と時刻の受け渡し: `app/provider/provider.ts`・`app/provider/access-token.ts`
-- アクセストークンの行とセッションの行から規則の状態への変換: `app/provider/domain/access.ts`・`app/provider/domain/token.ts`
-- アクセストークンの利用者とセッションの利用者の比較: `demo/lyren/session.lyr`・`demo/lyren/grant.lyr`
+- `readPrompt` と `loginRule` に渡す事実のリクエストからの取り出し: `demo/lyren/authorize.lyr`・`demo/lyren/signin.lyr`
+- パスワードの照合と、サインインする利用者の決定: `demo/lyren/signin.lyr`
+- パスワードのハッシュの計算前に行う、サインイン画面が有効かの確認: `app/provider/domain/login.ts`・`app/provider/login-flow.ts`
+- セッションと進行中のサインインの有効期間: `app/provider/domain/session.ts`
+- 行の読み取り・番号の選択・`loginRule` に渡す入力の組み立て: `app/provider/login-flow.ts`・`app/provider/domain/authorize.ts`・`app/provider/domain/consent.ts`・`app/provider/domain/sign-in.ts`・`app/provider/domain/login-rule.ts`
+- 行からのセッションと進行中のサインインの復元と、Cookie の秘密の照合: `app/provider/domain/session.ts`・`app/provider/domain/login.ts`
+- `loginRule` の結果から行と Cookie の値への変換: `app/provider/domain/login-rule.ts`・`app/provider/domain/authorize.ts`・`app/provider/domain/consent.ts`・`app/provider/domain/sign-in.ts`・`app/provider/domain/session.ts`・`app/provider/domain/session-cookie.ts`・`app/provider/domain/login.ts`
+- `loginRule` の応答の種類からの HTTP の応答の組み立て: `demo/lyren/authorize.lyr`・`demo/lyren/signin.lyr`
+- `judgeBearer` を呼び出す関数への、userinfo のリクエストの行と時刻の受け渡し: `app/provider/provider.ts`・`app/provider/access-token.ts`
+- アクセストークン・セッション・コードの行から規則の状態への変換: `app/provider/domain/access.ts`・`app/provider/domain/token.ts`・`app/provider/domain/session.ts`・`app/provider/domain/code.ts`・`app/provider/domain/login-rule.ts`
 
 TypeScript の契約の[適合テスト](plugin-verification.md#適合テスト)は、認可コードの保存を、選んだ入力について生成した規則と比較してテストします。このテストは、認可コードの保存を `spec/` と比較しません。
+
+## セッション・コード・トークンの扱い
+
+プロバイダは次のように動作します。
+
+- サインインは、置き換えたセッションを終了します。新しいセッションの番号が異なり Cookie の秘密が一致する場合、プロバイダは Cookie の継続中のセッションを終了します。同じサインインが先に開いた番号の異なるセッションも、プロバイダは終了します。
+- サインインは、期限を過ぎたセッションの番号を引き継ぎません。
+- Cookie のセッションの期限内に同じ利用者が再びサインインした場合、新しいセッションは同じ番号を使います。新しいセッションは同意を持ちません。このサインインを理由に、プロバイダが以前のコードとトークンを拒否することはありません。
+- プロバイダが同意の回答にコードか `access_denied` で応答する場合、同じサインインが先に開いた番号の異なるセッションを終了します。この終了の条件は、Cookie の秘密が一致して Cookie のセッションが継続中であることです。
+- プロバイダは、セッションを記録していないコードの交換を `invalid_grant` で拒否します。
+- プロバイダは、行がコードを記録していないアクセストークンをステータス 401 で拒否します。
+- プロバイダは、使用中の番号の行を上書きしません。規則が空いている番号を見つけられない場合、プロバイダはステータス 500 を返します。
 
 ## デモの実行
 
@@ -70,12 +120,13 @@ demo/worker/
 ├── plugins/                          保存と暗号を扱う手書きの TypeScript
 ├── app/                              それ以外の手書きの TypeScript
 │   ├── index.ts                      入口
-│   ├── provider/                     Wasm の呼び出し、認可リクエスト、コードの発行と交換、userinfo
+│   ├── provider/                     Wasm の呼び出し・認可リクエスト・同意・サインイン・コード・userinfo
 │   │   ├── access-token.ts           アクセストークンの判定
 │   │   ├── authorization-code.ts     保存の契約への判定の受け渡し
 │   │   ├── authorization-request.ts  client_id と redirect_uri の確認
 │   │   ├── code-storage.ts           コードと行の変換
-│   │   └── domain/                   認可リクエスト・発行・交換・アクセスの判定と状態の更新
+│   │   ├── login-flow.ts             認可リクエスト・同意・サインインの行の読み取り
+│   │   └── domain/                   生成した規則による判定と状態の更新
 │   └── client/                       デモ用クライアント
 ├── public/                           静的ファイル
 ├── cloudflare.d.ts                   型宣言
@@ -84,7 +135,7 @@ demo/worker/
 
 ### 生成されたコード
 
-`demo/worker/generated/` にあるのはビルドの出力です。`demo/build.sh` は `demo/lyren/*.lyr` からこのディレクトリに `idp.wasm` と `idp.abi.json` を作ります。`demo/scripts/verify-plugin.ts` は、同じディレクトリに実行記録 `code-storage.verification.json` を書きます。これらのファイルは Git で管理しません。手で編集しないでください。規則を変える場合は、`demo/lyren/` を編集して `demo/` で `pnpm build` を実行します。
+`demo/worker/generated/` にあるのはビルドの出力です。`demo/build.sh` は `demo/lyren/*.lyr` からこのディレクトリに `idp.wasm` と `idp.abi.json` を作ります。`demo/scripts/verify-plugin.ts` は、同じディレクトリに実行記録 `code-storage.verification.json` を書きます。これらのファイルは Git で管理しません。手で編集しないでください。手書きの Lyren を変える場合は、`demo/lyren/` を編集して `demo/` で `pnpm build` を実行します。
 
 リポジトリのルートの `generated/typescript/` には、`spec/` から生成した TypeScript の `exchange.ts` があります。このファイルは Git で管理します。手で編集しないでください。再生成の方法は [TypeScript のコード生成](code-generation-typescript.md) で説明します。
 
@@ -107,19 +158,27 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 
 - `index.ts`: `demo/worker/generated/` の Wasm とプラグインを接続する入口。認可コードの保存のプラグインは、実行記録と合わせて接続する
 - `provider/`: Wasm を呼び出し、プラグインに処理を渡す
-- `provider/access-token.ts`: アクセストークンの行とセッションの行を `domain/access.ts` に渡して応答の種類を返す。読み取れないトークンの行には `invalid_token` を返す
-- `provider/authorization-code.ts`: 発行と交換の判定を保存の契約に渡す。発行の判定は、Wasm が返す `issue` の値を使う。交換の判定は、トークンの行を読み取る
+- `provider/access-token.ts`: アクセストークン・セッション・コードの行を `domain/access.ts` に渡してトークンの利用者を返す。規則が拒否するトークンには利用者を返さない
+- `provider/authorization-code.ts`: 発行と交換の判定を保存の契約に渡す。発行の判定は、`domain/login-rule.ts` が組み立てた発行の要求を使う。交換の判定は、トークンの行とセッションの行を読み取る
 - `provider/authorization-request.ts`: `plan` が `authorization` として返す事実と issuer を `domain/authorization-request.ts` に渡し、`checkRequest` の結果を返す。読み取れない事実にはエラーを投げる
 - `provider/code-storage.ts`: コードやトークンと行を変換し、`plugins/authorization-code.ts` から保存のプラグインを作る
-- `provider/domain/`: 認可リクエストの確認・コードの発行と交換の判定・状態の更新・アクセストークンを受理するかの判定を担当する
+- `provider/login-flow.ts`: 行を読み取り、事実と一緒に `domain/authorize.ts`・`domain/consent.ts`・`domain/sign-in.ts` のいずれかに渡す。サインインでは `Login.gate` も呼び出す
+- `provider/domain/`: 生成した規則でリクエストを判定して状態を更新する
   - `rules.ts`: 生成した TypeScript を再 export する
-  - `authorization-request.ts`: 認可リクエストの事実を読み取って登録値と比較し、`checkRequest` を呼び出す
-  - `access.ts`: アクセストークンの行とセッションの行を規則の状態に変換して `judgeAccess` を呼び出す
-  - `issuance.ts`: `issue` の値を検証し、`rule` と `apply` を呼び出す
-  - `redemption.ts`: 交換の事実を検証して `redirect_uri` と `code_verifier` を比較する。`rule` と `apply` を呼び出し、セッションが終了したコードを拒否する
+  - `authorization-request.ts`: 認可リクエストの事実を読み取る。`client_id` と `redirect_uri` を登録値と比較して `checkRequest` を呼び出す
+  - `session.ts`: セッションとその有効期間を定義する。行からのセッションの復元・Cookie の秘密の照合・行への変換を行う
+  - `session-cookie.ts`: セッションの Cookie の事実を読み取り、Cookie の値と有効期間を決める
+  - `login.ts`: 行から進行中のサインインを復元して行に変換する。`Login.gate` とログインの Cookie を定義する
+  - `login-rule.ts`: サインインの状態を組み立てて `loginRule` と `applyLogin` を呼び出す。結果を行・コードの発行の要求・Cookie の値に変換する
+  - `authorize.ts`: `readPrompt` を呼び出し、`request_login` で認可リクエストを判定する
+  - `consent.ts`: `answer_consent` で同意の回答を判定する
+  - `sign-in.ts`: `sign_in` でサインインを判定する
+  - `issuance.ts`: コードの対応から発行の要求を組み立て、`rule` と `apply` を呼び出す
+  - `redemption.ts`: 交換の事実を検証して `redirect_uri` と `code_verifier` を比較する。`exchangeForUser` と `apply` を呼び出す
+  - `access.ts`: アクセストークン・セッション・コードの行を規則の状態に変換して `judgeBearer` を呼び出す
   - `registration.ts`: デモ用クライアントの識別子・アプリケーションの種類・リダイレクト URI・OAuth のバージョン・クライアントの種類と、コードとトークンの寿命を定義する
-  - `code.ts`: 行からコードを復元して `rule` に渡す状態を組み立てる。コードを行に変換する
-  - `token.ts`: 行からトークンを復元して `rule` と `judgeAccess` に渡す状態に加える。トークンを行に変換する
+  - `code.ts`: 行からコードを復元する。`rule` と `exchangeForUser` に渡す状態とコードの対応を組み立てる。コードを行に変換する
+  - `token.ts`: 行からトークンを復元して `exchangeForUser` と `judgeBearer` に渡す状態に加える。トークンを行に変換する
   - `brand.ts`: 値の型と値を検証する関数を定義する
 - `client/`: ブラウザではなくサーバーで動くデモ用クライアント
 - ほかのファイル: 画面・cookie・言語などの共通の処理
@@ -144,31 +203,52 @@ Wasm モジュールは import を持ちません。そのためモジュール�
 1. `app/index.ts` がリクエストを受け取ります。`app/entry.ts` の `enter` はレート制限を適用し、パスに応じてクライアントかプロバイダを選びます。プロバイダの場合は、`app/index.ts` の Durable Object `Provider` が `app/provider/provider.ts` の `handle` を呼び出します。
 2. `app/provider/provider.ts` は Wasm モジュールの `plan` を呼び出します。`plan` はハッシュを計算する文字列と読み取る行を返します。必要な場合の `plan` は、署名を検証するトークンとパスワードの照合に使うデータも返します。認可リクエストの場合の `plan` は、`client_id` と `redirect_uri` の事実も `authorization` として返します。各事実は、欠落・重複・送信された値のどれかです。値が空のパラメーターが1回だけ送られた場合は、欠落として扱います。`app/provider/provider.ts` は `authorization` を `app/provider/authorization-request.ts` に渡して `checkRequest` の結果を受け取ります。
 3. `app/provider/provider.ts` は `plugins/crypto.ts` を使ってハッシュを計算し、乱数を生成して署名を検証します。
-4. `app/provider/provider.ts` は1つのトランザクションの中で、`plugins/store.ts` を使って行を読み取り、Wasm モジュールの `decide` を呼び出します。`decide` は書き込みと結果を決めます。`app/provider/provider.ts` は同じトランザクションの中で、`plugins/store.ts` を使って書き込みを適用します。認可コードの交換では、後で説明するとおり TypeScript が書き込みを決めます。userinfo エンドポイントでは、後で説明するとおり TypeScript がアクセストークンを受理するかを判定します。認可リクエストの場合、`decide` は `checkRequest` の結果を `request_check` として受け取ります。`demo/lyren/authorize.lyr` は、`client_refused` と `redirect_refused` には拒否の画面を返します。`may_redirect` の場合は、続きの処理に進みます。`request_check` がない場合と未知の値の場合は、ステータス 500 を返します。
+4. `app/provider/provider.ts` は1つのトランザクションを開始し、`plugins/store.ts` を使って行を読み取ります。続いて Wasm モジュールの `decide` を呼び出します。この1回目の `decide` は、リクエストの構文を検査します。戻り値は書き込みを持つ結果か、判定に必要な事実のどちらかです。事実が返った場合は、TypeScript が生成した規則で判定します。続いて2回目の `decide` が判定を `ruled` として受け取り、応答を組み立てます。事実が返らない場合、`app/provider/provider.ts` は1回目の書き込みを適用します。認可リクエストの場合、`decide` は `checkRequest` の結果を `request_check` として受け取ります。`demo/lyren/authorize.lyr` は、`client_refused` と `redirect_refused` には拒否の画面を返します。`may_redirect` の場合は、続きの処理に進みます。`request_check` がない場合と未知の値の場合は、ステータス 500 を返します。
 5. 結果が署名を必要とする場合、`app/provider/provider.ts` は `plugins/crypto.ts` で署名を作って Wasm モジュールの `complete` に渡します。`complete` は応答を組み立てます。それ以外の場合は、`decide` の結果が応答です。
 
-コードを発行する場合、Wasm の `decide` は発行に必要な値を `issue` として返します。`app/provider/provider.ts` は同じトランザクションの中で、`issue` を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `issue` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定は `app/provider/domain/issuance.ts` を通じて生成コードの `rule` と `apply` を呼び出します。その後、契約はプラグインでコードの行を保存します。プラグインは、`app/provider/provider.ts` が `decide` の書き込みを適用する前にコードの行を書きます。
+### 認可リクエスト・同意・サインイン
 
-`rule` が発行を拒否した場合と `issue` を読み取れない場合、`app/provider/provider.ts` はトランザクション全体を取り消してステータス 500 を返します。
+認可リクエスト・同意の回答・サインインでは、1回目の `decide` が事実を `authorize`・`consent`・`sign_in` のいずれかとして返します。続いて同じトランザクションの中で次の手順を実行します。
+
+1. `app/provider/provider.ts` は事実を `app/provider/login-flow.ts` に渡します。このファイルは判定に必要な行を読み取り、`app/provider/domain/authorize.ts`・`consent.ts`・`sign-in.ts` のいずれかを呼び出します。
+2. ドメインは `loginRule` と `applyLogin` を呼び出します。認可リクエストの場合は、先に `readPrompt` を呼び出します。戻り値は判定と書き込む行です。規則がコードを許可した場合は、コードの発行の要求も返します。
+3. 2回目の `decide` は判定を `ruled` として受け取り、応答を組み立てます。
+4. 規則がコードを許可した場合、`app/provider/provider.ts` は発行の要求を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `issue` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定は `app/provider/domain/issuance.ts` を通じて `rule` と `apply` を呼び出します。その後、契約はプラグインでコードの行を保存します。
+5. `app/provider/provider.ts` は、ドメインが返した行と2回目の `decide` の書き込みを適用します。
+
+`prompt` の値が矛盾する場合、プロバイダは行を書かずにクライアントへ `invalid_request` を返します。応答を組み立てられない場合、`app/provider/provider.ts` はトランザクション全体を取り消してステータス 500 を返します。規則が空いている番号を見つけられない場合と、`rule` が発行を拒否した場合も同様です。このとき、トランザクションは行を書きません。テーブルに行の空きがない場合のステータスは 503 です。
+
+### パスワードの照合
+
+パスワードによるサインインでは、`app/provider/provider.ts` は2つのトランザクションを使います。パスワードのハッシュは、この2つの間にトランザクションの外で計算します。
+
+1. 1つ目のトランザクションで `app/provider/provider.ts` は `app/provider/login-flow.ts` を通じて `Login.gate` を呼び出します。その結果は `login_gate` として `decide` に渡します。`Login.gate` が受け付けるサインインは、未完了で期限内のそのブラウザのサインインだけです。
+2. `Login.gate` がサインインを受け付けない場合、`decide` は古い画面を知らせるページを返します。受け付ける場合の `decide` は、試行を数えてパスワードのハッシュの計算を求めます。試行回数が上限を超えている場合、`decide` は代わりにステータス 429 を返します。
+3. `app/provider/provider.ts` は `plugins/durable-object.ts` の Durable Object に計算を依頼します。この Durable Object は `plugins/password.ts` を使います。
+4. 2つ目のトランザクションでは、1回目の `decide` がパスワードの一致の有無を受け取って事実を `sign_in` として返します。続きの処理は [認可リクエスト・同意・サインイン](#認可リクエスト同意サインイン) の手順です。
+
+ハッシュの計算が失敗した場合、`app/provider/provider.ts` は `decide` を呼び出します。この呼び出しは、ユーザー名と送信元の組について数えた試行を取り消します。
+
+### 認可コードの交換
 
 認可コードを交換する場合、`app/provider/provider.ts` は Wasm の `decide` を2回呼び出します。トークンリクエストの形式の誤りかクライアントの認証情報の欠落があると、1回目の呼び出しがエラーの応答を返して処理は終わります。それ以外の場合は、次の手順を1つのトランザクションの中で実行します。
 
-1. 1回目の `decide` は、判定に必要な事実を `exchange` として返します。事実はクライアント ID・クライアント認証の結果・`redirect_uri`・`code_verifier` のハッシュ・コードのサインインのセッションが有効かどうかです。
-2. `app/provider/provider.ts` は事実を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `exchange` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定はトークンの行を読み取り、`app/provider/domain/redemption.ts` を通じて `rule` と `apply` を呼び出します。
+1. 1回目の `decide` は、判定に必要な事実を `exchange` として返します。事実はクライアント ID・クライアント認証の結果・`redirect_uri`・`code_verifier` のハッシュです。
+2. `app/provider/provider.ts` は事実を `app/provider/authorization-code.ts` に渡します。このファイルは保存の契約の `exchange` を呼び出します。契約はプラグインでコードを読み取り、結果を判定に渡します。判定はトークンの行とセッションの行を読み取り、`app/provider/domain/redemption.ts` を通じて `exchangeForUser` と `apply` を呼び出します。
 3. 契約は、判定の結果をプラグインで書き込みます。交換を受け付けた場合、プラグインはコードとトークンの行を書きます。トークンを失効させる拒否の場合、プラグインは失効を書きます。Lyren のモジュールが応答を作れない場合も、デモはこの失効を commit してからステータス 500 を返します。
 4. `app/provider/authorization-code.ts` は、応答の種類とトークンの有効期限を `ruled` として返します。2回目の `decide` は `ruled` を受け取って応答を組み立てます。
 
 このトランザクションの中でほかのエラーが発生した場合、`app/provider/provider.ts` はトランザクション全体を取り消します。そのため、未使用だったコードは未使用のまま残ります。成功の応答には署名が必要です。`app/provider/provider.ts` はトランザクションの確定後に署名を作ります。そのため署名が失敗した場合、コードは使用済みのままです。
 
+### userinfo エンドポイント
+
 userinfo エンドポイントへのリクエストに Bearer トークンがない場合、1回目の `decide` がステータス 401 の応答を返して処理は終わります。それ以外の場合、`app/provider/provider.ts` は Wasm の `decide` を2回呼び出し、次の手順を1つのトランザクションの中で実行します。
 
 1. 1回目の `decide` は、結果として `access` を返します。この結果はホストに判定を求めます。
-2. `app/provider/provider.ts` はトークンの行とセッションの行と現在時刻を `app/provider/access-token.ts` の `accessTokenReply` に渡します。`accessTokenReply` はこれらを `app/provider/domain/access.ts` の `acceptToken` に渡します。`acceptToken` は行を規則の状態に変換して `judgeAccess` を呼び出します。
-3. 2回目の `decide` は判定を `ruled` として受け取ります。Wasm はトークンの利用者とセッションの利用者を比較して応答を組み立てます。
+2. `app/provider/provider.ts` は、トークン・セッション・コードの行とトークンのハッシュと現在時刻を `app/provider/access-token.ts` の `accessTokenReply` に渡します。`accessTokenReply` はこれらを `app/provider/domain/access.ts` の `bearerOf` に渡します。`bearerOf` は行を規則の状態に変換して `judgeBearer` を呼び出します。
+3. 2回目の `decide` は判定を `ruled` として受け取り、応答を組み立てます。
 
-`judgeAccess` がトークンを受理し、2つの利用者が一致する場合だけ、応答はステータス 200 になり、利用者の識別子を `sub` に含みます。それ以外の場合の応答はステータス 401 です。規則はセッションを必須とするため、プロバイダはセッションを記録していないトークンの行にもステータス 401 を返します。セッションがない行は2種類だけです。1つはセッションを記録しなかった版のデモが保存した行です。もう1つは、その版が保存した認可コードを交換して作った行です。
-
-パスワードによるサインインでは、`app/provider/provider.ts` が `decide` を2回呼び出すことがあります。1回目の呼び出しは試行を数え、パスワードのハッシュの計算を求めます。`app/provider/provider.ts` は `plugins/durable-object.ts` の Durable Object に計算を依頼します。この Durable Object は `plugins/password.ts` を使います。2回目の `decide` は、パスワードが一致したかどうかを受け取ります。ハッシュの計算が失敗した場合、`app/provider/provider.ts` は `decide` を呼び出します。この呼び出しは、ユーザー名と送信元の組について数えた試行を取り消します。
+`judgeBearer` がトークンを受理する場合だけ、ステータス 200 の応答が利用者の識別子を `sub` に含みます。それ以外の場合の応答はステータス 401 です。
 
 ## 依存の向き
 

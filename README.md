@@ -16,14 +16,14 @@ Available now:
 - TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
 - A CLI that [checks client definitions](docs/client-definitions.md). You build it from source
-- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes, for the check of `client_id` and `redirect_uri` of an authorization request and for the decision to accept an access token. The other rules are hand-written, and the proofs do not cover them
+- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript to judge authorization requests, sign-in, consent, the issuance and the exchange of codes and the acceptance of access tokens. The other processing, such as sign-out, is hand-written, and the proofs do not cover it
 
 Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for the rest of authorization requests
-- Use of the rules for sessions, sign-in and sign-out in the demo, including the rules for the destination after sign-out and the confirmation page. The rules are already defined, and code is generated from them
+- Use of the rules for sign-out in the demo, including the rules for the destination after sign-out and the confirmation page. The rules are already defined, and code is generated from them
 - Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
 - Releases of the CLI, and CLI commands that verify storage plugins and other implementations
 
