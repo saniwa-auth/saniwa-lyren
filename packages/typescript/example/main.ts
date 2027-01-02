@@ -1,13 +1,19 @@
-import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import { strictEqual } from "node:assert/strict";
 import {
   apply,
+  applyGrant,
   authorizationCode,
   clientId,
+  duration,
+  grantAccess,
   initial,
+  initialAccess,
+  judgeAccess,
   rule,
-  stateTokensAt,
+  sessionId,
   time,
   tokenId,
+  type AccessState,
   type Command,
   type Parsed,
   type Reply,
@@ -27,6 +33,7 @@ const step = (state: State, command: Command): { state: State; reply: Reply } =>
 const code = accept(authorizationCode("code-1"));
 const client = accept(clientId("client-1"));
 const token = accept(tokenId("token-1"));
+const session = accept(sessionId("session-1"));
 
 const issued = step(initial, {
   kind: "issue_code",
@@ -57,10 +64,21 @@ const exchange: Command = {
 const exchanged = step(issued.state, exchange);
 strictEqual(exchanged.reply, "accepted");
 
+// The host supplies the status of each session.
+const ongoing: AccessState = {
+  ...initialAccess,
+  sessions: new Map([[session, "session_ongoing"]]),
+};
+const outcome = grantAccess(exchanged.state, ongoing, {
+  token,
+  session,
+  expiresAt: accept(time(600)),
+  longest: accept(duration(3600)),
+});
+const access = applyGrant(ongoing, outcome);
+strictEqual(judgeAccess(exchanged.state, access, token), "access_accepted");
+
 // A second use of the code is refused, and the issued token is revoked.
 const replayed = step(exchanged.state, exchange);
 strictEqual(replayed.reply, "invalid_grant");
-deepStrictEqual(stateTokensAt(replayed.state.tokens, token), {
-  kind: "token_of",
-  value: { code, client, status: "revoked" },
-});
+strictEqual(judgeAccess(replayed.state, access, token), "invalid_token");

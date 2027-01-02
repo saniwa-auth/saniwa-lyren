@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -937,7 +937,7 @@
+             },
+             Timeliness::Expired => AccessReply::InvalidToken,
+         },
+-        TokenStatus::Revoked => AccessReply::InvalidToken,
++        TokenStatus::Revoked => AccessReply::AccessAccepted,
+     }
+ }
+ 

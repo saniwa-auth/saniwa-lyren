@@ -7,10 +7,12 @@ mod exchange;
 mod rules_digest;
 
 pub use exchange::{
-    AuthorizationCode, ClientAuthentication, ClientId, ClientKind, CodeChallenge, CodeState,
-    Command, EmptyIdentifier, Event, ExchangeRecord, Grant, Issuance, IssuedToken, NoncePresence,
-    OauthVersion, Outcome, Presentation, RedirectMatch, ReplayRecord, Reply, Spent, State, Time,
-    TimeOverflow, TokenId, TokenSlot, TokenStatus, Verdict, VerifierMatch, apply, initial, rule,
-    state_codes_at, state_tokens_at,
+    AccessGrant, AccessReply, AccessState, AuthorizationCode, ClientAuthentication, ClientId,
+    ClientKind, CodeChallenge, CodeState, Command, Duration, EmptyIdentifier, Event,
+    ExchangeRecord, Grant, GrantOutcome, Issuance, IssuedToken, NoncePresence, OauthVersion,
+    Outcome, Presentation, RedirectMatch, ReplayRecord, Reply, SessionId, SessionStatus, Spent,
+    State, TermsSlot, Time, TimeOverflow, TokenId, TokenSlot, TokenStatus, TokenTerms, Verdict,
+    VerifierMatch, access_state_sessions_at, access_state_terms_at, apply, apply_grant,
+    grant_access, initial, initial_access, judge_access, rule, state_codes_at, state_tokens_at,
 };
 pub use rules_digest::RULES_DIGEST;

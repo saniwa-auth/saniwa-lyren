@@ -24,8 +24,8 @@ let env.ids.(
 let env.ir.(constructor, number_type, sum_type, value_type)
 let env.representation.(
   authorization_code, client_id, function_representation, identified, identifier_match,
-  identifier_meaning, meaning, operation, primitive_representation, representation, table_update,
-  time_before, time_meaning, token_id,
+  identifier_meaning, meaning, operation, primitive_representation, representation, session_id,
+  table_update, time_before, time_meaning, token_id,
 )
 let env.model.(constructor_in, model, sum_of)
 let env.restore.(applied_count_of, pattern, restorer, size_of, tree_size, tree_size_of)
@@ -133,15 +133,15 @@ let role_in : str -> ref {r} (list assigned) -> option (ref {r} role) :=
     | true  -> some head.role
     | false -> role_in wanted rest
 
-let initial_generated : ref (option function_name) -> ref (list assigned) ->
+let initial_generated : ref (list function_name) -> ref (list assigned) ->
     () / alloc, fail oom, fail codegen_error :=
-  | none _ -> ()
-  | (some name) by_name -> (
+  | nil _ -> ()
+  | (cons (name, rest)) by_name -> (
     let generated := match role_in (function_view name) by_name with
       | some kind -> is_generated kind
       | none      -> false;
     match generated with
-      | true  -> ()
+      | true  -> initial_generated rest by_name
       | false -> (
         let message := "initial constant \"${function_view name}\" is not generated";
         fail (stopped (string.view message))
@@ -226,6 +226,7 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | authorization_code -> authorization_code
   | client_id          -> client_id
   | token_id           -> token_id
+  | session_id         -> session_id
 
 let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=
   | (identifier_match (identifier, same, different)) -> identifier_match (

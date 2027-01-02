@@ -73,6 +73,11 @@ let {pub} backing := (
   | unbacked
 )
 
+let {pub} ownership := (
+  | owned
+  | unowned
+)
+
 let {pub} naming := (
   | named_by_cookie
   | named_by_login
@@ -190,12 +195,17 @@ let {pub} signed_in_subject : ref (option session) -> ref instant -> option subj
 let {pub} backs :
   ref (option session_key) -> ref (option session) -> ref subject -> backing :=
   | none _ _ -> backed
-  | (some _) (some (ongoing held)) who -> (
+  | (some _) row who -> match owned_by row who with
+    | owned   -> backed
+    | unowned -> unbacked
+
+let {pub} owned_by : ref (option session) -> ref subject -> ownership :=
+  | (some (ongoing held)) who -> (
     match compare_subject (ref held.subject) who with
-      | alike   -> backed
-      | unalike -> unbacked
+      | alike   -> owned
+      | unalike -> unowned
   )
-  | _ _ _ -> unbacked
+  | _ _ -> unowned
 
 let reusable :
   ref (option session) -> ref terms -> ref client_id -> ref instant ->

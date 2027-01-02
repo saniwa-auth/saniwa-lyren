@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -950,7 +950,7 @@
+           return unexpected(timeliness, "Timeliness");
+       }
+     case "revoked":
+-      return "invalid_token";
++      return "access_accepted";
+     default:
+       return unexpected(tokenStatus, "TokenStatus");
+   }

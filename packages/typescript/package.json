@@ -1,7 +1,7 @@
 {
   "name": "@saniwa-auth/oauth",
   "version": "0.1.0",
-  "description": "OAuth authorization code rules generated from a specification with machine-checked proofs",
+  "description": "OAuth rules for authorization codes and access tokens, generated from a specification with machine-checked proofs",
   "keywords": ["oauth", "oauth2", "authorization", "pkce"],
   "license": "MIT",
   "repository": {

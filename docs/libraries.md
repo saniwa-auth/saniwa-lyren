@@ -15,18 +15,19 @@ The project plans to add a library for Blood after the generated Blood code is o
 
 The public API consists of the following:
 
-- `initial`, `rule` and `apply`
-- the creation of identifiers and times
-- the functions that read the tables of the state
+- `initial`, `rule` and `apply` for authorization codes
+- `initial_access`, `grant_access`, `apply_grant` and `judge_access` for access tokens. The TypeScript names are in camel case, such as `judgeAccess`
+- the creation of identifiers, times and durations
+- the functions that read the tables of the states
 - the types
 - `RULES_DIGEST`
 
-The libraries do not make the individual decision functions public, such as `check_redirect` and `decide`. Public decision functions would add to what the project has to keep compatible after publication.
+The libraries do not make the individual decision functions public, such as `check_redirect`, `decide` and `decide_access`. Public decision functions would add to what the project has to keep compatible after publication.
 
 ## What the libraries do not guarantee
 
-- The proofs cover the Lyren rules, not the generated code. Checks compare the generated `rule` and `apply` with the rules on representative inputs only.
-- The libraries do not handle HTTP, authorization requests, sign-in, sessions, ID tokens or refresh tokens.
+- The proofs cover the Lyren rules, not the generated code. Checks compare the generated functions with the rules on representative inputs only.
+- The libraries do not handle HTTP, authorization requests, sign-in, ID tokens or refresh tokens. They do not define how a session starts or ends.
 - The libraries do not store anything. The state lives in memory, and the libraries do not make concurrent requests safe.
 
 The program that calls a library is the host. The host is responsible for the following:
@@ -35,7 +36,8 @@ The program that calls a library is the host. The host is responsible for the fo
 - Create codes and tokens that an attacker cannot guess, and never use a value twice.
 - Supply the expiry time of each code and keep the clock of the state up to date.
 - Mark a code as used with an atomic conditional update, so that two requests cannot exchange the same code. See [Plugin verification](plugin-verification.md).
-- Refuse revoked and expired tokens when a token is used.
+- Record the session and the expiry time of each access token with `grant_access` and `apply_grant`. Supply the longest lifetime that the host allows and the status of each session. See [Access tokens](rules.md#access-tokens).
+- Call `judge_access` each time a token is used, and refuse the token unless the reply is `access_accepted`.
 
 [Limitations](limitations.md) has the full list. The [host section of Rules](rules.md#host) describes the host and the values that the host supplies.
 
