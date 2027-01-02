@@ -53,13 +53,13 @@ step build.log "$crate" cargo clippy --locked -p "$plugin" --all-targets -- -D w
 step test.log "$contract" cargo test --locked -p saniwa-lyren-plugin
 step test.log "$crate" env "SANIWA_LYREN_RESULTS=$work/conformance" \
   cargo test --locked -p "$plugin" -- --nocapture
-step kani.log "$contract" cargo kani -p saniwa-lyren-plugin \
+step kani-contract.log "$contract" cargo kani -p saniwa-lyren-plugin \
   --output-format terse -Z unstable-options --harness-timeout 5m
-step kani.log "$crate" cargo kani -p "$plugin" \
+step kani-plugin.log "$crate" cargo kani -p "$plugin" --lib \
   --output-format terse -Z unstable-options --harness-timeout 5m
 
 (cd "$crate" && rustc --version && cargo kani --version) >"$work/tools"
 [ -f "$work/conformance" ] || fail "$plugin did not run the conformance tests"
-record_tool write "$crate" "$plugin" "$before" "$work" || fail "no record is written"
+record_tool write "$crate" "$before" "$work" || fail "no record is written"
 cat "$crate/verification.record"
 echo "verified: $plugin"

@@ -150,9 +150,23 @@ printf '\n[profile.release]\nopt-level = 1\n' >>"$copy/Cargo.toml"
 expect_failure 'not connected: the verification record is stale' connect
 cp "$rust/Cargo.toml" "$copy/Cargo.toml"
 connects "with the verified workspace"
+mkdir "$copy/postgres/.sql"
+echo 'SELECT 1' >"$copy/postgres/.sql/find.sql"
+expect_failure 'not connected: the verification record is stale' connect
+rm -r "$copy/postgres/.sql"
+connects "without the hidden file"
+sed 's/^target .*/target other/' "$work/record" >"$record"
+expect_failure 'not connected: the verification record was written on another target' connect
+cp "$work/record" "$record"
 sed 's/^storage .*/storage other::Storage/' "$work/record" >"$record"
 expect_failure 'not connected: the verification record was written for another storage or codec type' \
   connect
+cp "$work/record" "$record"
+
+echo "== a contract other than the verified one"
+expect_failure 'but it must be in the workspace of the verified contract' \
+  sh "$root/scripts/verify-plugin.sh" "$copy/postgres"
+[ ! -e "$record" ] || fail "the record survived a configuration outside the scope"
 cp "$work/record" "$record"
 
 restore() {

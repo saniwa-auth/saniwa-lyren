@@ -4,20 +4,31 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use saniwa_lyren_plugin::record::{Observations, RECORD_FILE, compose, digest};
+use saniwa_lyren_plugin::record::{
+    Digest, Observations, PARTIAL_RECORD_FILE, RECORD_FILE, compose, digest,
+};
+use saniwa_lyren_plugin::scope::InScope;
 
 const USAGE: &str =
-    "usage: saniwa-lyren-record digest CRATE | write CRATE PLUGIN DIGEST OBSERVATIONS";
+    "usage: saniwa-lyren-record digest CRATE | write CRATE DIGEST OBSERVATIONS";
+
+fn current(crate_dir: &str) -> Result<(InScope, Digest), String> {
+    InScope::establish(Path::new(crate_dir))
+        .and_then(|scope| {
+            let digest = digest(&scope)?;
+            Ok((scope, digest))
+        })
+        .map_err(|error| format!("the plugin cannot be verified: {error}"))
+}
 
 fn run(arguments: &[String]) -> Result<(), String> {
-    let current = |crate_dir: &str| digest(Path::new(crate_dir)).map_err(|error| error.to_string());
     match arguments {
         [command, crate_dir] if command == "digest" => {
-            println!("{}", current(crate_dir)?);
+            println!("{}", current(crate_dir)?.1);
             Ok(())
         }
-        [command, crate_dir, plugin, before, directory] if command == "write" => {
-            let after = current(crate_dir)?;
+        [command, crate_dir, before, directory] if command == "write" => {
+            let (scope, after) = current(crate_dir)?;
             if after.to_string() != *before {
                 return Err("the inputs changed during the verification".to_owned());
             }
@@ -26,16 +37,17 @@ fn run(arguments: &[String]) -> Result<(), String> {
                     .map_err(|error| format!("{name}: {error}"))
             };
             let record = compose(
-                plugin,
+                &scope,
                 &after,
                 &Observations {
                     tools: read("tools")?,
                     test_log: read("test.log")?,
-                    kani_log: read("kani.log")?,
+                    contract_kani_log: read("kani-contract.log")?,
+                    plugin_kani_log: read("kani-plugin.log")?,
                     conformance: read("conformance")?,
                 },
             )?;
-            let partial = Path::new(crate_dir).join(format!(".{RECORD_FILE}"));
+            let partial = Path::new(crate_dir).join(PARTIAL_RECORD_FILE);
             fs::write(&partial, record)
                 .and_then(|()| fs::rename(&partial, Path::new(crate_dir).join(RECORD_FILE)))
                 .map_err(|error| error.to_string())

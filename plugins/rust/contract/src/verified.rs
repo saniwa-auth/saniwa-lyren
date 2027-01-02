@@ -2,11 +2,15 @@ use std::any::type_name;
 
 use crate::conformance::Inspect;
 use crate::record::{self, Digest};
+use crate::scope::Target;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum VerificationError {
+    /// The build is outside the supported configurations, for this reason.
+    OutOfScope(String),
     NoRecord,
     UnreadableRecord,
+    OtherTarget,
     OtherPlugin,
     StaleRecord,
     OtherType,
@@ -16,8 +20,14 @@ pub enum VerificationError {
 impl std::fmt::Display for VerificationError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::OutOfScope(reason) => {
+                write!(formatter, "the build cannot be verified: {reason}")
+            }
             Self::NoRecord => formatter.write_str("there is no verification record"),
             Self::UnreadableRecord => formatter.write_str("the verification record is unreadable"),
+            Self::OtherTarget => {
+                formatter.write_str("the verification record was written on another target")
+            }
             Self::OtherPlugin => {
                 formatter.write_str("the verification record belongs to another plugin")
             }
@@ -51,13 +61,18 @@ impl<S> Verified<S> {
         storage: S,
         plugin: &str,
         record: Option<&str>,
-        digest: &str,
+        digest: Result<&str, &str>,
     ) -> Result<Self, VerificationError>
     where
         S: Inspect,
     {
+        let target = Target::current()
+            .map_err(|error| VerificationError::OutOfScope(error.to_string()))?;
+        let digest =
+            digest.map_err(|reason| VerificationError::OutOfScope(reason.to_owned()))?;
         record::check(
             record,
+            target,
             plugin,
             &Digest::new(digest),
             type_name::<S>(),

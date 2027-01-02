@@ -11,3 +11,9 @@ pub trait GrantCodec {
 
     fn decode(stored: &Self::Stored) -> Result<Grant, CorruptValue>;
 }
+
+/// A codec with a Kani harness. Only `verify_codec!` implements this trait.
+pub trait CheckedCodec: GrantCodec {
+    #[doc(hidden)]
+    const HARNESS: &'static str;
+}

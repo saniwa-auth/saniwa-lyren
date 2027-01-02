@@ -98,7 +98,7 @@ impl PostgresStorage {
     ) -> Result<T, StorageError> {
         let mut client = match self.client.take() {
             Some(client) => client,
-            None => open(&self.config).map_err(|_| StorageError::ConnectionLost)?,
+            None => open(&self.config)?,
         };
         let result = operation(&mut client);
         if result.is_err() && client.batch_execute("SELECT 1").is_err() {

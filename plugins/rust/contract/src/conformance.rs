@@ -13,9 +13,10 @@ use saniwa_lyren_exchange::{
     state_codes_at, state_tokens_at,
 };
 
-use crate::codec::GrantCodec;
+use crate::codec::CheckedCodec;
 use crate::flow::{HostError, Refusal};
 use crate::host::{Exchange, exchange, issue};
+use crate::scope::Target;
 use crate::storage::{Exchanged, Issued, Revocation, Storage, StorageError};
 
 const CONNECTIONS: usize = 8;
@@ -38,8 +39,8 @@ impl Engine {
 
 /// Reads that only the tests need. The host flow never calls them.
 pub trait Inspect: Storage {
-    /// The codec that the storage uses, which `verify_codec!` must name.
-    type Codec: GrantCodec;
+    /// The codec that the storage uses.
+    type Codec: CheckedCodec;
 
     fn token(&mut self, token: &TokenId) -> Result<TokenSlot, StorageError>;
 
@@ -803,10 +804,13 @@ pub fn assert_conforms<C: Inspect + Send>(connect: impl Fn() -> C) {
         Ok(Engine(engine)) => format!("engine | {engine}\n"),
         Err(error) => panic!("the database cannot be identified: {error:?}"),
     };
+    let target =
+        Target::current().map_or_else(|error| error.to_string(), |target| target.to_string());
     results.push_str(&format!(
-        "storage | {}\ncodec | {}\n",
+        "target | {target}\nstorage | {}\ncodec | {}\nharness | {}\n",
         std::any::type_name::<C>(),
-        std::any::type_name::<C::Codec>()
+        std::any::type_name::<C::Codec>(),
+        <C::Codec as CheckedCodec>::HARNESS
     ));
     let mut violated = Vec::new();
     for check in checks {

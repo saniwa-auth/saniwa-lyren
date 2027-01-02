@@ -12,12 +12,13 @@ mod host;
 #[cfg(test)]
 mod host_tests;
 pub mod record;
+pub mod scope;
 mod storage;
 #[cfg(kani)]
 mod verification;
 mod verified;
 
-pub use codec::{CorruptValue, GrantCodec};
+pub use codec::{CheckedCodec, CorruptValue, GrantCodec};
 pub use flow::{HostError, Refusal, Stage};
 pub use host::{Exchange, Issue, Provider};
 pub use saniwa_lyren_exchange as rules;
@@ -42,12 +43,68 @@ macro_rules! attested {
     };
 }
 
+/// Checks a codec with Kani. A storage can use only a codec that this macro names:
+///
+/// ```
+/// # use saniwa_lyren_plugin::CheckedCodec;
+/// # macro_rules! codec { () => {
+/// #     use saniwa_lyren_plugin::{CorruptValue, GrantCodec, rules::Grant};
+/// #     pub struct Codec;
+/// #     impl GrantCodec for Codec {
+/// #         type Stored = Grant;
+/// #         fn encode(grant: &Grant) -> Grant { grant.clone() }
+/// #         fn decode(stored: &Grant) -> Result<Grant, CorruptValue> { Ok(stored.clone()) }
+/// #     }
+/// # } }
+/// mod v1 {
+///     codec!();
+///     saniwa_lyren_plugin::verify_codec!(Codec);
+/// }
+/// mod v2 {
+///     codec!();
+/// }
+/// fn storage_with<C: CheckedCodec>() {}
+/// storage_with::<v1::Codec>();
+/// ```
+///
+/// A codec with the same name in another module is not checked:
+///
+/// ```compile_fail,E0277
+/// # use saniwa_lyren_plugin::CheckedCodec;
+/// # macro_rules! codec { () => {
+/// #     use saniwa_lyren_plugin::{CorruptValue, GrantCodec, rules::Grant};
+/// #     pub struct Codec;
+/// #     impl GrantCodec for Codec {
+/// #         type Stored = Grant;
+/// #         fn encode(grant: &Grant) -> Grant { grant.clone() }
+/// #         fn decode(stored: &Grant) -> Result<Grant, CorruptValue> { Ok(stored.clone()) }
+/// #     }
+/// # } }
+/// mod v1 {
+///     codec!();
+///     saniwa_lyren_plugin::verify_codec!(Codec);
+/// }
+/// mod v2 {
+///     codec!();
+/// }
+/// fn storage_with<C: CheckedCodec>() {}
+/// storage_with::<v2::Codec>();
+/// ```
 #[macro_export]
 macro_rules! verify_codec {
     ($codec:ident) => {
+        impl $crate::CheckedCodec for $codec {
+            const HARNESS: &'static str = concat!(
+                module_path!(),
+                "::saniwa_lyren_kani::",
+                stringify!($codec),
+                "::codec_round_trip"
+            );
+        }
+
         #[cfg(kani)]
         mod saniwa_lyren_kani {
-            // The record identifies the checked codec by this module name in the harness path.
+            // `HARNESS` names this module.
             #[allow(non_snake_case)]
             mod $codec {
                 use super::super::*;

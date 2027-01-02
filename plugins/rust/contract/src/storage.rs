@@ -23,6 +23,7 @@ pub enum StorageError {
     Serialization,
     Failed(Cause),
     /// The connection was lost, so the result of a write is unknown. The next operation connects again.
+    /// If that connection cannot be opened, the operation did not run and returns `Failed`.
     ConnectionLost,
 }
 
