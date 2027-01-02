@@ -215,7 +215,7 @@ Theorems:
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
-What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials, verify the credentials, and pass the result to the rules.
+What remains: The theorems cover a failed authentication, and a confidential client that presents its own code without credentials. With an unknown code or a code of another client, such a client gets `invalid_grant` and nothing changes. The rules distinguish only confidential clients and public clients, by the kind that the host supplies when the code is issued. The host must supply `confidential` for every client that has credentials. The exception is a native app with a shared secret that is included in the distributed app. The host must supply `public` for it, as `shared_secret_does_not_identify_app` declares. The host must also verify the credentials and pass the result to the rules.
 
 ### Section 4.1.3, MUST: `included_authentication_is_checked`
 
@@ -580,7 +580,7 @@ What the host must do: The rules do not hold the registration of clients. The ho
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI and do not hold registered URIs. The host must require the complete URI at registration and compare the URI of each authorization request with it before it redirects to the URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.
+What the host must do: The rules do not receive the redirection URI and do not hold registered URIs. The host must require the complete URI at registration. The host must reject an authorization request whose URI does not exactly match the registered URI, except for the port number of a loopback URI. It must not redirect to such a URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.
 
 ### Section 8.4, SHOULD: `private_use_scheme_is_domain_based`
 
@@ -613,7 +613,7 @@ Theorems:
 
 - [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 
-What remains: The theorem shows one example and not every state: the rules accept the exchange of an OAuth 2.1 code by a public client that sends no credentials and a matching `code_verifier`. The host decides whether it requires a shared secret. The host must supply `public` for the app and report a request without credentials as `no_credentials`. Section 8.1 of the OAuth 2.1 draft prohibits the requirement of a shared secret.
+What remains: The theorem shows one example and not every state: the rules accept the exchange of an OAuth 2.1 code by a public client that sends no credentials and a matching `code_verifier`. For OAuth 2.0, the host should not require client authentication with a shared secret from a public native app. For OAuth 2.1, the host must not require it, because section 8.1 of the OAuth 2.1 draft prohibits it. The host must supply `public` for the app and report a request without credentials as `no_credentials`.
 
 ### Section 8.5, MUST: `shared_secret_does_not_identify_app`
 
@@ -638,7 +638,7 @@ What the host must do: The rules do not receive secrets. The host must supply `p
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not publish metadata. If the host publishes the metadata, it should include `code_challenge_methods_supported`. RFC 8414 defines that an authorization server without this field does not support PKCE. `pkce_support_is_detectable` declares the requirement of RFC 9700 for a way to detect the support.
+What the host must do: The quoted text defines the metadata field `code_challenge_methods_supported`. The rules do not publish metadata. If the host publishes the metadata, it should include this field. RFC 8414 defines that an authorization server without this field does not support PKCE. `pkce_support_is_detectable` declares the requirement of RFC 9700 for a way to detect the support.
 
 ## RFC 9700
 
@@ -759,7 +759,7 @@ Theorems:
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials, verify the credentials and pass the result to the rules.
+What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials. The exception is a native app with a shared secret that is included in the distributed app. The host must supply `public` for it, as `shared_secret_does_not_identify_app` declares. The host must also verify the credentials and pass the result to the rules.
 
 ### Section 2.6, MUST NOT: `authorization_response_is_encrypted`
 
@@ -829,16 +829,16 @@ Reason: This is a requirement on the client. `code_is_from_openid_request` decla
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules assume that every authorization request contains `redirect_uri` and do not check it. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must refuse an authentication request without `redirect_uri`, and it must not issue a code for such a request.
+What the host must do: The quoted text defines the `redirect_uri` parameter. The rules assume that every authorization request contains `redirect_uri` and do not check it. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must refuse an authentication request without `redirect_uri`, and it must not issue a code for such a request.
 
 ### Section 3.1.2.1, MUST: `openid_redirect_uri_matches_registration`
 
 > This URI MUST exactly match one of the Redirection URI values for the Client pre-registered at the OpenID Provider, with the matching performed as described in Section 6.2.1 of [RFC3986] (Simple String Comparison).
 
-- OAuth versions: OAuth 2.0 and OAuth 2.1
+- OAuth versions: OAuth 2.0 only
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. `loopback_redirect_port_may_vary` declares the exception of RFC 8252.
+What the host must do: "This URI" is the value of the `redirect_uri` parameter. The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. For a loopback URI of a native app, the host must follow RFC 8252 and RFC 9700 instead and allow any port number. `loopback_redirect_port_may_vary` and `native_app_localhost_port_may_vary` declare these requirements. The OAuth 2.1 draft also requires simple string comparison, but sections 4.1.1 and 8.4.2 require the authorization server to allow any port number in a loopback URI of a native app.
 
 ### Section 3.1.2.1, SHOULD: `openid_redirect_uri_uses_https`
 
@@ -847,7 +847,7 @@ What the host must do: The rules do not receive the redirection URI of the autho
 - OAuth versions: OAuth 2.0 only
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception for the loopback interface.
+What the host must do: The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client or a native app. The next sentence of this section permits a native app to use `http` with `localhost`, `127.0.0.1` or `[::1]` as the hostname. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception only for a native app that uses the loopback interface.
 
 ### Section 3.1.2.2, MUST: `authentication_request_error_is_returned`
 
@@ -885,7 +885,7 @@ Theorems:
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal for a confidential client and an OAuth 2.1 code. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The host must also verify the authentication with the registered method and pass the result to the rules.
+What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal for a confidential client and an OAuth 2.1 code. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The exception is a native app with a shared secret that is included in the distributed app. The host must supply `public` for it, as `shared_secret_does_not_identify_app` declares. The host must also verify the authentication with the registered method and pass the result to the rules.
 
 ### Section 3.1.3.2, MUST: `openid_code_belongs_to_client`
 
@@ -960,16 +960,16 @@ Theorems:
 - [`oauth_2_0_requires_redirect`](../../proofs/examples.lyr)
 - [`oauth_2_1_checks_a_sent_redirect`](../../proofs/examples.lyr)
 
-What remains: The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. Two examples show the path from the issuance to the refusal, both for a confidential client. The OAuth 2.0 example omits `redirect_uri`, and the OAuth 2.1 example sends a different one. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.
+What remains: The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. No theorem shows for every code that the code records the OAuth version that the host supplies. Two examples show the path from the issuance to the refusal, both for a confidential client. The OAuth 2.0 example omits `redirect_uri`, and the OAuth 2.1 example sends a different one. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.
 
 ### Section 3.1.3.2, MAY: `omitted_redirect_uri_may_be_accepted`
 
 > If the "redirect_uri" parameter value is not present when there is only one registered "redirect_uri" value, the Authorization Server MAY return an error (since the Client should have included the parameter) or MAY proceed without an error (since OAuth 2.0 permits the parameter to be omitted in this case).
 
-- OAuth versions: OAuth 2.0 and OAuth 2.1
+- OAuth versions: OAuth 2.0 only
 - Treatment: not applicable
 
-Reason: This sentence permits two behaviors and requires neither. The rules do not accept a token request without `redirect_uri` for an OAuth 2.0 code, and they allow it for an OAuth 2.1 code. The rules do not receive the number of registered URIs.
+Reason: This sentence permits two behaviors and requires neither. The rules do not accept a token request without `redirect_uri` for an OAuth 2.0 code. Section 10.2 of the OAuth 2.1 draft removes the parameter from the token request, so the rules allow the omission for an OAuth 2.1 code. The rules do not receive the number of registered URIs.
 
 ### Section 3.1.3.2, MUST: `code_is_from_openid_request`
 
@@ -987,7 +987,7 @@ What the host must do: The rules do not receive `scope` and do not record whethe
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the authentication method of the client. The host must use `client_secret_basic` for a client without a registered method.
+What the host must do: The rules do not receive the authentication method of the client. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.
 
 ## OAuth 2.1 draft
 
