@@ -176,7 +176,7 @@ Lyren の規則は、識別子・時刻・期間を自然数で表現します�
 Lyren の型検査器は、生成したコードの実行結果を `spec/` と比較します。比較に使う入力は対象によって異なります。
 
 - `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`: 全入力
-- クライアントの登録と認可リクエストを判定する、`spec/registration.lyr` と `spec/request.lyr` の19関数: 全入力
+- クライアントの登録と認可リクエストを判定する、`spec/registration.lyr` と `spec/request.lyr` の23関数: 全入力
 - `spec/` に由来するその他の関数と定数: 代表的な入力
 
 [代表的な入力](#代表的な入力) は、すべての言語で共通です。

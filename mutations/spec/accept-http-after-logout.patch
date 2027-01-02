@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -149,7 +149,7 @@
+   | a s h ->
+     elim (| (s0 : uri_scheme) -> uri_check) (check_host h) (
+       // RP-Initiated Logout 1.0 section 2 permits http only for a confidential client and only if the OP allows it. Not allowing it is our decision.
+-      http_refused
++      uri_accepted
+     ) (
+       elim (| (a0 : application_type) -> uri_check) (
+         // No standard forbids this. Warning a web application is our decision.

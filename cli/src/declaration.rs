@@ -46,11 +46,15 @@ impl RedirectUri {
 }
 
 #[derive(PartialEq, Eq)]
-struct PostLogoutRedirectUri(String);
+pub struct PostLogoutRedirectUri(String);
 
 impl PostLogoutRedirectUri {
     fn parse(text: &str) -> Option<Self> {
         uri::parse(text).map(|_| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -181,8 +185,8 @@ impl ClientDeclaration {
         &self.redirect_uris
     }
 
-    pub fn has_post_logout_redirect_uris(&self) -> bool {
-        !self.post_logout_redirect_uris.is_empty()
+    pub fn post_logout_redirect_uris(&self) -> &[PostLogoutRedirectUri] {
+        &self.post_logout_redirect_uris
     }
 
     pub fn allows_pkce_omission(&self) -> bool {

@@ -38,7 +38,6 @@ pub struct ClientReport {
     pub client_id: ClientId,
     pub verdict: Verdict,
     pub findings: Vec<Finding>,
-    pub not_judged: Vec<&'static str>,
 }
 
 pub struct Report {
@@ -90,11 +89,6 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
                     client_id: client.client_id().clone(),
                     verdict: verdict(&findings),
                     findings,
-                    not_judged: if client.has_post_logout_redirect_uris() {
-                        vec!["post_logout_redirect_uris"]
-                    } else {
-                        Vec::new()
-                    },
                 }),
                 Err(rules::Disagreement) => problems.push(Problem {
                     file: source.file.clone(),

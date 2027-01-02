@@ -1,0 +1,198 @@
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.registration.(
+  absolute_uri, application_type, check_post_logout_parts, check_post_logout_uri, declared_uri,
+  fragment_presence, http_scheme, https_scheme, judge_post_logout_uri, native_application,
+  nothing_found, other_host, refused, relative_uri, scheme_with_period, scheme_without_period,
+  severity, uri_parts, uri_scheme, uri_severity, warned, web_application, wildcard_presence,
+  with_fragment, with_wildcard, without_fragment, without_wildcard, worse,
+)
+
+let refused_absorbs : forall (s : severity) -> worse s refused = refused :=
+  opaque
+    | s -> elim (| (x : severity) -> worse x refused = refused) refl refl refl s
+
+let {pub} relative_post_logout_uri_is_refused :
+  forall (a : application_type) -> uri_severity (check_post_logout_uri a relative_uri) = refused :=
+  opaque
+    | a -> refl
+
+let {pub} post_logout_fragment_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.fragment = with_fragment ->
+    uri_severity (check_post_logout_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p present ->
+      elim (
+        | (f : fragment_presence) (q : with_fragment = f) ->
+          uri_severity (
+            check_post_logout_parts a (
+              scheme := p.scheme, host := p.host, fragment := f, wildcard := p.wildcard
+            )
+          ) = refused
+      ) refl (symm present)
+
+let {pub} post_logout_wildcard_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.wildcard = with_wildcard ->
+    uri_severity (check_post_logout_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p present ->
+      trans (
+        cong (
+          | (w : wildcard_presence) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := p.scheme, host := p.host, fragment := p.fragment, wildcard := w
+              )
+            )
+        ) present
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := p.scheme, host := p.host, fragment := f, wildcard := with_wildcard
+              )
+            ) = refused
+        ) refl refl p.fragment
+      )
+
+let {pub} post_logout_http_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.scheme = http_scheme ->
+    uri_severity (check_post_logout_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p plain ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) plain
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := http_scheme, host := p.host, fragment := f, wildcard := p.wildcard
+              )
+            ) = refused
+        ) refl (
+          elim (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_post_logout_parts a (
+                  scheme := http_scheme, host := p.host, fragment := without_fragment, wildcard := w
+                )
+              ) = refused
+          ) refl refl p.wildcard
+        ) p.fragment
+      )
+
+let {pub} post_logout_scheme_without_period_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.scheme = scheme_without_period ->
+    uri_severity (check_post_logout_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p dotless ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) dotless
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_post_logout_parts a (
+                scheme := scheme_without_period, host := p.host, fragment := f,
+                wildcard := p.wildcard
+              )
+            ) = refused
+        ) refl (
+          elim (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_post_logout_parts a (
+                  scheme := scheme_without_period, host := p.host, fragment := without_fragment,
+                  wildcard := w
+                )
+              ) = refused
+          ) refl refl p.wildcard
+        ) p.fragment
+      )
+
+let {pub} web_post_logout_private_scheme_is_warned :
+  forall (p : uri_parts) -> p.scheme = scheme_with_period -> p.fragment = without_fragment ->
+    p.wildcard = without_wildcard ->
+    uri_severity (check_post_logout_uri web_application (absolute_uri p)) = warned :=
+  opaque
+    | p dotted whole exact ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_post_logout_parts web_application (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) dotted
+      ) (
+        trans (
+          cong (
+            | (f : fragment_presence) ->
+              uri_severity (
+                check_post_logout_parts web_application (
+                  scheme := scheme_with_period, host := p.host, fragment := f,
+                  wildcard := p.wildcard
+                )
+              )
+          ) whole
+        ) (
+          cong (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_post_logout_parts web_application (
+                  scheme := scheme_with_period, host := p.host, fragment := without_fragment,
+                  wildcard := w
+                )
+              )
+          ) exact
+        )
+      )
+
+let {pub} refused_post_logout_uri_refuses_client :
+  forall (s : severity) (a : application_type) (u : declared_uri) ->
+    uri_severity (check_post_logout_uri a u) = refused -> judge_post_logout_uri s a u = refused :=
+  opaque
+    | s a u failed ->
+      trans (cong (| (x : severity) -> worse s x) failed) (refused_absorbs s)
+
+let {pub} refused_client_stays_refused_after_post_logout_uri :
+  forall (a : application_type) (u : declared_uri) -> judge_post_logout_uri refused a u = refused :=
+  opaque
+    | a u -> refl
+
+let {pub} https_post_logout_uri_is_clean :
+  uri_severity (
+    check_post_logout_uri web_application (
+      absolute_uri (
+        scheme := https_scheme, host := other_host, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = nothing_found := opaque refl
+
+let {pub} native_private_post_logout_scheme_is_clean :
+  uri_severity (
+    check_post_logout_uri native_application (
+      absolute_uri (
+        scheme := scheme_with_period, host := other_host, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = nothing_found := opaque refl

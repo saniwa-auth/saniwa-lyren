@@ -5371,6 +5371,44 @@ pub fn check_uri(application_type: ApplicationType, declared_uri: DeclaredUri) -
     }
 }
 
+pub fn check_post_logout_scheme(
+    application_type: ApplicationType,
+    uri_scheme: UriScheme,
+    uri_host: UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        .HttpsScheme => check_host(uri_host),
+        .HttpScheme => UriCheck.HttpRefused,
+        .SchemeWithPeriod => match application_type {
+            .WebApplication => UriCheck.PrivateSchemeDiscouraged,
+            .NativeApplication => UriCheck.UriAccepted,
+        },
+        .SchemeWithoutPeriod => UriCheck.SchemeRefused,
+    }
+}
+
+pub fn check_post_logout_parts(application_type: ApplicationType, uri_parts: UriParts) -> UriCheck {
+    match uri_parts.fragment {
+        .WithFragment => UriCheck.FragmentRefused,
+        .WithoutFragment => match uri_parts.wildcard {
+            .WithWildcard => UriCheck.WildcardRefused,
+            .WithoutWildcard => {
+                check_post_logout_scheme(application_type, uri_parts.scheme, uri_parts.host)
+            },
+        },
+    }
+}
+
+pub fn check_post_logout_uri(
+    application_type: ApplicationType,
+    declared_uri: DeclaredUri,
+) -> UriCheck {
+    match declared_uri {
+        .RelativeUri => UriCheck.UriNotAbsolute,
+        .AbsoluteUri(uri_parts) => check_post_logout_parts(application_type, uri_parts),
+    }
+}
+
 pub fn check_pkce(
     oauth_version: OauthVersion,
     client_kind: ClientKind,
@@ -5488,6 +5526,14 @@ pub fn judge_uri(
     declared_uri: DeclaredUri,
 ) -> Severity {
     worse(severity, uri_severity(check_uri(application_type, declared_uri)))
+}
+
+pub fn judge_post_logout_uri(
+    severity: Severity,
+    application_type: ApplicationType,
+    declared_uri: DeclaredUri,
+) -> Severity {
+    worse(severity, uri_severity(check_post_logout_uri(application_type, declared_uri)))
 }
 
 pub fn check_port(

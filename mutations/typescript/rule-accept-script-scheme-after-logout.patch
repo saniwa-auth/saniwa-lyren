@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -6382,7 +6382,7 @@
+           return unexpected(applicationType, "ApplicationType");
+       }
+     case "scheme_without_period":
+-      return "scheme_refused";
++      return "uri_accepted";
+     default:
+       return unexpected(uriScheme, "UriScheme");
+   }

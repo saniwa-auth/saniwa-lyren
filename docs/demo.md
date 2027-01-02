@@ -103,7 +103,10 @@ The provider behaves as follows:
 - The confirmation page holds the number of the session that it shows in the hidden field `shown`.
 - If an answer confirms the sign-out but the session that the page showed differs from the recorded session, the provider ends no session and asks for confirmation again. The provider does the same if the Cookie proves an ongoing session other than the recorded one.
 - If the user cancels the sign-out, the provider does not send the user back to the client.
-- If the provider refuses an answer to the confirmation page, for example an expired one, it returns status 400. The page has a link to `/logout` only if the Cookie proves an ongoing session. Opening the link ends no session, because the provider asks for confirmation again. Without such a session, `/logout` would show that the sign-out is complete although no session ended.
+- If the provider refuses an answer to the confirmation page, for example an expired one, it returns status 400. The page has a link to `/logout` only if the Cookie proves an ongoing session. Opening the link ends no session, because the provider asks for confirmation again. Without such a session, `/logout` has no session to ask about.
+- When a sign-out completes and the provider does not send the user back to the client, the page depends on the result of `logoutRule`. If the sign-out ended a session, the page shows that the user is signed out. Otherwise, the page shows that this browser has no signed-in session.
+- The provider also shows the page without a signed-in session in two other cases. In the first case, the session ended while the confirmation page was open. In the second case, the user sends the same confirmation again after the sign-out.
+- The page without a signed-in session does not show whether a session remains elsewhere.
 - If the number of a sign-out is in use, the provider returns status 500.
 
 ## Running the demo
