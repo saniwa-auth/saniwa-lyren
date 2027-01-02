@@ -38,15 +38,25 @@ describe("the exchange of a code in the domain", () => {
     authentication: "authenticated",
     redirect_uri: stored.redirect_uri,
     verifier_digest: stored.challenge,
-    standing: "backed",
   };
+
+  const running = {
+    status: "ongoing",
+    subject: stored.subject,
+    auth_time: 1000,
+    used_at: 1000,
+    expires_at: 605_800,
+    clients: [client.clientId],
+  };
+  const ended = { status: "ended", expires_at: 3000 };
 
   const redeem = (
     row: unknown,
-    { change = {}, fresh = null, spent = null, token = "token-1", at = 2000 }: {
+    { change = {}, fresh = null, spent = null, session = running, token = "token-1", at = 2000 }: {
       change?: Partial<typeof facts> | { redirect_uri: null; verifier_digest?: null };
       fresh?: unknown;
       spent?: unknown;
+      session?: unknown;
       token?: string;
       at?: number;
     } = {},
@@ -58,7 +68,7 @@ describe("the exchange of a code in the domain", () => {
     assert.ok(presented.kind === "ok" && key !== undefined && number !== undefined && now !== undefined);
     const code = Code.restore(key, row);
     assert.ok(code.kind === "ok");
-    return redeemCode(presented.value, key, code.value, number, { fresh, spent }, now);
+    return redeemCode(presented.value, key, code.value, number, { fresh, spent, session }, now);
   };
 
   const exchanged = (row: unknown = stored) => {
@@ -104,13 +114,16 @@ describe("the exchange of a code in the domain", () => {
   });
 
   test("an unbacked exchange is refused and writes nothing", () => {
-    assert.deepEqual(redeem(stored, { change: { standing: "unbacked" } }), refused("invalid_grant"));
+    const sessions = [null, ended, { ...running, subject: "taro" }, "text"];
+    for (const session of sessions) assert.deepEqual(redeem(stored, { session }), refused("invalid_grant"));
+    assert.deepEqual(redeem({ ...stored, session: null }), refused("invalid_grant"));
   });
 
   test("an unbacked replay still revokes", () => {
     const { code, token } = exchanged();
-    const replay = redeem(code, { change: { standing: "unbacked" }, spent: token, token: "token-2" });
-    assert.deepEqual(replay, refused("invalid_grant", revoked));
+    for (const [row, session] of [[code, ended], [code, null], [{ ...code, session: null }, running]]) {
+      assert.deepEqual(redeem(row, { session, spent: token, token: "token-2" }), refused("invalid_grant", revoked));
+    }
   });
 
   test("a replay with another redirect URI, another verifier or none revokes nothing", () => {
@@ -235,9 +248,44 @@ describe("the exchange of a code by the provider", () => {
 
   const userOf = async (token: string): Promise<number> => (await client.userinfo(send, token)).status;
 
+  const sessionRow = () => ({
+    status: "ongoing",
+    subject: "hanako",
+    auth_time: second(),
+    used_at: second(),
+    expires_at: second() + 600,
+    clients: [client.clientId],
+  });
+
+  test("a code without a session is refused and stays unused", async () => {
+    const { verifier } = client.pkce();
+    await keep("code", "code-1", await earlier(verifier));
+    const before = everyRow();
+    await refused(await exchange("code-1", verifier), 400, "invalid_grant");
+    assert.deepEqual(everyRow(), before);
+  });
+
+  test("a code whose session is not that of its user is refused and stays unused", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const { session: named } = (await valueOf("code", code)) as { session: string };
+    const rewritten = (value: unknown) =>
+      sql.all("UPDATE rows SET value = ? WHERE tbl = 'session' AND key = ?", JSON.stringify(value), named);
+    const [row] = sql.all("SELECT value FROM rows WHERE tbl = 'session' AND key = ?", named);
+    const kept = JSON.parse(String(row?.["value"])) as object;
+    for (const value of [{ ...kept, subject: "taro" }, { status: "ended", expires_at: second() + 600 }, {}]) {
+      rewritten(value);
+      const before = everyRow();
+      await refused(await exchange(code, verifier), 400, "invalid_grant");
+      assert.deepEqual(everyRow(), before);
+    }
+    rewritten(kept);
+    assert.equal((await exchange(code, verifier)).status, 200);
+  });
+
   test("an unused code of the earlier form is exchanged and then replayed", async () => {
     const { verifier } = client.pkce();
-    const before = await earlier(verifier);
+    const before = { ...(await earlier(verifier)), session: await sha256("session-1") };
+    await keep("session", "session-1", sessionRow());
     await keep("code", "code-1", before);
     const response = await exchange("code-1", verifier);
     assert.equal(response.status, 200);
@@ -251,17 +299,17 @@ describe("the exchange of a code by the provider", () => {
       exp: second() + 600,
       iat: second(),
       auth_time: second(),
+      sid: before.session,
     });
     const access = body["access_token"] ?? "";
     assert.deepEqual(await valueOf("code", "code-1"), {
       ...before,
-      session: null,
       version: "oauth_2_1",
       kind: "confidential",
       token_key: await sha256(access),
       token_expires_at: second() + 600,
     });
-    assert.equal(await userOf(access), 401, "a token without a session is refused");
+    assert.equal(await userOf(access), 200);
     await refused(await exchange("code-1", verifier), 400, "invalid_grant");
     assert.deepEqual(await valueOf("token", access), { status: "revoked" });
     assert.equal(await userOf(access), 401);

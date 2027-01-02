@@ -4,8 +4,10 @@ import { Code, type UsedCode } from "./code.ts";
 import { demoClient } from "./registration.ts";
 import {
   apply,
+  exchangeForUser,
   initial,
-  rule,
+  initialLogin,
+  put,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
@@ -13,28 +15,26 @@ import {
   type AuthorizationCode,
   type ClientAuthentication,
   type ClientId,
+  type LoginState,
   type Presentation,
   type RedirectMatch,
   type Reply,
   type State,
   type Time,
   type TokenId,
-  type Verdict,
   type VerifierMatch,
 } from "./rules.ts";
+import { Session } from "./session.ts";
 import { Token, type ActiveToken, type Occupant, type RevokedToken } from "./token.ts";
-
-export type Standing = "backed" | "unbacked";
 
 export type Presented = Readonly<{
   client: ClientId | null;
   authentication: ClientAuthentication;
   redirectUri: RedirectUri | null;
   verifierDigest: Challenge | null;
-  standing: Standing;
 }>;
 
-type Asked = Readonly<Record<"client" | "authentication" | "redirect_uri" | "verifier_digest" | "standing", unknown>>;
+type Asked = Readonly<Record<"client" | "authentication" | "redirect_uri" | "verifier_digest", unknown>>;
 
 export const Presented = {
   parse: (value: unknown): Result<Presented, "malformed_request"> => {
@@ -43,13 +43,12 @@ export const Presented = {
     const client = fields.client === "" ? null : clientOf(fields.client);
     const redirectUri = fields.redirect_uri === null ? null : RedirectUri(fields.redirect_uri);
     const verifierDigest = fields.verifier_digest === null ? null : Challenge(fields.verifier_digest);
-    const { authentication, standing } = fields;
+    const { authentication } = fields;
     if (client === undefined || redirectUri === undefined || verifierDigest === undefined) {
       return err("malformed_request");
     }
     if (authentication !== "authenticated" && authentication !== "unauthenticated") return err("malformed_request");
-    if (standing !== "backed" && standing !== "unbacked") return err("malformed_request");
-    return ok({ client, authentication, redirectUri, verifierDigest, standing });
+    return ok({ client, authentication, redirectUri, verifierDigest });
   },
 } as const;
 
@@ -71,11 +70,6 @@ const verifierMatch = (code: Code | null, digest: Challenge | null): VerifierMat
   return code?.challenge === digest ? "verifier_matches" : "verifier_differs";
 };
 
-const withSession = (verdict: Verdict, standing: Standing): Verdict =>
-  standing === "unbacked" && verdict.outcome.kind === "happened" && verdict.outcome.value.kind === "code_exchanged"
-    ? { reply: "invalid_grant", outcome: { kind: "no_event" } }
-    : verdict;
-
 const tokensOf = (
   key: AuthorizationCode,
   code: Code | null,
@@ -90,12 +84,25 @@ const tokensOf = (
   return Token.held(taken, code.held.value.token, occupants.spent, key, client);
 };
 
+const loginStateOf = (key: AuthorizationCode, code: Code | null, row: unknown): LoginState => {
+  const binding = Code.binding(code);
+  const named = binding.kind === "bound_to" ? binding.value.session : null;
+  return {
+    sessions:
+      named === null
+        ? initialLogin.sessions
+        : put(initialLogin.sessions, named, Session.slot(Session.restore(named, row))),
+    logins: initialLogin.logins,
+    bindings: put(initialLogin.bindings, key, binding),
+  };
+};
+
 export const redeemCode = (
   presented: Presented,
   key: AuthorizationCode,
   code: Code | null,
   fresh: TokenId,
-  rows: Readonly<{ fresh: unknown; spent: unknown }>,
+  rows: Readonly<{ fresh: unknown; spent: unknown; session: unknown }>,
   now: Time,
 ): Result<Redeemed, RedeemFailure> => {
   const taken = Token.restore(rows.fresh);
@@ -119,7 +126,7 @@ export const redeemCode = (
     redirect: redirectMatch(code, presented.redirectUri),
     verifier: verifierMatch(code, presented.verifierDigest),
   };
-  const verdict = withSession(rule(state, { kind: "exchange_code", value: presentation }), presented.standing);
+  const verdict = exchangeForUser(state, loginStateOf(key, code, rows.session), presentation);
   if (verdict.reply === "host_reused_number") return err(verdict.reply);
   if (verdict.outcome.kind !== "happened") {
     return verdict.reply === "accepted" ? err("token_not_issued") : refused(verdict.reply);

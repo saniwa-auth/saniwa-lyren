@@ -4,7 +4,12 @@ import { beforeEach, describe, test } from "node:test";
 import { handleClient, type Context } from "../worker/app/client/app.ts";
 import { sessionCookiePrefix } from "../worker/app/cookies.ts";
 import { SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
-import { Session } from "../worker/app/provider/domain/session.ts";
+import {
+  Session,
+  type EndedSession,
+  type RunningSession,
+  type UnreadableSession,
+} from "../worker/app/provider/domain/session.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
 import { enter } from "../worker/app/entry.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
@@ -879,14 +884,26 @@ describe("the row of a session in the domain", () => {
 
   test("an ended session is kept as long as its tokens can live", () => {
     const now = timeOf(3000);
-    assert.ok(id !== undefined && now !== undefined);
-    const ended = Session.ended(id, now);
+    const running = restored(ongoing);
+    assert.ok(running?.kind === "running" && now !== undefined);
+    const ended = Session.ended(running, now);
     assert.ok(ended.kind === "ok");
     const row = { status: "ended", expires_at: 3660 };
     assert.deepEqual(Session.row(ended.value), { table: "session", key: id, value: row, expires_at: 3660 });
     assert.deepEqual(restored(row), ended.value);
     assert.equal(Session.slot(ended.value).kind, "session_finished");
     assert.equal(Session.proof(ended.value, null), "session_unproven");
+  });
+
+  test("only a running session can be ended", () => {
+    type Source = Parameters<typeof Session.ended>[0];
+    const refused: readonly [
+      RunningSession extends Source ? true : never,
+      EndedSession extends Source ? never : true,
+      UnreadableSession extends Source ? never : true,
+      null extends Source ? never : true,
+    ] = [true, true, true, true];
+    assert.equal(refused.length, 4);
   });
 
   test("no row is no session, and a row that cannot be read is a finished one", () => {

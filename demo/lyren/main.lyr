@@ -22,16 +22,10 @@ let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
 let env.logout
 let env.logout.(signout_form)
 let env.signout.(signout_canceled, signout_confirmed, signout_decision)
-let env.session
-let env.session.(backed, backing, session, unbacked)
 let env.ids.(
   username,
   instant,
   length,
-  session_key,
-  session_key_of,
-  subject,
-  subject_of,
 )
 let env.registry
 let env.reply
@@ -43,7 +37,7 @@ let env.shared
 let env.shared.(
   error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup, linked,
   wanted, word, member_at, digest_at, fresh_part, env_part,
-  unchanged, broken, named, cookie_digests, held_session,
+  unchanged, broken, named, cookie_digests,
 )
 let env.hint
 let env.signin
@@ -460,7 +454,7 @@ let planned : intent -> json / alloc, fail oom :=
   ) ->
     wanted (
       cons (word secret, cons (word code, optional_word verifier))
-    ) (cons (lookup "code" 1, cons (linked "session" 0 "session", nil)))
+    ) (cons (lookup "code" 1, nil))
   | read_user token ->
     wanted (cons (word token, nil)) (
       cons (
@@ -654,45 +648,26 @@ let exchange_facts : string -> option string -> ref json -> json / alloc, fail o
   | client redirect_uri input ->
     match (digest_at 0 input, env_part "client_secret_digest" input) with
       | (some presented, some registered) -> (
-        match member_at "rows" 0 input with
-          | none     -> broken ()
-          | some row -> (
-            let authentication := authentication_of (string.view client) (
-              string.view presented
-            ) (string.view registered);
-            let standing := standing_of row input;
-            let facts    := cons (
-              wire.field "client" (string.view client),
-              cons (
-                wire.field "authentication" authentication,
-                cons (
-                  optional_text "redirect_uri" redirect_uri,
-                  cons (
-                    optional_text "verifier_digest" (digest_at 2 input),
-                    cons (wire.field "standing" standing, nil)
-                  )
-                )
-              )
-            );
-            unchanged (members (cons (("exchange", members facts), nil)))
+        let authentication := authentication_of (string.view client) (
+          string.view presented
+        ) (string.view registered);
+        let facts := cons (
+          wire.field "client" (string.view client),
+          cons (
+            wire.field "authentication" authentication,
+            cons (
+              optional_text "redirect_uri" redirect_uri,
+              cons (optional_text "verifier_digest" (digest_at 2 input), nil)
+            )
           )
+        );
+        unchanged (members (cons (("exchange", members facts), nil)))
       )
       | _                                 -> broken ()
 
 let optional_text : str -> option string -> (string, json) / alloc, fail oom :=
   | name (some value) -> ("${name}", text value)
   | name none         -> ("${name}", null)
-
-let standing_of : ref json -> ref json -> str / alloc, fail oom :=
-  | row input -> match wire.string_of "subject" row with
-    | none     -> "unbacked"
-    | some who -> (
-      let held := subject_of who;
-      let from := rows.session_in row;
-      match behind (ref from) (ref held) input with
-        | backed   -> "backed"
-        | unbacked -> "unbacked"
-    )
 
 let exchange_answer :
   ref json -> str -> ref instant -> ref json -> json / alloc, fail oom :=
@@ -704,13 +679,6 @@ let exchange_answer :
       | "invalid_request" -> unchanged (reply.oauth_error 400 "invalid_request" nil)
       | "invalid_grant"   -> unchanged (reply.oauth_error 400 "invalid_grant"   nil)
       | _                 -> broken ()
-
-let behind :
-  ref (option session_key) -> ref subject -> ref json -> backing / alloc, fail oom :=
-  | from who input -> (
-    let row := held_session 1 input;
-    session.backs from (ref row) who
-  )
 
 let encoded : str -> string / alloc, fail oom :=
   | value -> base64.encode base64.url (str.bytes value)

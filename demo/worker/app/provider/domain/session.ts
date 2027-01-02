@@ -141,8 +141,8 @@ export const Session = {
   row: (session: RunningSession | EndedSession): RowWrite =>
     session.kind === "running" ? runningRow(session) : endedRow(session),
 
-  ended: (id: SessionId, now: Time): Result<EndedSession, "expiry_out_of_range"> => {
+  ended: (session: RunningSession, now: Time): Result<EndedSession, "expiry_out_of_range"> => {
     const keptUntil = timeAfter(now, keptAfterEnd);
-    return keptUntil === undefined ? err("expiry_out_of_range") : ok({ kind: "ended", id, keptUntil });
+    return keptUntil === undefined ? err("expiry_out_of_range") : ok({ kind: "ended", id: session.id, keptUntil });
   },
 } as const;

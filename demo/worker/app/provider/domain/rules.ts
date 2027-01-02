@@ -4,6 +4,7 @@ export {
   checkRequest,
   clientId,
   duration,
+  exchangeForUser,
   initial,
   initialAccess,
   initialLogin,
