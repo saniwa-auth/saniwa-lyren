@@ -901,6 +901,18 @@ describe("a sign-in that was sent twice", () => {
     await assertOne(first, repeated, started);
   });
 
+  test("at the same time, and the last answer finishes", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const answers = await Promise.all([1, 2].map(() => client.login(send, started)));
+    assert.deepEqual(answers.map((answer) => answer.status), [200, 200]);
+    assert.equal(ongoing().length, 1);
+    const cookies = answers.map((answer) => jar(started.cookie, client.sessionCookie(answer)));
+    const valid = await Promise.all(cookies.map((cookie) => answered(cookie)));
+    assert.deepEqual([...valid].sort(), ["Allow access", "Sign in"]);
+    const last = cookies[valid.indexOf("Allow access")] ?? "";
+    assert.ok(client.location(await client.consent(send, started, "allow", last)).searchParams.has("code"));
+  });
+
   test("with a session of the same user before", async () => {
     const before = await establish("hanako");
     const { started, first, repeated } = await twice(before.session);

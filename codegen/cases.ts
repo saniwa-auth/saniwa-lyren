@@ -334,6 +334,16 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
     ),
   ];
 
+  const afterOpening = [null, finished, expired, live].flatMap((first) => {
+    const sessions: Entries = first === null ? [[1, live]] : [[1, live], [4, first]];
+    return [
+      loginRule(4, loginState(sessions, login(awaitingUser, openedAs(4))), signIn()),
+      ...[signIn(), answer("consent_allowed"), answer("consent_denied")].map((command) =>
+        loginRule(4, loginState(sessions, login(awaitingConsent(1), openedAs(4))), command),
+      ),
+    ];
+  });
+
   const consents: readonly Entries[] = [
     [],
     [[2, consented]],
@@ -617,7 +627,7 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
   return [
     added("session_standing", standing),
     added("presence_at", presence),
-    added("login_rule", [...atDeadlines, ...resent, ...taken, ...closingBoth, ...agreement]),
+    added("login_rule", [...atDeadlines, ...resent, ...taken, ...closingBoth, ...afterOpening, ...agreement]),
     added("apply_login", applied),
     added("apply_logout", signedOut),
     added("logout_rule", [

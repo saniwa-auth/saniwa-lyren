@@ -11,7 +11,9 @@ let env.login.(
   login_verdict, no_target, number_in_use, password_of, password_result, password_wrong, placing, placing_of,
   progress_sign_in, resent_sign_in, same_user_sign_in, settle, sign_in_mark, sign_in_request, sign_in_to,
   stale_login, target, target_at, targeted, turned_away, unchanged_with, wrong_password, placement, no_login,
+  standing_of, unless_over,
 )
+let env.login_guard.(guard_holds)
 let env.reachable.(one)
 let env.login_resend_targets.(same_matches, reply_rank, carry, suits, fits, enter_fits, keep_fits)
 
@@ -251,7 +253,7 @@ let held_reaches :
   forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
     (q : sign_in_request) (held : login_record) (m : number_match) ->
     refusal goal -> admission goal b q -> match_number held.browser q.browser = m ->
-    goal (guarded_login m (timeliness_at now held.expires_at) (progress_sign_in held.progress now limits b q held)) :=
+    goal (guarded_login m (timeliness_at now held.expires_at) (unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held))) :=
   opaque
     | goal now limits b q held m refused admit ->
       elim (
@@ -259,19 +261,23 @@ let held_reaches :
           match_number held.browser q.browser = y ->
             goal (
               guarded_login y (timeliness_at now held.expires_at) (
-                progress_sign_in held.progress now limits b q held
+                unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
               )
             )
       ) (
         | (browser : match_number held.browser q.browser = numbers_match) ->
           guarded_reaches goal numbers_match (timeliness_at now held.expires_at) (
-            progress_sign_in held.progress now limits b q held
-          ) refused (progress_reaches goal now limits b q held refused admit browser)
+            unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
+          ) refused (
+            guard_holds goal (standing_of held.opened b) (progress_sign_in held.progress now limits b q held) (
+              refused (unchanged_with stale_login) refl
+            ) (progress_reaches goal now limits b q held refused admit browser)
+          )
       ) (
         | (other : match_number held.browser q.browser = numbers_differ) ->
           refused_as goal stale_login (
             guarded_login numbers_differ (timeliness_at now held.expires_at) (
-              progress_sign_in held.progress now limits b q held
+              unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
             )
           ) refused refl refl
       ) m
@@ -288,7 +294,7 @@ let {pub} sign_in_reaches :
         | (held : login_record) ->
           as_verdict goal (
             guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-              progress_sign_in held.progress now limits b q held
+              unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
             )
           ) (sign_in_to (login_of held) now limits b q) refl (
             held_reaches goal now limits b q held (match_number held.browser q.browser) refused admit refl

@@ -1,0 +1,24 @@
+let env.core.proof.(refl)
+let env.session.(closes_nothing, session_unchanged)
+let env.login.(
+  apply_login, awaiting_consent, awaiting_user, consent_page, login_effect, login_rule, login_state,
+  login_stored, login_verdict, none_opened, opened_as,
+)
+let env.login_resend_examples.(at_time, limits, flow, typed, holding, opening_spare)
+
+let taken : login_state := holding 2 30 (flow none_opened awaiting_user)
+
+let opened_beside : login_effect :=
+  opening_spare closes_nothing (flow (opened_as 3) (awaiting_consent (user := 5, at := 2)))
+
+let sent_again_with_taken_candidate : login_verdict :=
+  login_rule (at_time 3) (apply_login taken opened_beside) limits typed
+
+let {pub} sign_in_sent_again_keeps_the_spare_number :
+  (
+    first : (login_rule (at_time 2) taken limits typed).effect = opened_beside,
+    replied : sent_again_with_taken_candidate.reply = consent_page,
+    kept : sent_again_with_taken_candidate.effect.session = session_unchanged,
+    recorded : sent_again_with_taken_candidate.effect.login =
+      login_stored (login := 1, record := flow (opened_as 3) (awaiting_consent (user := 5, at := 2)))
+  ) := opaque (first := refl, replied := refl, kept := refl, recorded := refl)

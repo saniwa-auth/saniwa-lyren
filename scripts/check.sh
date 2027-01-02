@@ -104,6 +104,12 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=login_codes file=login_codes lemma=consent_from_other_browser_allows_no_code ;;
     leave-cookie-session) module=login_replacing file=login_replacing lemma=cookie_closed ;;
     leave-earlier-session) module=login_replacing file=login_replacing lemma=first_shaped ;;
+    resume-finished-session-sign-in)
+      module=login_over file=login_over lemma=finished_session_is_over code=E38 ;;
+    resume-missing-session-sign-in)
+      module=login_over file=login_over lemma=missing_session_is_over code=E38 ;;
+    sign-in-after-session-over) module=login_over file=login_over lemma=sign_in_over ;;
+    consent-after-session-over) module=login_over file=login_over lemma=consent_over ;;
     leave-session-at-consent) module=login_consent file=login_consent lemma=consent_answered ;;
     keep-expired-session)
       module=login_replacing file=login_replacing lemma=expired_session_is_not_kept ;;

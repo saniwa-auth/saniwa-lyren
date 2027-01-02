@@ -1,0 +1,29 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial)
+let env.maps.(put)
+let env.session.(session_finished, session_limits, session_unproven)
+let env.prompts.(anyone)
+let env.login.(
+  awaiting_consent, password_of, sign_in, initial_login, login_command, login_of, login_rule,
+  login_state, opened_as, consent_page,
+)
+
+let limits : session_limits := (idle := 5, longest := 9, login_lifetime := 5)
+
+let before : login_state := (
+  sessions := put initial_login.sessions 1 session_finished,
+  logins := | (l : nat) -> login_of (
+    browser := 0, client := 0, expires_at := 5, expected := anyone, opened := opened_as 1,
+    progress := awaiting_consent (user := 1, at := 0)
+  ),
+  bindings := initial_login.bindings
+)
+
+let sent : login_command :=
+  sign_in (
+    login := 0, browser := 0, password := password_of 1, session := 0, proof := session_unproven,
+    candidate := 2, spare := 3
+  )
+
+let {pub} old_tab_opens_a_session_after_the_sign_out : (login_rule initial before limits sent).reply = consent_page := opaque refl

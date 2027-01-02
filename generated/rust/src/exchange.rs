@@ -1077,6 +1077,12 @@ pub struct LoginVerdict {
     pub effect: LoginEffect,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FlowStanding {
+    FlowOpen,
+    FlowOver,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Placing {
     pub before: LoginState,
@@ -3129,6 +3135,33 @@ pub fn guarded_login(
     }
 }
 
+#[must_use]
+pub fn slot_standing(session_slot: &SessionSlot) -> FlowStanding {
+    match session_slot {
+        SessionSlot::NoSession => FlowStanding::FlowOver,
+        SessionSlot::SessionRunning(_) => FlowStanding::FlowOpen,
+        SessionSlot::SessionFinished => FlowStanding::FlowOver,
+    }
+}
+
+#[must_use]
+pub fn standing_of(opened_session: &OpenedSession, login_state: &LoginState) -> FlowStanding {
+    match opened_session {
+        OpenedSession::NoneOpened => FlowStanding::FlowOpen,
+        OpenedSession::OpenedAs(session) => {
+            slot_standing(&login_state_sessions_at(&login_state.sessions, session))
+        }
+    }
+}
+
+#[must_use]
+pub fn unless_over(flow_standing: &FlowStanding, login_verdict: &LoginVerdict) -> LoginVerdict {
+    match flow_standing {
+        FlowStanding::FlowOpen => login_verdict.clone(),
+        FlowStanding::FlowOver => unchanged_with(&LoginReply::StaleLogin),
+    }
+}
+
 pub fn placing_of(
     current_time: &Time,
     session_limits: &SessionLimits,
@@ -4800,14 +4833,17 @@ pub fn sign_in_to(
         LoginSlot::LoginOf(login_record) => Ok(guarded_login(
             &match_number(&login_record.browser, &sign_in_request.browser),
             &timeliness_at(current_time, &login_record.expires_at),
-            &progress_sign_in(
-                &login_record.progress,
-                current_time,
-                session_limits,
-                login_state,
-                sign_in_request,
-                login_record,
-            )?,
+            &unless_over(
+                &standing_of(&login_record.opened, login_state),
+                &progress_sign_in(
+                    &login_record.progress,
+                    current_time,
+                    session_limits,
+                    login_state,
+                    sign_in_request,
+                    login_record,
+                )?,
+            ),
         )),
     }
 }
@@ -5008,14 +5044,17 @@ pub fn consent_to(
         LoginSlot::LoginOf(login_record) => Ok(guarded_login(
             &match_number(&login_record.browser, &consent_request.browser),
             &timeliness_at(current_time, &login_record.expires_at),
-            &progress_consent(
-                &login_record.progress,
-                current_time,
-                login_state,
-                session_limits,
-                consent_request,
-                login_record,
-            )?,
+            &unless_over(
+                &standing_of(&login_record.opened, login_state),
+                &progress_consent(
+                    &login_record.progress,
+                    current_time,
+                    login_state,
+                    session_limits,
+                    consent_request,
+                    login_record,
+                )?,
+            ),
         )),
     }
 }

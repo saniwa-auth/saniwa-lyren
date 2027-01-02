@@ -22,7 +22,9 @@ let env.login.(
   placement, progress_consent, progress_sign_in, request_login, resent_sign_in, same_user_sign_in, sign_in,
   sign_in_again, sign_in_mark, sign_in_page, sign_in_request, sign_in_to, sign_out, sign_out_of, turned_away,
   when_code_free, when_login_free, settle, enter_session, keep_session, placed_session, placing_of,
+  flow_standing, standing_of, unless_over,
 )
+let env.login_guard.(guard_holds)
 let env.expired.(timeliness_past)
 let env.reachable.(absurd, one_not_zero, zero)
 
@@ -308,7 +310,7 @@ let {pub} consent_from_other_browser_allows_no_code :
             | (m : number_match) ->
               (
                 guarded_login m (timeliness_at w.clock held.expires_at) (
-                  progress_consent held.progress w.clock b limits q held
+                  unless_over (standing_of held.opened b) (progress_consent held.progress w.clock b limits q held)
                 )
               ).effect.binding
           ) other
@@ -316,7 +318,7 @@ let {pub} consent_from_other_browser_allows_no_code :
           elim (
             | (t : timeliness) ->
               (
-                guarded_login numbers_differ t (progress_consent held.progress w.clock b limits q held)
+                guarded_login numbers_differ t (unless_over (standing_of held.opened b) (progress_consent held.progress w.clock b limits q held))
               ).effect.binding = code_unbound
           ) refl refl (timeliness_at w.clock held.expires_at)
         )
@@ -342,13 +344,13 @@ let {pub} consent_after_expiry_allows_no_code :
             | (t : timeliness) ->
               (
                 guarded_login (match_number held.browser q.browser) t (
-                  progress_consent held.progress w.clock b limits q held
+                  unless_over (standing_of held.opened b) (progress_consent held.progress w.clock b limits q held)
                 )
               ).effect.binding
           ) (timeliness_past w.clock held.expires_at late)
         ) (
           expired_unbound (match_number held.browser q.browser) (
-            progress_consent held.progress w.clock b limits q held
+            unless_over (standing_of held.opened b) (progress_consent held.progress w.clock b limits q held)
           )
         )
       )
@@ -364,6 +366,15 @@ let guarded_unbound :
         ) kept refl t
       ) refl m
 
+let flow_unbound :
+  forall (m : number_match) (t : timeliness) (s : flow_standing) (v : login_verdict) ->
+    v.effect.binding = code_unbound -> (guarded_login m t (unless_over s v)).effect.binding = code_unbound :=
+  opaque
+    | m t s v kept ->
+      guarded_unbound m t (unless_over s v) (
+        guard_holds (| (x : login_verdict) -> x.effect.binding = code_unbound) s v refl kept
+      )
+
 let {pub} consent_before_sign_in_allows_no_code :
   forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
     b.logins q.login = login_of held -> held.progress = awaiting_user ->
@@ -373,7 +384,9 @@ let {pub} consent_before_sign_in_allows_no_code :
       trans (
         cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
       ) (
-        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+        flow_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          standing_of held.opened b
+        ) (
           progress_consent held.progress w.clock b limits q held
         ) (cong (| (p : login_progress) -> (progress_consent p w.clock b limits q held).effect.binding) waiting)
       )
@@ -387,7 +400,9 @@ let {pub} consent_after_done_allows_no_code :
       trans (
         cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
       ) (
-        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+        flow_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          standing_of held.opened b
+        ) (
           progress_consent held.progress w.clock b limits q held
         ) (cong (| (p : login_progress) -> (progress_consent p w.clock b limits q held).effect.binding) done)
       )
@@ -404,7 +419,9 @@ let {pub} consent_by_other_user_allows_no_code :
       trans (
         cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
       ) (
-        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+        flow_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          standing_of held.opened b
+        ) (
           progress_consent held.progress w.clock b limits q held
         ) (
           trans (
@@ -455,7 +472,9 @@ let consented_unbound :
     | w b limits q refused ->
       elim (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding = code_unbound) refl (
         | (held : login_record) ->
-          guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          flow_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+            standing_of held.opened b
+          ) (
             progress_consent held.progress w.clock b limits q held
           ) (
             elim (
@@ -587,7 +606,9 @@ let {pub} sign_in_allows_no_code :
         | (x : login_slot) -> (sign_in_to x w.clock limits b q).effect.binding = code_unbound
       ) refl (
         | (held : login_record) ->
-          guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          flow_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+            standing_of held.opened b
+          ) (
             progress_sign_in held.progress w.clock limits b q held
           ) (
             elim (

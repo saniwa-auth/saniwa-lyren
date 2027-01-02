@@ -419,6 +419,19 @@ describe("consent after the session has changed", () => {
     assert.equal(rows("code"), 0);
   };
 
+  const refused = async (started: client.Started, session: string): Promise<void> => {
+    const cookies = jar(started.cookie, session);
+    const before = ["login", "session"].map(stored);
+    for (const decision of ["allow", "deny"]) {
+      assert.equal((await client.consent(send, started, decision, cookies)).status, 400);
+    }
+    for (const user of ["hanako", "taro"]) {
+      assert.equal((await client.login(send, started, user, cookies)).status, 400);
+    }
+    assert.deepEqual(["login", "session"].map(stored), before);
+    assert.equal(rows("code"), 0);
+  };
+
   const finishAs = async (user: string, started: client.Started, cookies: string): Promise<string> => {
     const response = await client.login(send, started, user, jar(started.cookie, cookies));
     const renewed = client.sessionCookie(response);
@@ -429,14 +442,10 @@ describe("consent after the session has changed", () => {
   test("a tab left behind by another user issues no code", async () => {
     const left = await signIn("hanako");
     const taro = await signIn("taro", left.session);
-    const answer = await client.consent(send, left.started, "allow", jar(left.started.cookie, taro.session));
-    await signInAgain(answer, left.started);
+    await refused(left.started, taro.session);
     assert.deepEqual(statuses(), ["ended", "ongoing"]);
     assert.deepEqual(stored("session")[1]?.value["clients"], []);
-    const again = await client.consent(send, left.started, "allow", jar(left.started.cookie, taro.session));
-    assert.equal(again.status, 400);
-    assert.equal(await finishAs("hanako", left.started, taro.session), "hanako");
-    assert.equal(await answered({}, taro.session), "sign-in");
+    assert.equal(await answered({}, taro.session), "consent");
   });
 
   test("a session that has ended, as by a sign-out, issues no code", async () => {
@@ -445,8 +454,7 @@ describe("consent after the session has changed", () => {
       "UPDATE rows SET value = ? WHERE tbl = 'session'",
       JSON.stringify({ status: "ended", expires_at: second() + 3600 }),
     );
-    await signInAgain(await client.consent(send, started, "allow", jar(started.cookie, session)), started);
-    assert.equal(await finishAs("taro", started, session), "taro");
+    await refused(started, session);
   });
 
   test("the code carries the auth_time of the session that is running", async () => {
@@ -475,6 +483,9 @@ describe("consent after the session has changed", () => {
       const { started } = await signIn();
       await signInAgain(await client.consent(send, started, "allow", jar(started.cookie, other)), started);
     }
+    const { started, session } = await signIn();
+    await signInAgain(await client.consent(send, started, "allow", started.cookie), started);
+    assert.equal(await finishAs("hanako", started, session), "hanako");
   });
 
   const earlierAndLater = async () => {
@@ -500,22 +511,22 @@ describe("consent after the session has changed", () => {
       assert.equal(await answered({}, earlier.session), "sign-in");
     });
 
-    test(`${decision} leaves an earlier session that has ended as it was`, async () => {
+    test(`${decision} is refused once the session that the login opened has ended`, async () => {
       const { earlier, later } = await earlierAndLater();
       const key = stored("session")[0]?.key ?? "";
       const ended = JSON.stringify({ status: "ended", expires_at: second() + 100 });
       sql.all("UPDATE rows SET value = ?, expires_at = ? WHERE tbl = 'session' AND key = ?", ended, second() + 100, key);
-      const before = sessionRows()[0];
+      const before = sessionRows();
       now += 10_000;
-      assert.equal(await outcome(await answerWith(earlier.started, later.session)), answer);
-      assert.deepEqual(sessionRows()[0], before);
+      assert.equal((await answerWith(earlier.started, later.session)).status, 400);
+      assert.deepEqual(sessionRows(), before);
     });
 
-    test(`${decision} makes no row for an earlier session that has none`, async () => {
+    test(`${decision} is refused once the session that the login opened has no row`, async () => {
       const { earlier, later } = await earlierAndLater();
       const key = stored("session")[0]?.key ?? "";
       sql.all("DELETE FROM rows WHERE tbl = 'session' AND key = ?", key);
-      assert.equal(await outcome(await answerWith(earlier.started, later.session)), answer);
+      assert.equal((await answerWith(earlier.started, later.session)).status, 400);
       assert.equal(rows("session"), 1);
       assert.ok(stored("session").every((row) => row.key !== key));
     });
@@ -565,7 +576,7 @@ describe("two tabs of one browser", () => {
     const cookies = jar(first.cookie, other.cookie);
     const one = client.sessionCookie(await client.login(send, first, "hanako", cookies));
     const two = client.sessionCookie(await client.login(send, other, "taro", jar(cookies, one)));
-    assert.equal(await outcome(await client.consent(send, first, "allow", jar(cookies, two))), "sign-in");
+    assert.equal((await client.consent(send, first, "allow", jar(cookies, two))).status, 400);
     assert.equal(rows("code"), 0);
     assert.equal(await answered({}, two), "consent");
     const allowed = await client.consent(send, other, "allow", jar(cookies, two));
@@ -1023,7 +1034,7 @@ describe("the rows of a login in the domain", () => {
     assert.deepEqual(Login.restore({ ...consenting, language: undefined }), { kind: "err", error: "unreadable_row" });
   });
 
-  test("an answer to a consent ends an earlier session only while it is running", () => {
+  test("an answer to a consent writes nothing once the earlier session has ended or has no row", () => {
     const login = loginOf("login-1");
     const browser = browserOf("browser");
     const code = codeOf("code-1");
@@ -1055,8 +1066,8 @@ describe("the rows of a login in the domain", () => {
     for (const [decision, kept] of [["consent_denied", []], ["consent_allowed", [["session", cookie, "ongoing"]]]] as const) {
       const done: readonly unknown[] = ["login", login, "finished"];
       assert.deepEqual(written(decision, [[earlier, running]]), [done, ["session", earlier, "ended"], ...kept]);
-      assert.deepEqual(written(decision, [[earlier, ended]]), [done, ...kept]);
-      assert.deepEqual(written(decision, [[earlier, null]]), [done, ...kept]);
+      assert.deepEqual(written(decision, [[earlier, ended]]), []);
+      assert.deepEqual(written(decision, [[earlier, null]]), []);
       assert.equal(written(decision, []), "row_not_read");
     }
   });

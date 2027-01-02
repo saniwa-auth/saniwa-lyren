@@ -20,7 +20,9 @@ let env.login.(
   password_result, placing, placing_of, progress_sign_in, resent_sign_in, same_user_sign_in, settle,
   sign_in_mark, sign_in_request, sign_in_to, stale_login, store_session, stored_login, target, target_at,
   targeted, turned_away, unchanged_with,
+  standing_of, unless_over,
 )
+let env.login_guard.(guard_holds)
 let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
 
 let {pub} expired_session_is_not_kept :
@@ -413,12 +415,14 @@ let {pub} sign_in_shaped :
     | goal x now limits b q held k found covered ->
       elim (| (y : login_slot) (same : login_of held = y) -> shaped goal (sign_in_to y now limits b q) k) (
         guarded_shaped goal (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-          progress_sign_in held.progress now limits b q held
+          unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
         ) k (
-          elim (| (y : login_progress) -> shaped goal (progress_sign_in y now limits b q held) k) (
+          guard_holds (| (v : login_verdict) -> shaped goal v k) (standing_of held.opened b) (
+            progress_sign_in held.progress now limits b q held
+          ) (unchanged_shaped goal (unchanged_with stale_login) k refl) (elim (| (y : login_progress) -> shaped goal (progress_sign_in y now limits b q held) k) (
             first_shaped goal q.password now limits b q held k covered
           ) (
             | (mark : sign_in_mark) -> resent_shaped goal q.password now limits b q held mark k covered
-          ) (unchanged_shaped goal (progress_sign_in login_done now limits b q held) k refl) held.progress
+          ) (unchanged_shaped goal (progress_sign_in login_done now limits b q held) k refl) held.progress)
         )
       ) (symm found)

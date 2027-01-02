@@ -589,6 +589,8 @@ export type LoginVerdict = {
   readonly effect: LoginEffect;
 };
 
+export type FlowStanding = "flow_open" | "flow_over";
+
 export type Placing = {
   readonly before: LoginState;
   readonly current: SessionSlot;
@@ -3027,6 +3029,51 @@ export const guardedLogin = (
   }
 };
 
+export const slotStanding = (
+  sessionSlot: SessionSlot,
+): FlowStanding => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return "flow_over";
+    case "session_running":
+      return "flow_open";
+    case "session_finished":
+      return "flow_over";
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const standingOf = (
+  openedSession: OpenedSession,
+  loginState: LoginState,
+): FlowStanding => {
+  switch (openedSession.kind) {
+    case "none_opened":
+      return "flow_open";
+    case "opened_as": {
+      const session = openedSession.value;
+      return slotStanding(loginStateSessionsAt(loginState.sessions, session));
+    }
+    default:
+      return unexpected(openedSession, "OpenedSession");
+  }
+};
+
+export const unlessOver = (
+  flowStanding: FlowStanding,
+  loginVerdict: LoginVerdict,
+): LoginVerdict => {
+  switch (flowStanding) {
+    case "flow_open":
+      return loginVerdict;
+    case "flow_over":
+      return unchangedWith("stale_login");
+    default:
+      return unexpected(flowStanding, "FlowStanding");
+  }
+};
+
 export const placingOf = (
   currentTime: Time,
   sessionLimits: SessionLimits,
@@ -5166,13 +5213,16 @@ export const signInTo = (
       return guardedLogin(
         matchNumber(loginRecord.browser, signInRequest.browser),
         timelinessAt(currentTime, loginRecord.expiresAt),
-        progressSignIn(
-          loginRecord.progress,
-          currentTime,
-          sessionLimits,
-          loginState,
-          signInRequest,
-          loginRecord,
+        unlessOver(
+          standingOf(loginRecord.opened, loginState),
+          progressSignIn(
+            loginRecord.progress,
+            currentTime,
+            sessionLimits,
+            loginState,
+            signInRequest,
+            loginRecord,
+          ),
         ),
       );
     }
@@ -5406,13 +5456,16 @@ export const consentTo = (
       return guardedLogin(
         matchNumber(loginRecord.browser, consentRequest.browser),
         timelinessAt(currentTime, loginRecord.expiresAt),
-        progressConsent(
-          loginRecord.progress,
-          currentTime,
-          loginState,
-          sessionLimits,
-          consentRequest,
-          loginRecord,
+        unlessOver(
+          standingOf(loginRecord.opened, loginState),
+          progressConsent(
+            loginRecord.progress,
+            currentTime,
+            loginState,
+            sessionLimits,
+            consentRequest,
+            loginRecord,
+          ),
         ),
       );
     }

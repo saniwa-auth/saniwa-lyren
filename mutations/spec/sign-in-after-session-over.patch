@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -503,7 +503,7 @@
+     elim (| (y : login_slot) -> login_verdict) (unchanged_with stale_login) (
+       | (held : login_record) ->
+         guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+-          unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
++          progress_sign_in held.progress now limits b q held
+         )
+     ) x
+ 

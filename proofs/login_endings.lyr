@@ -25,7 +25,9 @@ let env.login.(
   issue_directly, store_session, close_session,
  enter_live, keep_live, keep_matching, keep_number, keep_opened, keep_session,
   keep_slot, no_target, settle, target, target_at, targeted,
+  standing_of, unless_over,
 )
+let env.login_guard.(guard_holds)
 let env.login.(consent_decision)
 let env.expired.(timeliness_past)
 let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
@@ -477,13 +479,15 @@ let sign_in_keeps :
       elim (| (y : login_slot) -> keeps b (sign_in_to y now limits b q).effect.session) (unchanged_keeps b) (
         | (held : login_record) ->
           guarded_keeps b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-            progress_sign_in held.progress now limits b q held
+            unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
           ) (
-            elim (
+            guard_holds (| (v : login_verdict) -> keeps b v.effect.session) (standing_of held.opened b) (
+              progress_sign_in held.progress now limits b q held
+            ) (unchanged_keeps b) (elim (
               | (y : login_progress) -> keeps b (progress_sign_in y now limits b q held).effect.session
             ) (first_keeps q.password now limits b q held) (
               | (mark : sign_in_mark) -> resent_keeps q.password now limits b q held mark
-            ) (unchanged_keeps b) held.progress
+            ) (unchanged_keeps b) held.progress)
           )
       ) x
 
@@ -562,9 +566,11 @@ let consent_keeps :
       ) (
         | (held : login_record) ->
           guarded_keeps b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-            progress_consent held.progress now b limits q held
+            unless_over (standing_of held.opened b) (progress_consent held.progress now b limits q held)
           ) (
-            elim (
+            guard_holds (| (v : login_verdict) -> keeps b v.effect.session) (standing_of held.opened b) (
+              progress_consent held.progress now b limits q held
+            ) (unchanged_keeps b) (elim (
               | (y : login_progress) -> keeps b (progress_consent y now b limits q held).effect.session
             ) (unchanged_keeps b) (
               | (mark : sign_in_mark) ->
@@ -578,7 +584,7 @@ let consent_keeps :
                       ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
                     ).effect.session
                 ) (answered_keeps now b limits q held mark) (unchanged_keeps b) q.decision
-            ) (unchanged_keeps b) held.progress
+            ) (unchanged_keeps b) held.progress)
           )
       ) x
 

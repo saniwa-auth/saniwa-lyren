@@ -1,0 +1,114 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  closes_nothing, match_number, no_session, number_match, numbers_match, session_finished,
+  session_limits, session_slot, session_unchanged,
+)
+let env.login.(
+  answer_consent, apply_login, code_unbound, consent_request, consent_to, flow_over, flow_standing,
+  guarded_login, login_of, login_record, login_rule, login_slot, login_state, login_unchanged,
+  login_verdict, opened_as, opened_session, progress_consent, progress_sign_in, sign_in,
+  sign_in_request, sign_in_to, slot_standing, stale_login, standing_of, unchanged_with, unless_over,
+)
+
+let {pub} finished_session_is_over :
+  forall (b : login_state) (k : nat) ->
+    b.sessions k = session_finished -> standing_of (opened_as k) b = flow_over :=
+  opaque
+    | b k finished -> cong (| (x : session_slot) -> slot_standing x) finished
+
+let {pub} missing_session_is_over :
+  forall (b : login_state) (k : nat) ->
+    b.sessions k = no_session -> standing_of (opened_as k) b = flow_over :=
+  opaque
+    | b k missing -> cong (| (x : session_slot) -> slot_standing x) missing
+
+let refused_over :
+  forall (m : number_match) (t : timeliness) (s : flow_standing) (v : login_verdict) ->
+    s = flow_over -> guarded_login m t (unless_over s v) = unchanged_with stale_login :=
+  opaque
+    | m t s v over ->
+      trans (cong (| (y : flow_standing) -> guarded_login m t (unless_over y v)) over) (
+        elim (
+          | (y : number_match) -> guarded_login y t (unless_over flow_over v) = unchanged_with stale_login
+        ) (
+          elim (
+            | (z : timeliness) ->
+              guarded_login numbers_match z (unless_over flow_over v) = unchanged_with stale_login
+          ) refl refl t
+        ) refl m
+      )
+
+let sign_in_over :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (held : login_record) ->
+    b.logins q.login = login_of held -> standing_of held.opened b = flow_over ->
+    login_rule w b limits (sign_in q) = unchanged_with stale_login :=
+  opaque
+    | w b limits q held found over ->
+      trans (cong (| (x : login_slot) -> sign_in_to x w.clock limits b q) found) (
+        refused_over (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          standing_of held.opened b
+        ) (progress_sign_in held.progress w.clock limits b q held) over
+      )
+
+let consent_over :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> standing_of held.opened b = flow_over ->
+    login_rule w b limits (answer_consent q) = unchanged_with stale_login :=
+  opaque
+    | w b limits q held found over ->
+      trans (cong (| (x : login_slot) -> consent_to x w.clock b limits q) found) (
+        refused_over (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          standing_of held.opened b
+        ) (progress_consent held.progress w.clock b limits q held) over
+      )
+
+let {pub} sign_in_is_refused_once_its_session_is_over :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (held : login_record) ->
+    b.logins q.login = login_of held -> standing_of held.opened b = flow_over ->
+    (
+      verdict : login_rule w b limits (sign_in q) = (
+        reply := stale_login,
+        effect := (
+          session := session_unchanged,
+          first := closes_nothing,
+          second := closes_nothing,
+          login := login_unchanged,
+          binding := code_unbound
+        )
+      ),
+      state : apply_login b (login_rule w b limits (sign_in q)).effect = b
+    ) :=
+  opaque
+    | w b limits q held found over ->
+      (
+        verdict := sign_in_over w b limits q held found over,
+        state := cong (| (v : login_verdict) -> apply_login b v.effect) (sign_in_over w b limits q held found over)
+      )
+
+let {pub} consent_is_refused_once_its_session_is_over :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> standing_of held.opened b = flow_over ->
+    (
+      verdict : login_rule w b limits (answer_consent q) = (
+        reply := stale_login,
+        effect := (
+          session := session_unchanged,
+          first := closes_nothing,
+          second := closes_nothing,
+          login := login_unchanged,
+          binding := code_unbound
+        )
+      ),
+      state : apply_login b (login_rule w b limits (answer_consent q)).effect = b
+    ) :=
+  opaque
+    | w b limits q held found over ->
+      (
+        verdict := consent_over w b limits q held found over,
+        state := cong (| (v : login_verdict) -> apply_login b v.effect) (consent_over w b limits q held found over)
+      )
