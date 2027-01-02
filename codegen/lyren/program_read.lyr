@@ -33,7 +33,7 @@ let env.representation.(
 )
 let env.program_format.(text_header)
 
-let refused : str -> codegen_error :=
+let refused : str -> codegen_error / alloc, fail oom :=
   | message -> codegen_error_of "${message}"
 
 let taken : mut {r} (vec string) -> string / alloc, fail oom, fail codegen_error, state r :=
@@ -41,7 +41,7 @@ let taken : mut {r} (vec string) -> string / alloc, fail oom, fail codegen_error
     | some held -> held
     | none      -> fail (refused "the program is truncated")
 
-let unknown : str -> str -> codegen_error :=
+let unknown : str -> str -> codegen_error / alloc, fail oom :=
   | kind found -> (
     let message := "unknown ${kind} \"${found}\"";
     refused (string.view message)
@@ -466,7 +466,7 @@ let filled : list string -> mut {r} (vec string) -> () / alloc, fail oom, state 
     | ok _  -> filled rest input
     | err _ -> fail (oom ())
 
-let located : u32 -> ref codegen_error -> codegen_error :=
+let located : u32 -> ref codegen_error -> codegen_error / alloc, fail oom :=
   | at cause -> (
     let line := match at with
       | 0 -> 1
@@ -488,7 +488,7 @@ let read_lines : list string -> result program codegen_error / alloc, diverge, f
       | err cause -> err (located (total - vec.len input) (ref cause))
   )
 
-let unterminated : u32 -> result program codegen_error :=
+let unterminated : u32 -> result program codegen_error / alloc, fail oom :=
   | lines -> (
     let message := "line ${lines}: the program does not end with a newline";
     err (refused (string.view message))

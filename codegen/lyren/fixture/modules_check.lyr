@@ -63,7 +63,7 @@ let written : str -> ref (list spec_module) -> exit / alloc, diverge, fail oom, 
       | err _ -> failure 1
   )
 
-let refused : str -> exit / io :=
+let refused : str -> exit / io, alloc, fail oom :=
   | message -> (
     let _ := print_error "codegen: ${message}\n";
     failure 1

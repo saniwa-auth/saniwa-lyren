@@ -84,13 +84,13 @@ let {pub} parse_error := (
 let header : () -> str :=
   | () -> "lyren export 1"
 
-let {pub} end_line : ref node_count -> ref declaration_count -> string :=
+let {pub} end_line : ref node_count -> ref declaration_count -> string / alloc, fail oom :=
   | nodes declarations -> "end ${nodes_value nodes} ${declarations_value declarations}"
 
-let {pub} located : ref line_number -> str -> str -> string :=
+let {pub} located : ref line_number -> str -> str -> string / alloc, fail oom :=
   | line source message -> "line ${line_of line}: ${message} in \"${source}\""
 
-let explained : ref defect -> string :=
+let explained : ref defect -> string / alloc, fail oom :=
   | wrong_arguments         -> "wrong number of arguments"
   | (not_decimal digits)    -> "\"${digits}\" is not a decimal integer"
   | (not_earlier value)     -> "reference ${natural_value value} is not an earlier node"
@@ -103,7 +103,7 @@ let explained : ref defect -> string :=
   )
   | extra_content           -> "expected exactly one newline after the end line"
 
-let {pub} parse_message : ref parse_error -> string :=
+let {pub} parse_message : ref parse_error -> string / alloc, fail oom :=
   | (bad_header found) -> "line 1: expected header \"${header ()}\" but found \"${found}\""
   | (missing_end line) -> "line ${line_of line}: truncated export, missing end line"
   | (bad_line (line, source, cause)) -> (

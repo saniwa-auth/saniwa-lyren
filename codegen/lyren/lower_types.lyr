@@ -311,7 +311,7 @@ let has_entry : u32 -> ref (list sum_entry) -> bool :=
     | some _ -> true
     | none   -> false
 
-let refused_constructor : ref entry -> str -> str -> codegen_error :=
+let refused_constructor : ref entry -> str -> str -> codegen_error / alloc, fail oom :=
   | held name reason -> (
     let message := "constructor \"${name}\" ${reason}";
     at_node held (string.view message)
@@ -364,7 +364,7 @@ let argument_of : ref entry -> str -> ref node_id -> ref node_id -> ref export_f
       )
   )
 
-let refused_sum : ref entry -> str -> str -> codegen_error :=
+let refused_sum : ref entry -> str -> str -> codegen_error / alloc, fail oom :=
   | held name reason -> (
     let message := "sum \"${name}\" ${reason}";
     at_node held (string.view message)
@@ -383,7 +383,7 @@ let check_listed : ref entry -> str -> u32 -> ref (list sum_entry) ->
     )
     | false -> ()
 
-let check_owner : ref entry -> str -> ref node_id -> ref node_id -> () / fail codegen_error :=
+let check_owner : ref entry -> str -> ref node_id -> ref node_id -> () / fail codegen_error, alloc, fail oom :=
   | found name owner sum -> match same_node owner sum with
     | true  -> ()
     | false -> fail (refused_constructor found name "belongs to another sum")
@@ -694,7 +694,7 @@ let initial_definition : ref function_name -> ref {r} (list definition) ->
       | false -> initial_definition name rest
 
 // The label of the table that an error of the initial constant names.
-let table_label : str -> u32 -> string :=
+let table_label : str -> u32 -> string / alloc, fail oom :=
   | record position -> "the table \"${record}\" field ${position}"
 
 let pair_part : ref entry -> ref node_id -> bool -> ref export_file ->
@@ -1044,7 +1044,7 @@ let copied_initial : ref (option function_name) -> option function_name / alloc,
   | (some name) -> some (function_name_of "${function_view name}")
 
 let counted_accessors : ref (list indexed) -> ref (list record_representation) ->
-    () / fail codegen_error :=
+    () / fail codegen_error, alloc, fail oom :=
   | accessors records -> (
     let found := distinct accessors 0;
     let declared := field_count records 0;

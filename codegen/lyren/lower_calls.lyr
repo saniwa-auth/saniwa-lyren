@@ -203,7 +203,7 @@ let pi_typed : ref node_id -> ref export_file -> bool / alloc, fail oom, fail co
       | _           -> false
   )
 
-let refused_primitive : ref entry -> str -> codegen_error :=
+let refused_primitive : ref entry -> str -> codegen_error / alloc, fail oom :=
   | held name -> (
     let message := "primitive \"${name}\" does not have the declared operation";
     at_node held (string.view message)
@@ -257,7 +257,7 @@ let constant_of : ref constructor_name -> ref (list constructor) -> bool :=
 
 // The sum that the two values must make up, both of them constructors without an argument.
 let chooses : ref value_type -> ref constructor_name -> ref constructor_name -> ref model ->
-    bool / diverge, fail codegen_error :=
+    bool / diverge, fail codegen_error, alloc, fail oom :=
   | (sum_type name) first second held -> (
     let found := sum_of name held;
     match decide_bool (list.size (ref found.constructors) = 2) with
@@ -313,7 +313,7 @@ let primitive_signature : ref entry -> str -> ref operation -> ref node_id -> re
       )
   )
 
-let refused : ref entry -> str -> str -> codegen_error :=
+let refused : ref entry -> str -> str -> codegen_error / alloc, fail oom :=
   | held name reason -> (
     let message := "\"${name}\" ${reason}";
     at_node held (string.view message)

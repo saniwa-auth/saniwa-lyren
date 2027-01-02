@@ -16,10 +16,10 @@ let env.errors.(codegen_error, codegen_error_of)
 let env.export.(entry, entry_at, export_file, key_node, kind_of, located)
 let env.ids.(copy_node_id, flags_value, node_id, node_number, text_view)
 
-let {pub} stopped : str -> codegen_error :=
+let {pub} stopped : str -> codegen_error / alloc, fail oom :=
   | message -> codegen_error_of "${message}"
 
-let {pub} at_node : ref entry -> str -> codegen_error :=
+let {pub} at_node : ref entry -> str -> codegen_error / alloc, fail oom :=
   | held message -> codegen_error_of (
     located (ref held.line) (text_view (ref held.source)) message
   )
@@ -33,7 +33,7 @@ let {pub} node_at : ref node_id -> ref {r} export_file -> ref {r} entry /
     | some held -> held
     | none      -> fail (codegen_error_of "node ${node_number id} does not exist")
 
-let {pub} wrong_kind : ref entry -> ref entry -> str -> codegen_error :=
+let {pub} wrong_kind : ref entry -> ref entry -> str -> codegen_error / alloc, fail oom :=
   | from found kind -> (
     let message := "node ${node_number (ref found.id)} must be \"${kind}\" but is \"${kind_of (ref found.content)}\"";
     at_node from (string.view message)
@@ -124,7 +124,7 @@ let {pub} is_accessor : str -> bool :=
     | true  -> numbered prefix_length (str.bytes name)
     | false -> false
 
-let {pub} accessor_name : u32 -> u32 -> string :=
+let {pub} accessor_name : u32 -> u32 -> string / alloc, fail oom :=
   | record field -> "representation_field_${record}_${field}"
 
 // env.std.map costs more of the step limit of the checker than the whole program has left.

@@ -33,10 +33,10 @@ let env.ir.(
 )
 let env.walk.(fold_children)
 
-let stopped : str -> codegen_error :=
+let stopped : str -> codegen_error / alloc, fail oom :=
   | message -> codegen_error_of "${message}"
 
-let at_node : ref entry -> str -> codegen_error :=
+let at_node : ref entry -> str -> codegen_error / alloc, fail oom :=
   | held message -> codegen_error_of (
     located (ref held.line) (text_view (ref held.source)) message
   )
@@ -44,18 +44,18 @@ let at_node : ref entry -> str -> codegen_error :=
 let same_node : ref node_id -> ref node_id -> bool :=
   | left right -> decide_bool (node_number left = node_number right)
 
-let node_at : ref node_id -> ref {r} export_file -> ref {r} entry / fail codegen_error :=
+let node_at : ref node_id -> ref {r} export_file -> ref {r} entry / fail codegen_error, alloc, fail oom :=
   | id file -> match entry_at id file with
     | some held -> held
     | none      -> fail (codegen_error_of "node ${node_number id} does not exist")
 
-let wrong_kind : ref entry -> ref entry -> str -> codegen_error :=
+let wrong_kind : ref entry -> ref entry -> str -> codegen_error / alloc, fail oom :=
   | from found kind -> (
     let message := "node ${node_number (ref found.id)} must be \"${kind}\" but is \"${kind_of (ref found.content)}\"";
     at_node from (string.view message)
   )
 
-let flags_at : ref entry -> ref node_id -> ref export_file -> bool / fail codegen_error :=
+let flags_at : ref entry -> ref node_id -> ref export_file -> bool / fail codegen_error, alloc, fail oom :=
   | from id file -> (
     let found := node_at id file;
     match ref found.content with
@@ -90,7 +90,7 @@ let valid_name : str -> bool :=
       | false -> false
   )
 
-let checked_name : ref entry -> str -> string / fail codegen_error :=
+let checked_name : ref entry -> str -> string / fail codegen_error, alloc, fail oom :=
   | held name -> match valid_name name with
     | true  -> "${name}"
     | false -> (
@@ -130,7 +130,7 @@ let grouping : ref node_id -> ref {r} export_file -> option (ref {r} entry) / di
     | some at -> vec.at at entries
     | none    -> none
 
-let checked_universe : ref entry -> ref node_id -> ref export_file -> () / fail codegen_error :=
+let checked_universe : ref entry -> ref node_id -> ref export_file -> () / fail codegen_error, alloc, fail oom :=
   | from id file -> (
     let found := node_at id file;
     match ref found.content with
@@ -176,13 +176,13 @@ let constructors_of : list (node_id, constructor_name) -> ref (list node_id) -> 
     constructors_of (cons (found, made)) rest group sum file
   )
 
-let refused_sum : ref entry -> ref declaration_name -> str -> codegen_error :=
+let refused_sum : ref entry -> ref declaration_name -> str -> codegen_error / alloc, fail oom :=
   | held name reason -> (
     let message := "sum \"${name_view name}\" ${reason}";
     at_node held (string.view message)
   )
 
-let refused_group : ref entry -> codegen_error :=
+let refused_group : ref entry -> codegen_error / alloc, fail oom :=
   | group -> at_node group "mutual or empty sum groups are not supported"
 
 let collected : ref entry -> ref node_id -> ref declaration_name -> ref (list node_id) ->
@@ -226,7 +226,7 @@ let resolve : ref node_id -> ref export_file ->
   )
 
 let expected_kind : ref entry -> ref node_id -> str -> ref {r} export_file ->
-    ref {r} entry / fail codegen_error :=
+    ref {r} entry / fail codegen_error, alloc, fail oom :=
   | from id kind file -> (
     let found := node_at id file;
     match text.equal (kind_of (ref found.content)) kind with
@@ -247,7 +247,7 @@ let arrow : list binder -> ref node_id -> ref export_file ->
       | _ -> (list.reverse made, copy_node_id id)
   )
 
-let refused : ref entry -> ref function_name -> str -> codegen_error :=
+let refused : ref entry -> ref function_name -> str -> codegen_error / alloc, fail oom :=
   | definition name reason -> (
     let message := "\"${function_view name}\" ${reason}";
     at_node definition (string.view message)
@@ -338,7 +338,7 @@ let lambdas : u32 -> list bound -> ref (list sum_name) -> ref node_id -> ref fun
   )
 
 let checked_sum : ref entry -> ref sum_name -> ref sum_name -> expression ->
-    expression / fail codegen_error :=
+    expression / fail codegen_error, alloc, fail oom :=
   | held expected found made -> match same_sum expected found with
     | true  -> made
     | false -> (
@@ -352,7 +352,7 @@ let member : ref node_id -> ref (list (node_id, constructor_name)) -> bool :=
     | true  -> true
     | false -> member id rest
 
-let unsupported : ref entry -> str -> codegen_error :=
+let unsupported : ref entry -> str -> codegen_error / alloc, fail oom :=
   | held what -> (
     let message := "unsupported expression \"${what}\"";
     at_node held (string.view message)

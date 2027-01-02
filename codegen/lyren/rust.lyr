@@ -45,7 +45,7 @@ let argument_limit : u32 := 7
 let brace : () -> str :=
   | () -> "}"
 
-let derive_source : str -> string :=
+let derive_source : str -> string / alloc, fail oom :=
   | traits -> "#[derive(${traits})]"
 
 let variant_line : ref constructor -> ref model ->
@@ -156,7 +156,7 @@ let split_signature : str -> ref (list string) -> str -> string / alloc, fail oo
     text.join "\n" (ref all)
   )
 
-let attributed : bool -> bool -> ref string -> string :=
+let attributed : bool -> bool -> ref string -> string / alloc, fail oom :=
   | false false signature -> "#[must_use]\n${signature}"
   | false true signature  ->
     "#[must_use]\n#[allow(clippy::too_many_arguments)]\n${signature}"
@@ -270,7 +270,7 @@ let chosen : ref primitive -> str -> ref constructor_name -> ref constructor_nam
     )
     | none -> fail (no_sum held)
 
-let no_sum : ref primitive -> codegen_error :=
+let no_sum : ref primitive -> codegen_error / alloc, fail oom :=
   | held -> codegen_error_of "\"${function_view (ref held.name)}\" does not give a sum type"
 
 let pair_signature : str -> str -> str -> str -> str -> string / alloc, fail oom :=
@@ -280,7 +280,7 @@ let pair_signature : str -> str -> str -> str -> str -> string / alloc, fail oom
     signature_source name (ref parameters) result false
   )
 
-let table_update_source : str -> string :=
+let table_update_source : str -> string / alloc, fail oom :=
   | name -> (
     let head := "#[must_use]\npub fn ${name}<Key: Clone + Ord, Value: Clone>(\n";
     let parameters := "    table: &BTreeMap<Key, Value>,\n    key: &Key,\n    value: &Value,\n";
@@ -342,7 +342,7 @@ let read_block : ref table -> ref model ->
       )
   )
 
-let identifier_source : str -> string :=
+let identifier_source : str -> string / alloc, fail oom :=
   | type -> (
     let derived := derive_source "Clone, PartialEq, Eq, PartialOrd, Ord";
     let opened := "pub struct ${type}(String);\n\nimpl ${type} {\n    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {\n";
@@ -352,13 +352,13 @@ let identifier_source : str -> string :=
     "${derived}\n${opened}${guarded}${viewed}${shown}        formatter.write_str(\"${type}(..)\")\n    }\n}"
   )
 
-let error_source : str -> string :=
+let error_source : str -> string / alloc, fail oom :=
   | type -> (
     let derived := derive_source "Clone, Copy, PartialEq, Eq, Debug";
     "${derived}\npub struct ${type};"
   )
 
-let time_source : () -> string :=
+let time_source : () -> string / alloc, fail oom :=
   | () -> (
     let derived := derive_source "Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug";
     let opened := "pub struct Time(u64);\n\nimpl Time {\n    #[must_use]\n    pub fn new(value: u64) -> Self {\n        Self(value)\n    }\n\n";

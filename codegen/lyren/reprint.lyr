@@ -25,16 +25,16 @@ let env.ids.(
   node_count, node_count_of, node_id, node_number, parameters_value, side_value, tag_view,
 )
 
-let number : ref node_id -> string :=
+let number : ref node_id -> string / alloc, fail oom :=
   | id -> "${node_number id}"
 
-let numeral : ref natural -> string :=
+let numeral : ref natural -> string / alloc, fail oom :=
   | value -> "${natural_value value}"
 
 let gathered : list string -> ref node_id -> list string / alloc, fail oom :=
   | made id -> cons (number id, made)
 
-let spaced : list string -> string :=
+let spaced : list string -> string / alloc, fail oom :=
   | words -> text.join " " (ref words)
 
 let numbers : ref (list node_id) -> string / alloc, fail oom :=
@@ -54,7 +54,7 @@ let motive_numbers : ref (list motive) -> string / alloc, fail oom :=
     spaced (cons ("${length}", words))
   )
 
-let absent : ref (option node_id) -> string :=
+let absent : ref (option node_id) -> string / alloc, fail oom :=
   | none      -> "0"
   | (some id) -> number id
 

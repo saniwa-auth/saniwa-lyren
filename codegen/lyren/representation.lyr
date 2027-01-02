@@ -79,22 +79,22 @@ let token : () -> field_type :=
 let time : () -> field_type :=
   | () -> number_field time_meaning
 
-let named : str -> field_type :=
+let named : str -> field_type / alloc, fail oom :=
   | name -> named_field (declaration_name_of "${name}")
 
-let keyed : meaning -> str -> field_type :=
+let keyed : meaning -> str -> field_type / alloc, fail oom :=
   | key value -> table_field (key, declaration_name_of "${value}")
 
-let member : str -> field_type -> field :=
+let member : str -> field_type -> field / alloc, fail oom :=
   | name type -> field (name := field_name_of "${name}", type := type,)
 
-let record : str -> list field -> record_representation :=
+let record : str -> list field -> record_representation / alloc, fail oom :=
   | name fields -> record_representation (name := record_name_of "${name}", fields := fields,)
 
-let plain : str -> function_representation :=
+let plain : str -> function_representation / alloc, fail oom :=
   | name -> function_representation (name := function_name_of "${name}", naturals := nil,)
 
-let primitive : str -> operation -> primitive_representation :=
+let primitive : str -> operation -> primitive_representation / alloc, fail oom :=
   | name operation ->
     primitive_representation (name := function_name_of "${name}", operation := operation,)
 

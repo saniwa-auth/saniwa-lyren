@@ -147,7 +147,7 @@ let {pub} checked : ref entry -> ref (option value_type) -> ref value_type ->
     )
 
 let {pub} updated_table : ref entry -> ref function_name -> ref value_type -> ref {r} world ->
-    ref {r} table / diverge, fail codegen_error :=
+    ref {r} table / diverge, fail codegen_error, alloc, fail oom :=
   | found name (table_type (record, field)) held -> table_of record field (ref held.model)
   | found name _ _ -> (
     let message := "\"${function_view name}\" updates a value that is not a table";
@@ -168,7 +168,7 @@ let {pub} bound_in : u32 -> ref {r} (list variable) -> option (ref {r} variable)
     | true  -> some head
     | false -> bound_in key rest
 
-let {pub} unsupported : ref entry -> str -> codegen_error :=
+let {pub} unsupported : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found what -> (
     let message := "unsupported expression \"${what}\"";
     at_node found (string.view message)
@@ -183,7 +183,7 @@ let {pub} lower_variable : ref entry -> ref node_id -> ref (option value_type) -
       (read_of (ref held.origin), copy_type (ref held.type), made)
     )
 
-let {pub} unsupported_constructor : ref entry -> str -> codegen_error :=
+let {pub} unsupported_constructor : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "constructor \"${name}\" is not of a supported type";
     at_node found (string.view message)
@@ -211,7 +211,7 @@ let {pub} lower_constructor : ref entry -> str -> ref (option value_type) -> ref
           )
     )
 
-let {pub} takes_none : ref entry -> str -> codegen_error :=
+let {pub} takes_none : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "constructor \"${name}\" takes no argument";
     at_node found (string.view message)
@@ -282,10 +282,10 @@ let {pub} pair_halves : ref entry -> ref node_id -> ref export_file ->
       | _                              -> (copy_node_id rest, copy_node_id rest)
   )
 
-let {pub} refused_pair : ref entry -> codegen_error :=
+let {pub} refused_pair : ref entry -> codegen_error / alloc, fail oom :=
   | found -> at_node found "a pair is only supported as a record"
 
-let {pub} refused_function : ref entry -> codegen_error :=
+let {pub} refused_function : ref entry -> codegen_error / alloc, fail oom :=
   | found -> at_node found "a function value is only supported as a table"
 
 let {pub} constant_table : ref entry -> ref node_id -> ref value_type -> ref world -> ref export_file ->
@@ -326,7 +326,7 @@ let {pub} is_time : ref value_type -> bool / alloc, fail oom :=
     same_type type (ref wanted)
   )
 
-let {pub} refused_number : ref entry -> str -> codegen_error :=
+let {pub} refused_number : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found use -> (
     let message := "a number is only supported as a time, not as ${use}";
     at_node found (string.view message)
@@ -413,13 +413,13 @@ let {pub} next_binding : progress -> (u32, progress) :=
     (number, progress (bindings := number + 0, reached := reached, added := added,))
   )
 
-let {pub} refused_method : ref entry -> ref constructor_name -> codegen_error :=
+let {pub} refused_method : ref entry -> ref constructor_name -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "method for \"${constructor_view name}\" must be a lambda";
     at_node found (string.view message)
   )
 
-let {pub} refused_motive : ref entry -> ref (option value_type) -> codegen_error :=
+let {pub} refused_motive : ref entry -> ref (option value_type) -> codegen_error / alloc, fail oom :=
   | motive_entry expected -> (
     let name := match expected with
       | none        -> "${"a sum or record type"}"
@@ -456,13 +456,13 @@ let {pub} unmatched : ref entry -> ref node_id -> ref export_file ->
       | _ -> at_node found "a matched type is not a sum"
   )
 
-let {pub} referred : ref entry -> str -> codegen_error :=
+let {pub} referred : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "a reference to \"${name}\" is not supported";
     at_node found (string.view message)
   )
 
-let {pub} refused_primitive : ref entry -> str -> codegen_error :=
+let {pub} refused_primitive : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found tag -> match text.equal tag "elim_nat" with
     | true  -> at_node found "recursion on natural numbers is not a declared operation"
     | false -> unsupported found tag
@@ -471,13 +471,13 @@ let {pub} copied_types : ref (list value_type) -> list value_type -> list value_
   | nil made -> list.reverse made
   | (cons (head, rest)) made -> copied_types rest (cons (copy_type head, made))
 
-let {pub} lacking : ref function_name -> codegen_error :=
+let {pub} lacking : ref function_name -> codegen_error / alloc, fail oom :=
   | name -> (
     let message := "\"${function_view name}\" lacks an argument";
     stopped (string.view message)
   )
 
-let {pub} in_argument : u32 -> ref function_name -> ref codegen_error -> codegen_error :=
+let {pub} in_argument : u32 -> ref function_name -> ref codegen_error -> codegen_error / alloc, fail oom :=
   | index name cause -> (
     let number := index + 1;
     let message := "argument ${number} of \"${function_view name}\": ${error_text cause}";
@@ -516,7 +516,7 @@ let {pub} read_from : ref value_type -> expression -> expression -> expression /
 let {pub} record_of_values : ref record_name -> list expression -> expression / alloc, fail oom :=
   | name values -> record_made (copy_record_name name, values)
 
-let {pub} refused_successor : ref entry -> ref value_type -> codegen_error :=
+let {pub} refused_successor : ref entry -> ref value_type -> codegen_error / alloc, fail oom :=
   | found type -> (
     let use := describe type;
     let message := "adding 1 to \"${use}\" is not supported";
@@ -530,20 +530,20 @@ let {pub} counts_match : ref (list node_id) -> ref (list constructor) -> bool :=
   )
 
 let {pub} refused_methods : ref entry -> ref sum_name -> ref (list constructor) ->
-    codegen_error :=
+    codegen_error / alloc, fail oom :=
   | found name constructors -> (
     let length := list.size constructors;
     let message := "match on \"${sum_view name}\" must have ${length} methods";
     at_node found (string.view message)
   )
 
-let {pub} refused_taking : ref entry -> ref sum_name -> codegen_error :=
+let {pub} refused_taking : ref entry -> ref sum_name -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "motive does not take the matched type \"${sum_view name}\"";
     at_node found (string.view message)
   )
 
-let {pub} refused_lambdas : ref entry -> ref function_name -> codegen_error :=
+let {pub} refused_lambdas : ref entry -> ref function_name -> codegen_error / alloc, fail oom :=
   | found name -> (
     let message := "function \"${function_view name}\" does not have one lambda per parameter";
     at_node found (string.view message)

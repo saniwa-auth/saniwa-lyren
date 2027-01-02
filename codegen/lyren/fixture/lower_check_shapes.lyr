@@ -102,7 +102,7 @@ let declarations : list string -> ref (list declaration) -> list string / alloc,
   | made nil                 -> put "tables" made
   | made (cons (head, rest)) -> declarations (declared made head) rest
 
-let refused : str -> exit / io :=
+let refused : str -> exit / io, alloc, fail oom :=
   | message -> (
     let _ := print_error "codegen: ${message}\n";
     failure 1

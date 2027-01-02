@@ -22,7 +22,7 @@ let env.walk.(pascal_name)
 let {pub} width : u32 := 100
 
 // JSON.stringify for a name that the lowering admits, which holds nothing to escape.
-let {pub} quoted : str -> string :=
+let {pub} quoted : str -> string / alloc, fail oom :=
   | name -> "\"${name}\""
 
 let {pub} value_name : str -> string / alloc, fail oom :=
@@ -65,7 +65,7 @@ let itemized : str -> str -> str -> ref (list string) -> str -> str ->
   )
 
 // rust.ts lets a single broken argument hang from the opening line, which typescript.ts does not.
-let hung : str -> str -> str -> ref (list string) -> option string :=
+let hung : str -> str -> str -> ref (list string) -> option string / alloc, fail oom :=
   | step open close (cons (only, nil)) when text.equal ")" close -> (
     match text.has "\n" (string.view only) with
       | true  -> (

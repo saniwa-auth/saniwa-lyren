@@ -24,14 +24,14 @@ let env.ir.(
 )
 let env.walk.(copy_meaning, meaning_name)
 
-let {pub} copy_type : ref value_type -> value_type :=
+let {pub} copy_type : ref value_type -> value_type / alloc, fail oom :=
   | (sum_type name)              -> sum_type (copy_sum_name name)
   | (record_type name)           -> record_type (copy_record_name name)
   | (number_type held)           -> number_type (copy_meaning held)
   | (table_type (record, field)) ->
     table_type (copy_record_name record, copy_field_name field)
 
-let copy_argument : ref (option value_type) -> option value_type :=
+let copy_argument : ref (option value_type) -> option value_type / alloc, fail oom :=
   | none        -> none
   | (some held) -> some (copy_type held)
 
@@ -121,19 +121,19 @@ let is_table : ref record_name -> ref field_name -> ref table -> bool :=
     text.equal (record_view record) (record_view (ref held.record))
       && text.equal (field_view field) (field_view (ref held.field))
 
-let {pub} sum_of : ref sum_name -> ref {r} model -> ref {r} sum_definition / diverge, fail codegen_error :=
+let {pub} sum_of : ref sum_name -> ref {r} model -> ref {r} sum_definition / diverge, fail codegen_error, alloc, fail oom :=
   | name held -> match picked (is_sum name) (ref held.sums) with
     | some definition -> definition
     | none            -> fail (codegen_error_of "type \"${sum_view name}\" does not exist")
 
 let {pub} record_of : ref record_name -> ref {r} model ->
-    ref {r} record_definition / diverge, fail codegen_error :=
+    ref {r} record_definition / diverge, fail codegen_error, alloc, fail oom :=
   | name held -> match picked (is_record name) (ref held.records) with
     | some definition -> definition
     | none            -> fail (codegen_error_of "record \"${record_view name}\" does not exist")
 
 let {pub} table_of : ref record_name -> ref field_name -> ref {r} model ->
-    ref {r} table / diverge, fail codegen_error :=
+    ref {r} table / diverge, fail codegen_error, alloc, fail oom :=
   | record field held -> match picked (is_table record field) (ref held.tables) with
     | some definition -> definition
     | none -> (
@@ -174,13 +174,13 @@ let {pub} field_of : ref field_name -> ref {r} record_definition ->
     option (ref {r} record_field) :=
   | name held -> field_in name (ref held.fields)
 
-let {pub} describe : ref value_type -> string :=
+let {pub} describe : ref value_type -> string / alloc, fail oom :=
   | (sum_type name)              -> "${sum_view name}"
   | (record_type name)           -> "${record_view name}"
   | (number_type held)           -> "${meaning_name held}"
   | (table_type (record, field)) -> "table ${record_view record}.${field_view field}"
 
-let {pub} same_type : ref value_type -> ref value_type -> bool :=
+let {pub} same_type : ref value_type -> ref value_type -> bool / alloc, fail oom :=
   | left right -> (
     let first  := describe left;
     let second := describe right;

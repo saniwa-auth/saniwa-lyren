@@ -707,7 +707,7 @@ let reads_argument : u32 -> ref expression -> bool :=
   | _ _ -> false
 
 let used_parameter : u32 -> str -> ref function_definition ->
-    () / diverge, fail oom, fail codegen_error :=
+    () / diverge, fail oom, fail codegen_error, alloc :=
   | index name definition ->
     match some_expression (reads_argument index) (ref definition.body) with
       | true  -> ()

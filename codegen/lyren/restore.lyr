@@ -447,60 +447,58 @@ let given : bool -> machine -> option machine :=
   | true  state_now -> some state_now
   | false _         -> none
 
-let compared_nodes : ref node -> ref node -> ref node_id -> ref node_id -> machine ->
-    option machine / alloc, fail oom :=
-  | (lconst_node value) (lconst_node other) _ _ state_now ->
-    given (decide_bool (natural_value value = natural_value other)) state_now
-  | (num_nat_node value) (num_nat_node other) _ _ state_now ->
-    given (decide_bool (natural_value value = natural_value other)) state_now
-  | nat_node nat_node _ _ state_now -> some state_now
-  | (key_node flags) (key_node other) _ _ state_now ->
-    given (decide_bool (flags_value flags = flags_value other)) state_now
-  | (univ_node level) (univ_node other) _ _ state_now ->
-    queued (cons (pair_of level other, nil)) state_now
-  | (pi_node (key, domain, codomain)) (pi_node (other_key, other_domain, other_codomain)) _ _
-    state_now -> under key other_key domain other_domain codomain other_codomain state_now
-  | (sigma_node (key, domain, codomain)) (sigma_node (other_key, other_domain, other_codomain)) _ _
-    state_now -> under key other_key domain other_domain codomain other_codomain state_now
-  | (lam_node (key, domain, body)) (lam_node (other_key, other_domain, other_body)) _ _
-    state_now -> under key other_key domain other_domain body other_body state_now
-  | (app_node (function, argument)) (app_node (other_function, other_argument)) _ _ state_now ->
-    both function other_function argument other_argument state_now
-  | (pair_node (first, second, type)) (pair_node (other_first, other_second, other_type)) _ _
-    state_now -> (
-    let tasks := cons (
-      pair_of type other_type,
-      cons (pair_of second other_second, cons (pair_of first other_first, nil))
-    );
-    queued tasks state_now
-  )
-  | (proj_node (target, side)) (proj_node (other_target, other_side)) _ _ state_now -> (
-    match decide_bool (side_value side = side_value other_side) with
+let compared_nodes : ref node -> ref node_id -> ref node_id -> ref export_file -> machine ->
+    option machine / alloc, fail oom, fail codegen_error :=
+  | from pattern term file state_now -> (
+    let into := node_at term file;
+    match (from, ref into.content) with
+      | ((lconst_node value), (lconst_node other)) ->
+          given (decide_bool (natural_value value = natural_value other)) state_now
+      | ((num_nat_node value), (num_nat_node other)) ->
+          given (decide_bool (natural_value value = natural_value other)) state_now
+      | (nat_node, nat_node) -> some state_now
+      | ((key_node flags), (key_node other)) ->
+          given (decide_bool (flags_value flags = flags_value other)) state_now
+      | ((univ_node level), (univ_node other)) ->
+          queued (cons (pair_of level other, nil)) state_now
+      | ((pi_node (key, domain, codomain)), (pi_node (other_key, other_domain, other_codomain))) -> under key other_key domain other_domain codomain other_codomain state_now
+      | ((sigma_node (key, domain, codomain)), (sigma_node (other_key, other_domain, other_codomain))) -> under key other_key domain other_domain codomain other_codomain state_now
+      | ((lam_node (key, domain, body)), (lam_node (other_key, other_domain, other_body))) -> under key other_key domain other_domain body other_body state_now
+      | ((app_node (function, argument)), (app_node (other_function, other_argument))) ->
+          both function other_function argument other_argument state_now
+      | ((pair_node (first, second, type)), (pair_node (other_first, other_second, other_type))) -> (
+          let tasks := cons (
+            pair_of type other_type,
+            cons (pair_of second other_second, cons (pair_of first other_first, nil))
+          );
+          queued tasks state_now
+        )
+      | ((proj_node (target, side)), (proj_node (other_target, other_side))) -> (
+          match decide_bool (side_value side = side_value other_side) with
       | false -> none
       | true  -> queued (cons (pair_of target other_target, nil)) state_now
-  )
-  | (add_node (first, second)) (add_node (other_first, other_second)) _ _ state_now ->
-    both first other_first second other_second state_now
-  | (mul_node (first, second)) (mul_node (other_first, other_second)) _ _ state_now ->
-    both first other_first second other_second state_now
-  | (elim_sum_node (target, motives, methods))
-    (elim_sum_node (other_target, other_motives, other_methods)) _ _ state_now -> (
-    match decide_bool (list.size methods = list.size other_methods) with
+        )
+      | ((add_node (first, second)), (add_node (other_first, other_second))) ->
+          both first other_first second other_second state_now
+      | ((mul_node (first, second)), (mul_node (other_first, other_second))) ->
+          both first other_first second other_second state_now
+      | ((elim_sum_node (target, motives, methods)), (elim_sum_node (other_target, other_motives, other_methods))) -> (
+          match decide_bool (list.size methods = list.size other_methods) with
       | false -> none
       | true  ->
-        eliminated target motives methods other_target other_motives other_methods state_now
-  )
-  | (primitive_node (tag, literals, binders, references))
-    (primitive_node (other_tag, other_literals, other_binders, other_references)) _ _ state_now -> (
-    match text.equal (tag_view tag) (tag_view other_tag) &&
-      same_literals literals other_literals with
+              eliminated target motives methods other_target other_motives other_methods state_now
+        )
+      | ((primitive_node (tag, literals, binders, references)), (primitive_node (other_tag, other_literals, other_binders, other_references))) -> (
+          match text.equal (tag_view tag) (tag_view other_tag) &&
+            same_literals literals other_literals with
       | false -> none
       | true  -> primitive binders references other_binders other_references state_now
-  )
-  | other_kind _ pattern term state_now -> (
-    match shared_only other_kind with
+        )
+      | (other_kind, _) -> (
+          match shared_only other_kind with
       | true  -> given (same_id pattern term) state_now
       | false -> none
+        )
   )
 
 // These are the kinds that TypeScript compares by identity.
@@ -520,10 +518,7 @@ let stepped : ref node_id -> ref node_id -> ref (list node_id) -> ref restorer -
       let from := node_at pattern file;
       match ref from.content with
         | (var_node key) -> variable key term keys memo file state_now
-        | _ -> (
-          let into := node_at term file;
-          compared_nodes (ref from.content) (ref into.content) pattern term state_now
-        )
+        | _ -> compared_nodes (ref from.content) pattern term file state_now
     )
 
 let taken : task -> machine -> ref (list node_id) -> ref restorer -> ref export_file ->

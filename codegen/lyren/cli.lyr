@@ -11,13 +11,13 @@ let env.std.(
 )
 
 // Unused declarations of an imported module still count toward the build limits, so this one stays small.
-let {pub} refused : str -> exit / io :=
+let {pub} refused : str -> exit / io, alloc, fail oom :=
   | message -> (
     let _ := print_error "codegen: ${message}\n";
     failure 1
   )
 
-let {pub} printed : ref string -> exit / io :=
+let {pub} printed : ref string -> exit / io, alloc, fail oom :=
   | output -> match print output with
     | ok _      -> success
     | err cause -> refused (string.view (reason cause))

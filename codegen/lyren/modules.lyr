@@ -83,7 +83,7 @@ let unique : list string -> list string -> list string / alloc, fail oom :=
 let {pub} sorted_unique : list string -> list string / alloc, diverge, fail oom :=
   | names -> unique nil (list.sort js_order names)
 
-let {pub} import_line : str -> ref (list string) -> string :=
+let {pub} import_line : str -> ref (list string) -> string / alloc, fail oom :=
   | held names -> (
     let joined := text.join ", " names;
     "let env.${held}.(\n  ${joined},\n)"
@@ -410,11 +410,11 @@ let {pub} base_module : ref (list spec_module) -> string / alloc, diverge, fail 
     "${joined}\n"
   )
 
-let {pub} accessor_name : record_index -> field_index -> string :=
+let {pub} accessor_name : record_index -> field_index -> string / alloc, fail oom :=
   | (record_index_of held) (field_index_of position) ->
     "representation_field_${held}_${position}"
 
-let field_source : ref field_type -> string :=
+let field_source : ref field_type -> string / alloc, fail oom :=
   | (number_field _)          -> "${"nat"}"
   | (named_field name)        -> "${name_view name}"
   | (table_field (_, value)) -> "nat -> ${name_view value}"

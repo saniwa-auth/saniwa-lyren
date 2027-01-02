@@ -68,7 +68,7 @@ let operand := (
   copy : bool,
 )
 
-let owned_text : ref operand -> string :=
+let owned_text : ref operand -> string / alloc, fail oom :=
   | made -> match ref made.holding with
     | held_owned -> "${made.text}"
     | held_field -> (
@@ -80,7 +80,7 @@ let owned_text : ref operand -> string :=
       | true  -> "*${made.text}"
       | false -> "${made.text}.clone()"
 
-let borrowed_text : ref operand -> string :=
+let borrowed_text : ref operand -> string / alloc, fail oom :=
   | made -> match ref made.holding with
     | held_borrowed -> "${made.text}"
     | _             -> "&${made.text}"
@@ -89,22 +89,22 @@ let arranged : str -> ref (list string) -> str -> str -> str -> string / alloc, 
   | open items close padding indent ->
     layout (step ()) true open items close padding indent
 
-let parameter_at : u32 -> ref {r} scope -> ref {r} named / fail codegen_error :=
+let parameter_at : u32 -> ref {r} scope -> ref {r} named / fail codegen_error, alloc, fail oom :=
   | index held -> match list.at index (ref held.parameters) with
     | some found -> found
     | none       -> fail (codegen_error_of "argument ${index} does not exist")
 
-let variable_text : ref variable_name -> string :=
+let variable_text : ref variable_name -> string / alloc, fail oom :=
   | (variable_name_of held) -> "${held}"
 
-let local_in : u32 -> ref {r} (list local) -> ref {r} local / fail codegen_error :=
+let local_in : u32 -> ref {r} (list local) -> ref {r} local / fail codegen_error, alloc, fail oom :=
   | binding nil -> fail (codegen_error_of "binding ${binding} is not in scope")
   | binding (cons (head, rest)) -> match decide_bool (binding_number (ref head.binding) = binding) with
     | true  -> head
     | false -> local_in binding rest
 
 let field_type : ref expression -> ref context ->
-    value_type / diverge, fail codegen_error :=
+    value_type / diverge, fail codegen_error, alloc, fail oom :=
   | (field_read (_, record, field)) around -> (
     let definition := record_of record (ref around.model);
     match field_of field definition with
@@ -118,7 +118,7 @@ let field_type : ref expression -> ref context ->
   | _ _ -> fail (codegen_error_of "the expression has no declared type")
 
 let type_of : ref expression -> ref context -> ref scope ->
-    value_type / diverge, fail codegen_error :=
+    value_type / diverge, fail codegen_error, alloc, fail oom :=
   | (argument_read index) _ held -> (
     let found := parameter_at (index_of index) held;
     copy_type (ref found.type)
@@ -289,7 +289,7 @@ let shaped_operand : bool -> ref expression -> ref context -> ref scope -> str -
   )
 
 // A time above this is not exact as a JavaScript number.
-let time_source : u64 -> string / fail codegen_error :=
+let time_source : u64 -> string / fail codegen_error, alloc, fail oom :=
   | value -> match value ≤ 9007199254740991 with
     | true  -> "Time(${value})"
     | false -> fail (codegen_error_of "${value} is not a time")
@@ -321,7 +321,7 @@ let record_operand : bool -> ref record_name -> ref (list expression) -> ref con
     (temporary text copy, next, after)
   )
 
-let initialized : str -> ref operand -> string :=
+let initialized : str -> ref operand -> string / alloc, fail oom :=
   | property made -> (
     let text := owned_text made;
     match text.equal (string.view text) property with
@@ -334,7 +334,7 @@ let property_names : list string -> ref (list record_field) -> list string / all
   | made (cons (head, rest)) -> property_names (cons ("${field_view (ref head.name)}", made)) rest
 
 // A value past the last field has no property name, as in rust.ts.
-let next_name : list string -> (string, list string) :=
+let next_name : list string -> (string, list string) / alloc, fail oom :=
   | nil                 -> ("${""}", nil)
   | (cons (head, rest)) -> (head, rest)
 
@@ -385,7 +385,7 @@ let named_apart : ref expression -> bool :=
   | (constructed _) -> false
   | _               -> true
 
-let referred : ref string -> bool -> string :=
+let referred : ref string -> bool -> string / alloc, fail oom :=
   | text true  -> "${text}"
   | text false -> "&${text}"
 

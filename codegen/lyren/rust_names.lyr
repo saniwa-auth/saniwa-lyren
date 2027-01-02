@@ -32,21 +32,21 @@ let {pub} step : () -> str :=
 let {pub} reserved : () -> list string / alloc, fail oom :=
   | () -> text.parts " " "Self abstract as async await become box break const continue crate do dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut override priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield AsMut AsRef AsyncFn AsyncFnMut AsyncFnOnce Box Clone Copy Default DoubleEndedIterator Drop Eq Err ExactSizeIterator Extend Fn FnMut FnOnce From FromIterator Future Into IntoFuture IntoIterator Iterator None Ok Option Ord PartialEq PartialOrd Result Send Sized Some String Sync ToOwned ToString TryFrom TryInto Unpin Vec align_of align_of_val drop size_of size_of_val"
 
-let {pub} identifier_type_name : ref identifier_meaning -> string :=
+let {pub} identifier_type_name : ref identifier_meaning -> string / alloc, fail oom :=
   | authorization_code -> "${"AuthorizationCode"}"
   | client_id          -> "${"ClientId"}"
   | token_id           -> "${"TokenId"}"
 
-let {pub} meaning_type : ref meaning -> string :=
+let {pub} meaning_type : ref meaning -> string / alloc, fail oom :=
   | (identified identifier) -> identifier_type_name identifier
   | time_meaning            -> "${"Time"}"
 
-let {pub} identifier_variable : ref identifier_meaning -> string :=
+let {pub} identifier_variable : ref identifier_meaning -> string / alloc, fail oom :=
   | authorization_code -> "${"code"}"
   | client_id          -> "${"client"}"
   | token_id           -> "${"token"}"
 
-let meaning_variable : ref meaning -> string :=
+let meaning_variable : ref meaning -> string / alloc, fail oom :=
   | (identified identifier) -> identifier_variable identifier
   | time_meaning            -> "${"current_time"}"
 
@@ -63,7 +63,7 @@ let {pub} variant_name : ref sum_name -> ref constructor_name -> string / alloc,
     "${head}::${tail}"
   )
 
-let {pub} read_name : ref record_name -> ref field_name -> string :=
+let {pub} read_name : ref record_name -> ref field_name -> string / alloc, fail oom :=
   | record field -> "${record_view record}_${field_view field}_at"
 
 let {pub} listed_function : ref function_name -> ref (list function_name) -> bool :=
@@ -122,13 +122,13 @@ let {pub} type_source : ref value_type -> ref model ->
     "BTreeMap<${key}, ${value}>"
   )
 
-let {pub} variable_of : ref value_type -> string :=
+let {pub} variable_of : ref value_type -> string / alloc, fail oom :=
   | (sum_type name)            -> "${sum_view name}"
   | (record_type name)         -> "${record_view name}"
   | (number_type held)         -> meaning_variable held
   | (table_type (_, field))    -> "${field_view field}"
 
-let {pub} is_copy : ref value_type -> ref model -> bool / diverge, fail codegen_error :=
+let {pub} is_copy : ref value_type -> ref model -> bool / diverge, fail codegen_error, alloc, fail oom :=
   | (sum_type name) held -> (
     let found := sum_of name held;
     is_enumeration found
