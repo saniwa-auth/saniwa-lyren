@@ -1,0 +1,505 @@
+let env.core.(
+  array.(slice, vec),
+  bool.(bool, decide_bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  num.(u8, u32, u64),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+)
+let env.errors.(codegen_error, codegen_error_of, error_text)
+let env.ids.(
+  binding_id, binding_id_of, constructor_name_of, field_name_of, function_name_of,
+  parameter_index_of, record_name_of, sum_name_of, time_value_of,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant, constant_declared, constructed,
+  constructor, declaration, empty_table, expression, field_read, function_declared,
+  function_definition, matched, number_type, primitive, primitive_declared, program,
+  record_declared, record_definition, record_field, record_made, record_type, successor,
+  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+)
+let env.representation.(
+  authorization_code, client_id, identified, identifier_match, identifier_meaning, meaning,
+  operation, table_update, time_before, time_meaning, token_id,
+)
+let env.program_format.(text_header)
+
+let refused : str -> codegen_error / alloc, fail oom :=
+  | message -> codegen_error_of "${message}"
+
+let taken : mut {r} (vec string) -> string / alloc, fail oom, fail codegen_error, state r :=
+  | input -> match vec.pop input with
+    | some held -> held
+    | none      -> fail (refused "the program is truncated")
+
+let unknown : str -> str -> codegen_error / alloc, fail oom :=
+  | kind found -> (
+    let message := "unknown ${kind} \"${found}\"";
+    refused (string.view message)
+  )
+
+let expected : str -> mut {r} (vec string) -> () /
+    alloc, fail oom, fail codegen_error, state r :=
+  | wanted input -> (
+    let found := taken input;
+    match text.equal wanted (string.view found) with
+      | true  -> ()
+      | false -> (
+        let message := "expected \"${wanted}\" but found \"${found}\"";
+        fail (refused (string.view message))
+      )
+  )
+
+let named_byte : u8 -> bool :=
+  | byte -> byte - 97 < 26 || byte - 65 < 26 || byte - 48 < 10 || decide_bool (byte = 95)
+
+let named_from : u32 -> bytes -> bool :=
+  | at data when at < slice.len data -> (
+    match named_byte data[at] with
+      | true  -> named_from (at + 1) data
+      | false -> false
+  )
+  | _ _ -> true
+
+let name : mut {r} (vec string) -> string / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    let data := str.bytes (string.view found);
+    match 0 < slice.len data && named_from 0 data with
+      | true  -> found
+      | false -> (
+        let message := "\"${found}\" is not a name";
+        fail (refused (string.view message))
+      )
+  )
+
+let digit_values : u32 -> bytes -> u64 -> option u64 :=
+  | at data made when at < slice.len data -> (
+    let byte := data[at];
+    match byte - 48 < 10 with
+      | true  -> digit_values (at + 1) data (made * 10 + u64 (byte - 48))
+      | false -> none
+  )
+  | _ _ made -> some made
+
+// The length check keeps the sum inside 64 bits.
+let decimal : str -> option u64 :=
+  | digits -> (
+    let data := str.bytes digits;
+    let length := slice.len data;
+    match length - 1 < 16 with
+      | false -> none
+      | true  -> match 1 < length && decide_bool (data[0] = 48) with
+        | true  -> none
+        | false -> digit_values 0 data 0
+  )
+
+let number : u64 -> mut {r} (vec string) -> u64 /
+    alloc, fail oom, fail codegen_error, state r :=
+  | most input -> (
+    let found := taken input;
+    match decimal (string.view found) with
+      | some value when value ≤ most -> value
+      | _ -> (
+        let message := "\"${found}\" is not a number up to ${most}";
+        fail (refused (string.view message))
+      )
+  )
+
+let small : mut {r} (vec string) -> u32 / alloc, fail oom, fail codegen_error, state r :=
+  | input -> u32 (number 4294967295 input & 4294967295)
+
+let present : mut {r} (vec string) -> bool / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "some" -> true
+      | "none" -> false
+      | _      -> fail (unknown "option" (string.view found))
+  )
+
+let identifier : mut {r} (vec string) -> identifier_meaning /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "authorization_code" -> authorization_code
+      | "client_id"          -> client_id
+      | "token_id"           -> token_id
+      | _                    -> fail (unknown "identifier" (string.view found))
+  )
+
+let measured : mut {r} (vec string) -> meaning / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "time"               -> time_meaning
+      | "authorization_code" -> identified authorization_code
+      | "client_id"          -> identified client_id
+      | "token_id"           -> identified token_id
+      | _                    -> fail (unknown "meaning" (string.view found))
+  )
+
+let table_kind : mut {r} (vec string) -> value_type /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let record := record_name_of (name input);
+    let field := field_name_of (name input);
+    table_type (record, field)
+  )
+
+let typed : mut {r} (vec string) -> value_type / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "sum"    -> sum_type (sum_name_of (name input))
+      | "record" -> record_type (record_name_of (name input))
+      | "number" -> number_type (measured input)
+      | "table"  -> table_kind input
+      | _        -> fail (unknown "type" (string.view found))
+  )
+
+let optional_typed : mut {r} (vec string) -> option value_type /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> match present input with
+    | true  -> some (typed input)
+    | false -> none
+
+let types : u32 -> list value_type -> mut {r} (vec string) ->
+    list value_type / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let item := typed input;
+    types (left - 1) (cons (item, made)) input
+  )
+
+let expressions : u32 -> list expression -> mut {r} (vec string) ->
+    list expression / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let item := read_expression input;
+    expressions (left - 1) (cons (item, made)) input
+  )
+
+let optional_binding : mut {r} (vec string) -> option binding_id /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> match present input with
+    | true  -> some (binding_id_of (small input))
+    | false -> none
+
+let read_branch : mut {r} (vec string) -> branch /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let taken_by := constructor_name_of (name input);
+    let binding := optional_binding input;
+    let body := read_expression input;
+    branch (constructor := taken_by, binding := binding, body := body,)
+  )
+
+let branches : u32 -> list branch -> mut {r} (vec string) ->
+    list branch / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let item := read_branch input;
+    branches (left - 1) (cons (item, made)) input
+  )
+
+let read_constructed : mut {r} (vec string) -> expression /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let sum := sum_name_of (name input);
+    let made := constructor_name_of (name input);
+    constructed (sum, made)
+  )
+
+let read_applied : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let sum := sum_name_of (name input);
+    let made := constructor_name_of (name input);
+    let argument := read_expression input;
+    applied (sum, made, argument)
+  )
+
+let read_matched : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let target := read_expression input;
+    let sum := sum_name_of (name input);
+    let result := typed input;
+    let taken_by := branches (small input) nil input;
+    matched (target, sum, result, taken_by)
+  )
+
+let read_called : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let callee := function_name_of (name input);
+    let arguments := expressions (small input) nil input;
+    let result := typed input;
+    called (callee, arguments, result)
+  )
+
+let read_record_made : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let made := record_name_of (name input);
+    let fields := expressions (small input) nil input;
+    record_made (made, fields)
+  )
+
+let read_field : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let target := read_expression input;
+    let record := record_name_of (name input);
+    let field := field_name_of (name input);
+    field_read (target, record, field)
+  )
+
+let read_table_read : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let record := record_name_of (name input);
+    let field := field_name_of (name input);
+    let held := read_expression input;
+    let key := read_expression input;
+    table_read (record, field, held, key)
+  )
+
+let read_empty : mut {r} (vec string) -> expression /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let record := record_name_of (name input);
+    let field := field_name_of (name input);
+    empty_table (record, field)
+  )
+
+let read_expression : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "argument"    -> argument_read (parameter_index_of (small input))
+      | "bound"       -> bound_read (binding_id_of (small input))
+      | "constructed" -> read_constructed input
+      | "applied"     -> read_applied input
+      | "matched"     -> read_matched input
+      | "called"      -> read_called input
+      | "record"      -> read_record_made input
+      | "field"       -> read_field input
+      | "read"        -> read_table_read input
+      | "empty"       -> read_empty input
+      | "time"        -> time_literal (time_value_of (number 9007199254740991 input))
+      | "successor"   -> successor (read_expression input)
+      | _             -> fail (unknown "expression" (string.view found))
+  )
+
+let constructors : u32 -> list constructor -> mut {r} (vec string) ->
+    list constructor / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let made_by := constructor_name_of (name input);
+    let argument := optional_typed input;
+    let item := constructor (name := made_by, argument := argument,);
+    constructors (left - 1) (cons (item, made)) input
+  )
+
+let fields : u32 -> list record_field -> mut {r} (vec string) ->
+    list record_field / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let field := field_name_of (name input);
+    let type := typed input;
+    let item := record_field (name := field, type := type,);
+    fields (left - 1) (cons (item, made)) input
+  )
+
+let read_identifier_match : mut {r} (vec string) -> operation /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let meant := identifier input;
+    let same := constructor_name_of (name input);
+    let different := constructor_name_of (name input);
+    identifier_match (meant, same, different)
+  )
+
+let read_time_before : mut {r} (vec string) -> operation /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let before := constructor_name_of (name input);
+    let otherwise := constructor_name_of (name input);
+    time_before (before, otherwise)
+  )
+
+let read_operation : mut {r} (vec string) -> operation /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "identifier_match" -> read_identifier_match input
+      | "time_before"      -> read_time_before input
+      | "table_update"     -> table_update
+      | _                  -> fail (unknown "operation" (string.view found))
+  )
+
+let read_sum : mut {r} (vec string) -> declaration /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let sum := sum_name_of (name input);
+    let listed := constructors (small input) nil input;
+    sum_declared (sum_definition (name := sum, constructors := listed,))
+  )
+
+let read_record : mut {r} (vec string) -> declaration /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let record := record_name_of (name input);
+    let listed := fields (small input) nil input;
+    record_declared (record_definition (name := record, fields := listed,))
+  )
+
+let read_primitive : mut {r} (vec string) -> declaration /
+    alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let function := function_name_of (name input);
+    let operated := read_operation input;
+    let result := optional_typed input;
+    primitive_declared (primitive (name := function, operation := operated, result := result,))
+  )
+
+let read_function : mut {r} (vec string) -> declaration /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let function := function_name_of (name input);
+    let parameters := types (small input) nil input;
+    let result := typed input;
+    let body := read_expression input;
+    let held := function_definition (
+      name := function,
+      parameters := parameters,
+      result := result,
+      body := body,
+    );
+    function_declared held
+  )
+
+let read_constant : mut {r} (vec string) -> declaration /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let function := function_name_of (name input);
+    let type := typed input;
+    let value := read_expression input;
+    constant_declared (constant (name := function, type := type, value := value,))
+  )
+
+let read_declaration : mut {r} (vec string) -> declaration /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let found := taken input;
+    match string.view found with
+      | "type"      -> read_sum input
+      | "record"    -> read_record input
+      | "primitive" -> read_primitive input
+      | "function"  -> read_function input
+      | "constant"  -> read_constant input
+      | _           -> fail (unknown "declaration" (string.view found))
+  )
+
+let declarations : u32 -> list declaration -> mut {r} (vec string) ->
+    list declaration / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let item := read_declaration input;
+    declarations (left - 1) (cons (item, made)) input
+  )
+
+let read_table : mut {r} (vec string) -> table / alloc, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let record := record_name_of (name input);
+    let field := field_name_of (name input);
+    let key := measured input;
+    let value := typed input;
+    let empty := constructor_name_of (name input);
+    table (record := record, field := field, key := key, value := value, empty := empty,)
+  )
+
+let tables : u32 -> list table -> mut {r} (vec string) ->
+    list table / alloc, diverge, fail oom, fail codegen_error, state r :=
+  | 0 made _ -> list.reverse made
+  | left made input -> (
+    let item := read_table input;
+    tables (left - 1) (cons (item, made)) input
+  )
+
+let finished : mut {r} (vec string) -> () / alloc, fail oom, fail codegen_error, state r :=
+  | input -> match vec.len input with
+    | 0 -> ()
+    | _ -> (
+      let _ := taken input;
+      fail (refused "content follows the end line")
+    )
+
+let read_all : mut {r} (vec string) -> program /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    expected (text_header ()) input;
+    let declared := declarations (small input) nil input;
+    let listed := tables (small input) nil input;
+    expected "end" input;
+    finished input;
+    program (declarations := declared, tables := listed,)
+  )
+
+let filled : list string -> mut {r} (vec string) -> () / alloc, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) input -> match vec.push head input with
+    | ok _  -> filled rest input
+    | err _ -> fail (oom ())
+
+let located : u32 -> ref codegen_error -> codegen_error / alloc, fail oom :=
+  | at cause -> (
+    let line := match at with
+      | 0 -> 1
+      | _ -> at;
+    let message := "line ${line}: ${error_text cause}";
+    refused (string.view message)
+  )
+
+// The lines are held last first, so that each pop takes the next one.
+let read_lines : list string -> result program codegen_error / alloc, diverge, fail oom, state :=
+  | reversed -> (
+    let input := mut (vec.empty ());
+    filled reversed input;
+    let total := vec.len input;
+    let outcome := with attempt codegen_error
+      read_all input;
+    match outcome with
+      | ok held   -> ok held
+      | err cause -> err (located (total - vec.len input) (ref cause))
+  )
+
+let unterminated : u32 -> result program codegen_error / alloc, fail oom :=
+  | lines -> (
+    let message := "line ${lines}: the program does not end with a newline";
+    err (refused (string.view message))
+  )
+
+let {pub} read_program : str -> result program codegen_error / alloc, diverge, fail oom, state :=
+  | source -> (
+    let reversed := list.reverse (text.parts "\n" source);
+    match reversed with
+      | nil -> unterminated 1
+      | (cons (last, rest)) -> match str.len (string.view last) with
+        | 0 -> read_lines rest
+        | _ -> unterminated (list.size (ref rest) + 1)
+  )

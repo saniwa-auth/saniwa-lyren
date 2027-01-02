@@ -1,0 +1,11 @@
+diff --git a/standards/uncited.txt b/standards/uncited.txt
+--- a/standards/uncited.txt
++++ b/standards/uncited.txt
+@@ -13,6 +13,7 @@ examples.wrong_verifier_replay_is_invalid_grant: An example of owner_wrong_verif
+ examples.wrong_verifier_replay_keeps_token: An example of owner_wrong_verifier_changes_nothing, which claims use.
+ overwrite.never_overwritten: Shows that the model keeps the record of an issued token. No declared requirement covers this record.
+ pkce.public_client_requires_pkce: Claims state this in two parts: no code is issued to a public client without a code_challenge, and a code with one needs code_verifier.
++properties.at_most_once: No claim uses this theorem.
+ properties.replayed_tokens_are_revoked: The claim of code_reuse_revokes states this with always_good and good_stopped.
+ replies.authenticated_client_is_accepted: Shows when the premise about the client check in the claims holds.
+ replies.public_client_is_accepted: Shows when the premise about the client check in the claims holds.

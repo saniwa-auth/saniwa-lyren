@@ -1,0 +1,46 @@
+let env.core.(
+  array.(vec),
+  bool.(bool),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  option.(none, option, some),
+  result.(err, ok),
+)
+let env.std.(
+  cmp.(ordering, words),
+  list,
+  list.(cons, list, nil),
+  vec,
+)
+let env.ids.(node_id, node_number)
+
+let {pub} followed : a -> list a -> list a / alloc, fail oom :=
+  | item items -> list.reverse (cons (item, list.reverse items))
+
+// env.std.map does not compile for large values, and the generator cannot lend a record that holds a list out of a list.
+let {pub} shelf :=
+  | a -> (
+    | shelf_of (vec a)
+  )
+
+let filled : list a -> mut {r} (vec a) -> () / alloc, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) values -> match vec.push head values with
+    | ok _  -> filled rest values
+    | err _ -> fail (oom ())
+
+let {pub} shelved : list a -> shelf a / alloc, fail oom, state :=
+  | items -> (
+    let values := mut (vec.empty ());
+    filled items values;
+    shelf_of values
+  )
+
+let {pub} picked : (ref a -> bool / e) -> ref {r} (shelf a) -> option (ref {r} a) / diverge, e :=
+  | test (shelf_of values) -> match vec.position test values with
+    | some at -> vec.at at values
+    | none    -> none
+
+let {pub} by_node : ref node_id -> ref node_id -> ordering :=
+  | left right -> words (node_number left) (node_number right)

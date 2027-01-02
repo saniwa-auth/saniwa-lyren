@@ -1,0 +1,61 @@
+let env.core.(
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(some),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+)
+let env.errors.(codegen_error)
+let env.export.(export_file, lam_node)
+let env.ids.(copy_node_id, function_name, node_id, node_number)
+let env.ir.(declaration, expression, value_type)
+let env.model.(copy_type)
+let env.lower_base.(node_at)
+let env.lower_types.(definition)
+let env.lower_calls.(callable, signature)
+let env.lower_parts.(
+  bind, constant_of, copy_scope, following, from_argument, progress,
+  refused_lambdas, same_number, variable, world,
+)
+let env.lower_body.(lower_expression)
+
+let lowered_parameters : ref (list value_type) -> u32 -> ref node_id -> ref function_name ->
+    ref (list variable) -> ref world -> ref export_file ->
+    (list variable, node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ value _ scope _ _ -> (copy_scope scope nil, copy_node_id value)
+  | (cons (type, rest)) index value name scope held file -> (
+    let found := node_at value file;
+    match ref found.content with
+      | (lam_node (key, domain, body)) -> (
+        let inner := bind found key domain type scope (from_argument (same_number index)) held file;
+        lowered_parameters rest (following index) body name (ref inner) held file
+      )
+      | _ -> fail (refused_lambdas found name)
+  )
+
+let {pub} lower_body : ref callable -> ref signature -> ref world -> ref export_file ->
+    progress -> (expression, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target signed held file made -> (
+    let empty := nil;
+    let (scope, value) := lowered_parameters
+      (ref signed.parameters) 0 (ref target.value) (ref target.name) (ref empty) held file;
+    let expected := some (copy_type (ref signed.result));
+    let (body, _, next) := lower_expression
+      (ref value) (ref expected) (ref scope) (node_number (ref target.id)) held file made;
+    (body, next)
+  )
+
+let {pub} lower_constant : ref definition -> value_type -> ref world -> ref export_file ->
+    progress -> (declaration, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target type held file made -> (
+    let empty := nil;
+    let expected := some (copy_type (ref type));
+    let (value, _, next) := lower_expression
+      (ref target.value) (ref expected) (ref empty) (node_number (ref target.id)) held file made;
+    let declared := constant_of (ref target.name) type value;
+    (declared, next)
+  )

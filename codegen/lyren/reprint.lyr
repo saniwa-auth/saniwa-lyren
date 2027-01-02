@@ -1,0 +1,148 @@
+let env.core.(
+  array.(vec),
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+)
+let env.export.(declared_by, end_line, entry, export_file, export_of, motive, node, shape_of)
+let env.export.(letter)
+let env.export.(
+  add_node, app_node, ctor_node, def_node, elim_sum_node, key_node, lam_node, lconst_node,
+  mul_node, nat_node, num_nat_node, opaque_node, pair_node, pi_node, primitive_node, proj_node,
+  sigma_node, sum_node, sumgroup_node, univ_node, var_node,
+)
+let env.ids.(
+  declaration_count, declaration_count_of, flags_value, name_view, natural, natural_value,
+  node_count, node_count_of, node_id, node_number, parameters_value, side_value, tag_view,
+)
+
+let number : ref node_id -> string / alloc, fail oom :=
+  | id -> "${node_number id}"
+
+let numeral : ref natural -> string / alloc, fail oom :=
+  | value -> "${natural_value value}"
+
+let gathered : list string -> ref node_id -> list string / alloc, fail oom :=
+  | made id -> cons (number id, made)
+
+let spaced : list string -> string / alloc, fail oom :=
+  | words -> text.join " " (ref words)
+
+let numbers : ref (list node_id) -> string / alloc, fail oom :=
+  | ids -> (
+    let words := list.reverse (list.look gathered nil ids);
+    let length := list.size ids;
+    spaced (cons ("${length}", words))
+  )
+
+let motive_words : list string -> ref motive -> list string / alloc, fail oom :=
+  | made held -> cons (number (ref held.motive), cons (number (ref held.sum), made))
+
+let motive_numbers : ref (list motive) -> string / alloc, fail oom :=
+  | motives -> (
+    let words := list.reverse (list.look motive_words nil motives);
+    let length := list.size motives;
+    spaced (cons ("${length}", words))
+  )
+
+let absent : ref (option node_id) -> string / alloc, fail oom :=
+  | none      -> "0"
+  | (some id) -> number id
+
+let operand_words :
+  u32 -> u32 -> str -> ref (list natural) -> ref (list node_id) ->
+    ref (list (option node_id)) -> u32 -> u32 -> u32 -> list string ->
+    list string / alloc, fail oom :=
+  | 0 _ _ _ _ _ _ _ _ made -> list.reverse made
+  | left at parts literals binders references l k r made when at < str.len parts -> (
+    match letter at parts with
+      | "l" -> (
+        let word := match list.at l literals with
+          | none       -> ""
+          | some value -> numeral value;
+        operand_words (left - 1) (at + 1) parts literals binders references (l + 1) k r (
+          cons (word, made)
+        )
+      )
+      | "k" -> (
+        let word := match list.at k binders with
+          | none     -> ""
+          | some id  -> number id;
+        operand_words (left - 1) (at + 1) parts literals binders references l (k + 1) r (
+          cons (word, made)
+        )
+      )
+      | _ -> (
+        let word := match list.at r references with
+          | none       -> ""
+          | some found -> absent found;
+        operand_words (left - 1) (at + 1) parts literals binders references l k (r + 1) (
+          cons (word, made)
+        )
+      )
+  )
+  | _ _ _ _ _ _ _ _ _ made -> list.reverse made
+
+let node_line : ref node -> string / alloc, fail oom :=
+  | (lconst_node value) -> "lconst ${natural_value value}"
+  | (univ_node level) -> "univ ${number level}"
+  | (sum_node (params, type, name)) ->
+    "sum ${parameters_value params} ${number type} ${name_view name}"
+  | (ctor_node (sum, type, name)) -> "ctor ${number sum} ${number type} ${name_view name}"
+  | (sumgroup_node (sums, constructors)) ->
+    "sumgroup ${numbers sums} ${numbers constructors}"
+  | (key_node flags) -> "key ${flags_value flags}"
+  | (pi_node (key, domain, codomain)) -> "pi ${number key} ${number domain} ${number codomain}"
+  | (sigma_node (key, domain, codomain)) ->
+    "sigma ${number key} ${number domain} ${number codomain}"
+  | (lam_node (key, domain, body)) -> "lam ${number key} ${number domain} ${number body}"
+  | (var_node key) -> "var ${number key}"
+  | (app_node (function, argument)) -> "app ${number function} ${number argument}"
+  | (pair_node (first, second, type)) ->
+    "pair ${number first} ${number second} ${number type}"
+  | (proj_node (target, side)) -> "proj ${number target} ${side_value side}"
+  | nat_node -> "nat"
+  | (num_nat_node value) -> "num_nat ${natural_value value}"
+  | (add_node (left, right)) -> "add ${number left} ${number right}"
+  | (mul_node (left, right)) -> "mul ${number left} ${number right}"
+  | (elim_sum_node (target, motives, methods)) ->
+    "elim_sum ${number target} ${motive_numbers motives} ${numbers methods}"
+  | (def_node (type, value, name)) -> "def ${number type} ${number value} ${name_view name}"
+  | (opaque_node (type, value, name)) ->
+    "opaque ${number type} ${number value} ${name_view name}"
+  | (primitive_node (tag, literals, binders, references)) -> (
+    match shape_of (tag_view tag) with
+      | none       -> "${tag_view tag}"
+      | some parts -> (
+        let words := operand_words (str.len parts) 0 parts literals binders references 0 0 0 (
+          cons ("${tag_view tag}", nil)
+        );
+        spaced words
+      )
+  )
+
+let written : (list string, node_count, declaration_count) -> ref entry ->
+    (list string, node_count, declaration_count) / alloc, fail oom :=
+  | (lines, (node_count_of nodes), declarations) held -> (
+    let line := node_line (ref held.content);
+    (cons (line, lines), node_count_of (nodes + 1), declared_by declarations (ref held.content))
+  )
+
+let {pub} reprinted : ref export_file -> string / alloc, diverge, fail oom :=
+  | (export_of entries) -> (
+    let (lines, nodes, declarations) :=
+      vec.look written (nil, node_count_of 0, declaration_count_of 0) entries;
+    let last := end_line (ref nodes) (ref declarations);
+    let closed := list.reverse (cons ("", cons (last, lines)));
+    let body := text.join "\n" (ref closed);
+    "lyren export 1\n${body}"
+  )

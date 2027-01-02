@@ -1,0 +1,66 @@
+let env.core.(
+  effect.(attempt, diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  list,
+  list.(cons, list, nil),
+  host.(reason),
+)
+let env.errors.(codegen_error, error_text)
+let env.ids.(module_name)
+let env.modules.(scanned_spec, spec_files, spec_module, spec_name)
+let env.cli.(source_of)
+
+let named : str -> result module_name codegen_error / alloc, fail oom :=
+  | file -> (
+    let outcome := with attempt codegen_error
+      spec_name file;
+    outcome
+  )
+
+let scanned : module_name -> str -> result spec_module codegen_error / alloc, diverge, fail oom :=
+  | name source -> (
+    let outcome := with attempt codegen_error
+      scanned_spec name source;
+    outcome
+  )
+
+let scanned_file : str -> str -> result spec_module string / alloc, diverge, fail oom, fs.read :=
+  | directory file -> match named file with
+    | err cause -> err "${error_text (ref cause)}"
+    | ok name -> (
+      let path := "${directory}/${file}";
+      match source_of (string.view path) with
+        | err message -> err message
+        | ok source -> match scanned name (string.view source) with
+          | err cause -> err "${error_text (ref cause)}"
+          | ok held   -> ok held
+    )
+
+let modules_of : str -> list spec_module -> ref (list string) ->
+    result (list spec_module) string / alloc, diverge, fail oom, fs.read :=
+  | _ made nil -> ok (list.reverse made)
+  | directory made (cons (file, rest)) -> match scanned_file directory (string.view file) with
+    | err message -> err message
+    | ok held     -> modules_of directory (cons (held, made)) rest
+
+let entry_added : list string -> fs.file_type -> str -> list string / alloc, fail oom :=
+  | made _ name -> cons ("${name}", made)
+
+// The modules of a directory, as scanSpec of codegen/modules.ts reads them.
+let {pub} spec_of : str -> result (list spec_module) string / alloc, diverge, fail oom, fs.read :=
+  | directory -> (
+    let path := "${directory}";
+    match fs.read_dir (ref path) with
+      | err cause -> err "cannot list ${directory}: ${reason cause}"
+      | ok found -> (
+        let entries := fs.entries entry_added nil (ref found);
+        let files := spec_files entries;
+        modules_of directory nil (ref files)
+      )
+  )

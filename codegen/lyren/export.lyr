@@ -1,0 +1,518 @@
+let env.core.(
+  array.(slice, vec),
+  bool.(bool, decide_bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  num.(u8, u32, u64),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+)
+let env.ids.(
+  binder_flags, binder_flags_of, declaration_count, declaration_count_of, declaration_name,
+  declaration_name_of, declarations_value, line_number, line_number_of, line_of, line_text,
+  line_text_of, natural, natural_of, natural_value, node_count, node_count_of, node_id,
+  node_id_of, node_number, nodes_value, parameter_count, parameter_count_of, primitive_tag,
+  primitive_tag_of, projection_side, projection_side_of, side_value, text_view,
+)
+
+let {pub} motive := (
+  sum : node_id,
+  motive : node_id,
+)
+
+let {pub} node := (
+  | lconst_node    natural
+  | univ_node      node_id
+  | sum_node       (parameter_count, node_id, declaration_name)
+  | ctor_node      (node_id, node_id, declaration_name)
+  | sumgroup_node  (list node_id, list node_id)
+  | key_node       binder_flags
+  | pi_node        (node_id, node_id, node_id)
+  | sigma_node     (node_id, node_id, node_id)
+  | lam_node       (node_id, node_id, node_id)
+  | var_node       node_id
+  | app_node       (node_id, node_id)
+  | pair_node      (node_id, node_id, node_id)
+  | proj_node      (node_id, projection_side)
+  | nat_node
+  | num_nat_node   natural
+  | add_node       (node_id, node_id)
+  | mul_node       (node_id, node_id)
+  | elim_sum_node  (node_id, list motive, list node_id)
+  | def_node       (node_id, node_id, declaration_name)
+  | opaque_node    (node_id, node_id, declaration_name)
+  | primitive_node (primitive_tag, list natural, list node_id, list (option node_id))
+)
+
+let {pub} entry := (
+  id : node_id,
+  line : line_number,
+  source : line_text,
+  content : node,
+)
+
+// The entry of node n stands at n - 1, since map.get on a map of entries compiles with neither backend.
+let {pub} export_file := (
+  | export_of (vec entry)
+)
+
+let {pub} defect := (
+  | wrong_arguments
+  | not_decimal      string
+  | not_earlier      natural
+  | unsupported_key
+  | bad_projection   projection_side
+  | unsupported_node string
+  | end_mismatch     (node_count, declaration_count)
+  | extra_content
+)
+
+let {pub} parse_error := (
+  | bad_header  string
+  | missing_end line_number
+  | bad_line    (line_number, line_text, defect)
+)
+
+let header : () -> str :=
+  | () -> "lyren export 1"
+
+let {pub} end_line : ref node_count -> ref declaration_count -> string / alloc, fail oom :=
+  | nodes declarations -> "end ${nodes_value nodes} ${declarations_value declarations}"
+
+let {pub} located : ref line_number -> str -> str -> string / alloc, fail oom :=
+  | line source message -> "line ${line_of line}: ${message} in \"${source}\""
+
+let explained : ref defect -> string / alloc, fail oom :=
+  | wrong_arguments         -> "wrong number of arguments"
+  | (not_decimal digits)    -> "\"${digits}\" is not a decimal integer"
+  | (not_earlier value)     -> "reference ${natural_value value} is not an earlier node"
+  | unsupported_key         -> "unsupported binder key"
+  | (bad_projection side)   -> "projection ${side_value side} is not 0 or 1"
+  | (unsupported_node kind) -> "unsupported node \"${kind}\""
+  | (end_mismatch (nodes, declarations)) -> (
+    let expected := end_line nodes declarations;
+    "expected \"${expected}\""
+  )
+  | extra_content           -> "expected exactly one newline after the end line"
+
+let {pub} parse_message : ref parse_error -> string / alloc, fail oom :=
+  | (bad_header found) -> "line 1: expected header \"${header ()}\" but found \"${found}\""
+  | (missing_end line) -> "line ${line_of line}: truncated export, missing end line"
+  | (bad_line (line, source, cause)) -> (
+    let message := explained cause;
+    located line (text_view source) (string.view message)
+  )
+
+let token : list string -> (string, list string) / fail defect :=
+  | (cons (value, rest)) -> (
+    match str.len (string.view value) with
+      | 0 -> fail wrong_arguments
+      | _ -> (value, rest)
+  )
+  | nil -> fail wrong_arguments
+
+let zero : u8 := 48
+
+let digit_values : u32 -> bytes -> u64 -> option u64 :=
+  | at data made when at < slice.len data -> (
+    let byte := data[at];
+    match byte - zero < 10 with
+      | true  -> digit_values (at + 1) data (made * 10 + u64 (byte - zero))
+      | false -> none
+  )
+  | _ _ made -> some made
+
+// The bound is Number.MAX_SAFE_INTEGER, and the length check keeps the sum inside 64 bits.
+let decimal : str -> option u64 :=
+  | digits -> (
+    let data := str.bytes digits;
+    let length := slice.len data;
+    match length - 1 < 16 with
+      | false -> none
+      | true  -> match 1 < length && decide_bool (data[0] = zero) with
+        | true  -> none
+        | false -> match digit_values 0 data 0 with
+          | some value when value ≤ 9007199254740991 -> some value
+          | _                                        -> none
+  )
+
+let integer : list string -> (natural, list string) / fail defect :=
+  | tokens -> (
+    let (digits, rest) := token tokens;
+    match decimal (string.view digits) with
+      | some value -> (natural_of value, rest)
+      | none       -> fail (not_decimal digits)
+  )
+
+let optional : node_id -> list string -> (option node_id, list string) / fail defect :=
+  | id tokens -> (
+    let (number, rest) := integer tokens;
+    let value := natural_value (ref number);
+    match value < u64 (node_number (ref id)) with
+      | false -> fail (not_earlier number)
+      | true  -> match value < 1 with
+        | true  -> (none, rest)
+        | false -> (some (node_id_of (u32 (value & 4294967295))), rest)
+  )
+
+let reference : node_id -> list string -> (node_id, list string) / fail defect :=
+  | id tokens -> (
+    let (number, rest) := integer tokens;
+    let value := natural_value (ref number);
+    match 0 < value && value < u64 (node_number (ref id)) with
+      | false -> fail (not_earlier number)
+      | true  -> (node_id_of (u32 (value & 4294967295)), rest)
+  )
+
+let repeated :
+  (list string -> (a, list string) / e) -> u64 -> list a -> list string ->
+    (list a, list string) / e, alloc, fail oom :=
+  | _ 0 made tokens -> (list.reverse made, tokens)
+  | read count made tokens -> (
+    let (item, rest) := read tokens;
+    repeated read (count - 1) (cons (item, made)) rest
+  )
+
+let counted :
+  (list string -> (a, list string) / e) -> list string ->
+    (list a, list string) / e, alloc, fail oom, fail defect :=
+  | read tokens -> (
+    let (number, rest) := integer tokens;
+    let length := natural_value (ref number);
+    match u64 (list.size (ref rest)) < length with
+      | true  -> fail wrong_arguments
+      | false -> repeated read length nil rest
+  )
+
+let motive_pair : node_id -> list string -> (motive, list string) / fail defect :=
+  | id tokens -> (
+    let (sum, after) := reference id tokens;
+    let (made, rest) := reference id after;
+    (motive (sum := sum, motive := made), rest)
+  )
+
+let {pub} shape_of : str -> option str :=
+  | "level"      -> some ""
+  | "u32"        -> some ""
+  | "bool"       -> some ""
+  | "true"       -> some ""
+  | "false"      -> some ""
+  | "usage"      -> some ""
+  | "num_u32"    -> some "l"
+  | "lvar"       -> some "kl"
+  | "lmax"       -> some "rr"
+  | "schema"     -> some "kr"
+  | "elim_bool"  -> some "rrrr"
+  | "elim_nat"   -> some "rrrr"
+  | "le"         -> some "rr"
+  | "bound"      -> some "ro"
+  | "joint"      -> some "rr"
+  | "scaled"     -> some "rr"
+  | "refuted"    -> some "rr"
+  | "refl"       -> some "r"
+  | "path"       -> some "rrr"
+  | "elim_path"  -> some "rrr"
+  | "atom"       -> some "klo"
+  | "face"       -> some "oo"
+  | "pline"      -> some "kor"
+  | "papp"       -> some "rrro"
+  | "transp"     -> some "ror"
+  | "side"       -> some "oro"
+  | "tube"       -> some "ko"
+  | "comp"       -> some "rrr"
+  | "glue"       -> some "ro"
+  | "equiv_line" -> some "ro"
+  | "equiv"      -> some "rrrrrr"
+  | "glue_elem"  -> some "rro"
+  | "unglue"     -> some "rro"
+  | _            -> none
+
+let {pub} letter : u32 -> str -> str :=
+  | at parts -> match str.slice at (at + 1) parts with
+    | ok piece -> piece
+    | err _    -> ""
+
+let operands :
+  u32 -> u32 -> node_id -> str -> list natural -> list node_id -> list (option node_id) ->
+    list string ->
+    (list natural, list node_id, list (option node_id), list string) /
+      alloc, fail oom, fail defect :=
+  | 0 _ _ _ literals binders references tokens ->
+    (list.reverse literals, list.reverse binders, list.reverse references, tokens)
+  | left at id parts literals binders references tokens when at < str.len parts -> (
+    match letter at parts with
+      | "l" -> (
+        let (value, rest) := integer tokens;
+        operands (left - 1) (at + 1) id parts (cons (value, literals)) binders references rest
+      )
+      | "k" -> (
+        let (key, rest) := reference id tokens;
+        operands (left - 1) (at + 1) id parts literals (cons (key, binders)) references rest
+      )
+      | "o" -> (
+        let (found, rest) := optional id tokens;
+        operands (left - 1) (at + 1) id parts literals binders (cons (found, references)) rest
+      )
+      | _ -> (
+        let (found, rest) := reference id tokens;
+        operands (left - 1) (at + 1) id parts literals binders (cons (some found, references)) rest
+      )
+  )
+  | _ _ _ _ literals binders references tokens ->
+    (list.reverse literals, list.reverse binders, list.reverse references, tokens)
+
+let primitive : node_id -> string -> list string -> (node, list string) / alloc, fail oom, fail defect :=
+  | id kind tokens -> match shape_of (string.view kind) with
+    | none -> fail (unsupported_node kind)
+    | some parts -> (
+      let (literals, binders, references, rest) :=
+        operands (str.len parts) 0 id parts nil nil nil tokens;
+      (primitive_node (primitive_tag_of kind, literals, binders, references), rest)
+    )
+
+let binder : node_id -> list string -> (node_id, node_id, node_id, list string) / fail defect :=
+  | id tokens -> (
+    let (key, second) := reference id tokens;
+    let (domain, third) := reference id second;
+    let (inner, rest) := reference id third;
+    (key, domain, inner, rest)
+  )
+
+let two : node_id -> list string -> (node_id, node_id, list string) / fail defect :=
+  | id tokens -> (
+    let (left, second) := reference id tokens;
+    let (right, rest) := reference id second;
+    (left, right, rest)
+  )
+
+let named : node_id -> list string -> (node_id, node_id, declaration_name, list string) / fail defect :=
+  | id tokens -> (
+    let (first, second, third) := two id tokens;
+    let (name, rest) := token third;
+    (first, second, declaration_name_of name, rest)
+  )
+
+let parsed :
+  node_id -> string -> list string -> (node, list string) / alloc, fail oom, fail defect :=
+  | id kind tokens -> match string.view kind with
+    | "lconst" -> (
+      let (value, rest) := integer tokens;
+      (lconst_node value, rest)
+    )
+    | "univ" -> (
+      let (level, rest) := reference id tokens;
+      (univ_node level, rest)
+    )
+    | "sum" -> (
+      let (params, second) := integer tokens;
+      let (type, third) := reference id second;
+      let (name, rest) := token third;
+      let count := parameter_count_of (natural_value (ref params));
+      (sum_node (count, type, declaration_name_of name), rest)
+    )
+    | "ctor" -> (
+      let (sum, type, name, rest) := named id tokens;
+      (ctor_node (sum, type, name), rest)
+    )
+    | "sumgroup" -> (
+      let (sums, second) := counted (reference id) tokens;
+      let (constructors, rest) := counted (reference id) second;
+      (sumgroup_node (sums, constructors), rest)
+    )
+    | "key" -> (
+      let (flags, rest) := integer tokens;
+      match natural_value (ref flags) ≤ 3 && list.size (ref rest) < 1 with
+        | true  -> (key_node (binder_flags_of (natural_value (ref flags))), rest)
+        | false -> fail unsupported_key
+    )
+    | "pi" -> (
+      let (key, domain, codomain, rest) := binder id tokens;
+      (pi_node (key, domain, codomain), rest)
+    )
+    | "sigma" -> (
+      let (key, domain, codomain, rest) := binder id tokens;
+      (sigma_node (key, domain, codomain), rest)
+    )
+    | "lam" -> (
+      let (key, domain, body, rest) := binder id tokens;
+      (lam_node (key, domain, body), rest)
+    )
+    | "var" -> (
+      let (key, rest) := reference id tokens;
+      (var_node key, rest)
+    )
+    | "app" -> (
+      let (function, argument, rest) := two id tokens;
+      (app_node (function, argument), rest)
+    )
+    | "pair" -> (
+      let (first, second, type, rest) := binder id tokens;
+      (pair_node (first, second, type), rest)
+    )
+    | "proj" -> (
+      let (target, second) := reference id tokens;
+      let (side, rest) := integer second;
+      let picked := projection_side_of (natural_value (ref side));
+      match side_value (ref picked) ≤ 1 with
+        | true  -> (proj_node (target, picked), rest)
+        | false -> fail (bad_projection picked)
+    )
+    | "nat" -> (nat_node, tokens)
+    | "num_nat" -> (
+      let (value, rest) := integer tokens;
+      (num_nat_node value, rest)
+    )
+    | "add" -> (
+      let (left, right, rest) := two id tokens;
+      (add_node (left, right), rest)
+    )
+    | "mul" -> (
+      let (left, right, rest) := two id tokens;
+      (mul_node (left, right), rest)
+    )
+    | "elim_sum" -> (
+      let (target, second) := reference id tokens;
+      let (motives, third) := counted (motive_pair id) second;
+      let (methods, rest) := counted (reference id) third;
+      (elim_sum_node (target, motives, methods), rest)
+    )
+    | "def" -> (
+      let (type, value, name, rest) := named id tokens;
+      (def_node (type, value, name), rest)
+    )
+    | "opaque" -> (
+      let (type, value, name, rest) := named id tokens;
+      (opaque_node (type, value, name), rest)
+    )
+    | _ -> primitive id kind tokens
+
+let parse_node : node_id -> str -> node / alloc, fail oom, fail defect :=
+  | id source -> match text.parts " " source with
+    | nil -> fail (unsupported_node "")
+    | (cons (kind, tokens)) -> (
+      let (made, rest) := parsed id kind tokens;
+      match list.size (ref rest) < 1 with
+        | true  -> made
+        | false -> fail wrong_arguments
+    )
+
+let {pub} kind_of : ref node -> str :=
+  | (lconst_node _)    -> "lconst"
+  | (univ_node _)      -> "univ"
+  | (sum_node _)       -> "sum"
+  | (ctor_node _)      -> "ctor"
+  | (sumgroup_node _)  -> "sumgroup"
+  | (key_node _)       -> "key"
+  | (pi_node _)        -> "pi"
+  | (sigma_node _)     -> "sigma"
+  | (lam_node _)       -> "lam"
+  | (var_node _)       -> "var"
+  | (app_node _)       -> "app"
+  | (pair_node _)      -> "pair"
+  | (proj_node _)      -> "proj"
+  | nat_node           -> "nat"
+  | (num_nat_node _)   -> "num_nat"
+  | (add_node _)       -> "add"
+  | (mul_node _)       -> "mul"
+  | (elim_sum_node _)  -> "elim_sum"
+  | (def_node _)       -> "def"
+  | (opaque_node _)    -> "opaque"
+  | (primitive_node _) -> "primitive"
+
+let {pub} entry_at : ref node_id -> ref {r} export_file -> option (ref {r} entry) :=
+  | id (export_of entries) -> vec.at (node_number id - 1) entries
+
+let {pub} fold_entries : (b -> ref entry -> b / e) -> b -> ref export_file -> b / diverge, e :=
+  | step start (export_of entries) -> vec.look step start entries
+
+let {pub} declared_by : declaration_count -> ref node -> declaration_count :=
+  | (declaration_count_of count) (def_node _)      -> declaration_count_of (count + 1)
+  | (declaration_count_of count) (opaque_node _)   -> declaration_count_of (count + 1)
+  | (declaration_count_of count) (sumgroup_node _) -> declaration_count_of (count + 1)
+  | count _                                        -> count
+
+let ending : str -> bool :=
+  | source -> text.equal "end" source || text.starts "end " source
+
+let finished : node_count -> declaration_count -> str -> list string ->
+    () / alloc, fail oom, fail defect :=
+  | nodes declarations source rest -> (
+    let expected := end_line (ref nodes) (ref declarations);
+    match text.equal (string.view expected) source with
+      | false -> fail (end_mismatch (nodes, declarations))
+      | true  -> match rest with
+        | (cons (last, nil)) -> (
+          match str.len (string.view last) with
+            | 0 -> ()
+            | _ -> fail extra_content
+        )
+        | _ -> fail extra_content
+  )
+
+let filled : list entry -> mut {r} (vec entry) -> () / alloc, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) entries -> match vec.push head entries with
+    | ok _  -> filled rest entries
+    | err _ -> fail (oom ())
+
+let walk :
+  line_number -> node_count -> declaration_count -> list entry -> list string ->
+    export_file / alloc, fail oom, fail parse_error, state :=
+  | (line_number_of line) _ _ _ nil -> fail (missing_end (line_number_of (line - 1)))
+  | (line_number_of line) (node_count_of nodes) declarations made (cons (source, rest)) -> (
+    let view := string.view source;
+    match ending view with
+      | true -> (
+        let outcome := with attempt defect
+          finished (node_count_of nodes) declarations view rest;
+        match outcome with
+          | ok _      -> (
+            let entries := mut (vec.empty ());
+            filled (list.reverse made) entries;
+            export_of entries
+          )
+          | err cause -> fail (bad_line (line_number_of line, line_text_of source, cause))
+      )
+      | false -> match str.len view < 1 && list.size (ref rest) < 1 with
+        | true  -> fail (missing_end (line_number_of line))
+        | false -> (
+          let outcome := with attempt defect
+            parse_node (node_id_of (nodes + 1)) view;
+          match outcome with
+            | err cause   -> fail (bad_line (line_number_of line, line_text_of source, cause))
+            | ok content -> (
+              let declared := declared_by declarations (ref content);
+              let added := entry (
+                id := node_id_of (nodes + 1),
+                line := line_number_of line,
+                source := line_text_of source,
+                content := content,
+              );
+              walk (line_number_of (line + 1)) (node_count_of (nodes + 1)) declared (
+                cons (added, made)
+              ) rest
+            )
+        )
+  )
+
+let read_lines : str -> export_file / alloc, fail oom, fail parse_error, state :=
+  | source -> match text.parts "\n" source with
+    | nil -> fail (bad_header "")
+    | (cons (first, rest)) -> match text.equal (header ()) (string.view first) with
+      | true  -> walk (line_number_of 2) (node_count_of 0) (declaration_count_of 0) nil rest
+      | false -> fail (bad_header first)
+
+let {pub} parse_export : str -> result export_file parse_error / alloc, fail oom, state :=
+  | source -> (
+    let outcome := with attempt parse_error
+      read_lines source;
+    outcome
+  )
