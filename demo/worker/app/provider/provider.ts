@@ -4,6 +4,7 @@ import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import type { Issue } from "./domain/login-rule.ts";
 import { authorizationFlow, consentFlow, signInFlow, signInGate } from "./login-flow.ts";
+import { logoutAnswerFlow, logoutFlow } from "./logout-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -60,6 +61,8 @@ type Decision = {
     | { readonly authorize: unknown }
     | { readonly consent: unknown }
     | { readonly sign_in: unknown }
+    | { readonly logout: unknown }
+    | { readonly logout_answer: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
@@ -205,6 +208,15 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("sign_in" in made.result) {
         return answerRuled(signInFlow(host.sql, made.result.sign_in, [digests, fresh], now));
       }
+      if ("logout" in made.result) {
+        const provider = { signed: hintSigned, kid: host.setup.kid, issuer: host.issuer };
+        const ruled = logoutFlow(host.sql, made.result.logout, [digests, fresh], provider, now);
+        return answerRuled({ ...ruled, issue: null });
+      }
+      if ("logout_answer" in made.result) {
+        const ruled = logoutAnswerFlow(host.sql, made.result.logout_answer, [digests], now);
+        return answerRuled({ ...ruled, issue: null });
+      }
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return Answered.of(made.result);
     });
@@ -235,6 +247,8 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   if ("authorize" in decision) throw new Error("the authorization was asked for twice");
   if ("consent" in decision) throw new Error("the consent was asked for twice");
   if ("sign_in" in decision) throw new Error("the sign-in was asked for twice");
+  if ("logout" in decision) throw new Error("the logout was asked for twice");
+  if ("logout_answer" in decision) throw new Error("the answer to the logout was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

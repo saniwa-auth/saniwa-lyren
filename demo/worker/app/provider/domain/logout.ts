@@ -5,7 +5,9 @@ import {
   clientOf,
   ClientState,
   durationOf,
+  logoutOf,
   RedirectUri,
+  SecretDigest,
   Seconds,
   sessionOf,
   timeAfter,
@@ -13,8 +15,8 @@ import {
   userOf,
   type Issuer,
   type KeyId,
-  type SecretDigest,
 } from "./brand.ts";
+import { proofOf } from "./login-rule.ts";
 import { demoClient } from "./registration.ts";
 import {
   initial,
@@ -37,9 +39,11 @@ import {
   type LogoutVerdict,
   type ReturnUri,
   type SessionId,
+  type SessionProof,
   type Time,
   type UserId,
 } from "./rules.ts";
+import { PresentedCookie } from "./session-cookie.ts";
 import { Session, type RowWrite } from "./session.ts";
 
 const lasting = (lifetime: Seconds): Duration => {
@@ -49,6 +53,11 @@ const lasting = (lifetime: Seconds): Duration => {
 };
 
 export const confirmationLifetime: Duration = lasting(Seconds(600));
+
+export const places = {
+  request: { digest: { session: 0, presented: 1 }, fresh: { logout: 0, browser: 1 } },
+  answer: { digest: { logout: 0, browser: 1, session: 2, presented: 3 } },
+} as const;
 
 export type Back = Readonly<{ redirectUri: RedirectUri; state: ClientState | null }>;
 
@@ -68,7 +77,30 @@ export type LogoutWrite = Readonly<{ table: "logout"; key: LogoutId; value: Logo
 
 export type Wanted = Readonly<{ asked: AskedClient; uri: ReturnUri; back: Back | null }>;
 
-export type Current = Readonly<{ id: SessionId; session: Session | null; presented: SecretDigest | null }>;
+export type Current = Readonly<{ id: SessionId; session: Session | null; proof: SessionProof }>;
+
+export type LogoutFacts = Readonly<{
+  hint: LogoutHint;
+  wanted: Wanted;
+  language: Language;
+  cookie: PresentedCookie | null;
+}>;
+
+export type AnswerFacts = Readonly<{ decision: LogoutDecision; shown: SessionId; cookie: PresentedCookie | null }>;
+
+export type RequestKeys = Readonly<{
+  session: SessionId;
+  presented: SecretDigest;
+  logout: LogoutId;
+  browser: BrowserId;
+}>;
+
+export type AnswerKeys = Readonly<{
+  logout: LogoutId;
+  browser: BrowserId;
+  session: SessionId;
+  presented: SecretDigest;
+}>;
 
 export type Requested = Readonly<{
   now: Time;
@@ -95,12 +127,23 @@ export type Answered = Readonly<{
 type Screen = Readonly<{ language: Language; writes: readonly (LogoutWrite | RowWrite)[] }>;
 
 export type LogoutOutcome =
-  | Readonly<{ kind: "refused" }>
+  | Readonly<{ kind: "refused"; language: Language | null }>
   | (Screen & Readonly<{ kind: "confirmation"; shown: SessionId; user: UserId | null }>)
   | (Screen & Readonly<{ kind: "completed"; back: Back | null; session: "session_closed" | "session_untouched" }>)
   | (Screen & Readonly<{ kind: "canceled" }>);
 
 export type LogoutFailure = "logout_number_in_use" | "expiry_out_of_range";
+
+type RuledLogout = Readonly<{
+  reply: LogoutOutcome["kind"];
+  language: Language | null;
+  back: Readonly<{ redirect_uri: RedirectUri; state: ClientState | null }> | null;
+  session: "session_closed" | "session_untouched";
+  shown: SessionId | null;
+  user: UserId | null;
+}>;
+
+export type Ruled = Readonly<{ ruled: RuledLogout; writes: readonly (LogoutWrite | RowWrite)[] }>;
 
 type Stored = Readonly<Record<keyof LogoutRow, unknown>>;
 type Claimed = Readonly<Record<"alg" | "kid" | "iss" | "sub" | "aud", unknown>>;
@@ -108,7 +151,7 @@ type Sent = Readonly<Record<"client_id" | "post_logout_redirect_uri" | "state", 
 
 type Context = Readonly<{
   now: Time;
-  language: Language;
+  language: Language | null;
   back: Back | null;
   sessions: LoginState["sessions"];
   target: Session | null;
@@ -195,7 +238,7 @@ const judge = (
     command,
   );
 
-const storedWrites = ({ change }: LogoutVerdict, { language, back }: Context): readonly LogoutWrite[] => {
+const storedWrites = ({ change }: LogoutVerdict, language: Language, back: Back | null): readonly LogoutWrite[] => {
   switch (change.kind) {
     case "logout_unchanged":
       return [];
@@ -229,11 +272,15 @@ const closingWrites = (
 
 const outcomeOf = (verdict: LogoutVerdict, context: Context): Result<LogoutOutcome, LogoutFailure> => {
   const { reply, closing } = verdict;
-  if (reply.kind === "logout_refused" || reply.kind === "stale_logout") return ok({ kind: "refused" });
+  if (reply.kind === "logout_refused" || reply.kind === "stale_logout") {
+    return ok({ kind: "refused", language: context.language });
+  }
   if (reply.kind === "logout_number_in_use") return err(reply.kind);
+  const { language } = context;
+  if (language === null) throw new Error("a sign-out was answered without a readable row");
   const closed = closingWrites(verdict, context);
   if (closed.kind === "err") return closed;
-  const screen: Screen = { language: context.language, writes: [...storedWrites(verdict, context), ...closed.value] };
+  const screen: Screen = { language, writes: [...storedWrites(verdict, language, context.back), ...closed.value] };
   switch (reply.kind) {
     case "confirmation_page": {
       const slot = context.sessions.get(reply.value);
@@ -293,8 +340,114 @@ export const Wanted = {
   },
 } as const;
 
+const factsCookie = (value: unknown): PresentedCookie | null | undefined =>
+  value === null ? null : PresentedCookie.parse(value);
+
+type StoredFacts = Readonly<Record<"hint" | "language" | "cookie", unknown>>;
+type StoredAnswer = Readonly<Record<"decision" | "shown" | "cookie", unknown>>;
+
+export const LogoutFacts = {
+  parse: (
+    value: unknown,
+    signed: unknown,
+    ownKey: KeyId,
+    issuer: Issuer,
+  ): Result<LogoutFacts, "unreadable_facts" | "malformed_request"> => {
+    if (typeof value !== "object" || value === null) return err("unreadable_facts");
+    const fields = value as StoredFacts;
+    const language = parseLanguage(fields.language);
+    const cookie = factsCookie(fields.cookie);
+    if (language === undefined || cookie === undefined) return err("unreadable_facts");
+    const wanted = Wanted.parse(value, issuer);
+    if (wanted.kind === "err") return wanted;
+    const signature: HintSignature = signed === true ? "signature_verified" : "signature_unverified";
+    const hint = Hint.parse(fields.hint, signature, ownKey, issuer);
+    return ok({ hint, wanted: wanted.value, language, cookie });
+  },
+} as const;
+
+export const AnswerFacts = {
+  parse: (value: unknown): Result<AnswerFacts, "unreadable_facts"> => {
+    if (typeof value !== "object" || value === null) return err("unreadable_facts");
+    const fields = value as StoredAnswer;
+    const { decision } = fields;
+    const shown = sessionOf(fields.shown);
+    const cookie = factsCookie(fields.cookie);
+    if (shown === undefined || cookie === undefined) return err("unreadable_facts");
+    if (decision !== "logout_confirmed" && decision !== "logout_canceled") return err("unreadable_facts");
+    return ok({ decision, shown, cookie });
+  },
+} as const;
+
+type Drawn = Readonly<Record<"digest", unknown>>;
+
+export const RequestKeys = {
+  parse: (digests: readonly unknown[], fresh: readonly Drawn[]): Result<RequestKeys, "malformed_request"> => {
+    const { digest: at, fresh: drawn } = places.request;
+    const session = sessionOf(digests[at.session]);
+    const presented = SecretDigest(digests[at.presented]);
+    const logout = logoutOf(fresh[drawn.logout]?.digest);
+    const browser = browserOf(fresh[drawn.browser]?.digest);
+    if (session === undefined || presented === undefined || logout === undefined || browser === undefined) {
+      return err("malformed_request");
+    }
+    return ok({ session, presented, logout, browser });
+  },
+} as const;
+
+export const AnswerKeys = {
+  parse: (digests: readonly unknown[]): Result<AnswerKeys, "malformed_request"> => {
+    const { digest: at } = places.answer;
+    const logout = logoutOf(digests[at.logout]);
+    const browser = browserOf(digests[at.browser]);
+    const session = sessionOf(digests[at.session]);
+    const presented = SecretDigest(digests[at.presented]);
+    if (logout === undefined || browser === undefined || session === undefined || presented === undefined) {
+      return err("malformed_request");
+    }
+    return ok({ logout, browser, session, presented });
+  },
+} as const;
+
+export const Current = {
+  of: (id: SessionId, session: Session | null, cookie: PresentedCookie | null, digest: SecretDigest): Current => ({
+    id,
+    session,
+    proof: proofOf(session, cookie, digest),
+  }),
+} as const;
+
+const ruledOf = (outcome: LogoutOutcome): RuledLogout => {
+  const ruled: RuledLogout = {
+    reply: outcome.kind,
+    language: outcome.language,
+    back: null,
+    session: "session_untouched",
+    shown: null,
+    user: null,
+  };
+  switch (outcome.kind) {
+    case "refused":
+    case "canceled":
+      return ruled;
+    case "confirmation":
+      return { ...ruled, shown: outcome.shown, user: outcome.user };
+    case "completed": {
+      const { back, session } = outcome;
+      return { ...ruled, session, back: back === null ? null : { redirect_uri: back.redirectUri, state: back.state } };
+    }
+    default:
+      return outcome satisfies never;
+  }
+};
+
 export const Logout = {
   restore: readOf,
+
+  ruled: (outcome: LogoutOutcome): Ruled => ({
+    ruled: ruledOf(outcome),
+    writes: outcome.kind === "refused" ? [] : outcome.writes,
+  }),
 
   row: writeOf,
 
@@ -308,7 +461,7 @@ export const Logout = {
       value: {
         departure: { hint, asked: wanted.asked, registered: demoClient.id, uri: wanted.uri },
         session: current.id,
-        proof: Session.proof(current.session, current.presented),
+        proof: current.proof,
         logout,
         browser,
       },
@@ -336,11 +489,10 @@ export const Logout = {
         shown,
         decision,
         session: current.id,
-        proof: Session.proof(current.session, current.presented),
+        proof: current.proof,
       },
     });
-    // Without a readable row the rule refuses, so this language is never shown.
-    const language = held?.language ?? "en";
+    const language = held?.language ?? null;
     return outcomeOf(verdict, { now, language, back: held?.back ?? null, sessions, target });
   },
 } as const;

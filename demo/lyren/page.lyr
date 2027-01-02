@@ -6,6 +6,7 @@ let env.core.(
   failure.(oom),
   mem.(alloc, arena, mut, ref),
   num.(u8, u32),
+  option.(none, option, some),
   result.(err, ok),
   text.(bytes, str, string),
 )
@@ -152,20 +153,26 @@ let {pub} consent :
     document shown (words.consent_title shown) (string.view body)
   )
 
+let signout_question : ref language -> ref (option string) -> string / alloc, fail oom :=
+  | shown none        -> "${words.asks_signout_unnamed shown}"
+  | shown (some name) -> words.asks_signout shown (string.view name)
+
 // name is one of the names in words.lyr, and not a value of the request.
 let {pub} signout_screen :
-  ref language -> str -> str -> str -> string / alloc, fail oom :=
-  | shown request binding name -> (
+  ref language -> str -> str -> str -> ref (option string) -> string / alloc, fail oom :=
+  | shown request binding target name -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
-    let asks         := words.asks_signout shown name;
+    let safe_target  := encode_value target;
+    let seen         := "<input type=\"hidden\" name=\"shown\" value=\"${safe_target}\">";
+    let asks         := signout_question shown name;
     let ends         := words.tokens_end shown;
     let leave        := ui.button "decision" "signout" (words.signout_label shown);
     let keep         := ui.quiet_button "decision" "cancel" (words.cancel shown);
     let buttons      := "${leave}${keep}";
     let answers      := form "/logout/confirm" (string.view safe_request) (
       string.view safe_binding
-    ) "" (string.view buttons);
+    ) (string.view seen) (string.view buttons);
     let body := "<p>${asks}</p><p>${ends}</p>${answers}";
     document shown (words.signout_title shown) (string.view body)
   )

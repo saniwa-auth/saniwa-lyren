@@ -10,15 +10,16 @@ import {
   timeOf,
 } from "../worker/app/provider/domain/brand.ts";
 import {
+  Current,
   Hint,
   Logout,
   Wanted,
   type Answered,
-  type Current,
   type LogoutOutcome,
   type Requested,
 } from "../worker/app/provider/domain/logout.ts";
 import type { HintSignature, SessionId, Time } from "../worker/app/provider/domain/rules.ts";
+import { PresentedCookie } from "../worker/app/provider/domain/session-cookie.ts";
 import { Session } from "../worker/app/provider/domain/session.ts";
 
 const must = <Value>(value: Value | undefined): Value => {
@@ -51,14 +52,12 @@ const sessionRow = (subject: string, usedAt: number = now - 10): Record<string, 
 const hanako = Session.restore(hanakoId, sessionRow("hanako"));
 const taro = Session.restore(taroId, sessionRow("taro"));
 
-const signedIn = (id: SessionId, session: Session | null, presented = secret): Current => ({
-  id,
-  session,
-  presented,
-});
+const cookie = must(PresentedCookie.parse({ id: "cookie-1", secret: "secret-1" }));
+const signedIn = (id: SessionId, session: Session | null, presented = secret): Current =>
+  Current.of(id, session, cookie, presented);
 const asHanako = signedIn(hanakoId, hanako);
 const asTaro = signedIn(taroId, taro);
-const anonymous: Current = { id: hanakoId, session: null, presented: null };
+const anonymous = Current.of(hanakoId, null, null, secret);
 
 const claims = { alg: "RS256", kid: "key-1", iss: "https://op.example", sub: "hanako", aud: "demo-client" };
 const hintOf = (facts: unknown, signature: HintSignature = "signature_verified") =>
@@ -160,7 +159,7 @@ describe("the row of a sign-out in the domain", () => {
     ];
     for (const row of unreadable) {
       assert.equal(Logout.restore(logoutId, row), null, JSON.stringify(row));
-      assert.deepEqual(answer(row), { kind: "refused" });
+      assert.deepEqual(answer(row), { kind: "refused", language: null });
     }
   });
 });
@@ -185,17 +184,18 @@ describe("the request to sign out", () => {
         { aud: "other-client" },
       ].map((wrong) => hintOf({ ...claims, ...wrong })),
     ];
-    for (const hint of untrusted) assert.deepEqual(request({ hint }), { kind: "refused" });
+    for (const hint of untrusted) assert.deepEqual(request({ hint }), { kind: "refused", language: "ja" });
   });
 
   test("refuses another client and an unregistered URI", () => {
     const hint = hintOf(null);
     const other = wantedOf({ client_id: "other-client" });
     const elsewhere = wantedOf({ post_logout_redirect_uri: `${signedOut}/` });
-    assert.deepEqual(request({ hint, wanted: other }), { kind: "refused" });
-    assert.deepEqual(request({ hint, wanted: elsewhere }), { kind: "refused" });
-    assert.deepEqual(request({ wanted: other }), { kind: "refused" });
-    assert.deepEqual(request({ wanted: elsewhere }), { kind: "refused" });
+    const refused = { kind: "refused", language: "ja" };
+    assert.deepEqual(request({ hint, wanted: other }), refused);
+    assert.deepEqual(request({ hint, wanted: elsewhere }), refused);
+    assert.deepEqual(request({ wanted: other }), refused);
+    assert.deepEqual(request({ wanted: elsewhere }), refused);
   });
 
   test("returns with the state for a hint and the registered URI, and stays without a hint", () => {
@@ -278,7 +278,7 @@ describe("the answer to a confirmation", () => {
     assert.equal(outcome.kind, "canceled");
     assert.deepEqual(sessionWrites(outcome), []);
     assert.equal((rowOf(outcome) as { progress: string }).progress, "kept_signed_in");
-    assert.deepEqual(answer(rowOf(outcome)), { kind: "refused" });
+    assert.deepEqual(answer(rowOf(outcome)), { kind: "refused", language: "ja" });
   });
 
   test("stays when canceled without a session", () => {
@@ -290,10 +290,10 @@ describe("the answer to a confirmation", () => {
 
   test("is refused from another browser and after the confirmation expired", () => {
     const row = asked();
-    assert.deepEqual(answer(row, { browser: otherBrowser }), { kind: "refused" });
-    assert.deepEqual(answer(row, { now: later(600) }), { kind: "refused" });
+    assert.deepEqual(answer(row, { browser: otherBrowser }), { kind: "refused", language: "ja" });
+    assert.deepEqual(answer(row, { now: later(600) }), { kind: "refused", language: "ja" });
     assert.equal(answer(row, { now: later(599) }).kind, "completed");
-    assert.deepEqual(answer(null), { kind: "refused" });
+    assert.deepEqual(answer(null), { kind: "refused", language: null });
   });
 
   test("shows the new session instead of ending it after another user signed in", () => {
@@ -328,7 +328,10 @@ describe("the answer to a confirmation", () => {
     assert.ok(repeated.kind === "completed");
     assert.deepEqual([repeated.back, repeated.session], [back, "session_untouched"]);
     assert.deepEqual(sessionWrites(repeated), []);
-    assert.deepEqual(answer(done, { current: asTaro }), { kind: "refused" });
-    assert.deepEqual(answer(done, { decision: "logout_canceled", current: anonymous }), { kind: "refused" });
+    assert.deepEqual(answer(done, { current: asTaro }), { kind: "refused", language: "ja" });
+    assert.deepEqual(answer(done, { decision: "logout_canceled", current: anonymous }), {
+      kind: "refused",
+      language: "ja",
+    });
   });
 });

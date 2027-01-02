@@ -88,6 +88,10 @@ let {pub} asks_signout : ref language -> str -> string / alloc, fail oom :=
   | japanese name -> "${name} としてログインしています。IdP からログアウトしますか？"
   | english name  -> "You are signed in as ${name}. Do you want to sign out of the IdP?"
 
+let {pub} asks_signout_unnamed : ref language -> str :=
+  | japanese -> "IdP からログアウトしますか？"
+  | english  -> "Do you want to sign out of the IdP?"
+
 let {pub} tokens_end : ref language -> str :=
   | japanese ->
     "ログアウトすると、発行済みのアクセストークンも使用できなくなります。"

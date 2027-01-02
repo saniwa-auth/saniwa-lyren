@@ -4,7 +4,6 @@ let env.core.(
   failure.(oom),
   mem.(alloc, ref),
   num.(i64, u32),
-  option.(none, option, some),
   text.(str, string),
 )
 
@@ -14,18 +13,6 @@ let {pub} client_id := (
 
 let {pub} subject := (
   | subject_of string
-)
-
-let {pub} browser_key := (
-  | browser_key_of string
-)
-
-let {pub} request_key := (
-  | request_key_of string
-)
-
-let {pub} redirect_uri := (
-  | redirect_uri_of string
 )
 
 let {pub} nonce := (
@@ -105,15 +92,6 @@ let {pub} client_text : ref client_id -> str :=
 
 let {pub} subject_text : ref subject -> str :=
   | (subject_of value) -> string.view value
-
-let {pub} browser_text : ref browser_key -> str :=
-  | (browser_key_of value) -> string.view value
-
-let {pub} request_text : ref request_key -> str :=
-  | (request_key_of value) -> string.view value
-
-let {pub} redirect_text : ref redirect_uri -> str :=
-  | (redirect_uri_of value) -> string.view value
 
 let {pub} nonce_text : ref nonce -> str :=
   | (nonce_of value) -> string.view value
@@ -196,42 +174,11 @@ let {pub} length : ref duration -> i64 :=
 let {pub} rs256 : () -> signing_algorithm / alloc, fail oom :=
   | () -> signing_algorithm_of "RS256"
 
-let {pub} copy_client : ref client_id -> client_id / alloc, fail oom :=
-  | value -> client_id_of "${client_text value}"
-
 let {pub} copy_subject : ref subject -> subject / alloc, fail oom :=
   | value -> subject_of "${subject_text value}"
 
-let {pub} copy_browser : ref browser_key -> browser_key / alloc, fail oom :=
-  | value -> browser_key_of "${browser_text value}"
-
-let {pub} copy_redirect : ref redirect_uri -> redirect_uri / alloc, fail oom :=
-  | value -> redirect_uri_of "${redirect_text value}"
-
-let {pub} copy_state : ref (option client_state) -> option client_state / alloc, fail oom :=
-  | none         -> none
-  | (some value) -> some (client_state_of "${state_text value}")
-
 let {pub} copy_instant : ref instant -> instant :=
   | value -> instant_of (seconds value)
-
-let {pub} copy_session : ref session_key -> session_key / alloc, fail oom :=
-  | value -> session_key_of "${session_text value}"
-
-let {pub} compare_session : ref session_key -> ref session_key -> comparison :=
-  | one other -> compared (session_text one) (session_text other)
-
-let {pub} compare_secret : ref secret_digest -> ref secret_digest -> comparison :=
-  | one other -> compared (secret_text one) (secret_text other)
-
-let {pub} compare_client : ref client_id -> ref client_id -> comparison :=
-  | one other -> compared (client_text one) (client_text other)
-
-let {pub} compare_browser : ref browser_key -> ref browser_key -> comparison :=
-  | one other -> compared (browser_text one) (browser_text other)
-
-let {pub} compare_redirect : ref redirect_uri -> ref redirect_uri -> comparison :=
-  | one other -> compared (redirect_text one) (redirect_text other)
 
 let {pub} compare_issuer : ref issuer -> ref issuer -> comparison :=
   | one other -> compared (issuer_text one) (issuer_text other)

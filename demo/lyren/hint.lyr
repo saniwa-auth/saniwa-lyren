@@ -1,4 +1,5 @@
 let env.core.(
+  bool.(false, true),
   effect.(fail),
   failure.(oom),
   mem.(alloc, ref),
@@ -6,17 +7,16 @@ let env.core.(
   option.(none, option, some),
   text.(str, string),
 )
-let env.std.(encoding.base64, text)
+let env.std.(encoding.base64, list.(cons, nil), text)
 let env.form
 let env.ids.(
-  client_id, client_id_of, copy_client, copy_subject, issuer_of, key_id_of,
+  client_id, client_id_of, copy_subject, issuer_of, key_id_of,
   signing_algorithm_of, subject, subject_of,
 )
 let env.session
-let env.signout.(bearer, forged, named_client, nameless)
 let env.session.(hint_claims, signature_broken, signature_check, signature_sound)
 let env.wire
-let env.wire.(json)
+let env.wire.(json, members, null, text)
 
 let {pub} reading := (
   | unhinted
@@ -46,24 +46,45 @@ let {pub} read :
       | none         -> untrusted
   )
 
-let {pub} issued_to :
-  option string -> signature_check -> str -> str -> bearer / alloc, fail oom :=
-  | none _ _ _ -> nameless
-  | (some token) checked kid issuer -> (
-    match trusted (string.view token) checked kid issuer with
-      | none         -> forged
-      | some claimed -> match claimed.audience with
-        | some audience -> named_client (copy_client (ref audience))
-        | none          -> forged
+let {pub} fact : option string -> json / alloc, fail oom :=
+  | none -> null
+  | (some token) -> match form.spelled 1 longest true (string.view token) with
+    | false -> text "unreadable"
+    | true  -> match parts_of (string.view token) with
+      | none                   -> text "unreadable"
+      | some (header, claimed) -> claimed_fact (ref header) (ref claimed)
+
+let claimed_fact : ref json -> ref json -> json / alloc, fail oom :=
+  | header claimed -> (
+    let named := cons (
+      member_fact "sub" claimed,
+      cons (member_fact "aud" claimed, nil)
+    );
+    members (
+      cons (
+        member_fact "alg" header,
+        cons (member_fact "kid" header, cons (member_fact "iss" claimed, named))
+      )
+    )
   )
 
+let member_fact : str -> ref json -> (string, json) / alloc, fail oom :=
+  | name found -> match wire.string_of name found with
+    | some value -> ("${name}", text value)
+    | none       -> ("${name}", null)
+
 let claims_of : str -> option hint_claims / alloc, fail oom :=
+  | token -> match parts_of token with
+    | none                   -> none
+    | some (header, claimed) -> claims_from (ref header) (ref claimed)
+
+let parts_of : str -> option (json, json) / alloc, fail oom :=
   | token -> match text.cut "." token with
     | none -> none
     | some (head, rest) -> match text.cut "." rest with
       | none -> none
       | some (payload, _) -> match (decoded head, decoded payload) with
-        | (some header, some claimed) -> claims_from (ref header) (ref claimed)
+        | (some header, some claimed) -> some (header, claimed)
         | _                           -> none
 
 let decoded : str -> option json / alloc, fail oom :=

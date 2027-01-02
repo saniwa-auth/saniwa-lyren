@@ -5,11 +5,9 @@ let env.core.(
   option.(none, option, some),
 )
 let env.std.(list.(list))
-let env.clock
 let env.ids.(
-  alike, client_id, compare_algorithm, compare_issuer, compare_key_id, compare_secret,
-  comparison, copy_instant, copy_subject, instant, issuer, key_id, lapsed, rs256,
-  secret_digest, signing_algorithm, standing, standing_at, subject, unalike, unexpired,
+  alike, client_id, compare_algorithm, compare_issuer, compare_key_id, instant, issuer, key_id,
+  rs256, secret_digest, signing_algorithm, subject,
 )
 
 let {pub} running := (
@@ -39,66 +37,6 @@ let {pub} hint_claims := (
   subject   : subject,
   audience  : option client_id,
 )
-
-let earlier : instant -> instant -> instant :=
-  | one other -> match standing_at (ref one) (ref other) with
-    | unexpired -> one
-    | lapsed    -> other
-
-// It ends a day after its last use, and seven days after the sign-in at the latest.
-let ends : ref running -> instant :=
-  | held -> match clock.later (clock.session_idle_lifetime ()) (ref held.used_at) with
-    | some idle -> earlier idle (copy_instant (ref held.expires_at))
-    | none      -> copy_instant (ref held.expires_at)
-
-let usable : ref running -> ref instant -> standing :=
-  | held now -> (
-    let end := ends held;
-    standing_at now (ref end)
-  )
-
-let same_secret : ref (option secret_digest) -> ref (option secret_digest) -> comparison :=
-  | none none                 -> alike
-  | (some held) (some shown) -> compare_secret held shown
-  | _ _                       -> unalike
-
-let shows : ref session -> ref (option secret_digest) -> comparison :=
-  | (ongoing held) shown -> same_secret (ref held.secret) shown
-  | (ended _) _          -> unalike
-
-let {pub} proven : option session -> ref (option secret_digest) -> option session :=
-  | (some found) shown -> (
-    match shows (ref found) shown with
-      | alike   -> some found
-      | unalike -> none
-  )
-  | none _ -> none
-
-let {pub} signed_in_subject : ref (option session) -> ref instant -> option subject / alloc, fail oom :=
-  | (some (ongoing held)) now -> (
-    match usable held now with
-      | unexpired -> some (copy_subject (ref held.subject))
-      | lapsed    -> none
-  )
-  | _ _ -> none
-
-// Kept past its end, so that the tokens it issued can still be refused.
-let past : ref instant -> instant :=
-  | end -> match clock.later (clock.grant_lifetime ()) end with
-    | some kept -> kept
-    | none      -> copy_instant end
-
-// A session that has expired ends too, which withdraws the tokens it issued.
-let {pub} finish : ref session -> ref instant -> option session :=
-  | (ongoing _) now -> some (ended (past now))
-  | _ _             -> none
-
-let {pub} kept_until : ref session -> instant :=
-  | (ongoing held)     -> (
-    let end := ends held;
-    past (ref end)
-  )
-  | (ended kept_until) -> copy_instant kept_until
 
 // An expired ID Token and any audience are accepted (OpenID Connect Core, section 3.1.2).
 let {pub} trusted_claims :
