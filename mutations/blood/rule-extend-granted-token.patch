@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -848,7 +848,7 @@
+ ) -> GrantOutcome {
+     match terms_slot {
+         .NoTerms => grant_for(access_grant, session_status, lifetime_check),
+-        .TermsOf(_) => GrantOutcome.NothingGranted,
++        .TermsOf(_) => grant_for(access_grant, session_status, lifetime_check),
+     }
+ }
+ 

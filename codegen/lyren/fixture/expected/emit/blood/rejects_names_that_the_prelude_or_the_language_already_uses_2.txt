@@ -1,0 +1,9 @@
+saniwa-program 1
+1
+type
+map
+1
+map_value
+none
+0
+end

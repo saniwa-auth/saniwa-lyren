@@ -56,6 +56,7 @@
 次の文書は、それぞれの対象に固有の制限を説明しています。
 
 - [Rust のコード生成](code-generation-rust.md#制限事項): 生成した Rust とその検査
+- [Blood のコード生成](code-generation-blood.md#制限事項): 生成した Blood とその検査
 - [標準仕様の宣言](standards.md#検査が確認しないこと): 標準仕様の宣言について人がレビューする必要がある点
 - [プラグインの検証](plugin-verification.md#制限事項): 保存方式のモデル
 - [デモ](demo.md#検証の範囲): デモのうち `spec/` と照合する検査がない部分
