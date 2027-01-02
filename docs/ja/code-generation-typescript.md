@@ -19,7 +19,7 @@
 - `judgeAccess`: アクセストークンを受理するかどうかを判定する関数
 - `grantAccess` と `applyGrant`: アクセストークンの有効期間を制限する関数と、有効条件を記録する関数
 - `initialAccess`: 有効条件とセッションの初期状態
-- `judgeClient` と `judgeUri`: クライアントの登録を判定する関数。規則での名前は `judge_client` と `judge_uri`
+- `judgeClient`・`judgeUri`・`judgePostLogoutUri`: クライアントの登録を判定する関数。規則での名前は `judge_client`・`judge_uri`・`judge_post_logout_uri`
 - `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
 - `loginRule` と `applyLogin` と `initialLogin`: ログインと同意の規則の判定、その結果の適用、初期状態
 - `exchangeForUser` と `judgeBearer`: 利用者がセッションと一致しないコードとトークンを拒否する関数

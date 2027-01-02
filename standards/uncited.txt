@@ -20,9 +20,13 @@ registration.authentication_method: The input of check_method, which no claim st
 registration.check_credentials_holder: A part of check_method, which no claim states yet.
 registration.check_method: No claim states it yet. RFC 6749 section 10.1, which forbids issuing a secret to a native application for authentication, is not declared. native_app_is_public_client declares RFC 8252 section 8.4 as a host duty, and the rules only warn about a confidential native application with a secret or a key. Refusing a key of a public client and refusing a confidential client without an authentication method are design decisions of this project.
 registration.check_pkce: We found no sentence in the standards that requires refusing a client registration because of its PKCE setting. The judgment on this setting is a design decision of this project.
+registration.check_post_logout_parts: A part of check_post_logout_uri, which no claim states yet.
+registration.check_post_logout_scheme: A part of check_post_logout_uri, which no claim states yet.
+registration.check_post_logout_uri: OpenID Connect RP-Initiated Logout 1.0 is not declared. Its section 2 permits http only for a confidential client and only if the OP allows it. Not allowing http and refusing a fragment, a wildcard and a scheme without a period are design decisions of this project.
 registration.client_declaration: The input of judge_client, which no claim states yet.
 registration.count_severity: A part of judge_client, which no claim states yet.
 registration.judge_client: Combines the judgments on PKCE, the authentication method and the number of redirection URIs. No claim states it yet.
+registration.judge_post_logout_uri: Adds the judgment on one post-logout redirection URI to the judgment on the client. No claim states it yet.
 registration.judge_uri: Adds the judgment on one redirection URI to the judgment on the client. The claim of http_redirect_uri_is_not_allowed states check_uri only.
 registration.method_check: The result of check_method, which no claim states yet.
 registration.method_severity: A part of judge_client, which no claim states yet.
@@ -32,6 +36,7 @@ registration.pkce_severity: A part of judge_client, which no claim states yet.
 registration.redirect_count: The input of count_severity, which no claim states yet.
 registration.worse: A part of judge_client and judge_uri, which no claim states yet.
 registration_examples.*: Examples that show that the registration rules do not refuse every declaration. The warning about localhost follows RFC 8252 section 8.3, which is not declared and concerns http. Warning about https as well is a design decision of this project.
+registration_post_logout.*: Theorems and examples about check_post_logout_uri and judge_post_logout_uri. OpenID Connect RP-Initiated Logout 1.0 is not declared. The refusals and the warnings are design decisions of this project.
 registration_refusals.confidential_client_needs_method: Refusing to register a confidential client without an authentication method is a design decision of this project. client_authentication_is_required is about token requests.
 registration_refusals.discouraged_omission_issues_with_nonce: Relates the registration judgment to check_issue. No declared requirement covers this relation.
 registration_refusals.fragment_is_refused: RFC 6749 section 3.1.2, which forbids a fragment in a redirection URI, is not declared.

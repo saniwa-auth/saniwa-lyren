@@ -33,9 +33,6 @@ pub fn write_text(report: &Report, out: &mut impl Write, err: &mut impl Write) -
             )?;
             writeln!(out, "    basis: {}", basis_text(&finding.basis))?;
         }
-        for member in &client.not_judged {
-            writeln!(out, "  not judged: {member}")?;
-        }
     }
     let count = |verdict: Verdict| {
         report.clients.iter().filter(|client| client.verdict == verdict).count()
@@ -100,7 +97,6 @@ fn client_value(client: &ClientReport) -> Value {
         "client_id": client.client_id.as_str(),
         "result": client.verdict.name(),
         "findings": client.findings.iter().map(finding_value).collect::<Vec<_>>(),
-        "not_judged": client.not_judged,
     })
 }
 

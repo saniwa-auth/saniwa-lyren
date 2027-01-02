@@ -12,13 +12,13 @@ You declare the settings of an IdP and the definitions of its clients in JSON. T
 
 - The CLI takes the refusals and warnings of the [client registration rules](rules.md#client-registration) from Rust that is generated from `spec/`. The CLI does not decide them itself.
 - The CLI adds [two refusals](#refusals-outside-spec) that are not rules of `spec/`. The output marks them with their basis.
-- The proofs apply to the Lyren rules in `spec/`. [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr) contains theorems about the refusals.
+- The proofs apply to the Lyren rules in `spec/`. [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr) and [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr) contain theorems about the refusals.
 
 ## What the check does not guarantee
 
 - The proofs do not cover the generated code, the parsing of URIs in the CLI or the reading of files. Tests check these parts.
 - The proofs do not cover the two refusals that are not rules of `spec/`.
-- The CLI checks only the syntax of `post_logout_redirect_uris`. No rule in `spec/` judges these URIs.
+- The CLI does not check who owns the private-use URI scheme of a URI.
 - The CLI does not check that a secret exists under a referenced name. It also does not check the strength of a secret.
 - The CLI does not check whether the lifetimes in the IdP file are appropriate.
 - The CLI does not detect a secret that you write into another member, such as `change_reason`.
@@ -167,8 +167,6 @@ Each finding has a rule name, a severity, a member and a basis. The basis is one
 - `unsupported`: this project does not implement the declared choice
 - `configuration`: the IdP file does not allow the declared choice
 
-If the client has a non-empty `post_logout_redirect_uris`, the output lists this member as not judged.
-
 The output contains no value from a declaration except `client_id`. The output locates a value by member name and index, such as `redirect_uris[0]`.
 
 ### Problems
@@ -200,7 +198,6 @@ This is the default format. The CLI writes the clients and the summary to stdout
 clients/web.json (web-app): refused
   refused: redirect_uris[0]: http is allowed only for a native application that uses the loopback interface [http_refused]
     basis: RFC 9700 section 2.6, MUST NOT, http_redirect_uri_is_not_allowed
-  not judged: post_logout_redirect_uris
 ...
 3 clients: 1 accepted, 1 warned, 1 refused
 ```
@@ -240,8 +237,7 @@ With `--format json`, the CLI writes one object to stdout. The object also conta
             "url": "https://www.rfc-editor.org/rfc/rfc9700"
           }
         }
-      ],
-      "not_judged": ["post_logout_redirect_uris"]
+      ]
     }
   ]
 }
@@ -256,7 +252,6 @@ The object has these members:
   - `file` and `client_id`
   - `result`: `accepted`, `warned` or `refused`
   - `findings`: the findings. Each finding has `rule`, `severity`, `field`, `message` and `basis`
-  - `not_judged`: the members that the check did not judge
 
 The `kind` of `basis` determines its other members:
 

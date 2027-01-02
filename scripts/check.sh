@@ -165,6 +165,12 @@ for patch in "$root"/mutations/spec/*.patch; do
     refuse-every-return | open-round-on-return | keep-count-on-return)
       module=attempts_returns file=attempts_returns
       lemma=a_return_in_its_own_window_counts_one_off ;;
+    accept-http-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_http_is_refused ;;
+    accept-script-scheme-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_scheme_without_period_is_refused ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

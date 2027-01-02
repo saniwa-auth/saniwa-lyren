@@ -149,7 +149,7 @@ let request_answer : ref json -> ref json -> json / alloc, fail oom :=
       | none -> broken ()
       | some said -> match string.view said with
         | "refused"      -> rejected (ref shown)
-        | "completed"    -> unchanged (departed (returning ruled) (ref shown) nil)
+        | "completed"    -> unchanged (departed ruled (ref shown) nil)
         | "confirmation" -> opened_confirmation ruled (ref shown) input
         | _              -> broken ()
   )
@@ -161,14 +161,21 @@ let returning : ref json -> option (string, option string) / alloc, fail oom :=
       | none     -> none
       | some uri -> some (uri, wire.string_of "state" back)
 
-let departed :
-  option (string, option string) -> ref language -> list json -> json / alloc, fail oom :=
-  | (some (uri, state)) _ headers -> (
-    let query    := state_suffix (ref state);
-    let location := "${uri}${query}";
-    reply.redirect (string.view location) headers
-  )
-  | none shown headers -> reply.page 200 headers (page.signed_out_screen shown)
+let departed : ref json -> ref language -> list json -> json / alloc, fail oom :=
+  | ruled shown headers -> match returning ruled with
+    | some (uri, state) -> (
+      let query    := state_suffix (ref state);
+      let location := "${uri}${query}";
+      reply.redirect (string.view location) headers
+    )
+    | none              -> reply.page 200 headers (completed_screen ruled shown)
+
+let completed_screen : ref json -> ref language -> string / alloc, fail oom :=
+  | ruled shown -> match wire.string_of "session" ruled with
+    | none -> page.no_session_screen shown
+    | some done -> match string.view done with
+      | "session_closed" -> page.signed_out_screen shown
+      | _                -> page.no_session_screen shown
 
 let state_suffix : ref (option string) -> string / alloc, fail oom :=
   | none         -> ""
@@ -253,7 +260,7 @@ let confirmation_answer : ref json -> ref signout_form -> ref json -> json / all
           ) nil
         | "completed"    -> (
           let headers := closing_headers ruled (string.view given.binding);
-          unchanged (departed (returning ruled) (ref shown) headers)
+          unchanged (departed ruled (ref shown) headers)
         )
         | "canceled"     -> (
           let body := page.canceled_screen (ref shown);

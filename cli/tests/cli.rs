@@ -146,7 +146,6 @@ fn accepts_the_example_without_findings() {
     assert_eq!(client_ids(&report), ["native-app", "web-app"]);
     for client in report["clients"].as_array().unwrap() {
         assert_eq!(client["findings"], json!([]));
-        assert_eq!(client["not_judged"], json!([]));
     }
 
     assert!(schema("idp.schema.json").is_valid(&read(&example.join("idp.json"))));
@@ -204,6 +203,8 @@ fn reports_every_row_of_the_findings_table() {
     };
     let decision = |reason: &str| json!({"kind": "project_decision", "reason": reason});
     let redirect = |base: Value, uri: &str| changed(base, json!({"redirect_uris": [uri]}));
+    let after_logout =
+        |base: Value, uri: &str| changed(base, json!({"post_logout_redirect_uris": [uri]}));
     let without_refs = |base: Value, method: &str| {
         changed(base, json!({"token_endpoint_auth_method": method, "client_secret_refs": null}))
     };
@@ -277,6 +278,84 @@ fn reports_every_row_of_the_findings_table() {
             decision(
                 "RFC 8252 section 8.3 discourages localhost in an http redirect URI, and these \
                  rules also warn about it in an https redirect URI",
+            ),
+        ),
+        (
+            after_logout(web(), "https://app.example.com/signed-out#a"),
+            "post_logout_fragment_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "RP-Initiated Logout 1.0 section 2 permits port, path and query components and does \
+                 not mention fragments",
+            ),
+        ),
+        (
+            after_logout(web(), "https://*.example.com/signed-out"),
+            "post_logout_wildcard_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "RP-Initiated Logout 1.0 section 3 requires an exact match, so a wildcard would never \
+                 match",
+            ),
+        ),
+        (
+            after_logout(web(), "http://app.example.com/signed-out"),
+            "post_logout_http_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "RP-Initiated Logout 1.0 section 2 permits http only for a confidential client and \
+                 only if the OP allows it, and these rules do not allow it",
+            ),
+        ),
+        (
+            after_logout(native(), "http://127.0.0.1/signed-out"),
+            "post_logout_http_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "RP-Initiated Logout 1.0 section 2 permits http only for a confidential client and \
+                 only if the OP allows it, and these rules do not allow it",
+            ),
+        ),
+        (
+            after_logout(web(), "javascript:alert(1)"),
+            "post_logout_scheme_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "a scheme without a period can be one that a browser runs or reads itself, such as \
+                 javascript or data",
+            ),
+        ),
+        (
+            after_logout(web(), "data:text/html,signed-out"),
+            "post_logout_scheme_refused",
+            "refused",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "a scheme without a period can be one that a browser runs or reads itself, such as \
+                 javascript or data",
+            ),
+        ),
+        (
+            after_logout(web(), "com.example.app:/signed-out"),
+            "post_logout_private_scheme_discouraged",
+            "warned",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "private-use URI schemes are meant for native applications",
+            ),
+        ),
+        (
+            after_logout(web(), "https://localhost/signed-out"),
+            "post_logout_localhost_discouraged",
+            "warned",
+            "post_logout_redirect_uris[0]",
+            decision(
+                "these rules also warn about localhost in a redirect URI",
             ),
         ),
         (
@@ -423,21 +502,18 @@ fn refuses_a_public_client_that_authenticates_with_a_key() {
 }
 
 #[test]
-fn lists_post_logout_redirect_uris_as_not_judged() {
-    let scratch = Scratch::new("not-judged");
+fn accepts_post_logout_redirect_uris_that_the_rules_permit() {
+    let scratch = Scratch::new("post-logout");
     let idp_file = scratch.json("idp.json", &idp());
-    let client = changed(
-        web(),
-        json!({"post_logout_redirect_uris": ["https://app.example.com/signed-out"]}),
-    );
-    let client_file = scratch.json("web.json", &client);
-
-    let run = check_json(&idp_file, &[&client_file]);
-    assert_eq!(run.report()["clients"][0]["not_judged"], json!(["post_logout_redirect_uris"]));
-
-    let run = check(&idp_file, &[], &[&client_file]);
-    assert_eq!(run.code, Some(0));
-    assert!(run.stdout.contains("  not judged: post_logout_redirect_uris\n"), "{}", run.stdout);
+    for (client, uri) in [
+        (web(), "https://app.example.com/signed-out?from=idp"),
+        (native(), "com.example.app:/signed-out"),
+    ] {
+        let client = changed(client, json!({"post_logout_redirect_uris": [uri]}));
+        let run = check_json(&idp_file, &[&scratch.json("client.json", &client)]);
+        assert_eq!(run.report()["result"], "accepted", "{uri}");
+        assert_eq!(run.code, Some(0), "{uri}");
+    }
 }
 
 #[test]

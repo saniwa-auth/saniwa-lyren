@@ -431,6 +431,14 @@
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `refused_uri_refuses_client` と `refused_client_stays_refused`: 拒否すべき URI を渡すと、`judge_uri` の結果は `refused` になります。後の URI を渡しても `refused` は変わりません。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `relative_post_logout_uri_is_refused`・`post_logout_fragment_is_refused`・`post_logout_wildcard_is_refused`・`post_logout_http_is_refused`・`post_logout_scheme_without_period_is_refused`: 規則は、絶対 URI でないログアウト後のリダイレクト URI を拒否します。fragment があるもの・ワイルドカードがあるもの・すべての `http` の URI も拒否します。scheme が `https` でも `http` でもなくピリオドを含まないものも拒否します。
+  - 証明: [`proofs/registration_post_logout.lyr`](../../proofs/registration_post_logout.lyr)
+- `web_post_logout_private_scheme_is_warned`: 規則は、scheme が `https` でも `http` でもなくピリオドを含む、Web アプリケーションのログアウト後のリダイレクト URI に警告を出します。対象は、fragment とワイルドカードのない URI です。
+  - 証明: [`proofs/registration_post_logout.lyr`](../../proofs/registration_post_logout.lyr)
+- `refused_post_logout_uri_refuses_client` と `refused_client_stays_refused_after_post_logout_uri`: 拒否すべきログアウト後のリダイレクト URI を渡すと、`judge_post_logout_uri` の結果は `refused` になります。後の URI を渡しても `refused` は変わりません。
+  - 証明: [`proofs/registration_post_logout.lyr`](../../proofs/registration_post_logout.lyr)
+- `https_post_logout_uri_is_clean` と `native_private_post_logout_scheme_is_clean`: これらの例の結果は `nothing_found` です。
+  - 証明: [`proofs/registration_post_logout.lyr`](../../proofs/registration_post_logout.lyr)
 - `refused_omission_never_issues`: ある区分と種別のクライアントに PKCE の省略を許可する宣言を登録の判定が拒否する場合、`check_issue` は `code_challenge` のないリクエストに `challenge_missing` を返します。`nonce` の有無は問いません。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: PKCE の省略を許可する宣言を登録の判定が警告にとどめる場合、`check_issue` は `nonce` があり `code_challenge` のないリクエストに `issue_allowed` を返します。

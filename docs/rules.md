@@ -22,7 +22,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/departure.lyr`](../spec/departure.lyr): the function `choose_departure` for the [destination after sign-out](#destination-after-sign-out)
 - [`spec/logout.lyr`](../spec/logout.lyr): the function `logout_rule` for [sign-out](#sign-out)
 - [`spec/attempts.lyr`](../spec/attempts.lyr): the function `attempt_rule` for the [limit on sign-in attempts](#limit-on-sign-in-attempts), which has its own state
-- [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
+- [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client`, `judge_uri` and `judge_post_logout_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
 The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr`, `spec/logout.lyr` and `spec/attempts.lyr`. The libraries do not make these rules public.
@@ -630,7 +630,7 @@ The rules find the client declarations that an authorization server should refus
 
 ### Results
 
-`judge_client` and `judge_uri` return one of three values of the type `severity`:
+`judge_client`, `judge_uri` and `judge_post_logout_uri` return one of three values of the type `severity`:
 
 - `nothing_found`: the rules found no problem
 - `warned`: the host can register the client, but the declaration contains a discouraged choice
@@ -642,7 +642,8 @@ The host judges a client in this order:
 
 1. The host passes the declaration of the client to `judge_client`.
 2. For each URI to register, the host calls `judge_uri` with the latest result, the application type and the URI. A later call never improves the result.
-3. The host registers the client only if the final result is not `refused`.
+3. For each URI to register for the redirect after sign-out, the host calls `judge_post_logout_uri` with the same three arguments. A later call never improves the result.
+4. The host registers the client only if the final result is not `refused`.
 
 The declaration contains these values:
 
@@ -677,6 +678,32 @@ The host parses each URI. The host passes `relative_uri` for a URI that is not a
 - A URI whose scheme is neither `https` nor `http` and has no period.
   - Result: `scheme_refused`
   - Basis: RFC 8252 section 8.4, SHOULD. Declared in `standards/` as `private_use_scheme_without_period_is_rejected`
+
+### Post-logout redirect URIs
+
+`judge_post_logout_uri` judges a value of `post_logout_redirect_uris`. OpenID Connect RP-Initiated Logout 1.0 defines this member, and `standards/` does not declare any requirement of that document. Every refusal and every warning in this section is a decision of this project. The results have the same names as the results for redirect URIs.
+
+The rules refuse these URIs:
+
+- A URI that is not absolute. A relative URI does not identify the application to return to.
+  - Result: `uri_not_absolute`
+- A URI with a fragment. RP-Initiated Logout 1.0 section 2 permits port, path and query components and does not mention fragments.
+  - Result: `fragment_refused`
+- A URI with a wildcard. RP-Initiated Logout 1.0 section 3 requires an exact match with MUST NOT, so a wildcard would never match.
+  - Result: `wildcard_refused`
+- Every `http` URI, including a loopback URI of a native application. RP-Initiated Logout 1.0 section 2 says that the URI SHOULD use `https`. The same section permits `http` only if the client is confidential and the OP allows `http`. The rules do not allow `http`. A native application can use a private-use URI scheme with a period or a claimed `https` URI.
+  - Result: `http_refused`
+- A URI whose scheme is neither `https` nor `http` and has no period. A browser can run or read some of these schemes itself, such as `javascript` and `data`. RFC 8252 section 8.4 recommends the refusal of such schemes for the redirect URI of an authorization request, and the rules apply the same condition here.
+  - Result: `scheme_refused`
+
+The rules warn about these URIs:
+
+- An `https` URI whose host is `localhost`.
+  - Result: `localhost_discouraged`
+- A URI of a web application whose scheme is neither `https` nor `http` and has a period.
+  - Result: `private_scheme_discouraged`
+
+A scheme with a period is not proof that the scheme belongs to the application. The rules do not check the owner of a scheme.
 
 ### Refused declarations
 

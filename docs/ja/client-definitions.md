@@ -12,13 +12,13 @@ IdP の設定とクライアントの定義を JSON で宣言します。CLI `sa
 
 - CLI は、[クライアントの登録の規則](rules.md#クライアントの登録)による拒否と警告を `spec/` から生成した Rust で判定します。CLI が独自に判定することはありません。
 - CLI は、`spec/` の規則ではない[2つの拒否](#spec-にない拒否)を追加します。出力は、この2つを根拠の種類で区別します。
-- 証明の対象は `spec/` の Lyren の規則です。拒否に関する定理は [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr) にあります。
+- 証明の対象は `spec/` の Lyren の規則です。拒否に関する定理は [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr) と [`proofs/registration_post_logout.lyr`](../../proofs/registration_post_logout.lyr) にあります。
 
 ## 検査が保証しないこと
 
 - 生成コード・CLI の URI の解析・ファイルの読み込みは、証明の対象外です。これらはテストで確認します。
 - `spec/` の規則ではない2つの拒否も、証明の対象外です。
-- `post_logout_redirect_uris` は構文だけを検査します。この URI を判定する規則は `spec/` にありません。
+- URI の private-use URI scheme をだれが所有しているかは検査しません。
 - 参照名に対応する秘密情報の有無は検査しません。秘密情報の強さも検査しません。
 - IdP のファイルに書いた有効期間の長さが妥当かどうかは、検査しません。
 - `change_reason` などの他の項目に書いた秘密情報は検出しません。
@@ -167,8 +167,6 @@ CLI は2つの拒否を追加します。該当するクライアントも、生
 - `unsupported`: このプロジェクトが宣言の選択を実装していない
 - `configuration`: IdP のファイルが宣言の選択を許可していない
 
-`post_logout_redirect_uris` が空でない場合、出力はこの項目を未判定として示します。
-
 出力に含まれる宣言の値は `client_id` だけです。出力は、値の場所を `redirect_uris[0]` のような項目名と添字で示します。
 
 ### 問題
@@ -200,7 +198,6 @@ CLI は、1つのファイルの問題を最初の1件だけでなくすべて�
 clients/web.json (web-app): refused
   refused: redirect_uris[0]: http is allowed only for a native application that uses the loopback interface [http_refused]
     basis: RFC 9700 section 2.6, MUST NOT, http_redirect_uri_is_not_allowed
-  not judged: post_logout_redirect_uris
 ...
 3 clients: 1 accepted, 1 warned, 1 refused
 ```
@@ -240,8 +237,7 @@ error: clients/a.json: client_secret: a declaration must not contain the secret:
             "url": "https://www.rfc-editor.org/rfc/rfc9700"
           }
         }
-      ],
-      "not_judged": ["post_logout_redirect_uris"]
+      ]
     }
   ]
 }
@@ -256,7 +252,6 @@ error: clients/a.json: client_secret: a declaration must not contain the secret:
   - `file` と `client_id`
   - `result`: `accepted`・`warned`・`refused` のいずれか
   - `findings`: 指摘の一覧。各指摘は `rule`・`severity`・`field`・`message`・`basis` を持つ
-  - `not_judged`: 検査が判定しなかった項目
 
 `basis` のその他の項目は、`kind` で決まります。
 
