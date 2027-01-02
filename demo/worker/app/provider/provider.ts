@@ -3,8 +3,10 @@ import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations 
 import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import type { Issue } from "./domain/login-rule.ts";
+import { publishedMetadata } from "./domain/metadata.ts";
 import { authorizationFlow, consentFlow, signInFlow, signInGate } from "./login-flow.ts";
 import { logoutAnswerFlow, logoutFlow, logoutRefusalFlow } from "./logout-flow.ts";
+import { metadataDocument } from "./metadata.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -89,6 +91,9 @@ const Answered = {
   },
 } as const;
 
+// Built when the module loads, so that a rejected setting stops the Worker before it answers a request.
+const metadata = JSON.stringify(metadataDocument(publishedMetadata()));
+
 const readRows = (sql: Sql, lookups: readonly Lookup[], digests: readonly string[]): unknown[] =>
   lookups.reduce<unknown[]>((rows, lookup) => {
     const key =
@@ -159,6 +164,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           rows,
           hint_signed: hintSigned,
           request_check: requestCheck,
+          metadata,
           login_gate: loginGate,
           ...verified,
           ...ruled,
