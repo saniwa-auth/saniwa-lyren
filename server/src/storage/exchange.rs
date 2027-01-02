@@ -1,7 +1,8 @@
 use super::{Committed, Database, Operation, OperationError, Transaction, one_row, rows};
-use crate::domain::attempt::{ConstraintName, Repetition, TransactionError, UnixSeconds};
+use crate::domain::attempt::{ConstraintName, Repetition, UnixSeconds};
 use crate::domain::exchange::{
-    ExchangeDecision, ExchangeInput, ExchangeOutcome, NewToken, Revocation, decide_exchange,
+    ExchangeDecision, ExchangeFailure, ExchangeInput, ExchangeOutcome, FollowUp, NewToken,
+    Revocation, decide_exchange, follow_up,
 };
 use crate::domain::record::TokenDigest;
 
@@ -82,13 +83,18 @@ impl Operation for RevokeReplayed<'_> {
 pub async fn exchange_code(
     database: &Database,
     exchange: &ExchangeCode,
-) -> Result<Committed<ExchangeOutcome>, TransactionError> {
-    let exchanged = database.execute(exchange).await;
-    if matches!(exchanged, Err(TransactionError::OutcomeUnknown)) {
-        // The caller gets the unknown outcome even if this revocation fails.
-        let _ = database.execute(&RevokeReplayed(&exchange.input)).await;
+) -> Result<Committed<ExchangeOutcome>, ExchangeFailure> {
+    let error = match database.execute(exchange).await {
+        Ok(exchanged) => return Ok(exchanged),
+        Err(error) => error,
+    };
+    match follow_up(&error) {
+        FollowUp::Nothing => Err(ExchangeFailure::without_revocation(error)),
+        FollowUp::RevokeReplayed => {
+            let revoked = database.execute(&RevokeReplayed(&exchange.input)).await;
+            Err(ExchangeFailure::after_revocation(error, revoked.map(Committed::into_inner)))
+        }
     }
-    exchanged
 }
 
 async fn judge(

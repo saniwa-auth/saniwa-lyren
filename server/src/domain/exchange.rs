@@ -4,7 +4,7 @@ use saniwa_lyren_exchange::{
     VerifierMatch, access_view, grant_access, initial_access, respond,
 };
 
-use crate::domain::attempt::UnixSeconds;
+use crate::domain::attempt::{TransactionError, UnixSeconds};
 use crate::domain::record::{
     CodeDigest, CodeRows, RedirectUri, Recorded, S256Challenge, SessionDigest, TokenDigest,
     TokenRow, UnreadableRows, time_of,
@@ -78,6 +78,54 @@ pub enum ExchangeOutcome {
 pub enum Revocation {
     Revoked,
     NotReplayed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FollowUp {
+    RevokeReplayed,
+    Nothing,
+}
+
+// The failed exchange may have been a replay, whose refusal needs a committed revocation.
+pub fn follow_up(error: &TransactionError) -> FollowUp {
+    match error {
+        TransactionError::Unavailable
+        | TransactionError::OutcomeUnknown
+        | TransactionError::AttemptsExhausted => FollowUp::RevokeReplayed,
+        TransactionError::Failed(_)
+        | TransactionError::UnreadableRow
+        | TransactionError::Schema(_) => FollowUp::Nothing,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RevocationResult {
+    NotAttempted,
+    Completed(Revocation),
+    Failed(TransactionError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExchangeFailure {
+    pub error: TransactionError,
+    pub revocation: RevocationResult,
+}
+
+impl ExchangeFailure {
+    pub fn without_revocation(error: TransactionError) -> Self {
+        Self { error, revocation: RevocationResult::NotAttempted }
+    }
+
+    pub fn after_revocation(
+        error: TransactionError,
+        revoked: Result<Revocation, TransactionError>,
+    ) -> Self {
+        let revocation = match revoked {
+            Ok(revocation) => RevocationResult::Completed(revocation),
+            Err(error) => RevocationResult::Failed(error),
+        };
+        Self { error, revocation }
+    }
 }
 
 pub fn decide_exchange(
@@ -163,14 +211,15 @@ mod tests {
     };
 
     use super::{
-        ExchangeDecision, ExchangeInput, TokenLifetime, decide_exchange, redirect_match,
-        verifier_match,
+        ExchangeDecision, ExchangeFailure, ExchangeInput, FollowUp, Revocation, RevocationResult,
+        TokenLifetime, decide_exchange, follow_up, redirect_match, verifier_match,
     };
-    use crate::domain::attempt::UnixSeconds;
+    use crate::domain::attempt::{TransactionError, UnixSeconds};
     use crate::domain::record::{
         BindingRow, CodeDigest, CodeRow, CodeRows, RedirectUri, S256Challenge, SessionDigest,
         SessionEnd, SessionRow, TokenDigest, TokenRow, UnreadableRows,
     };
+    use crate::domain::schema::SchemaError;
 
     fn client() -> ClientId {
         ClientId::new("client".to_owned()).unwrap()
@@ -345,6 +394,36 @@ mod tests {
             change(&mut rows, &other);
             let decision = decide(&input(), &rows, None);
             assert!(matches!(decision, Err(UnreadableRows)), "{number}");
+        }
+    }
+
+    #[test]
+    fn follows_up_on_a_failure_that_may_hide_a_replay() {
+        for (error, expected) in [
+            (TransactionError::Unavailable, FollowUp::RevokeReplayed),
+            (TransactionError::OutcomeUnknown, FollowUp::RevokeReplayed),
+            (TransactionError::AttemptsExhausted, FollowUp::RevokeReplayed),
+            (TransactionError::Failed(None), FollowUp::Nothing),
+            (TransactionError::UnreadableRow, FollowUp::Nothing),
+            (TransactionError::Schema(SchemaError::NoRow), FollowUp::Nothing),
+        ] {
+            assert_eq!(follow_up(&error), expected, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn keeps_the_error_of_the_exchange_next_to_the_revocation() {
+        for (revoked, expected) in [
+            (Ok(Revocation::Revoked), RevocationResult::Completed(Revocation::Revoked)),
+            (
+                Err(TransactionError::Unavailable),
+                RevocationResult::Failed(TransactionError::Unavailable),
+            ),
+        ] {
+            let failure =
+                ExchangeFailure::after_revocation(TransactionError::OutcomeUnknown, revoked);
+            assert_eq!(failure.error, TransactionError::OutcomeUnknown);
+            assert_eq!(failure.revocation, expected);
         }
     }
 }

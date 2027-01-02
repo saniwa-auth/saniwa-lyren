@@ -13,7 +13,9 @@ use saniwa_lyren_exchange::{
     SessionProof, SessionRecord, SessionSlot, State, Time, UserId, logout_rule,
 };
 use saniwa_server::domain::attempt::{TransactionError, UnixSeconds};
-use saniwa_server::domain::exchange::{ExchangeInput, ExchangeOutcome, Revocation, TokenLifetime};
+use saniwa_server::domain::exchange::{
+    ExchangeFailure, ExchangeInput, ExchangeOutcome, Revocation, RevocationResult, TokenLifetime,
+};
 use saniwa_server::domain::record::{
     CodeDigest, RedirectUri, S256Challenge, SessionDigest, TokenDigest,
 };
@@ -32,6 +34,11 @@ const CONFIDENTIAL_WITHOUT_PKCE: &str = "UPDATE saniwa_authorization_code \
     SET oauth_version = 'oauth_2_0', client_kind = 'confidential', code_challenge = NULL";
 
 const WAITING: &str = "SELECT count(*) FROM pg_locks AS held \
+    JOIN pg_class AS class ON class.oid = held.relation \
+    JOIN pg_namespace AS namespace ON namespace.oid = class.relnamespace \
+    WHERE NOT held.granted AND namespace.nspname = $1 AND class.relname = $2";
+
+const CUT_WAITING: &str = "SELECT pg_terminate_backend(held.pid, 10000) FROM pg_locks AS held \
     JOIN pg_class AS class ON class.oid = held.relation \
     JOIN pg_namespace AS namespace ON namespace.oid = class.relnamespace \
     WHERE NOT held.granted AND namespace.nspname = $1 AND class.relname = $2";
@@ -78,11 +85,18 @@ fn input(code: u8, token: u8) -> ExchangeInput {
     }
 }
 
+async fn exchange_reporting(
+    database: &Database,
+    input: ExchangeInput,
+) -> Result<ExchangeOutcome, ExchangeFailure> {
+    exchange_code(database, &ExchangeCode::new(input)).await.map(Committed::into_inner)
+}
+
 async fn exchange(
     database: &Database,
     input: ExchangeInput,
 ) -> Result<ExchangeOutcome, TransactionError> {
-    exchange_code(database, &ExchangeCode::new(input)).await.map(Committed::into_inner)
+    exchange_reporting(database, input).await.map_err(|failure| failure.error)
 }
 
 async fn judge(database: &Database, token: u8) -> Result<Bearer, TransactionError> {
@@ -444,6 +458,26 @@ async fn until_waiting(lock: &Client, area: &Area, table: &str, count: i64) {
     timeout(Duration::from_secs(4), waiting).await.expect("the transactions reach their writes");
 }
 
+async fn cut_waiting(lock: &Client, area: &Area, table: &str) {
+    let rows = lock.query(CUT_WAITING, &[&area.schema, &table]).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].get::<_, bool>(0));
+}
+
+async fn exchange_cut_before_its_write(
+    fixture: &Fixture,
+    table: &str,
+    input: ExchangeInput,
+) -> Result<ExchangeOutcome, ExchangeFailure> {
+    let lock = lock_writes(&fixture.area, table).await;
+    let (exchanged, ()) = tokio::join!(exchange_reporting(&fixture.database, input), async {
+        until_waiting(&lock, &fixture.area, table, 1).await;
+        cut_waiting(&lock, &fixture.area, table).await;
+        lock.batch_execute("COMMIT").await.unwrap();
+    });
+    exchanged
+}
+
 async fn assert_one_exchange_won(
     fixture: &Fixture,
     code: u8,
@@ -658,11 +692,51 @@ async fn does_not_report_success_when_the_commit_of_an_exchange_is_not_answered(
     let fixture = Fixture::new(&[1]).await;
     let port = relay_losing_one_commit_answer(fixture.area.port).await;
     let database = fixture.area.database_at(loopback(), port);
-    let outcome = exchange(&database, input(1, 1)).await;
-    assert_eq!(outcome, Err(TransactionError::OutcomeUnknown));
+    let outcome = exchange_reporting(&database, input(1, 1)).await;
+    let failure = ExchangeFailure {
+        error: TransactionError::OutcomeUnknown,
+        revocation: RevocationResult::Completed(Revocation::Revoked),
+    };
+    assert_eq!(outcome, Err(failure));
     assert_eq!(fixture.used(1).await, Some(101));
     assert_eq!(fixture.issued_for(1).await, [(101, true)]);
     assert_eq!(judge(&fixture.database, 1).await, REFUSED_TOKEN);
+}
+
+#[tokio::test]
+async fn revokes_the_first_token_although_the_replay_is_cut_off() {
+    let fixture = Fixture::new(&[1]).await;
+    let outcome = exchange(&fixture.database, input(1, 1)).await;
+    assert!(matches!(outcome, Ok(ExchangeOutcome::Issued(_))), "{outcome:?}");
+    assert_eq!(judge(&fixture.database, 1).await, accepted_token());
+
+    let outcome = exchange_cut_before_its_write(&fixture, "saniwa_access_token", input(1, 2)).await;
+    let failure = ExchangeFailure {
+        error: TransactionError::Unavailable,
+        revocation: RevocationResult::Completed(Revocation::Revoked),
+    };
+    assert_eq!(outcome, Err(failure));
+    assert_eq!(fixture.issued_for(1).await, [(101, true)]);
+    assert_eq!(fixture.used(1).await, Some(101));
+    assert_eq!(judge(&fixture.database, 1).await, REFUSED_TOKEN);
+}
+
+#[tokio::test]
+async fn leaves_the_code_unused_when_its_first_exchange_is_cut_off() {
+    let fixture = Fixture::new(&[1]).await;
+    let before = fixture.snapshot().await;
+
+    let table = "saniwa_authorization_code";
+    let outcome = exchange_cut_before_its_write(&fixture, table, input(1, 1)).await;
+    let failure = ExchangeFailure {
+        error: TransactionError::Unavailable,
+        revocation: RevocationResult::Completed(Revocation::NotReplayed),
+    };
+    assert_eq!(outcome, Err(failure));
+    assert_eq!(fixture.snapshot().await, before);
+
+    let outcome = exchange(&fixture.database, input(1, 2)).await;
+    assert!(matches!(outcome, Ok(ExchangeOutcome::Issued(_))), "{outcome:?}");
 }
 
 #[derive(Clone, Copy, PartialEq)]
