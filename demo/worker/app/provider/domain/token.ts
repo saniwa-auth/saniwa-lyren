@@ -73,6 +73,11 @@ export const Token = {
     session: code.session,
   }),
 
+  of: (code: UsedCode): ActiveToken => {
+    const { token, granted } = code.held.value;
+    return Token.active(token, { code: code.key, client: granted.client, status: "active" }, code);
+  },
+
   revoked: (key: TokenId, expiresAt: Time): RevokedToken => ({ status: "revoked", key, expiresAt }),
 
   row: (token: Token): TokenRow =>

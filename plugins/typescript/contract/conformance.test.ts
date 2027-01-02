@@ -340,6 +340,7 @@ test("a report passes only with every check run once and without violations", as
   assert.ok(!passed({ items: [second, ...rest] }));
   assert.ok(!passed({ items: [second, second, ...rest] }));
   assert.ok(!passed({ items: [...report.items, first] }));
+  // @ts-expect-error A report read from JSON can carry any name.
   assert.ok(!passed(changed({ name: "unknown" })));
   assert.ok(!passed(changed({ runs: 0 })));
   assert.ok(!passed(changed({ violated: 1 })));

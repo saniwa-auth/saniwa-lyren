@@ -4,6 +4,12 @@
   "compatibility_date": "2026-12-01",
   // The password hash is scrypt of node:crypto.
   "compatibility_flags": ["nodejs_compat"],
+  // A custom build replaces the usual watching of wrangler dev, so the watched sources are named.
+  "build": {
+    "command": "node scripts/verify-plugin.ts check",
+    // The record is in generated/, so that a new one resumes a dev server that it stopped.
+    "watch_dir": ["app", "plugins", "generated", "../../plugins/typescript/contract", "../../generated/typescript"]
+  },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "lyren-demo.saniwa.kosui.me", "custom_domain": true }],

@@ -1,0 +1,11 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -65,7 +65,7 @@
+     exchange: ({ code, token, spent }) => {
+       const found = find(code);
+       if (found.kind === "err") return found;
+-      if (found.value.kind !== "unused") return ok("code_not_unused");
++      if (found.value.kind === "absent") return ok("code_not_unused");
+       if (readToken(context, token) !== null) return ok("token_taken");
+       const written = write(context, [
+         writeOf("code", code, codec.usedRow(spent)),
