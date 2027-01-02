@@ -114,7 +114,7 @@ The rules for the limit on sign-in attempts assume that the host does the follow
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
 - The checks compare the functions generated from the rules, such as `rule`, `judge_access`, `grant_access`, `login_rule`, `logout_rule` and `attempt_rule`, with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
-- The demo does not use the rules for ID Tokens yet. Hand-written code builds its ID Tokens.
+- The demo uses `respond` to determine the claims of its ID Tokens. Hand-written code builds the input of `respond`, converts the claims into JSON, sets `iss` and signs the ID Token. No check compares this code with `spec/`.
 - The demo does not use the rules for the limit on sign-in attempts yet. Hand-written code limits its sign-in attempts.
 - The only evidence for the generated code that matches identifiers and rounds, compares times and counts, adds a duration to a time, subtracts 1 from a count and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.

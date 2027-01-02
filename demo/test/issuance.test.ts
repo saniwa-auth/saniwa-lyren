@@ -128,6 +128,16 @@ describe("the issue of a code by the provider", () => {
     await assertIssued(response, verifier, null);
   });
 
+  test("a full code table keeps the nonce, the login and the session unrecorded", async () => {
+    const started = await signedIn();
+    const before = everyRow();
+    host = { ...host, maximumRows: { ...maximumRows, code: 0 } };
+    assert.equal((await client.consent(send, started)).status, 503);
+    assert.deepEqual(everyRow(), before);
+    host = { ...host, maximumRows };
+    await assertIssued(await client.consent(send, started), started.verifier, "nonce-1");
+  });
+
   const sameRandomness = (t: TestContext) =>
     t.mock.method(crypto, "getRandomValues", ((bytes: Uint8Array) => bytes.fill(7)) as typeof crypto.getRandomValues);
 

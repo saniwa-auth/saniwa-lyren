@@ -18,17 +18,12 @@ let env.grant.(claims)
 let env.ids.(
   attempts_made, attempts_of, round_count, round_of,
   client_id_of, client_state,
-  client_state_of, client_text, copy_instant, instant, nonce, nonce_of, nonce_text,
+  client_state_of, client_text, instant, nonce, nonce_of, nonce_text,
   seconds, session_key, session_key_of, session_text,
   subject_of, subject_text,
 )
 let env.wire
 let env.wire.(json, members)
-
-let {pub} session_in : ref json -> option session_key / alloc, fail oom :=
-  | row -> match wire.string_of "session" row with
-    | some value -> some (session_key_of value)
-    | none       -> none
 
 let {pub} login := (
   language : language,
@@ -104,26 +99,26 @@ let {pub} tally_from_row : ref json -> option tally / alloc, fail oom :=
     )
     | _                       -> none
 
-let {pub} claims_from_row :
-  ref instant -> ref instant -> ref json -> option claims / alloc, fail oom :=
-  | end now row -> match (wire.string_of "client" row, wire.string_of "subject" row) with
-    | (some client, some who) -> (
-      match instant_in "auth_time" row with
-        | none           -> none
-        | some auth_time ->
-          some (
-            claims (
-              subject    := subject_of who,
-              audience   := client_id_of client,
-              nonce      := nonce_in row,
-              expires_at := copy_instant end,
-              issued_at  := copy_instant now,
-              auth_time  := auth_time,
-              session    := session_in row,
+let {pub} claims_from : ref json -> option claims / alloc, fail oom :=
+  | ruled ->
+    match (wire.string_of "sub" ruled, wire.string_of "aud" ruled, wire.string_of "sid" ruled) with
+      | (some who, some client, some session) -> (
+        match (instant_in "exp" ruled, instant_in "iat" ruled, instant_in "auth_time" ruled) with
+          | (some end, some issued, some signed_in) ->
+            some (
+              claims (
+                subject    := subject_of who,
+                audience   := client_id_of client,
+                nonce      := nonce_in ruled,
+                expires_at := end,
+                issued_at  := issued,
+                auth_time  := signed_in,
+                session    := session_key_of session,
+              )
             )
-          )
-    )
-    | _                       -> none
+          | _                                       -> none
+      )
+      | _                                     -> none
 
 let {pub} claims_json : str -> ref claims -> json / alloc, fail oom :=
   | issuer held -> (
@@ -152,14 +147,12 @@ let {pub} claims_json : str -> ref claims -> json / alloc, fail oom :=
   )
 
 let optional_nonce :
-  ref (option nonce) -> ref (option session_key) ->
-    list (string, json) / alloc, fail oom :=
-  | none from         -> optional_sid from
-  | (some value) from -> cons (wire.field "nonce" (nonce_text value), optional_sid from)
+  ref (option nonce) -> ref session_key -> list (string, json) / alloc, fail oom :=
+  | none from         -> sid from
+  | (some value) from -> cons (wire.field "nonce" (nonce_text value), sid from)
 
-let optional_sid : ref (option session_key) -> list (string, json) / alloc, fail oom :=
-  | none         -> nil
-  | (some value) -> cons (wire.field "sid" (session_text value), nil)
+let sid : ref session_key -> list (string, json) / alloc, fail oom :=
+  | value -> cons (wire.field "sid" (session_text value), nil)
 
 let {pub} instant_in : str -> ref json -> option instant :=
   | name row -> match wire.number_of name row with

@@ -12,9 +12,11 @@ import {
   tokenOf,
   userOf,
 } from "./brand.ts";
+import { RecordedNonce } from "./id-token.ts";
 import { demoClient } from "./registration.ts";
 import {
   initial,
+  initialIdentity,
   put,
   type AuthorizationCode,
   type BindingSlot,
@@ -22,6 +24,7 @@ import {
   type ClientKind,
   type CodeState,
   type Grant,
+  type IdentityState,
   type OauthVersion,
   type State,
   type Time,
@@ -151,6 +154,11 @@ export const Code = {
     if (token === undefined || tokenExpiresAt === undefined) return err("unreadable_row");
     return ok(Code.used(key, { kind: "used", value: { granted, token } }, attributes, tokenExpiresAt));
   },
+
+  identityAt: (code: Code | null, tokens: State["tokens"], at: Time): IdentityState => ({
+    current: Code.stateAt(code, tokens, at),
+    nonces: code === null ? initialIdentity.nonces : put(initialIdentity.nonces, code.key, RecordedNonce.slot(code.nonce)),
+  }),
 
   stateAt: (code: Code | null, tokens: State["tokens"], at: Time): State => ({
     clock: at,
