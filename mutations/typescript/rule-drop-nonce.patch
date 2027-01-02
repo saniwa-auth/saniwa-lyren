@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -1645,7 +1645,7 @@
- ): IdentityClaims => {
+@@ -5587,7 +5587,7 @@
    return {
+     subject: codeBinding.user,
      audience: exchangeRecord.granted.client,
 -    nonce: identityStateNoncesAt(identityState.nonces, exchangeRecord.code),
 +    nonce: { kind: "no_nonce" },
      issuedAt: identityState.current.clock,
      expiresAt: identityRequest.expiresAt,
-   };
+     authenticatedAt: codeBinding.signedInAt,

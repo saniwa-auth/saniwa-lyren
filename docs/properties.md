@@ -104,22 +104,36 @@ Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `rep
 
 ### ID Tokens
 
-[Rules](rules.md#id-tokens) describes `respond` and the state. The theorems hold in any state. `requested_nonce_reaches_id_token` also covers every sequence of later commands and exchanges.
+[Rules](rules.md#id-tokens) describes `respond` and the state. The theorems hold in any state. `requested_nonce_reaches_id_token` also covers every sequence of later commands and exchanges, with any state of sign-in at each exchange.
 
-- `refused_exchange_issues_no_id_token`: If `rule` does not accept an exchange, `respond` returns its verdict without an ID Token.
+- `refused_exchange_issues_no_id_token`: If `exchange_for_user` does not accept an exchange, `respond` returns its verdict without an ID Token.
   - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
-- `allowed_exchange_issues_id_token`: If `rule` accepts an exchange and the lifetime is allowed, `respond` returns an ID Token. The rules therefore do not refuse every ID Token.
-  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
-- `disallowed_lifetime_withholds_response`: If `rule` accepts an exchange but the lifetime is not allowed, `respond` returns `response_withheld`.
-  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+- `allowed_exchange_issues_id_token`: If `exchange_for_user` accepts an exchange and the lifetime is allowed, `respond` returns an ID Token. The rules therefore do not refuse every ID Token.
+  - Proof: [`proofs/identity_lifetimes.lyr`](../proofs/identity_lifetimes.lyr)
+- `disallowed_lifetime_withholds_response`: If `exchange_for_user` accepts an exchange but the lifetime is not allowed, `respond` returns `response_withheld`.
+  - Proof: [`proofs/identity_lifetimes.lyr`](../proofs/identity_lifetimes.lyr)
 - `id_token_is_for_client_of_code`: The audience of an ID Token is the client that received the code.
   - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
 - `id_token_is_issued_now`: The issue time of an ID Token is the clock in the state.
   - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
 - `id_token_expires_after_issue` and `id_token_lifetime_is_limited`: The expiry time of an ID Token is later than its issue time and does not exceed the issue time plus the longest lifetime.
-  - Proof: [`proofs/identity_claims.lyr`](../proofs/identity_claims.lyr)
+  - Proof: [`proofs/identity_lifetimes.lyr`](../proofs/identity_lifetimes.lyr)
+- `withheld_response_changes_nothing`: Applying `response_withheld` does not change the state.
+  - Proof: [`proofs/identity_refusals.lyr`](../proofs/identity_refusals.lyr)
+- `id_token_names_bound_user`: The `subject` of an ID Token is the user in the binding of the code.
+  - Proof: [`proofs/identity_users.lyr`](../proofs/identity_users.lyr)
+- `id_token_has_bound_authentication_time`: The `authenticated_at` of an ID Token is the time of the sign-in in the binding of the code.
+  - Proof: [`proofs/identity_users.lyr`](../proofs/identity_users.lyr)
+- `id_token_has_bound_session`: The `session` of an ID Token is the session in the binding of the code.
+  - Proof: [`proofs/identity_users.lyr`](../proofs/identity_users.lyr)
+- `id_token_session_is_running_for_subject`: The `session` of an ID Token has not ended, and its user is the `subject`.
+  - Proof: [`proofs/identity_users.lyr`](../proofs/identity_users.lyr)
+- `code_without_binding_gets_no_id_token` and `code_bound_to_other_client_gets_no_id_token`: `respond` returns no ID Token for a code without a binding or for a code whose binding names another client.
+  - Proof: [`proofs/identity_refusals.lyr`](../proofs/identity_refusals.lyr)
+- `finished_session_gets_no_id_token` and `session_of_other_user_gets_no_id_token`: `respond` returns no ID Token when the session in the binding has ended or belongs to another user.
+  - Proof: [`proofs/identity_refusals.lyr`](../proofs/identity_refusals.lyr)
 - `requested_nonce_reaches_id_token`: Suppose that the rules issue a code for a request with a nonce. Whatever commands and exchanges follow, an ID Token for the code has the same nonce. An ID Token for a request without a nonce has none.
-  - Proof: [`proofs/identity_history.lyr`](../proofs/identity_history.lyr)
+  - Proof: [`proofs/identity_requests.lyr`](../proofs/identity_requests.lyr)
 
 ### Sessions
 
@@ -204,11 +218,11 @@ The theorems do not cover a code that the host issues without checking its bindi
 - `backed_bearer_is_accepted`: Suppose that `judge_access` accepts a token with the result of `access_view` for the session in its terms. If the client, the session and the user match the binding and the session is ongoing, `judge_bearer` returns the user of the binding. The rules therefore do not refuse every token.
   - Proof: [`proofs/ownership_refusals.lyr`](../proofs/ownership_refusals.lyr)
 - `unbacked_exchange_is_refused`: `rule` would exchange the code, but `backing_of` returns `unbacked`. Then `exchange_for_user` returns `invalid_grant` with no event. `backing_of` returns `unbacked` for a missing binding, another client, a session that is not ongoing or a session of another user.
-  - Proof: [`proofs/ownership_refusals.lyr`](../proofs/ownership_refusals.lyr)
+  - Proof: [`proofs/ownership_exchanges.lyr`](../proofs/ownership_exchanges.lyr)
 - `backed_exchange_is_unchanged`: If `rule` would exchange the code and `backing_of` returns `backed`, `exchange_for_user` returns the same result as `rule`.
-  - Proof: [`proofs/ownership_refusals.lyr`](../proofs/ownership_refusals.lyr)
+  - Proof: [`proofs/ownership_exchanges.lyr`](../proofs/ownership_exchanges.lyr)
 - `replay_is_unchanged`: If `rule` records a replay, `exchange_for_user` returns the same result as `rule`.
-  - Proof: [`proofs/ownership_refusals.lyr`](../proofs/ownership_refusals.lyr)
+  - Proof: [`proofs/ownership_exchanges.lyr`](../proofs/ownership_exchanges.lyr)
 
 ### Destination after sign-out
 

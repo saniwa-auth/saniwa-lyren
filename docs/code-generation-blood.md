@@ -44,7 +44,7 @@ The functions generated from the rules return new values. The functions do not c
 - `apply_logout` takes a sign-out state and a `LogoutVerdict` and returns a new sign-out state.
 - `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 - `issue_noted` takes a state and a `NotedIssuance` and returns a `NotedVerdict`, which holds the verdict and the nonce. `apply_noted` takes an identity state and a `NotedVerdict` and returns a new identity state.
-- `respond` takes an identity state and an `IdentityRequest` and returns a `TokenResponse`. `respond` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
+- `respond` takes an identity state, a sign-in state and an `IdentityRequest` and returns a `TokenResponse`. `respond` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
 - `initial_identity` returns an identity state with an initial `State` and an empty `Map` of nonces. A missing key means `NonceSlot.NoNonce`.
 
 The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule`, `logout_rule`, `respond`, `apply_noted`, `apply_response` and the functions of the sign-in and sign-out rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.

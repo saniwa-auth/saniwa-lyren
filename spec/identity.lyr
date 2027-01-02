@@ -4,12 +4,14 @@ let env.core.universe.(type)
 let env.issue.(nonce_presence, with_nonce, without_nonce)
 let env.maps.(put)
 let env.model.(
-  code_exchanged, code_issued, event, exchange_code, exchange_record, initial, issuance, issue_code,
-  outcome, presentation, replay_detected, replay_record, reply, state, time_passed, verdict,
+  code_exchanged, code_issued, event, exchange_record, initial, invalid_grant, issuance, issue_code,
+  no_event, outcome, presentation, replay_detected, replay_record, reply, state, time_passed, verdict,
 )
 let env.apply.(apply)
 let env.rules.(rule)
 let env.access.(check_lifetime, lifetime_check)
+let env.login.(binding_slot, code_binding, login_state)
+let env.ownership.(exchange_for_user)
 
 let {pub} nonce_slot : type 0 := (
   | no_nonce
@@ -33,10 +35,13 @@ let {pub} identity_request : type 0 := (
 )
 
 let {pub} identity_claims : type 0 := (
+  subject : nat,
   audience : nat,
   nonce : nonce_slot,
   issued_at : nat,
-  expires_at : nat
+  expires_at : nat,
+  authenticated_at : nat,
+  session : nat
 )
 
 let {pub} issued_response : type 0 := (verdict : verdict, claims : identity_claims)
@@ -92,15 +97,22 @@ let {pub} apply_noted : identity_state -> noted_verdict -> identity_state :=
       | (e : event) -> apply_noted_event t v.nonce e
     ) v.verdict.outcome
 
-let {pub} claims_of : identity_state -> identity_request -> exchange_record -> identity_claims :=
-  | t q r ->
+let {pub} claims_of :
+  identity_state -> identity_request -> exchange_record -> code_binding -> identity_claims :=
+  | t q r k ->
     (
+      // OpenID Connect Core section 2: sub identifies the End-User at the issuer.
+      subject := k.user,
       // OpenID Connect Core section 2: aud must contain the client_id of the Relying Party.
       audience := r.granted.client,
       // OpenID Connect Core section 2: the nonce is passed through unmodified.
       nonce := t.nonces r.code,
       issued_at := t.current.clock,
-      expires_at := q.expires_at
+      expires_at := q.expires_at,
+      // OpenID Connect Core requires auth_time only after max_age or a request for it. Including it always is our decision.
+      authenticated_at := k.signed_in_at,
+      // OpenID Connect Front-Channel Logout section 3 defines sid as optional. Including it always is our decision.
+      session := k.session
     )
 
 let {pub} respond_within : lifetime_check -> verdict -> identity_claims -> token_response :=
@@ -112,34 +124,45 @@ let {pub} respond_within : lifetime_check -> verdict -> identity_claims -> token
       response_withheld
     ) c
 
+let {pub} respond_bound :
+  binding_slot -> verdict -> identity_state -> identity_request -> exchange_record ->
+    token_response :=
+  | x v t q r ->
+    // exchange_for_user accepts no code without a binding, but the type requires a result.
+    elim (| (y : binding_slot) -> token_response) (
+      response_refused (reply := invalid_grant, outcome := no_event)
+    ) (
+      | (k : code_binding) ->
+        respond_within (check_lifetime t.current.clock q.expires_at q.longest) v (claims_of t q r k)
+    ) x
+
 let {pub} respond_event :
-  event -> verdict -> identity_state -> identity_request -> token_response :=
-  | e v t q ->
+  event -> verdict -> identity_state -> login_state -> identity_request -> token_response :=
+  | e v t b q ->
     elim (| (y : event) -> token_response) (| (i : issuance) -> response_refused v) (
-      | (r : exchange_record) ->
-        respond_within (check_lifetime t.current.clock q.expires_at q.longest) v (claims_of t q r)
+      | (r : exchange_record) -> respond_bound (b.bindings r.code) v t q r
     ) (| (r : replay_record) -> response_refused v) (response_refused v) e
 
 let {pub} respond_outcome :
-  outcome -> verdict -> identity_state -> identity_request -> token_response :=
-  | o v t q ->
+  outcome -> verdict -> identity_state -> login_state -> identity_request -> token_response :=
+  | o v t b q ->
     elim (| (y : outcome) -> token_response) (response_refused v) (
-      | (e : event) -> respond_event e v t q
+      | (e : event) -> respond_event e v t b q
     ) o
 
 let {pub} respond_reply :
-  reply -> verdict -> identity_state -> identity_request -> token_response :=
-  | r v t q ->
-    elim (| (y : reply) -> token_response) (respond_outcome v.outcome v t q) (
+  reply -> verdict -> identity_state -> login_state -> identity_request -> token_response :=
+  | r v t b q ->
+    elim (| (y : reply) -> token_response) (respond_outcome v.outcome v t b q) (
       response_refused v
     ) (response_refused v) (response_refused v) (response_refused v) r
 
 let {pub} respond_verdict :
-  verdict -> identity_state -> identity_request -> token_response :=
-  | v t q -> respond_reply v.reply v t q
+  verdict -> identity_state -> login_state -> identity_request -> token_response :=
+  | v t b q -> respond_reply v.reply v t b q
 
-let {pub} respond : identity_state -> identity_request -> token_response :=
-  | t q -> respond_verdict (rule t.current (exchange_code q.presentation)) t q
+let {pub} respond : identity_state -> login_state -> identity_request -> token_response :=
+  | t b q -> respond_verdict (exchange_for_user t.current b q.presentation) t b q
 
 let {pub} apply_response : identity_state -> token_response -> identity_state :=
   | t x ->

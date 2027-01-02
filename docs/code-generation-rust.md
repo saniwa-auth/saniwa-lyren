@@ -43,7 +43,7 @@ The functions generated from the rules take references as arguments and return n
 - `apply_logout` takes a sign-out state and a `LogoutVerdict` and returns a new sign-out state.
 - `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 - `issue_noted` takes a state and a `NotedIssuance` and returns a `NotedVerdict`, which holds the verdict and the nonce. `apply_noted` takes an identity state and a `NotedVerdict` and returns a new identity state.
-- `respond` takes an identity state and an `IdentityRequest` and returns a `TokenResponse`. `respond` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
+- `respond` takes an identity state, a sign-in state and an `IdentityRequest` and returns a `TokenResponse`. `respond` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
 - `initial_identity` returns an identity state with an initial `State` and an empty `BTreeMap` of nonces. A missing key means `NonceSlot::NoNonce`.
 
 ### Example

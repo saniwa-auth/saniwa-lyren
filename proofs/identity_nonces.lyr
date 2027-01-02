@@ -6,16 +6,19 @@ let env.issue.(challenge_missing, check_issue, issue_check)
 let env.maps.(put)
 let env.model.(
   absent, accepted, code_exchanged, code_issued, code_state, command, event, exchange_code,
-  exchange_record, grant, happened, issuance, no_event, outcome, replay_detected, replay_record,
-  reply, spent, state, time_passed, unused, used, verdict,
+  exchange_record, grant, happened, invalid_grant, issuance, no_event, outcome, presentation,
+  replay_detected, replay_record, reply, spent, state, time_passed, unused, used, verdict,
 )
 let env.rules.(issue_at, issue_checked, numbered, rule)
 let env.identity.(
   apply_noted, apply_noted_event, apply_response, claims_of, identity_request, identity_state, issuance_noted,
-  issue_noted, issued_response, no_nonce, nonce_slot, noted_issuance, respond, respond_event,
+  issue_noted, issued_response, no_nonce, nonce_slot, noted_issuance, respond, respond_bound, respond_event,
   respond_outcome, respond_reply, respond_within, response_issued, response_refused,
   response_withheld, token_response,
 )
+let env.login.(binding_slot, code_binding, login_state)
+let env.ownership.(exchange_for_user)
+let env.ownership_exchanges.(user_verdict_cases)
 let env.access.(check_lifetime, lifetime_check)
 let env.reachable.(absurd, all_of, allowed, at_put, granted_by, one_not_zero, put_here, sound)
 
@@ -120,60 +123,86 @@ let {pub} command_keeps_nonce :
 
 let within_cases :
   forall (goal : token_response -> type 0) (c : lifetime_check) (v : verdict)
-    (t : identity_state) (q : identity_request) (r : exchange_record) ->
-    goal response_withheld ->
+    (t : identity_state) (q : identity_request) (r : exchange_record)
+    (k : code_binding) -> goal response_withheld ->
     (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
-    goal (respond_within c v (claims_of t q r)) :=
+    goal (respond_within c v (claims_of t q r k)) :=
   opaque
-    | goal c v t q r withheld issued ->
-      elim (| (y : lifetime_check) -> goal (respond_within y v (claims_of t q r))) (
-        issued (verdict := v, claims := claims_of t q r) refl
+    | goal c v t q r k withheld issued ->
+      elim (| (y : lifetime_check) -> goal (respond_within y v (claims_of t q r k))) (
+        issued (verdict := v, claims := claims_of t q r k) refl
       ) withheld withheld c
 
 let outcome_cases :
   forall (goal : token_response -> type 0) (o : outcome) (v : verdict) (t : identity_state)
-    (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    (b : login_state) (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    goal (response_refused (reply := invalid_grant, outcome := no_event)) ->
     (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
-    goal (respond_outcome o v t q) :=
+    goal (respond_outcome o v t b q) :=
   opaque
-    | goal o v t q withheld refused issued ->
-      elim (| (y : outcome) -> goal (respond_outcome y v t q)) refused (
+    | goal o v t b q withheld refused unbound issued ->
+      elim (| (y : outcome) -> goal (respond_outcome y v t b q)) refused (
         | (e : event) ->
-          elim (| (y : event) -> goal (respond_event y v t q)) (| (i : issuance) -> refused) (
+          elim (| (y : event) -> goal (respond_event y v t b q)) (| (i : issuance) -> refused) (
             | (r : exchange_record) ->
-              within_cases goal (check_lifetime t.current.clock q.expires_at q.longest) v t q r (
-                withheld
-              ) issued
+              elim (| (x : binding_slot) -> goal (respond_bound x v t q r)) unbound (
+                | (k : code_binding) ->
+                  within_cases goal (check_lifetime t.current.clock q.expires_at q.longest) v t q r k (
+                    withheld
+                  ) issued
+              ) (b.bindings r.code)
           ) (| (r : replay_record) -> refused) refused e
       ) o
 
 let response_cases :
   forall (goal : token_response -> type 0) (r : reply) (v : verdict) (t : identity_state)
-    (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    (b : login_state) (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    goal (response_refused (reply := invalid_grant, outcome := no_event)) ->
     (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
-    goal (respond_reply r v t q) :=
+    goal (respond_reply r v t b q) :=
   opaque
-    | goal r v t q withheld refused issued ->
-      elim (| (y : reply) -> goal (respond_reply y v t q)) (
-        outcome_cases goal v.outcome v t q withheld refused issued
+    | goal r v t b q withheld refused unbound issued ->
+      elim (| (y : reply) -> goal (respond_reply y v t b q)) (
+        outcome_cases goal v.outcome v t b q withheld refused unbound issued
       ) refused refused refused refused r
 
-let {pub} response_keeps_nonce :
-  forall (t : identity_state) (c : nat) (n : nonce_slot) (q : identity_request) ->
-    holds_nonce c n t -> holds_nonce c n (apply_response t (respond t q)) :=
+let exchange_keeps_nonce :
+  forall (t : identity_state) (b : login_state) (c : nat) (n : nonce_slot) (p : presentation) ->
+    holds_nonce c n t ->
+    holds_nonce c n (
+      apply_noted t (verdict := exchange_for_user t.current b p, nonce := no_nonce)
+    ) :=
   opaque
-    | t c n q held ->
-      response_cases (| (x : token_response) -> holds_nonce c n (apply_response t x)) (
-        rule t.current (exchange_code q.presentation)
-      ).reply (rule t.current (exchange_code q.presentation)) t q held (
-        command_keeps_nonce t c no_nonce n (exchange_code q.presentation) held
-      ) (
-        | (x : issued_response)
-          (same : x.verdict = rule t.current (exchange_code q.presentation)) ->
+    | t b c n p held ->
+      user_verdict_cases t.current b p (
+        | (v : verdict) -> holds_nonce c n (apply_noted t (verdict := v, nonce := no_nonce))
+      ) (command_keeps_nonce t c no_nonce n (exchange_code p) held) held
+
+let verdict_keeps_nonce :
+  forall (t : identity_state) (b : login_state) (c : nat) (n : nonce_slot)
+    (q : identity_request) (v : verdict) -> holds_nonce c n t ->
+    holds_nonce c n (apply_noted t (verdict := v, nonce := no_nonce)) ->
+    holds_nonce c n (apply_response t (respond_reply v.reply v t b q)) :=
+  opaque
+    | t b c n q v held applied ->
+      response_cases (| (x : token_response) -> holds_nonce c n (apply_response t x)) v.reply v t b q (
+        held
+      ) applied held (
+        | (x : issued_response) (same : x.verdict = v) ->
           elim (
-            | (v : verdict) (e : rule t.current (exchange_code q.presentation) = v) ->
-              holds_nonce c n (apply_noted t (verdict := v, nonce := no_nonce))
-          ) (command_keeps_nonce t c no_nonce n (exchange_code q.presentation) held) (symm same)
+            | (y : verdict) (e : v = y) ->
+              holds_nonce c n (apply_noted t (verdict := y, nonce := no_nonce))
+          ) applied (symm same)
+      )
+
+let {pub} response_keeps_nonce :
+  forall (t : identity_state) (b : login_state) (c : nat) (n : nonce_slot)
+    (q : identity_request) -> holds_nonce c n t ->
+    holds_nonce c n (apply_response t (respond t b q)) :=
+  opaque
+    | t b c n q held ->
+      verdict_keeps_nonce t b c n q (exchange_for_user t.current b q.presentation) held (
+        exchange_keeps_nonce t b c n q.presentation held
       )
 
 let accepted_check_issues :
