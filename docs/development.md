@@ -207,7 +207,7 @@ sh scripts/check-cli.sh
 
 ## Checking the server
 
-`scripts/check-server.sh` runs Clippy and the tests of the library crate in `server/`. The script needs rustup and Cargo. The build of aws-lc-rs needs a C compiler.
+`scripts/check-server.sh` creates test certificates with OpenSSL and starts PostgreSQL 16 with Docker. The script then runs Clippy and the tests of the library crate in `server/`. The script needs rustup, Cargo, OpenSSL and Docker. The build of aws-lc-rs needs a C compiler.
 
 ```sh
 sh scripts/check-server.sh
@@ -231,7 +231,7 @@ GitHub Actions runs the following fifteen jobs on every pull request and every p
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 - `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
 - `cli`: installs Rust and runs `scripts/check-cli.sh`
-- `server`: installs Rust and runs `scripts/check-server.sh`
+- `server`: installs Rust and runs `scripts/check-server.sh`, which starts PostgreSQL 16 with Docker
 
 `.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 

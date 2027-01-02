@@ -4,7 +4,7 @@ English | [日本語](ja/server.md)
 
 ## Overview
 
-**No server that you can start exists yet. This document is a design proposal.** The `server/` directory contains only the parsing of settings, the judgement from the declarations of whether the server may start, the checks of the secrets and RSA keys that a caller passes in, and the responses for the JWKS and health monitoring. The project has not implemented authorization, sign-in, the token endpoint, UserInfo, Discovery or storage.
+**No server that you can start exists yet. This document is a design proposal.** The `server/` directory contains only the parsing of settings, the judgement from the declarations of whether the server may start, the checks of the secrets and RSA keys that a caller passes in, the responses for the JWKS and health monitoring, the connection to PostgreSQL, the version of the schema with the function that changes the schema, and the function that runs a transaction. The project has not implemented authorization, sign-in, the token endpoint, UserInfo, Discovery or the storage of authorization codes, tokens and sessions.
 
 The goal is a standalone server that an operator starts. The server is both an authorization server and an OpenID Provider. [Libraries](libraries.md) covers the libraries that you embed in an application.
 
@@ -70,13 +70,13 @@ The project writes the server in Rust. The supported runtime is x86_64 Linux. Th
 
 The CLI parses and judges the declarations in Rust. The check in [`cli/declarations/src/check.rs`](../cli/declarations/src/check.rs) takes bytes and returns a result, and the check is separate from reading and writing files. The server and the CLI can therefore use the same code. A server in TypeScript would need a second implementation of the check, or the server would have to call the CLI in another process. The only server in TypeScript is the [demo](demo.md). The demo depends on Cloudflare Workers and Durable Objects, and the judgements and writes of the demo assume synchronous transactions. PostgreSQL lets several processes share state.
 
-The project cannot reuse the TypeScript code of the demo that restores rows. The project also cannot reuse the screens and the HTTP processing of the demo that are written in Lyren. The project writes these parts again. The project has moved the check of the declarations into the library crate in `cli/declarations/`, and the server uses this crate. The server adds dependencies for HTTP and signing, and a later pull request adds the dependency for TLS. The server does not run on Cloudflare.
+The project cannot reuse the TypeScript code of the demo that restores rows. The project also cannot reuse the screens and the HTTP processing of the demo that are written in Lyren. The project writes these parts again. The project has moved the check of the declarations into the library crate in `cli/declarations/`, and the server uses this crate. The server has added the dependencies for HTTP, signing, TLS and PostgreSQL. The server does not run on Cloudflare.
 
-### Libraries for HTTP and signing
+### Libraries for HTTP, signing, TLS and PostgreSQL
 
-The server needs a library for HTTP and a library for signing. The server uses hyper and hyper-util for HTTP, and aws-lc-rs for signing and for the SHA-256 of the key IDs.
+The server needs libraries for HTTP, signing, TLS and PostgreSQL. The server uses hyper and hyper-util for HTTP, and aws-lc-rs for signing and for the SHA-256 of the key IDs. The server uses rustls for TLS and tokio-postgres for PostgreSQL, and tokio-postgres-rustls connects the two. The server uses deadpool-postgres for the connection pool.
 
-The `serve` function of axum does not let the caller set a time limit for reading headers. As of January 2027, ring has had no release for about 22 months. The rsa crate does not check the length of a private key. The cost of this decision is that the build of the server needs a C compiler.
+The `serve` function of axum does not let the caller set a time limit for reading headers. As of January 2027, ring has had no release for about 22 months. The rsa crate does not check the length of a private key. The cost of this decision is that the build of the server needs a C compiler. tokio-postgres-rustls is also a small library, and its maintainer is not the maintainer of tokio-postgres. This decision increases the number of dependencies.
 
 ### Storage plugin
 
@@ -92,13 +92,19 @@ The theorem in [Plugin verification](plugin-verification.md), the Kani checks an
 
 The rules assume one judgement against one state. Concurrent requests and several processes must not break this assumption.
 
-The server reads the rows that form the input of a rule, calls the rule and writes the result in one `SERIALIZABLE` transaction. Every transaction that reads or updates a state table uses `SERIALIZABLE`. On SQLSTATE `40001` or a deadlock, the server retries the transaction from the beginning. When the retries reach the limit, the server permits nothing and returns a server error. The server generates random values, signs and calls the password check service outside the transaction. Several processes can run with the same database, and a process keeps no state in memory.
+The server reads the rows that form the input of a rule, calls the rule and writes the result in one `SERIALIZABLE` transaction. Every transaction that reads or updates a state table uses `SERIALIZABLE`. On SQLSTATE `40001` or a deadlock, the server retries the transaction from the beginning. The server makes at most five attempts in total. Before each retry, the server waits for a random time. The upper bound of the wait starts at 10 milliseconds and doubles with each retry, so the longest wait is 80 milliseconds. When the attempts reach the limit, the server permits nothing and returns a server error. The server generates random values, signs and calls the password check service outside the transaction. Several processes can run with the same database, and a process keeps no state in memory.
 
-When a client presents a used code again, the server commits the revocation of the tokens and then returns the refusal. If the connection breaks during a commit, the result is unknown. The server then returns an error without a retry, and the client starts again from authorization. The revocation is the exception. A repeated revocation gives the same result, so the server connects again and retries it. If the retries reach the limit, the server returns a server error, issues nothing and writes the failure to the log. The tokens then stay valid until they expire or until a client presents the code again.
+The server retries a unique violation, which has SQLSTATE `23505`, only for the constraints that an operation names. The PostgreSQL documentation asks for care before a retry of this error, because the error can be permanent.
+
+When a transaction with a failed statement commits, PostgreSQL rolls the transaction back. However, tokio-postgres still returns success for this commit. The function that runs a transaction therefore records the failure of a statement and does not commit after a failure.
+
+When a client presents a used code again, the server commits the revocation of the tokens and then returns the refusal. If the server gets no response to a commit, for example because the connection breaks, the result is unknown. The server then returns an error for an unknown result without a retry, and the client starts again from authorization. The revocation is the exception. A repeated revocation gives the same result, so the server connects again and retries it. After one commit has had an unknown result, the server returns the error for an unknown result even if a later attempt ends with another error. If the retries reach the limit, the server returns a server error, issues nothing and writes the failure to the log. The tokens then stay valid until they expire or until a client presents the code again.
 
 The server judges expiry with the time of the database, which it reads inside the transaction. The clocks of the hosts therefore do not affect a judgement. The server keeps the record of a used code, the row that links the code to the user and the row of the session until the last token that it issued from them expires. Without these rows, the rules would refuse a valid token.
 
-A command that is separate from startup changes the schema. The server compares the version of the tables with the version of the executable at startup and in every transaction, and it does not start or does not write if the versions differ. In the first version, the operator stops all processes before a change of the schema.
+A command that is separate from startup changes the schema. The project adds this command after the pull request that adds the executable. The operator creates the PostgreSQL schema itself. The server compares the version of the tables with the version of the executable at startup and in every transaction, and it does not start or does not write if the versions differ. In the first version, the operator stops all processes before a change of the schema.
+
+The function that changes the schema uses a `READ COMMITTED` transaction and an advisory lock. A statement after the wait for the lock needs a new snapshot to see what the previous holder of the lock committed. The rule that every transaction on a state table uses `SERIALIZABLE` does not cover this function, because the function reads and writes no state table. The function handles only the table that holds the version of the schema.
 
 The [PostgreSQL documentation](https://www.postgresql.org/docs/current/transaction-iso.html) explains that concurrent `SERIALIZABLE` transactions that commit successfully give the same result as transactions that run one at a time. `READ COMMITTED` with `SELECT FOR UPDATE` locks only the rows that the query returns. A separate unique constraint would therefore have to protect a judgement about a row that does not exist. A reviewer would also have difficulty finding a missing lock.
 
@@ -203,6 +209,18 @@ Passwords, client secrets and tokens travel over the network. The project has to
 
 A reverse proxy terminates public HTTPS, and the server listens with HTTP. The default listening address is loopback. Connections to PostgreSQL and to the password check service require TLS with certificate verification, except within the same host. The server does not start with settings that do not meet these conditions. The existing PostgreSQL plugin does not support TLS, so the storage module of the server supports TLS.
 
+For PostgreSQL, the storage module permits plaintext only for a Unix socket and for a loopback IP address. A connection to the name `localhost` requires TLS. With TLS, the storage module trusts only the CA certificates that the operator provides. The storage module verifies the certificate and the name of the server, and does not fall back to plaintext.
+
+The storage module has the following default time limits:
+
+- 5 seconds to set up a connection
+- 5 seconds to wait for a free connection of the pool
+- 5 seconds for one statement
+- 10 seconds of idle time inside a transaction
+- 10 seconds for one attempt, counted from the time when the attempt has a connection
+
+The connection pool holds at most 10 connections.
+
 The connections to PostgreSQL and to the password check service carry state and passwords, so the server verifies the certificate of the other party. The default loopback address keeps the HTTP port closed to other hosts. The reverse proxy that limits the overall request rate can also terminate HTTPS.
 
 The operator has to provide a reverse proxy, and the operator is responsible for protecting the communication between the proxy and the server.
@@ -227,20 +245,20 @@ Each item is one pull request.
 4. Add the expiry members to the IdP declaration, and add the computation of digests and their output in the CLI.
 5. Add the parts of the startup of the server other than the reading of files and the executable: settings, the check of declarations, the checks of secrets and keys, JWKS and health monitoring.
 6. Add the reading of the settings file and of the files of secrets and keys, and the executable.
-7. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
-8. Add authorization requests and sign-in, the password check service and the limit on attempts.
-9. Add consent and the issue of codes.
-10. Add the token endpoint, client authentication, ID tokens and Discovery. OpenID Connect Discovery 1.0 requires `authorization_endpoint` and `token_endpoint`, and the server does not have both endpoints before this pull request.
-11. Add `/userinfo` and sign-out.
-12. Add the administration endpoint and the command of the CLI that shows differences.
-13. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
+7. Add the connection to PostgreSQL with TLS, the version of the schema with the function that changes the schema, and the function that runs a `SERIALIZABLE` transaction with retries.
+8. Add the tables for authorization codes, tokens and sessions, the reads and writes for exchange and revocation, and tests of concurrent execution with several connections. The tables for the state of a sign-in or a sign-out in progress come with the items that use them.
+9. Add the command that changes the schema, authorization requests and sign-in, the password check service and the limit on attempts.
+10. Add consent and the issue of codes.
+11. Add the token endpoint, client authentication, ID tokens and Discovery. OpenID Connect Discovery 1.0 requires `authorization_endpoint` and `token_endpoint`, and the server does not have both endpoints before this pull request.
+12. Add `/userinfo` and sign-out.
+13. Add the administration endpoint and the command of the CLI that shows differences.
+14. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
 
 Until the last of these pull requests is complete, the documentation does not state that the server is usable in production.
 
 ## Open points
 
 - The interval for deleting expired rows and the component that starts the deletion are open. The pull request that adds the deletion of expired rows measures the number of rows and decides both.
-- The libraries for TLS and PostgreSQL are open. The pull request that uses each library adds the library.
 - The distribution format, such as a container image, and its signing are open. The project decides them before it releases the first version.
 - Unconfirmed: no server that you can start exists yet, so the project has not measured how often `SERIALIZABLE` retries happen under a real load.
 
