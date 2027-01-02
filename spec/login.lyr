@@ -347,16 +347,18 @@ let {pub} enter_session : placing -> target :=
 let {pub} kept_at : nat -> target :=
   | k -> target_at (number := k, session := session_unchanged)
 
-let {pub} keep_number : number_match -> number_match -> nat -> placing -> target :=
-  | at_cookie at_candidate k p ->
+let {pub} keep_number : number_match -> number_match -> number_match -> nat -> placing -> target :=
+  | at_cookie at_candidate at_spare k p ->
     elim (| (y : number_match) -> target) (kept_at k) (
-      elim (| (z : number_match) -> target) (kept_at k) (enter_session p) at_candidate
+      elim (| (z : number_match) -> target) (kept_at k) (
+        elim (| (t : number_match) -> target) (kept_at k) (enter_session p) at_spare
+      ) at_candidate
     ) at_cookie
 
 let {pub} keep_live : timeliness -> nat -> placing -> target :=
   | t k p ->
     elim (| (y : timeliness) -> target) (
-      keep_number (match_number k p.cookie) (match_number k p.candidate) k p
+      keep_number (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) k p
     ) (enter_session p) t
 
 let {pub} keep_matching : number_match -> session_record -> nat -> placing -> target :=
