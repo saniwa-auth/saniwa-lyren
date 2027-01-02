@@ -1,36 +1,31 @@
 let env.core.(
-  array.(slice),
   bool.(bool, decide_bool, false, true),
   effect.(attempt, diverge, fail, state),
   failure.(oom),
-  mem.(alloc, arena, mut, ref),
-  num.(u8, u32),
+  mem.(alloc, ref),
+  num.(u32),
   option.(none, some),
   result.(result),
-  text.(bytes, str, string),
+  text.(str, string),
 )
 let env.std.(
   list,
   list.(cons, list, nil),
   text,
-  text.builder,
-  text.builder.(builder),
 )
+let env.errors.(codegen_error, codegen_error_of)
+let env.format.(check_names, width)
 let env.ids.(
-  constructor_name, constructor_view, function_view, index_of, sum_name, sum_view,
+  constructor_name, constructor_view, copy_sum_name, function_view, index_of, sum_name, sum_view,
 )
 let env.ir.(
-  argument_read, branch, constructed, expression, function_definition, matched,
+  applied, argument_read, bound_read, branch, called, constructed, constructor, declaration,
+  empty_table, expression, field_read, function_declared, function_definition, matched,
+  number_type, program, record_made, record_type, successor, sum_declared, sum_type, table_read,
+  table_type, time_literal, value_type,
 )
-
-let {pub} emit_error := (
-  | emit_error_of string
-)
-
-let {pub} emit_message : ref emit_error -> str :=
-  | (emit_error_of message) -> string.view message
-
-let width : u32 := 100
+let env.model.(model, model_of, sum_of)
+let env.walk.(is_enumeration, number_repeated, pascal_name, some_expression)
 
 let step : () -> str :=
   | () -> "    "
@@ -56,40 +51,6 @@ let variable_view : ref variable_name -> str :=
 let rust_view : ref rust_type -> str :=
   | (rust_type_of name) -> string.view name
 
-let letter_a : u8 := 97
-
-let underscore : u8 := 95
-
-let capital : u32 := 32
-
-let upper : u8 -> u32 :=
-  | byte when byte - letter_a < 26 -> u32 byte - capital
-  | byte                           -> u32 byte
-
-// Names are ASCII, since the lowering admits no other.
-let pascal_from : u32 -> bool -> bytes -> mut {r} builder -> () / alloc, fail oom, state r :=
-  | at first data page when at < slice.len data -> (
-    let byte := data[at];
-    match decide_bool (byte = underscore) with
-      | true  -> pascal_from (at + 1) true data page
-      | false -> (
-        let code := match first with
-          | true  -> upper byte
-          | false -> u32 byte;
-        builder.add_char code page;
-        pascal_from (at + 1) false data page
-      )
-  )
-  | _ _ _ _ -> ()
-
-let pascal_name : str -> string / alloc, fail oom :=
-  | name -> (
-    let room := arena 4294967295;
-    let page := mut (builder.empty_in room);
-    pascal_from 0 true (str.bytes name) page;
-    builder.text page
-  )
-
 let type_name : ref sum_name -> rust_type / alloc, fail oom :=
   | name -> rust_type_of (pascal_name (sum_view name))
 
@@ -100,37 +61,109 @@ let variant_name : ref sum_name -> ref constructor_name -> string / alloc, fail 
     "${head}::${tail}"
   )
 
-let occurrences : u32 -> str -> ref (list sum_name) -> u32 :=
-  | made _ nil -> made
-  | made wanted (cons (head, rest)) -> match text.equal wanted (sum_view (ref head)) with
-    | true  -> occurrences (made + 1) wanted rest
-    | false -> occurrences made wanted rest
+let reserved : () -> list string / alloc, fail oom :=
+  | () -> text.parts " " "Self abstract as async await become box break const continue crate do dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut override priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield AsMut AsRef AsyncFn AsyncFnMut AsyncFnOnce Box Clone Copy Default DoubleEndedIterator Drop Eq Err ExactSizeIterator Extend Fn FnMut FnOnce From FromIterator Future Into IntoFuture IntoIterator Iterator None Ok Option Ord PartialEq PartialOrd Result Send Sized Some String Sync ToOwned ToString TryFrom TryInto Unpin Vec align_of align_of_val drop size_of size_of_val"
 
-let preceding : u32 -> u32 -> str -> ref (list sum_name) -> u32 :=
-  | 0 made _ _ -> made
-  | _ made _ nil -> made
-  | left made wanted (cons (head, rest)) -> match text.equal wanted (sum_view (ref head)) with
-    | true  -> preceding (left - 1) (made + 1) wanted rest
-    | false -> preceding (left - 1) made wanted rest
+let refused : str -> codegen_error :=
+  | message -> codegen_error_of "${message}"
 
-let numbered_variable : u32 -> str -> ref (list sum_name) -> variable_name / alloc, fail oom :=
-  | index base types -> match occurrences 0 base types with
-    | 1 -> variable_name_of "${base}"
-    | _ -> (
-      let number := preceding (index + 1) 0 base types;
-      variable_name_of "${base}${number}"
-    )
+// Only sums without arguments are written, which are Copy in Rust.
+let sum_of_type : ref value_type -> ref model -> sum_name / diverge, fail codegen_error :=
+  | (sum_type name) held -> (
+    let found := sum_of name held;
+    match is_enumeration found with
+      | true  -> copy_sum_name name
+      | false -> fail (refused "a sum with arguments is not ported yet")
+  )
+  | (record_type _) _ -> fail (refused "a record type is not ported yet")
+  | (number_type _) _ -> fail (refused "a number type is not ported yet")
+  | (table_type _) _  -> fail (refused "a table type is not ported yet")
 
-let parameters_from :
-  u32 -> list parameter -> ref (list sum_name) -> ref (list sum_name) ->
-    list parameter / alloc, fail oom :=
-  | _ made nil _ -> list.reverse made
-  | index made (cons (head, rest)) types -> (
-    let next := parameter (
-      name := numbered_variable index (sum_view (ref head)) types,
-      type := type_name (ref head),
-    );
-    parameters_from (index + 1) (cons (next, made)) rest types
+let sums_of : list sum_name -> ref (list value_type) -> ref model ->
+    list sum_name / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> list.reverse made
+  | made (cons (head, rest)) held -> (
+    let name := sum_of_type head held;
+    sums_of (cons (name, made)) rest held
+  )
+
+let parameters_from : list parameter -> ref (list string) -> ref (list sum_name) ->
+    list parameter / alloc, fail oom, fail codegen_error :=
+  | made nil nil -> list.reverse made
+  | made (cons (name, names)) (cons (type, types)) -> (
+    let next := parameter (name := variable_name_of "${name}", type := type_name type,);
+    parameters_from (cons (next, made)) names types
+  )
+  | _ _ _ -> fail (refused "a parameter has no name")
+
+let variables : list string -> ref (list sum_name) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> variables (cons ("${sum_view head}", made)) rest
+
+let variable_pairs : list (string, string) -> ref (list sum_name) -> ref (list string) ->
+    list (string, string) / alloc, fail oom :=
+  | made (cons (type, types)) (cons (name, names)) ->
+    variable_pairs (cons (("${sum_view type}", "${name}"), made)) types names
+  | made _ _ -> list.reverse made
+
+let reads_argument : u32 -> ref expression -> bool :=
+  | wanted (argument_read index) -> decide_bool (index_of index = wanted)
+  | _ _ -> false
+
+let used_parameters : u32 -> ref (list parameter) -> ref function_definition ->
+    () / alloc, diverge, fail oom, fail codegen_error :=
+  | _ nil _ -> ()
+  | index (cons (head, rest)) definition ->
+    match some_expression (reads_argument index) (ref definition.body) with
+      | true  -> used_parameters (index + 1) rest definition
+      | false -> (
+        let message :=
+          "function \"${function_view (ref definition.name)}\" has an unused parameter \"${variable_view (ref head.name)}\"";
+        fail (codegen_error_of message)
+      )
+
+let type_pairs : list (string, string) -> ref declaration ->
+    list (string, string) / alloc, fail oom :=
+  | made (sum_declared held) ->
+    cons (("${sum_view (ref held.name)}", pascal_name (sum_view (ref held.name))), made)
+  | made _ -> made
+
+let value_pairs : list (string, string) -> ref declaration ->
+    list (string, string) / alloc, fail oom :=
+  | made (function_declared held) ->
+    cons (("${function_view (ref held.name)}", "${function_view (ref held.name)}"), made)
+  | made _ -> made
+
+let variant_pairs : list (string, string) -> ref (list constructor) ->
+    list (string, string) / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let original := constructor_view (ref head.name);
+    variant_pairs (cons (("${original}", pascal_name original), made)) rest
+  )
+
+let checked_variants : ref (list declaration) -> ref (list string) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | nil _ -> ()
+  | (cons (head, rest)) taken -> (
+    match ref head with
+      | (sum_declared held) -> (
+        let scope := "variant of \"${sum_view (ref held.name)}\"";
+        let pairs := variant_pairs nil (ref held.constructors);
+        check_names (string.view scope) (ref pairs) taken
+      )
+      | _ -> ();
+    checked_variants rest taken
+  )
+
+let checked_program : ref program -> () / alloc, fail oom, fail codegen_error :=
+  | held -> (
+    let taken := reserved ();
+    let types := list.reverse (list.look type_pairs nil (ref held.declarations));
+    check_names "type" (ref types) (ref taken);
+    let values := list.reverse (list.look value_pairs nil (ref held.declarations));
+    check_names "value" (ref values) (ref taken);
+    checked_variants (ref held.declarations) (ref taken)
   )
 
 let declared : list string -> ref parameter -> list string / alloc, fail oom :=
@@ -157,34 +190,46 @@ let signature_source :
       | false -> "#[must_use]\n${signature}"
   )
 
-let argument_at : u32 -> ref {r} (list parameter) -> ref {r} parameter / fail emit_error :=
+let argument_at : u32 -> ref {r} (list parameter) -> ref {r} parameter / fail codegen_error :=
   | index parameters -> match list.at index parameters with
     | some held -> held
-    | none      -> fail (emit_error_of "argument ${index} does not exist")
+    | none      -> fail (codegen_error_of "argument ${index} does not exist")
 
-// Every supported sum is an enumeration, which is Copy in Rust, so a borrowed one is dereferenced.
+// Every type that passes sum_of_type is Copy in Rust, so a borrowed one is dereferenced.
 let value_source : ref expression -> ref (list parameter) -> string ->
-    string / alloc, diverge, fail oom, fail emit_error :=
+    string / alloc, diverge, fail oom, fail codegen_error :=
   | (argument_read index) parameters _ -> (
     let held := argument_at (index_of index) parameters;
     "*${variable_view (ref held.name)}"
   )
   | (constructed (type, constructor)) _ _ -> variant_name type constructor
-  | (matched (target, type, branches)) parameters indent ->
+  | (matched (target, type, _, branches)) parameters indent ->
     match_source target type branches parameters indent
+  | (bound_read _) _ _   -> fail (refused "a binding is not ported yet")
+  | (applied _) _ _      -> fail (refused "an application is not ported yet")
+  | (called _) _ _       -> fail (refused "a call is not ported yet")
+  | (record_made _) _ _  -> fail (refused "a record is not ported yet")
+  | (field_read _) _ _   -> fail (refused "a field is not ported yet")
+  | (table_read _) _ _   -> fail (refused "a table read is not ported yet")
+  | (empty_table _) _ _  -> fail (refused "an empty table is not ported yet")
+  | (time_literal _) _ _ -> fail (refused "a time is not ported yet")
+  | (successor _) _ _    -> fail (refused "the next time is not ported yet")
 
 let subject_source : ref expression -> ref (list parameter) ->
-    string / alloc, diverge, fail oom, fail emit_error :=
+    string / alloc, fail oom, fail codegen_error :=
   | (argument_read index) parameters -> (
     let held := argument_at (index_of index) parameters;
     "${variable_view (ref held.name)}"
   )
   | (constructed (type, constructor)) _ -> variant_name type constructor
-  | (matched _) _ -> fail (emit_error_of "a match on the result of a match is not supported")
+  | _ _ -> fail (refused "only an argument or a constructor can be matched yet")
 
 let arm_source : ref sum_name -> ref branch -> ref (list parameter) -> str ->
-    string / alloc, diverge, fail oom, fail emit_error :=
+    string / alloc, diverge, fail oom, fail codegen_error :=
   | type held parameters indent -> (
+    match ref held.binding with
+      | some _ -> fail (refused "a binding is not ported yet")
+      | none   -> ();
     let pattern := variant_name type (ref held.constructor);
     let value := value_source (ref held.body) parameters "${indent}";
     let arm := "${indent}${pattern} => ${value},";
@@ -194,7 +239,7 @@ let arm_source : ref sum_name -> ref branch -> ref (list parameter) -> str ->
   )
 
 let arms : list string -> ref sum_name -> ref (list branch) -> ref (list parameter) -> str ->
-    list string / alloc, diverge, fail oom, fail emit_error :=
+    list string / alloc, diverge, fail oom, fail codegen_error :=
   | made _ nil _ _ -> made
   | made type (cons (head, rest)) parameters indent -> (
     let arm := arm_source type (ref head) parameters indent;
@@ -202,7 +247,7 @@ let arms : list string -> ref sum_name -> ref (list branch) -> ref (list paramet
   )
 
 let match_source : ref expression -> ref sum_name -> ref (list branch) -> ref (list parameter) ->
-    string -> string / alloc, diverge, fail oom, fail emit_error :=
+    string -> string / alloc, diverge, fail oom, fail codegen_error :=
   | target type branches parameters indent -> (
     let subject := subject_source target parameters;
     let inner := "${indent}${step ()}";
@@ -211,21 +256,32 @@ let match_source : ref expression -> ref sum_name -> ref (list branch) -> ref (l
     text.join "\n" (ref lines)
   )
 
-let written : ref function_definition -> string / alloc, diverge, fail oom, fail emit_error :=
-  | definition -> (
-    let parameters :=
-      parameters_from 0 nil (ref definition.parameters) (ref definition.parameters);
-    let result := type_name (ref definition.result);
+let written : ref program -> ref function_definition ->
+    string / alloc, diverge, fail oom, fail codegen_error, state :=
+  | held definition -> (
+    checked_program held;
+    let model := model_of held;
+    let types := sums_of nil (ref definition.parameters) (ref model);
+    let bases := variables nil (ref types);
+    let names := number_repeated (ref bases);
+    let pairs := variable_pairs nil (ref types) (ref names);
+    let scope := "parameter of \"${function_view (ref definition.name)}\" with type";
+    let taken := reserved ();
+    check_names (string.view scope) (ref pairs) (ref taken);
+    let parameters := parameters_from nil (ref names) (ref types);
+    used_parameters 0 (ref parameters) definition;
+    let result_sum := sum_of_type (ref definition.result) (ref model);
+    let result := type_name (ref result_sum);
     let signature :=
       signature_source (function_view (ref definition.name)) (ref parameters) (rust_view (ref result));
     let value := value_source (ref definition.body) (ref parameters) "${step ()}";
     "${signature}\n${step ()}${value}\n}"
   )
 
-let {pub} function_source : ref function_definition ->
-    result string emit_error / alloc, diverge, fail oom, state :=
-  | definition -> (
-    let outcome := with attempt emit_error
-      written definition;
+let {pub} function_source : ref program -> ref function_definition ->
+    result string codegen_error / alloc, diverge, fail oom, state :=
+  | held definition -> (
+    let outcome := with attempt codegen_error
+      written held definition;
     outcome
   )

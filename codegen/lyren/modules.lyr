@@ -1,0 +1,9 @@
+let env.core.(text.(string))
+let env.std.(list.(list))
+let env.ids.(module_name)
+
+let {pub} spec_module := (
+  name : module_name,
+  names : list string,
+  imports : list (module_name, list string),
+)

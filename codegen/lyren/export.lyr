@@ -1,7 +1,7 @@
 let env.core.(
   array.(slice, vec),
   bool.(bool, decide_bool, false, true),
-  effect.(attempt, fail, state),
+  effect.(attempt, diverge, fail, state),
   failure.(oom),
   mem.(alloc, mut, ref),
   num.(u8, u32, u64),
@@ -403,6 +403,35 @@ let parse_node : node_id -> str -> node / alloc, fail oom, fail defect :=
         | true  -> made
         | false -> fail wrong_arguments
     )
+
+let {pub} kind_of : ref node -> str :=
+  | (lconst_node _)    -> "lconst"
+  | (univ_node _)      -> "univ"
+  | (sum_node _)       -> "sum"
+  | (ctor_node _)      -> "ctor"
+  | (sumgroup_node _)  -> "sumgroup"
+  | (key_node _)       -> "key"
+  | (pi_node _)        -> "pi"
+  | (sigma_node _)     -> "sigma"
+  | (lam_node _)       -> "lam"
+  | (var_node _)       -> "var"
+  | (app_node _)       -> "app"
+  | (pair_node _)      -> "pair"
+  | (proj_node _)      -> "proj"
+  | nat_node           -> "nat"
+  | (num_nat_node _)   -> "num_nat"
+  | (add_node _)       -> "add"
+  | (mul_node _)       -> "mul"
+  | (elim_sum_node _)  -> "elim_sum"
+  | (def_node _)       -> "def"
+  | (opaque_node _)    -> "opaque"
+  | (primitive_node _) -> "primitive"
+
+let {pub} entry_at : ref node_id -> ref {r} export_file -> option (ref {r} entry) :=
+  | id (export_of entries) -> vec.at (node_number id - 1) entries
+
+let {pub} fold_entries : (b -> ref entry -> b / e) -> b -> ref export_file -> b / diverge, e :=
+  | step start (export_of entries) -> vec.look step start entries
 
 let {pub} declared_by : declaration_count -> ref node -> declaration_count :=
   | (declaration_count_of count) (def_node _)      -> declaration_count_of (count + 1)

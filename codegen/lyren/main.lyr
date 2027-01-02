@@ -13,12 +13,13 @@ let env.std.(
   fs,
   host.(argument, exit, failure, print, print_error, reason, success),
 )
+let env.errors.(error_text)
 let env.export.(export_file, parse_export, parse_message)
 let env.ids.(function_name)
-let env.lower.(lower_function, lower_message)
-let env.representation.(generated)
+let env.ir.(declaration, function_declared, program)
+let env.lower.(lower_function, supported)
 let env.reprint.(reprinted)
-let env.rust.(emit_message, function_source)
+let env.rust.(function_source)
 
 let usage : () -> str :=
   | () -> "usage: lyren-codegen rust|reprint EXPORT"
@@ -34,22 +35,33 @@ let emitted : ref string -> exit / io :=
     | ok _      -> success
     | err cause -> refused (string.view (reason cause))
 
+let sources : list string -> ref program -> ref (list declaration) ->
+    result (list string) string / alloc, diverge, fail oom, state :=
+  | made _ nil -> ok made
+  | made held (cons (head, rest)) -> match ref head with
+    | (function_declared definition) -> (
+      match function_source held definition with
+        | err cause -> err "${error_text (ref cause)}"
+        | ok source -> sources (cons (source, made)) held rest
+    )
+    | _ -> sources made held rest
+
 let functions : list string -> ref (list function_name) -> ref export_file ->
     result (list string) string / alloc, diverge, fail oom, state :=
   | made nil _ -> ok (list.reverse made)
   | made (cons (name, rest)) file -> match lower_function name file with
-    | err cause -> err "${lower_message (ref cause)}"
-    | ok definition -> match function_source (ref definition) with
-      | err cause -> err "${emit_message (ref cause)}"
-      | ok source -> functions (cons (source, made)) rest file
+    | err cause -> err "${error_text (ref cause)}"
+    | ok held -> match sources made (ref held) (ref held.declarations) with
+      | err message -> err message
+      | ok next -> functions next rest file
 
 let rust : ref export_file -> exit / alloc, diverge, fail oom, io, state :=
   | file -> (
-    let names := generated ();
+    let names := supported ();
     match functions nil (ref names) file with
       | err message -> refused (string.view message)
-      | ok sources -> (
-        let joined := text.join "\n\n" (ref sources);
+      | ok written -> (
+        let joined := text.join "\n\n" (ref written);
         let output := "${joined}\n";
         emitted (ref output)
       )

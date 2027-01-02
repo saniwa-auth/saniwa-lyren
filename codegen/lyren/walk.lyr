@@ -1,0 +1,209 @@
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(u8, u32),
+  option.(none, some),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  text.builder,
+  text.builder.(builder),
+)
+let env.ir.(
+  applied, branch, called, constant_declared, constructor, declaration, expression, field_read,
+  function_declared, matched, number_type, primitive_declared, program, record_declared,
+  record_field, record_made, successor, sum_definition, table, table_read, time_literal,
+  value_type,
+)
+let env.representation.(
+  authorization_code, client_id, identified, identifier_match, meaning, operation, table_update,
+  time_before, time_meaning, token_id,
+)
+
+let letter_a : u8 := 97
+
+let underscore : u8 := 95
+
+let capital : u32 := 32
+
+let upper : u8 -> u32 :=
+  | byte when byte - letter_a < 26 -> u32 byte - capital
+  | byte                           -> u32 byte
+
+// Names are ASCII, since the lowering admits no other.
+let pascal_from : u32 -> bool -> bytes -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | at first data page when at < slice.len data -> (
+    let byte := data[at];
+    match decide_bool (byte = underscore) with
+      | true  -> pascal_from (at + 1) true data page
+      | false -> (
+        let code := match first with
+          | true  -> upper byte
+          | false -> u32 byte;
+        builder.add_char code page;
+        pascal_from (at + 1) false data page
+      )
+  )
+  | _ _ _ _ -> ()
+
+let {pub} pascal_name : str -> string / alloc, fail oom :=
+  | name -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    pascal_from 0 true (str.bytes name) page;
+    builder.text page
+  )
+
+let bare : ref (list constructor) -> bool :=
+  | nil -> true
+  | (cons (head, rest)) -> match ref head.argument with
+    | none   -> bare rest
+    | some _ -> false
+
+let {pub} is_enumeration : ref sum_definition -> bool :=
+  | held -> bare (ref held.constructors)
+
+let {pub} fold_children : (b -> ref expression -> b / e) -> b -> ref expression -> b / diverge, e :=
+  | step so_far (applied (_, _, argument)) -> step so_far argument
+  | step so_far (successor argument) -> step so_far argument
+  | step so_far (matched (target, _, _, branches)) -> (
+    let after := step so_far target;
+    fold_branches step after branches
+  )
+  | step so_far (called (_, arguments, _)) -> fold_expressions step so_far arguments
+  | step so_far (record_made (_, fields)) -> fold_expressions step so_far fields
+  | step so_far (field_read (target, _, _)) -> step so_far target
+  | step so_far (table_read (_, _, held, key)) -> (
+    let after := step so_far held;
+    step after key
+  )
+  | _ so_far _ -> so_far
+
+let fold_expressions : (b -> ref expression -> b / e) -> b -> ref (list expression) -> b / diverge, e :=
+  | _ so_far nil -> so_far
+  | step so_far (cons (head, rest)) -> fold_expressions step (step so_far head) rest
+
+let fold_branches : (b -> ref expression -> b / e) -> b -> ref (list branch) -> b / diverge, e :=
+  | _ so_far nil -> so_far
+  | step so_far (cons (head, rest)) -> fold_branches step (step so_far (ref head.body)) rest
+
+let {pub} some_expression : (ref expression -> bool / e) -> ref expression -> bool / diverge, e :=
+  | test held -> match test held with
+    | true  -> true
+    | false -> fold_children (some_child test) false held
+
+let some_child : (ref expression -> bool / e) -> bool -> ref expression -> bool / diverge, e :=
+  | _ true _ -> true
+  | test false child -> some_expression test child
+
+// bodyOf of codegen/walk.ts, as a call with the body, since the generator cannot compile a function that returns it.
+let {pub} with_body : (ref expression -> b / e) -> b -> ref declaration -> b / e :=
+  | act _ (function_declared held) -> act (ref held.body)
+  | act _ (constant_declared held) -> act (ref held.value)
+  | _ other _ -> other
+
+let {pub} same_meaning : ref meaning -> ref meaning -> bool :=
+  | left right -> text.equal (meaning_name left) (meaning_name right)
+
+let {pub} meaning_name : ref meaning -> str :=
+  | (identified authorization_code) -> "authorization_code"
+  | (identified client_id)          -> "client_id"
+  | (identified token_id)           -> "token_id"
+  | time_meaning                    -> "time"
+
+let {pub} copy_meaning : ref meaning -> meaning :=
+  | (identified identifier) -> identified identifier
+  | time_meaning            -> time_meaning
+
+let {pub} has_meaning : ref meaning -> ref (list meaning) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match same_meaning wanted head with
+    | true  -> true
+    | false -> has_meaning wanted rest
+
+let noted : ref meaning -> list meaning -> list meaning / alloc, fail oom :=
+  | wanted made -> match has_meaning wanted (ref made) with
+    | true  -> made
+    | false -> cons (copy_meaning wanted, made)
+
+let noted_type : ref value_type -> list meaning -> list meaning / alloc, fail oom :=
+  | (number_type held) made -> noted held made
+  | _ made -> made
+
+let noted_types : ref (list value_type) -> list meaning -> list meaning / alloc, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made -> noted_types rest (noted_type head made)
+
+let noted_fields : ref (list record_field) -> list meaning -> list meaning / alloc, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made -> noted_fields rest (noted_type (ref head.type) made)
+
+let noted_operation : ref operation -> list meaning -> list meaning / alloc, fail oom :=
+  | (identifier_match (identifier, _, _)) made -> noted (ref (identified identifier)) made
+  | (time_before _) made -> noted (ref time_meaning) made
+  | table_update made -> made
+
+let timed : ref expression -> bool :=
+  | (time_literal _) -> true
+  | (successor _)    -> true
+  | _                -> false
+
+let uses_time : ref expression -> bool / diverge :=
+  | body -> some_expression timed body
+
+let noted_body : ref declaration -> list meaning -> list meaning / alloc, diverge, fail oom :=
+  | held made -> match with_body uses_time false held with
+    | true  -> noted (ref time_meaning) made
+    | false -> made
+
+let noted_declaration : ref declaration -> list meaning -> list meaning / alloc, fail oom :=
+  | (record_declared held) made -> noted_fields (ref held.fields) made
+  | (function_declared held) made ->
+    noted_type (ref held.result) (noted_types (ref held.parameters) made)
+  | (primitive_declared held) made -> noted_operation (ref held.operation) made
+  | _ made -> made
+
+let noted_declarations : ref (list declaration) -> list meaning ->
+    list meaning / alloc, diverge, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made ->
+    noted_declarations rest (noted_body head (noted_declaration head made))
+
+let noted_tables : ref (list table) -> list meaning -> list meaning / alloc, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made -> noted_tables rest (noted (ref head.key) made)
+
+// Each meaning stands once. An emitter takes them in the order of its own table of meanings.
+let {pub} used_meanings : ref program -> list meaning / alloc, diverge, fail oom :=
+  | held ->
+    noted_declarations (ref held.declarations) (noted_tables (ref held.tables) nil)
+
+let occurrences : str -> u32 -> ref (list string) -> u32 :=
+  | _ made nil -> made
+  | wanted made (cons (head, rest)) -> match text.equal wanted (string.view head) with
+    | true  -> occurrences wanted (made + 1) rest
+    | false -> occurrences wanted made rest
+
+let numbered_from : list string -> list string -> ref (list string) -> ref (list string) ->
+    list string / alloc, fail oom :=
+  | made _ nil _ -> list.reverse made
+  | made seen (cons (head, rest)) names -> (
+    let view := string.view head;
+    let earlier := occurrences view 0 (ref seen);
+    let next := match occurrences view 0 names with
+      | 1 -> "${view}"
+      | _ -> (
+        let number := earlier + 1;
+        "${view}${number}"
+      );
+    numbered_from (cons (next, made)) (cons ("${view}", seen)) rest names
+  )
+
+let {pub} number_repeated : ref (list string) -> list string / alloc, fail oom :=
+  | names -> numbered_from nil nil names names

@@ -132,4 +132,20 @@ refuses reprint "$work/broken.exp" 'line 7: wrong number of arguments in "sumgro
 refuses rust "$data/standard.exp" \
   '"check_redirect" is declared but is not a function or constant in the export'
 
+echo "== fixture"
+fixture="$root/codegen/lyren/fixture"
+mkdir "$work/fixture"
+cp "$root"/codegen/lyren/*.lyr "$fixture"/*.lyr "$work/fixture/"
+for name in dump shared guard; do
+  (cd "$work/fixture" && lyr check --dialect full "$name.lyr")
+  (cd "$work/fixture" && lyr build --dialect full "$name.lyr" --out "$name")
+done
+"$work/fixture/dump" >"$work/program.json"
+cmp "$fixture/expected/program.json" "$work/program.json" ||
+  fail "fixture.lyr changed. Write expected/ again with fixture/dump.sh and fixture/expected.mjs"
+"$work/fixture/shared" >"$work/shared.txt"
+cmp "$fixture/expected/shared.txt" "$work/shared.txt" || fail "a shared function differs"
+"$work/fixture/guard" "$data/exchange.exp" >"$work/guard.txt"
+cmp "$fixture/expected/guard.txt" "$work/guard.txt" || fail "an unported shape is not refused"
+
 echo "OK"

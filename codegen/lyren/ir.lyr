@@ -1,20 +1,98 @@
+let env.core.(
+  option.(option),
+)
 let env.std.(list.(list))
-let env.ids.(constructor_name, function_name, parameter_index, sum_name)
+let env.ids.(
+  binding_id, constructor_name, field_name, function_name, parameter_index, record_name, sum_name,
+  time_value,
+)
+let env.representation.(meaning, operation)
 
+let {pub} value_type := (
+  | sum_type    sum_name
+  | record_type record_name
+  | number_type meaning
+  | table_type  (record_name, field_name)
+)
+
+let {pub} constructor := (
+  name : constructor_name,
+  argument : option value_type,
+)
+
+let {pub} sum_definition := (
+  name : sum_name,
+  constructors : list constructor,
+)
+
+let {pub} record_field := (
+  name : field_name,
+  type : value_type,
+)
+
+let {pub} record_definition := (
+  name : record_name,
+  fields : list record_field,
+)
+
+let {pub} table := (
+  record : record_name,
+  field : field_name,
+  key : meaning,
+  value : value_type,
+  empty : constructor_name,
+)
+
+// A constructor name is unique in a program, so its sum is kept beside it instead of being searched for.
 let {pub} expression := (
   | argument_read parameter_index
+  | bound_read    binding_id
   | constructed   (sum_name, constructor_name)
-  | matched       (expression, sum_name, list branch)
+  | applied       (sum_name, constructor_name, expression)
+  | matched       (expression, sum_name, value_type, list branch)
+  | called        (function_name, list expression, value_type)
+  | record_made   (record_name, list expression)
+  | field_read    (expression, record_name, field_name)
+  | table_read    (record_name, field_name, expression, expression)
+  | empty_table   (record_name, field_name)
+  | time_literal  time_value
+  | successor     expression
 )
 
 let {pub} branch := (
   constructor : constructor_name,
+  binding : option binding_id,
   body : expression,
 )
 
 let {pub} function_definition := (
   name : function_name,
-  parameters : list sum_name,
-  result : sum_name,
+  parameters : list value_type,
+  result : value_type,
   body : expression,
+)
+
+let {pub} constant := (
+  name : function_name,
+  type : value_type,
+  value : expression,
+)
+
+let {pub} primitive := (
+  name : function_name,
+  operation : operation,
+  result : option value_type,
+)
+
+let {pub} declaration := (
+  | sum_declared       sum_definition
+  | record_declared    record_definition
+  | primitive_declared primitive
+  | function_declared  function_definition
+  | constant_declared  constant
+)
+
+let {pub} program := (
+  declarations : list declaration,
+  tables : list table,
 )

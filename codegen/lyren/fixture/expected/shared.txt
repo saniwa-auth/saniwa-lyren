@@ -1,0 +1,71 @@
+pascal Oauth20
+value checkRedirect
+quoted "red"
+numbered color1 held color2
+allocated color3 held held2
+f(a, b)
+{
+    a_long_item_that_does_not_fit_on_one_line_together_with_the_other_one_of_the_pair,
+    b: second_item,
+  }
+Ok(X {
+    a,
+})
+Ok(
+        X {
+        a,
+    },
+    )
+followed 1 2 3
+by_node found
+representation 9 3 8 15
+meanings authorization_code client_id token_id time
+enumeration color true
+enumeration held false
+enumeration wrapped false
+enumeration owner_match true
+enumeration timeliness true
+fields slot 4
+fields store 2
+takes paint color gives color
+body paint 5 false
+takes unwrapped wrapped gives color
+body unwrapped 3 false
+takes take_slot held color gives color
+body take_slot 5 false
+takes lookup store authorization_code gives held
+body lookup 4 false
+takes occupy store authorization_code slot gives store
+body occupy 10 true
+takes release store authorization_code gives store
+body release 8 false
+takes expire store authorization_code gives color
+body expire 14 false
+takes repaint color gives color
+body repaint 6 false
+takes rematch color color gives color
+body rematch 9 false
+takes same_client slot client_id gives owner_match
+body same_client 4 false
+takes is_held held gives color
+body is_held 4 false
+takes occupy_twice store authorization_code slot gives store
+body occupy_twice 7 false
+constant initial store
+body initial 3 true
+constant first_color color
+body first_color 1 false
+constant second_color color
+body second_color 5 false
+sum_of held 2
+record_of store 2
+table_of store.slots vacant
+sum_of_constructor held
+constructor_in slot
+field_of color
+same_type false
+type "nope" does not exist
+record "nope" does not exist
+table "store.nope" does not exist
+type "a" becomes "in", which is reserved
+types "a_b" and "a__b" both become "AB"

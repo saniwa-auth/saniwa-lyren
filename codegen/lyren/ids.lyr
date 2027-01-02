@@ -65,6 +65,26 @@ let {pub} function_name := (
   | function_name_of string
 )
 
+let {pub} record_name := (
+  | record_name_of string
+)
+
+let {pub} field_name := (
+  | field_name_of string
+)
+
+let {pub} module_name := (
+  | module_name_of string
+)
+
+let {pub} binding_id := (
+  | binding_id_of u32
+)
+
+let {pub} time_value := (
+  | time_value_of u64
+)
+
 let {pub} node_number : ref node_id -> u32 :=
   | (node_id_of number) -> number
 
@@ -92,9 +112,6 @@ let {pub} declarations_value : ref declaration_count -> u32 :=
 let {pub} text_view : ref line_text -> str :=
   | (line_text_of text) -> string.view text
 
-let {pub} name_view : ref declaration_name -> str :=
-  | (declaration_name_of name) -> string.view name
-
 let {pub} tag_view : ref primitive_tag -> str :=
   | (primitive_tag_of tag) -> string.view tag
 
@@ -121,3 +138,33 @@ let {pub} copy_constructor_name : ref constructor_name -> constructor_name :=
 
 let {pub} copy_function_name : ref function_name -> function_name :=
   | name -> function_name_of "${function_view name}"
+
+let {pub} record_view : ref record_name -> str :=
+  | (record_name_of name) -> string.view name
+
+let {pub} field_view : ref field_name -> str :=
+  | (field_name_of name) -> string.view name
+
+let {pub} module_view : ref module_name -> str :=
+  | (module_name_of name) -> string.view name
+
+let {pub} name_view : ref declaration_name -> str :=
+  | (declaration_name_of name) -> string.view name
+
+let {pub} binding_number : ref binding_id -> u32 :=
+  | (binding_id_of number) -> number
+
+let {pub} time_number : ref time_value -> u64 :=
+  | (time_value_of number) -> number
+
+let {pub} copy_record_name : ref record_name -> record_name :=
+  | name -> record_name_of "${record_view name}"
+
+let {pub} copy_field_name : ref field_name -> field_name :=
+  | name -> field_name_of "${field_view name}"
+
+let {pub} copy_module_name : ref module_name -> module_name :=
+  | name -> module_name_of "${module_view name}"
+
+let {pub} copy_declared_name : ref declaration_name -> declaration_name :=
+  | name -> declaration_name_of "${name_view name}"
