@@ -1,0 +1,27 @@
+// Generated from spec/ by codegen/main.ts. Do not edit.
+
+export type Side = "side_value";
+
+export type Other = "other_value";
+
+const unexpected = (_value: never, type: string): never => {
+  throw new TypeError(`unexpected ${type}`);
+};
+
+export const pick = (
+  side1: Side,
+  other: Other,
+  side2: Side,
+): Side => {
+  switch (side2) {
+    case "side_value":
+      switch (other) {
+        case "other_value":
+          return side1;
+        default:
+          return unexpected(other, "Other");
+      }
+    default:
+      return unexpected(side2, "Side");
+  }
+};

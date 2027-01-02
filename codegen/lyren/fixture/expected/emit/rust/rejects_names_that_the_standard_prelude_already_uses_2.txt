@@ -1,0 +1,11 @@
+saniwa-program 1
+1
+type
+outcome
+2
+some
+none
+nothing
+none
+0
+end

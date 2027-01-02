@@ -69,22 +69,18 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. The check
 
 ## Regeneration
 
-Set up Lyren and Node.js as described in [Development](development.md). Run the following commands from the repository root.
+Install Lyren as shown in [Check the proofs](../README.md#check-the-proofs). Regeneration does not need Node.js. Run the following commands from the repository root.
 
-A change that requires a new generated file can also require new [declarations in JSON](development.md#regenerating-the-declarations-in-json).
-
-Write the output to a temporary file and then move the file to its destination. A direct redirection to the destination would empty the file before the generator runs. A failed generation would therefore leave an empty file.
+The command regenerates every generated file, including the generated Rust and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. See [Generating and checking code](development.md#generating-and-checking-code) for details.
 
 Regenerate on Linux x86_64:
 
 ```sh
-PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh > generated/typescript/exchange.ts.tmp &&
-  mv generated/typescript/exchange.ts.tmp generated/typescript/exchange.ts
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh generate
 ```
 
 Regenerate on macOS with Docker:
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh > generated/typescript/exchange.ts.tmp &&
-  mv generated/typescript/exchange.ts.tmp generated/typescript/exchange.ts
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh generate
 ```
