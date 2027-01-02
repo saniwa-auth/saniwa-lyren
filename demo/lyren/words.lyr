@@ -105,6 +105,14 @@ let {pub} signed_out_text : ref language -> str :=
   | japanese -> "IdP からログアウトしました。"
   | english  -> "You are signed out of the IdP."
 
+let {pub} no_session_title : ref language -> str :=
+  | japanese -> "未ログイン"
+  | english  -> "Not signed in"
+
+let {pub} no_session_text : ref language -> str :=
+  | japanese -> "このブラウザには、IdP にログイン中のセッションがありません。"
+  | english  -> "This browser has no signed-in session at the IdP."
+
 let {pub} canceled_title : ref language -> str :=
   | japanese -> "ログアウトのキャンセル"
   | english  -> "Sign-out canceled"
