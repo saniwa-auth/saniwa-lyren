@@ -883,7 +883,10 @@ describe("hostile input", () => {
         null,
       ],
       "unused",
-      { password_matched: true },
+      {
+        password_matched: true,
+        ruled: { reply: "consent_page", cookie: { value: "cookie", max_age: 600 }, login_cookie: null, subject: "hanako" },
+      },
     );
     for (const page of [signIn, consentPage]) {
       assert.ok(!page.includes("<script>"), page);

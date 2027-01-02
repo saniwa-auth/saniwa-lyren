@@ -163,7 +163,7 @@ export const authorize = (
   const reply = answerable(decided.reply);
   if (reply.kind === "err") return reply;
   const screen = { asked, language: facts.language };
-  const writes = writesOf(decided, snapshot, { screen, secret: keys.offered }, now);
+  const writes = writesOf(decided, snapshot, { screen, secret: keys.offered, rekeyed: null }, now);
   if (writes.kind === "err") return writes;
   const issue = issueOf(decided.effect, screen);
   if (issue.kind === "err") return issue;

@@ -129,6 +129,10 @@ export const Session = {
 
   secretOf: (session: Session | null): SecretDigest | null => (session?.kind === "running" ? session.secret : null),
 
+  // A sign-in rekeys its session, so that no cookie issued before it proves the session.
+  resecured: (session: RunningSession, secret: SecretDigest): RunningSession =>
+    Session.running(session.id, session.record, secret),
+
   restore: (id: SessionId, row: unknown): Session | null => {
     if (row === null) return null;
     return readOf(id, row) ?? { kind: "unreadable", id };

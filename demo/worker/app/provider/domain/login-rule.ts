@@ -34,7 +34,8 @@ export type Decided = Readonly<{ reply: LoginReply; effect: LoginEffect; before:
 
 export type Screen = Readonly<{ asked: Asked; language: Language }>;
 
-export type Materials = Readonly<{ screen: Screen | null; secret: SecretDigest }>;
+// rekeyed is the session that a sign-in answers with, which takes the new secret even if it has one.
+export type Materials = Readonly<{ screen: Screen | null; secret: SecretDigest; rekeyed: SessionId | null }>;
 
 export type LoginWrite = LoginRowWrite | RowWrite;
 
@@ -74,10 +75,10 @@ export const decideLogin = (command: LoginCommand, snapshot: LoginSnapshot, now:
 };
 
 // The closed sessions come first, so that a full table can drop them to make room.
-const touched = ({ first, second, session }: LoginEffect): readonly SessionId[] => {
+const touched = ({ first, second, session }: LoginEffect, rekeyed: SessionId | null): readonly SessionId[] => {
   const closed = [first, second].flatMap((closing) => (closing.kind === "closes_session" ? [closing.value] : []));
   const stored = session.kind === "session_stored" ? [session.value.session] : [];
-  return [...new Set([...closed, ...stored])];
+  return [...new Set([...closed, ...stored, ...(rekeyed === null ? [] : [rekeyed])])];
 };
 
 const sessionWrite = (
@@ -93,8 +94,10 @@ const sessionWrite = (
   switch (after.kind) {
     case "no_session":
       return ok(null);
-    case "session_running":
-      return ok(Session.row(Session.running(id, after.value, Session.secretOf(read) ?? materials.secret)));
+    case "session_running": {
+      const running = Session.running(id, after.value, Session.secretOf(read) ?? materials.secret);
+      return ok(Session.row(id === materials.rekeyed ? Session.resecured(running, materials.secret) : running));
+    }
     case "session_finished": {
       if (read?.kind !== "running") return ok(null);
       const ended = Session.ended(read, now);
@@ -118,7 +121,7 @@ export const writesOf = (
     login.kind === "login_stored" && screen !== null
       ? [Login.row(login.value.login, Login.held(login.value.record, screen.asked, screen.language))]
       : [];
-  return touched(decided.effect).reduce<Result<readonly LoginWrite[], WriteFailure>>((writes, id) => {
+  return touched(decided.effect, materials.rekeyed).reduce<Result<readonly LoginWrite[], WriteFailure>>((writes, id) => {
     if (writes.kind === "err") return writes;
     const write = sessionWrite(id, decided, snapshot, materials, now);
     if (write.kind === "err") return write;
@@ -144,6 +147,9 @@ export const proofOf = (
   presented === null ? "session_unproven" : Session.proof(session, presented.secret === null ? null : digest);
 
 export const fieldsOf = ({ value, maxAge }: SessionCookie | BrowserCookie): CookieFields => ({ value, max_age: maxAge });
+
+export const spentCookieOf = ({ login }: LoginEffect): CookieFields | null =>
+  login.kind === "login_stored" && login.value.record.progress.kind === "login_done" ? fieldsOf(Login.cleared()) : null;
 
 // A session without a secret is given the offered one, which its cookie then has to carry.
 export const sessionCookieOf = (

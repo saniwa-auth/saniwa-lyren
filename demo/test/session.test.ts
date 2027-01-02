@@ -1045,7 +1045,7 @@ describe("the rows of a login in the domain", () => {
       };
       const value = { login, browser, decision, session: cookie, proof: "session_proven" as const, code };
       const decided = decideLogin({ kind: "answer_consent", value }, snapshot, now);
-      const writes = writesOf(decided, snapshot, { screen: held, secret }, now);
+      const writes = writesOf(decided, snapshot, { screen: held, secret, rekeyed: null }, now);
       return writes.kind === "ok"
         ? writes.value.map((write) => [write.table, write.key, "status" in write.value ? write.value.status : write.value.progress])
         : writes.error;

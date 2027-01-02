@@ -3,7 +3,7 @@ import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations 
 import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import type { Issue } from "./domain/login-rule.ts";
-import { authorizationFlow, consentFlow } from "./login-flow.ts";
+import { authorizationFlow, consentFlow, signInFlow, signInGate } from "./login-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -59,6 +59,7 @@ type Decision = {
     | { readonly sign: string; readonly pending: unknown }
     | { readonly authorize: unknown }
     | { readonly consent: unknown }
+    | { readonly sign_in: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
@@ -142,6 +143,9 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     const decided = host.sql.transaction((): Answered => {
       const rows = readRows(host.sql, plan.lookups, digests);
       const now = Math.floor(host.now() / 1000);
+      // Asked in the pass before the hash alone, since the rules judge the login again after it.
+      const unhashed = plan.password !== undefined && Object.keys(verified).length === 0;
+      const loginGate = unhashed ? signInGate(rows[0], digests[1], now) : undefined;
       const judge = (ruled: { readonly ruled?: unknown }): Decision =>
         host.core("decide", {
           request: asked,
@@ -151,6 +155,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           rows,
           hint_signed: hintSigned,
           request_check: requestCheck,
+          login_gate: loginGate,
           ...verified,
           ...ruled,
           env: {
@@ -198,6 +203,9 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("consent" in made.result) {
         return answerRuled(consentFlow(host.sql, made.result.consent, [digests, fresh], now));
       }
+      if ("sign_in" in made.result) {
+        return answerRuled(signInFlow(host.sql, made.result.sign_in, [digests, fresh], now));
+      }
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return Answered.of(made.result);
     });
@@ -227,6 +235,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   if ("access" in decision) throw new Error("the access was asked for twice");
   if ("authorize" in decision) throw new Error("the authorization was asked for twice");
   if ("consent" in decision) throw new Error("the consent was asked for twice");
+  if ("sign_in" in decision) throw new Error("the sign-in was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

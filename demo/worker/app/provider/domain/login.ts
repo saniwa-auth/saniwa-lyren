@@ -14,15 +14,18 @@ import {
   userOf,
   type CookieValue,
 } from "./brand.ts";
-import type {
-  ClientId,
-  ExpectedUser,
-  LoginId,
-  LoginRecord,
-  LoginSlot,
-  SessionId,
-  Time,
-  UserId,
+import {
+  matchNumber,
+  timelinessAt,
+  type BrowserId,
+  type ClientId,
+  type ExpectedUser,
+  type LoginId,
+  type LoginRecord,
+  type LoginSlot,
+  type SessionId,
+  type Time,
+  type UserId,
 } from "./rules.ts";
 
 export type Asked = Readonly<{
@@ -156,6 +159,13 @@ export const Login = {
   readable: (row: unknown): LoginRow | null => {
     const read = Login.restore(row);
     return read.kind === "ok" ? read.value : null;
+  },
+
+  // Asked before a password is hashed, so that only an open screen of this browser costs it.
+  gate: (held: LoginRow | null, browser: BrowserId, now: Time): "accepting" | "closed" => {
+    if (held === null || held.record.progress.kind === "login_done") return "closed";
+    const ours = matchNumber(held.record.browser, browser) === "numbers_match";
+    return ours && timelinessAt(now, held.record.expiresAt) === "in_time" ? "accepting" : "closed";
   },
 
   openedBy: (held: LoginRow | null): SessionId | null =>

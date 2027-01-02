@@ -4,10 +4,10 @@ import { Code } from "./code.ts";
 import { Login } from "./login.ts";
 import {
   decideLogin,
-  fieldsOf,
   issueOf,
   proofOf,
   sessionCookieOf,
+  spentCookieOf,
   writesOf,
   type CookieFields,
   type Issue,
@@ -19,7 +19,6 @@ import type {
   AuthorizationCode,
   BrowserId,
   ConsentDecision,
-  LoginEffect,
   LoginId,
   LoginReply,
   SessionId,
@@ -106,9 +105,6 @@ const answerable = (reply: LoginReply): Result<ConsentReply, "number_in_use" | "
   }
 };
 
-const loginCookieOf = ({ login }: LoginEffect): CookieFields | null =>
-  login.kind === "login_stored" && login.value.record.progress.kind === "login_done" ? fieldsOf(Login.cleared()) : null;
-
 export const consent = (
   facts: ConsentFacts,
   keys: ConsentKeys,
@@ -145,13 +141,13 @@ export const consent = (
   );
   const reply = answerable(decided.reply);
   if (reply.kind === "err") return reply;
-  const writes = writesOf(decided, snapshot, { screen: held, secret: keys.offered }, now);
+  const writes = writesOf(decided, snapshot, { screen: held, secret: keys.offered, rekeyed: null }, now);
   if (writes.kind === "err") return writes;
   const issue = issueOf(decided.effect, held);
   if (issue.kind === "err") return issue;
   const sent = { id: keys.session, held: session, presented: facts.cookie, offered: keys.offeredValue };
   const cookie = sessionCookieOf(decided.effect, sent, now);
   if (cookie.kind === "err") return cookie;
-  const ruled: ConsentRuled = { reply: reply.value, cookie: cookie.value, login_cookie: loginCookieOf(decided.effect) };
+  const ruled: ConsentRuled = { reply: reply.value, cookie: cookie.value, login_cookie: spentCookieOf(decided.effect) };
   return ok({ ruled, writes: writes.value, issue: issue.value });
 };

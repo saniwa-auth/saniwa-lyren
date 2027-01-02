@@ -14,22 +14,15 @@ let env.std.(
   list.(cons, list, nil),
   text,
 )
-let env.clock
 let env.form
 let env.locale
 let env.locale.(english, language)
-let env.login.(authorization, login)
+let env.login.(
+  login,
+)
 let env.ids.(
-  username,
-  client_state,
-  instant,
-  length,
-  seconds,
-  secret_digest,
-  secret_digest_of,
-  state_text,
-  subject,
-  subject_text,
+  username, client_state, instant, seconds, secret_digest, secret_digest_of, state_text,
+  subject, subject_text,
 )
 let env.page
 let env.registry
@@ -249,12 +242,6 @@ let {pub} session_jar : str -> i64 -> json / alloc, fail oom :=
     reply.header "Set-Cookie" (string.view jar)
   )
 
-let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fail oom :=
-  | value held now -> (
-    let until := session.lasts_until held;
-    session_jar value (length (ref (clock.span_between now (ref until))))
-  )
-
 // A cookie without a dot has no secret, which is not the same as an empty one.
 let {pub} cookie_fact : ref (option string) -> json / alloc, fail oom :=
   | none -> null
@@ -299,9 +286,6 @@ let {pub} consent_screen :
     let body := page.consent shown id binding registry.client_name name;
     reply.page 200 headers body
   )
-
-let {pub} kept_login : str -> ref login -> json / alloc, fail oom :=
-  | key held -> stored "login" key (rows.login_row held) (ref held.expires_at)
 
 let {pub} kept_session : str -> ref session -> json / alloc, fail oom :=
   | key held -> (

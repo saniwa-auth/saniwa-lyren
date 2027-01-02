@@ -1,11 +1,6 @@
 let env.core.(
-  arith.(checked),
-  array.(slice),
-  bool.(bool, false, true),
-  mem.(ref),
-  num.(i64, u8, u32),
-  option.(none, option, some),
-  text.(bytes, str),
+  arith.(checked), array.(slice), bool.(bool, false, true), mem.(ref), num.(i64, u32),
+  option.(none, option, some), text.(bytes, str),
 )
 let env.ids.(
   duration, duration_of, instant, instant_of, length, seconds,
@@ -29,9 +24,6 @@ let {pub} request_lifetime : () -> duration :=
 // A code lives 60 seconds, and the token it is exchanged for at its last moment 600 more.
 let {pub} grant_lifetime : () -> duration :=
   | () -> duration_of 660
-
-let {pub} session_lifetime : () -> duration :=
-  | () -> duration_of 604800
 
 let {pub} session_idle_lifetime : () -> duration :=
   | () -> duration_of 86400

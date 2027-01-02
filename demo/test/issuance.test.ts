@@ -176,6 +176,43 @@ describe("the issue of a code by the provider", () => {
     assert.equal((await authorize("")).response.status, 200);
   });
 
+  const uncomposed: Core = (name, input) =>
+    name === "decide" && "ruled" in (input as object)
+      ? { writes: [], result: { status: 500, headers: [], body: "" } }
+      : core(name, input);
+
+  const loginsAndSessions = (): unknown[] =>
+    sql.all("SELECT tbl, key, value, expires_at FROM rows WHERE tbl IN ('login', 'session') ORDER BY tbl, key");
+
+  const attempts = (): unknown[] =>
+    sql
+      .all("SELECT value FROM rows WHERE tbl = 'throttle' ORDER BY rowid")
+      .map((row) => (JSON.parse(String(row["value"])) as { attempts: unknown }).attempts);
+
+  test("a sign-in whose answer cannot be composed gets 500 and keeps only the counted attempt", async () => {
+    const started = await client.start(send);
+    for (const counted of [[1, 1], [3, 1]]) {
+      const before = loginsAndSessions();
+      host = { ...host, core: uncomposed };
+      assert.equal((await client.login(send, started)).status, 500);
+      assert.deepEqual(loginsAndSessions(), before);
+      assert.deepEqual(attempts(), counted);
+      host = { ...host, core };
+      assert.equal((await client.login(send, started)).status, 200);
+      assert.notDeepEqual(loginsAndSessions(), before);
+    }
+  });
+
+  test("a sign-in that finds its session keys taken gets 500 and writes no login or session", async (t) => {
+    sameRandomness(t);
+    assert.equal((await client.login(send, await client.start(send))).status, 200);
+    sql.all("DELETE FROM rows WHERE tbl = 'login'");
+    const started = await client.start(send);
+    const before = loginsAndSessions();
+    assert.equal((await client.login(send, started)).status, 500);
+    assert.deepEqual(loginsAndSessions(), before);
+  });
+
   test("a ruled request whose answer cannot be composed gets 500 and writes no row", async () => {
     const cookie = client.sessionCookie(await client.consent(send, await signedIn()));
     const pending: client.Started[] = [];
@@ -193,10 +230,6 @@ describe("the issue of a code by the provider", () => {
       [303, async () => (await authorize(allowed.session)).response],
       [303, () => client.consent(send, denied, "deny", `${denied.cookie}; ${allowed.session}`)],
     ];
-    const uncomposed: Core = (name, input) =>
-      name === "decide" && "ruled" in (input as object)
-        ? { writes: [], result: { status: 500, headers: [], body: "" } }
-        : core(name, input);
     for (const [status, request] of requests) {
       now += 10_000;
       const before = everyRow();
