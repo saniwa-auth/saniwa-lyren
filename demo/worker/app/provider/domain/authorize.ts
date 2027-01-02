@@ -16,6 +16,7 @@ import {
   decideLogin,
   fieldsOf,
   issueOf,
+  places,
   proofOf,
   sessionCookieOf,
   writesOf,
@@ -53,16 +54,16 @@ export type AuthorizeKeys = Readonly<{
 type Drawn = Readonly<Record<"value" | "digest", unknown>>;
 
 export const AuthorizeKeys = {
-  // The places of the digests and of the random values, as main.lyr and shared.lyr name them.
   parse: (digests: readonly unknown[], fresh: readonly Drawn[]): Result<AuthorizeKeys, "malformed_request"> => {
-    const session = sessionOf(digests[0]);
-    const presented = SecretDigest(digests[1]);
-    const login = loginOf(fresh[0]?.digest);
-    const code = codeOf(fresh[0]?.digest);
-    const browser = browserOf(fresh[1]?.digest);
-    const browserValue = CookieValue(fresh[1]?.value);
-    const offered = SecretDigest(fresh[2]?.digest);
-    const offeredValue = CookieSecret(fresh[2]?.value);
+    const { digest: at, fresh: drawn } = places.authorize;
+    const session = sessionOf(digests[at.session]);
+    const presented = SecretDigest(digests[at.presented]);
+    const login = loginOf(fresh[drawn.login]?.digest);
+    const code = codeOf(fresh[drawn.code]?.digest);
+    const browser = browserOf(fresh[drawn.browser]?.digest);
+    const browserValue = CookieValue(fresh[drawn.browser]?.value);
+    const offered = SecretDigest(fresh[drawn.offered]?.digest);
+    const offeredValue = CookieSecret(fresh[drawn.offered]?.value);
     if (session === undefined || presented === undefined || login === undefined || code === undefined) {
       return err("malformed_request");
     }
@@ -73,12 +74,12 @@ export const AuthorizeKeys = {
   },
 } as const;
 
-export type AuthorizeReply = Extract<
+type AuthorizeReply = Extract<
   LoginReply,
   "sign_in_page" | "consent_page" | "code_allowed" | "login_required" | "consent_needed"
 >;
 
-export type Ruled = Readonly<{
+type Ruled = Readonly<{
   reply: AuthorizeReply | "prompt_conflict";
   cookie: CookieFields | null;
   login_cookie: CookieFields | null;
@@ -87,7 +88,7 @@ export type Ruled = Readonly<{
 
 export type Authorized = Readonly<{ ruled: Ruled; writes: readonly LoginWrite[]; issue: Issue | null }>;
 
-export type AuthorizeRows = Readonly<{ session: unknown; login: unknown; code: unknown }>;
+type AuthorizeRows = Readonly<{ session: unknown; login: unknown; code: unknown }>;
 
 const answerable = (reply: LoginReply): Result<AuthorizeReply, "number_in_use" | "unexpected_reply"> => {
   switch (reply) {

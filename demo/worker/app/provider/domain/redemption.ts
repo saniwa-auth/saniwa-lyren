@@ -1,13 +1,12 @@
 import { err, ok, type Result } from "../../result.ts";
 import { Challenge, clientOf, RedirectUri, timeAfter } from "./brand.ts";
 import { Code, type UsedCode } from "./code.ts";
+import { LoginSnapshot } from "./login-rule.ts";
 import { demoClient } from "./registration.ts";
 import {
   apply,
   exchangeForUser,
   initial,
-  initialLogin,
-  put,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
@@ -15,7 +14,6 @@ import {
   type AuthorizationCode,
   type ClientAuthentication,
   type ClientId,
-  type LoginState,
   type Presentation,
   type RedirectMatch,
   type Reply,
@@ -54,7 +52,7 @@ export const Presented = {
 
 export type Refusal = Exclude<Reply, "accepted" | "host_reused_number">;
 
-export type Redeemed =
+type Redeemed =
   | Readonly<{ reply: "accepted"; tokenExpiresAt: Time; code: UsedCode; token: ActiveToken }>
   | Readonly<{ reply: Refusal; tokenExpiresAt: Time; revoked: RevokedToken | null }>;
 
@@ -84,16 +82,13 @@ const tokensOf = (
   return Token.held(taken, code.held.value.token, occupants.spent, key, client);
 };
 
-const loginStateOf = (key: AuthorizationCode, code: Code | null, row: unknown): LoginState => {
+const snapshotOf = (key: AuthorizationCode, code: Code | null, row: unknown): LoginSnapshot => {
   const binding = Code.binding(code);
   const named = binding.kind === "bound_to" ? binding.value.session : null;
   return {
-    sessions:
-      named === null
-        ? initialLogin.sessions
-        : put(initialLogin.sessions, named, Session.slot(Session.restore(named, row))),
-    logins: initialLogin.logins,
-    bindings: put(initialLogin.bindings, key, binding),
+    sessions: new Map(named === null ? [] : [[named, Session.restore(named, row)]]),
+    logins: new Map(),
+    codes: new Map([[key, code]]),
   };
 };
 
@@ -126,7 +121,7 @@ export const redeemCode = (
     redirect: redirectMatch(code, presented.redirectUri),
     verifier: verifierMatch(code, presented.verifierDigest),
   };
-  const verdict = exchangeForUser(state, loginStateOf(key, code, rows.session), presentation);
+  const verdict = exchangeForUser(state, LoginSnapshot.state(snapshotOf(key, code, rows.session)), presentation);
   if (verdict.reply === "host_reused_number") return err(verdict.reply);
   if (verdict.outcome.kind !== "happened") {
     return verdict.reply === "accepted" ? err("token_not_issued") : refused(verdict.reply);

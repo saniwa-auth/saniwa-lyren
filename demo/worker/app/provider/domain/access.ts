@@ -1,46 +1,29 @@
 import { Code } from "./code.ts";
-import {
-  initial,
-  initialAccess,
-  initialLogin,
-  judgeBearer,
-  put,
-  type AccessState,
-  type LoginState,
-  type State,
-  type Time,
-  type TokenId,
-  type UserId,
-} from "./rules.ts";
+import { LoginSnapshot } from "./login-rule.ts";
+import { initial, judgeBearer, type Time, type TokenId, type UserId } from "./rules.ts";
 import { Session } from "./session.ts";
 import { Token, type Recorded } from "./token.ts";
 
-export type AccessRows = Readonly<{ token: unknown; session: unknown; code: unknown }>;
+type AccessRows = Readonly<{ token: unknown; session: unknown; code: unknown }>;
 
-const stateOf = (key: TokenId, token: Recorded, now: Time): State => ({
-  clock: now,
-  codes: initial.codes,
-  tokens: Token.held(initial.tokens, key, token, token.code, token.client),
-});
-
-const accessOf = (key: TokenId, { session, expiresAt }: Recorded): AccessState => ({
-  terms: put(initialAccess.terms, key, { kind: "terms_of", value: { token: key, session, expiresAt } }),
-  sessions: initialAccess.sessions,
-});
-
-const loginStateOf = (token: Recorded, rows: AccessRows): LoginState => {
+const snapshotOf = (token: Recorded, rows: AccessRows): LoginSnapshot => {
   const code = Code.restore(token.code, rows.code);
-  const session = Session.restore(token.session, rows.session);
   return {
-    sessions: put(initialLogin.sessions, token.session, Session.slot(session)),
-    logins: initialLogin.logins,
-    bindings: put(initialLogin.bindings, token.code, Code.binding(code.kind === "ok" ? code.value : null)),
+    sessions: new Map([[token.session, Session.restore(token.session, rows.session)]]),
+    logins: new Map(),
+    codes: new Map([[token.code, code.kind === "ok" ? code.value : null]]),
   };
 };
 
 export const bearerOf = (key: TokenId, rows: AccessRows, now: Time): UserId | null => {
   const token = Token.recorded(rows.token);
   if (token === null) return null;
-  const bearer = judgeBearer(stateOf(key, token, now), accessOf(key, token), loginStateOf(token, rows), key);
+  const tokens = Token.held(initial.tokens, key, token, token.code, token.client);
+  const bearer = judgeBearer(
+    Code.stateAt(null, tokens, now),
+    Token.terms(key, token),
+    LoginSnapshot.state(snapshotOf(token, rows)),
+    key,
+  );
   return bearer.kind === "bearer_user" ? bearer.value : null;
 };

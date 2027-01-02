@@ -1,6 +1,6 @@
-export type AbiMap = { readonly buildId: string };
+type AbiMap = { readonly buildId: string };
 
-export type CoreFunction = "plan" | "decide" | "complete";
+type CoreFunction = "plan" | "decide" | "complete";
 
 export type Core = (name: CoreFunction, input: unknown) => unknown;
 

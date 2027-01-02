@@ -28,8 +28,8 @@ import {
   type TokenId,
 } from "./rules.ts";
 
-export type Unused = Extract<CodeState, { readonly kind: "unused" }>;
-export type Used = Extract<CodeState, { readonly kind: "used" }>;
+type Unused = Extract<CodeState, { readonly kind: "unused" }>;
+type Used = Extract<CodeState, { readonly kind: "used" }>;
 
 export type Attributes = Readonly<{
   redirectUri: RedirectUri;
@@ -45,7 +45,7 @@ export type UnusedCode = Attributes & Readonly<{ key: AuthorizationCode; held: U
 export type UsedCode = Attributes & Readonly<{ key: AuthorizationCode; held: Used; tokenExpiresAt: Time }>;
 export type Code = UnusedCode | UsedCode;
 
-export type CodeRow = Readonly<{
+type CodeRow = Readonly<{
   client: ClientId;
   redirect_uri: RedirectUri;
   challenge: Challenge | null;

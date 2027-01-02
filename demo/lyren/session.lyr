@@ -4,7 +4,7 @@ let env.core.(
   mem.(alloc, ref),
   option.(none, option, some),
 )
-let env.std.(list.(cons, list, nil))
+let env.std.(list.(list))
 let env.clock
 let env.ids.(
   alike, client_id, compare_algorithm, compare_issuer, compare_key_id, compare_secret,

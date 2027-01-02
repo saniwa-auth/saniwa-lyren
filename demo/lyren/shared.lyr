@@ -17,17 +17,15 @@ let env.std.(
 let env.form
 let env.locale
 let env.locale.(english, language)
-let env.login.(
-  login,
-)
 let env.ids.(
-  username, client_state, instant, seconds, secret_digest, secret_digest_of, state_text,
+  client_state, instant, seconds, secret_digest, secret_digest_of, state_text,
   subject, subject_text,
 )
 let env.page
 let env.registry
 let env.reply
 let env.rows
+let env.rows.(login)
 let env.session
 let env.session.(
   session, signature_broken, signature_check,
@@ -36,8 +34,6 @@ let env.session.(
 let env.wire
 let env.wire.(items, json, members, null, text)
 let env.words
-let env.signin
-let env.signin.(answered)
 
 let {pub} error_page : language -> str -> json / alloc, fail oom :=
   | shown message -> (
@@ -242,7 +238,6 @@ let {pub} session_jar : str -> i64 -> json / alloc, fail oom :=
     reply.header "Set-Cookie" (string.view jar)
   )
 
-// A cookie without a dot has no secret, which is not the same as an empty one.
 let {pub} cookie_fact : ref (option string) -> json / alloc, fail oom :=
   | none -> null
   | (some value) -> (

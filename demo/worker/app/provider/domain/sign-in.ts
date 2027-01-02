@@ -5,6 +5,7 @@ import {
   decideLogin,
   fieldsOf,
   issueOf,
+  places,
   proofOf,
   spentCookieOf,
   writesOf,
@@ -49,17 +50,17 @@ export type SignInKeys = Readonly<{
 type Drawn = Readonly<Record<"value" | "digest", unknown>>;
 
 export const SignInKeys = {
-  // The places of the digests and of the random values, as signin.lyr and shared.lyr name them.
   parse: (digests: readonly unknown[], fresh: readonly Drawn[]): Result<SignInKeys, "malformed_request"> => {
-    const login = loginOf(digests[0]);
-    const browser = browserOf(digests[1]);
-    const candidate = sessionOf(digests[1]);
-    const session = sessionOf(digests[4]);
-    const presented = SecretDigest(digests[5]);
-    const spare = sessionOf(fresh[0]?.digest);
-    const spareValue = CookieId(fresh[0]?.value);
-    const offered = SecretDigest(fresh[1]?.digest);
-    const offeredValue = CookieSecret(fresh[1]?.value);
+    const { digest: at, fresh: drawn } = places.signIn;
+    const login = loginOf(digests[at.login]);
+    const browser = browserOf(digests[at.browser]);
+    const candidate = sessionOf(digests[at.candidate]);
+    const session = sessionOf(digests[at.session]);
+    const presented = SecretDigest(digests[at.presented]);
+    const spare = sessionOf(fresh[drawn.spare]?.digest);
+    const spareValue = CookieId(fresh[drawn.spare]?.value);
+    const offered = SecretDigest(fresh[drawn.offered]?.digest);
+    const offeredValue = CookieSecret(fresh[drawn.offered]?.value);
     if (login === undefined || browser === undefined || candidate === undefined || session === undefined) {
       return err("malformed_request");
     }
@@ -69,9 +70,9 @@ export const SignInKeys = {
   },
 } as const;
 
-export type SignInReply = Extract<LoginReply, "consent_page" | "login_required" | "wrong_password" | "stale_login">;
+type SignInReply = Extract<LoginReply, "consent_page" | "login_required" | "wrong_password" | "stale_login">;
 
-export type SignInRuled = Readonly<{
+type SignInRuled = Readonly<{
   reply: SignInReply;
   cookie: CookieFields | null;
   login_cookie: CookieFields | null;
@@ -80,7 +81,7 @@ export type SignInRuled = Readonly<{
 
 export type SignedIn = Readonly<{ ruled: SignInRuled; writes: readonly LoginWrite[]; issue: Issue | null }>;
 
-export type SignInRows = Readonly<{
+type SignInRows = Readonly<{
   login: unknown;
   session: unknown;
   candidate: unknown;

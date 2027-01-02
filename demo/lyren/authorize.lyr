@@ -27,7 +27,6 @@ let env.page
 let env.wire
 let env.wire.(json, members, null, text, whole)
 let env.words
-let env.shared
 let env.shared.(
   error_page, fresh_part, env_part, unchanged, broken,
   accept_of, returned, head_of, signature_in,

@@ -26,7 +26,7 @@ import {
 } from "./rules.ts";
 import { PresentedCookie } from "./session-cookie.ts";
 
-export type Parameter =
+type Parameter =
   | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "repeated" }>
   | Readonly<{ kind: "sent"; value: ParameterValue }>;
@@ -36,7 +36,7 @@ export type AuthorizationFacts = Readonly<{ client: Parameter; redirect: Paramet
 type StoredParameter = Readonly<Record<"kind" | "value", unknown>>;
 type StoredFacts = Readonly<Record<"client_id" | "redirect_uri", unknown>>;
 
-export const Parameter = {
+const Parameter = {
   parse: (fact: unknown): Parameter | undefined => {
     if (typeof fact !== "object" || fact === null) return undefined;
     const { kind, value } = fact as StoredParameter;
@@ -114,7 +114,7 @@ export const AuthorizationFacts = {
     }),
 } as const;
 
-export type Demands = Readonly<{ unattended: Demand; others: Demand; again: Demand; consent: Demand }>;
+type Demands = Readonly<{ unattended: Demand; others: Demand; again: Demand; consent: Demand }>;
 
 export type AuthorizeFacts = Readonly<{
   prompt: Demands;

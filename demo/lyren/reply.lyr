@@ -1,9 +1,8 @@
 let env.core.(
   effect.(fail),
   failure.(oom),
-  mem.(alloc, ref),
+  mem.(alloc),
   num.(i64),
-  option.(none, option, some),
   text.(str, string),
 )
 let env.std.(

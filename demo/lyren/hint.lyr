@@ -13,7 +13,6 @@ let env.ids.(
   signing_algorithm_of, subject, subject_of,
 )
 let env.session
-let env.signout
 let env.signout.(bearer, forged, named_client, nameless)
 let env.session.(hint_claims, signature_broken, signature_check, signature_sound)
 let env.wire

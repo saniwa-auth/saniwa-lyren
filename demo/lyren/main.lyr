@@ -18,12 +18,10 @@ let env.clock
 let env.form
 let env.locale
 let env.locale.(language)
-let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
 let env.logout
 let env.logout.(signout_form)
 let env.signout.(signout_canceled, signout_confirmed, signout_decision)
 let env.ids.(
-  username,
   instant,
   length,
 )
@@ -33,16 +31,16 @@ let env.rows
 let env.wire
 let env.wire.(flag, items, json, members, null, text)
 let env.words
-let env.shared
 let env.shared.(
   error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup, linked,
   wanted, word, member_at, digest_at, fresh_part, env_part,
-  unchanged, broken, named, cookie_digests,
+  unchanged, broken, cookie_digests,
 )
 let env.hint
-let env.signin
-let env.signin.(sign_in_form, after_request, sign_in_plan, sign_in, answered)
-let env.authorize
+let env.signin.(
+  after_request, answered, consent_allowed, consent_decision, consent_denied,
+  sign_in, sign_in_form, sign_in_plan,
+)
 let env.authorize.(authorize)
 
 let request := (

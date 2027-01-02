@@ -37,7 +37,7 @@ export type Asked = Readonly<{
 
 export type LoginRow = Readonly<{ record: LoginRecord; asked: Asked; language: Language }>;
 
-export type LoginValue = Readonly<{
+type LoginValue = Readonly<{
   browser: LoginRecord["browser"];
   client: ClientId;
   redirect_uri: RedirectUri;
@@ -80,14 +80,16 @@ type Stored = Readonly<
 const optional = <Value>(value: unknown, read: (value: unknown) => Value | undefined): Value | null | undefined =>
   (value ?? null) === null ? null : read(value);
 
-const progressOf = (fields: Stored): LoginRecord["progress"] | undefined => {
-  if (fields.progress === "awaiting_user") return { kind: "awaiting_user" };
-  if (fields.progress === "finished") return { kind: "login_done" };
-  const user = userOf(fields.subject);
-  const at = timeOf(fields.auth_time);
-  if (fields.progress !== "awaiting_consent" || user === undefined || at === undefined) return undefined;
-  return { kind: "awaiting_consent", value: { user, at } };
-};
+const Progress = {
+  restore: (fields: Stored): LoginRecord["progress"] | undefined => {
+    if (fields.progress === "awaiting_user") return { kind: "awaiting_user" };
+    if (fields.progress === "finished") return { kind: "login_done" };
+    const user = userOf(fields.subject);
+    const at = timeOf(fields.auth_time);
+    if (fields.progress !== "awaiting_consent" || user === undefined || at === undefined) return undefined;
+    return { kind: "awaiting_consent", value: { user, at } };
+  },
+} as const;
 
 const askedOf = (fields: Stored): Asked | undefined => {
   const redirectUri = RedirectUri(fields.redirect_uri);
@@ -100,20 +102,22 @@ const askedOf = (fields: Stored): Asked | undefined => {
   return { redirectUri, state, nonce, challenge };
 };
 
-const recordOf = (fields: Stored): LoginRecord | undefined => {
-  const browser = browserOf(fields.browser);
-  const client = clientOf(fields.client);
-  const expiresAt = timeOf(fields.expires_at);
-  const user = optional(fields.expected, userOf);
-  const session = optional(fields.session, sessionOf);
-  const progress = progressOf(fields);
-  if (browser === undefined || client === undefined || expiresAt === undefined) return undefined;
-  if (user === undefined || session === undefined || progress === undefined) return undefined;
-  const expected: ExpectedUser = user === null ? { kind: "anyone" } : { kind: "only_user", value: user };
-  const opened: LoginRecord["opened"] =
-    session === null ? { kind: "none_opened" } : { kind: "opened_as", value: session };
-  return { browser, client, expiresAt, expected, opened, progress };
-};
+const StoredRecord = {
+  restore: (fields: Stored): LoginRecord | undefined => {
+    const browser = browserOf(fields.browser);
+    const client = clientOf(fields.client);
+    const expiresAt = timeOf(fields.expires_at);
+    const user = optional(fields.expected, userOf);
+    const session = optional(fields.session, sessionOf);
+    const progress = Progress.restore(fields);
+    if (browser === undefined || client === undefined || expiresAt === undefined) return undefined;
+    if (user === undefined || session === undefined || progress === undefined) return undefined;
+    const expected: ExpectedUser = user === null ? { kind: "anyone" } : { kind: "only_user", value: user };
+    const opened: LoginRecord["opened"] =
+      session === null ? { kind: "none_opened" } : { kind: "opened_as", value: session };
+    return { browser, client, expiresAt, expected, opened, progress };
+  },
+} as const;
 
 const valueOf = ({ record, asked, language }: LoginRow): LoginValue => {
   const { progress } = record;
@@ -148,7 +152,7 @@ export const Login = {
     if (row === null) return ok(null);
     if (typeof row !== "object") return err("unreadable_row");
     const fields = row as Stored;
-    const record = recordOf(fields);
+    const record = StoredRecord.restore(fields);
     const asked = askedOf(fields);
     const language = parseLanguage(fields.language);
     if (record === undefined || asked === undefined || language === undefined) return err("unreadable_row");

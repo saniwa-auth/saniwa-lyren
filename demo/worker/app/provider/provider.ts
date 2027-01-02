@@ -187,7 +187,6 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("access" in made.result) {
         return Answered.of(judge({ ruled: accessTokenReply(rows, digests[0], now) }).result);
       }
-      // Nothing is written unless a response is composed, and the throw rolls back the transaction.
       const answerRuled = ({ ruled, writes, issue }: Flow): Answered => {
         const answered = judge({ ruled });
         const { result } = answered;

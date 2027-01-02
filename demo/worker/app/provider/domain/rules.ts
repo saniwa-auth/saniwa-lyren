@@ -28,7 +28,6 @@ export {
 } from "../../../../../generated/typescript/exchange.ts";
 export type {
   AccessState,
-  AgeLimit,
   ApplicationType,
   AuthorizationCode,
   BindingSlot,
@@ -68,14 +67,11 @@ export type {
   SessionRecord,
   SessionSlot,
   State,
-  TermsSlot,
   Time,
   TokenId,
-  TokenSlot,
   UriComparison,
   UriHost,
   UriScheme,
   UserId,
-  Verdict,
   VerifierMatch,
 } from "../../../../../generated/typescript/exchange.ts";

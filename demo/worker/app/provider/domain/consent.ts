@@ -5,6 +5,7 @@ import { Login } from "./login.ts";
 import {
   decideLogin,
   issueOf,
+  places,
   proofOf,
   sessionCookieOf,
   spentCookieOf,
@@ -55,15 +56,15 @@ export type ConsentKeys = Readonly<{
 type Drawn = Readonly<Record<"value" | "digest", unknown>>;
 
 export const ConsentKeys = {
-  // The places of the digests and of the random values, as signin.lyr and shared.lyr name them.
   parse: (digests: readonly unknown[], fresh: readonly Drawn[]): Result<ConsentKeys, "malformed_request"> => {
-    const login = loginOf(digests[0]);
-    const browser = browserOf(digests[1]);
-    const session = sessionOf(digests[2]);
-    const presented = SecretDigest(digests[3]);
-    const code = codeOf(fresh[0]?.digest);
-    const offered = SecretDigest(fresh[2]?.digest);
-    const offeredValue = CookieSecret(fresh[2]?.value);
+    const { digest: at, fresh: drawn } = places.consent;
+    const login = loginOf(digests[at.login]);
+    const browser = browserOf(digests[at.browser]);
+    const session = sessionOf(digests[at.session]);
+    const presented = SecretDigest(digests[at.presented]);
+    const code = codeOf(fresh[drawn.code]?.digest);
+    const offered = SecretDigest(fresh[drawn.offered]?.digest);
+    const offeredValue = CookieSecret(fresh[drawn.offered]?.value);
     if (login === undefined || browser === undefined || session === undefined || presented === undefined) {
       return err("malformed_request");
     }
@@ -72,9 +73,9 @@ export const ConsentKeys = {
   },
 } as const;
 
-export type ConsentReply = Extract<LoginReply, "sign_in_page" | "code_allowed" | "access_denied" | "stale_login">;
+type ConsentReply = Extract<LoginReply, "sign_in_page" | "code_allowed" | "access_denied" | "stale_login">;
 
-export type ConsentRuled = Readonly<{
+type ConsentRuled = Readonly<{
   reply: ConsentReply;
   cookie: CookieFields | null;
   login_cookie: CookieFields | null;
@@ -82,7 +83,7 @@ export type ConsentRuled = Readonly<{
 
 export type Consented = Readonly<{ ruled: ConsentRuled; writes: readonly LoginWrite[]; issue: Issue | null }>;
 
-export type ConsentRows = Readonly<{ login: unknown; session: unknown; opened: unknown; code: unknown }>;
+type ConsentRows = Readonly<{ login: unknown; session: unknown; opened: unknown; code: unknown }>;
 
 const answerable = (reply: LoginReply): Result<ConsentReply, "number_in_use" | "unexpected_reply"> => {
   switch (reply) {

@@ -13,14 +13,10 @@ let env.std.(
   text,
 )
 let env.clock
-let env.login
 let env.locale
 let env.credentials
 let env.throttle
 let env.throttle.(limited, reserved, tally)
-let env.login.(
-  consent_allowed, consent_decision, consent_denied, login,
-)
 let env.ids.(
   alike, comparison, copy_subject, fit, fitting, oversized, password_fit, unalike, username,
   instant, length, round_count, round_of, seconds, password_of, subject, subject_of,
@@ -30,9 +26,9 @@ let env.page
 let env.registry
 let env.reply
 let env.rows
+let env.rows.(login)
 let env.wire
 let env.wire.(flag, items, json, members, null, text)
-let env.shared
 let env.shared.(
   stale_page, lookup, wanted, word, member_at, digest_at, fresh_part, stored, outcome,
   unchanged, broken, fallback, returned, names_request, cookie_digests, sign_in_screen,
@@ -47,6 +43,11 @@ let {pub} sign_in_form := (
   password : string,
   session  : option string,
   source   : string,
+)
+
+let {pub} consent_decision := (
+  | consent_allowed
+  | consent_denied
 )
 
 let {pub} after_request : string -> string -> option string -> json / alloc, fail oom :=
@@ -166,7 +167,6 @@ let judged_sign_in :
       )
       | _        -> broken ()
 
-// The host tells whether the screen is still open, before the password costs anything.
 let gated :
   ref sign_in_form -> ref login -> ref instant -> ref json -> json / alloc, fail oom :=
   | given held now input -> match wire.string_of "login_gate" input with
@@ -234,7 +234,6 @@ let proof := (
   | unproven
 )
 
-// An unknown name and an oversized password are refused whatever the hashes say.
 let proof_of :
   ref (option subject) -> fit -> comparison -> proof / alloc, fail oom :=
   | (some who) fitting alike -> proven (copy_subject who)
@@ -309,7 +308,7 @@ let sent_back :
     match (session_jar_in ruled, login_jar_in (string.view given.binding) ruled) with
       | (some jar, some spent) -> (
         let response := returned "error" "login_required" (
-          ref held.asked.state
+          ref held.state
         ) issuer (cons (jar, cons (spent, nil)));
         forgiven response now input
       )
@@ -336,7 +335,7 @@ let denied :
     | none -> broken ()
     | some jar ->
       unchanged (
-        returned "error" "access_denied" (ref held.asked.state) issuer (cons (jar, nil))
+        returned "error" "access_denied" (ref held.state) issuer (cons (jar, nil))
       )
 
 let allowed :
@@ -349,7 +348,7 @@ let allowed :
     | (some value, some spent, some session) -> (
       let headers := cons (spent, cons (session, nil));
       unchanged (
-        returned "code" (string.view value) (ref held.asked.state) issuer headers
+        returned "code" (string.view value) (ref held.state) issuer headers
       )
     )
     | _                                      -> broken ()

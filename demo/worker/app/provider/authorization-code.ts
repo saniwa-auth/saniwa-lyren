@@ -17,7 +17,7 @@ type Unanswered =
 
 type Ruled = Readonly<{ reply: Reply; token_expires_at: Time }>;
 
-export type Exchange =
+type Exchange =
   | Readonly<{ kind: "without_revocation"; ruled: Ruled }>
   | Readonly<{ kind: "revocation_to_commit"; ruled: Ruled }>;
 

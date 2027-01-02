@@ -30,18 +30,24 @@ export type LoginSnapshot = Readonly<{
   codes: ReadonlyMap<AuthorizationCode, Code | null>;
 }>;
 
-export type Decided = Readonly<{ reply: LoginReply; effect: LoginEffect; before: LoginState; next: LoginState }>;
+type Decided = Readonly<{ reply: LoginReply; effect: LoginEffect; before: LoginState; next: LoginState }>;
 
-export type Screen = Readonly<{ asked: Asked; language: Language }>;
+type Screen = Readonly<{ asked: Asked; language: Language }>;
 
-// rekeyed is the session that a sign-in answers with, which takes the new secret even if it has one.
-export type Materials = Readonly<{ screen: Screen | null; secret: SecretDigest; rekeyed: SessionId | null }>;
+type Materials = Readonly<{ screen: Screen | null; secret: SecretDigest; rekeyed: SessionId | null }>;
+
+// Where plan in main.lyr and signin.lyr puts each digest, and which random value of the host each key takes.
+export const places = {
+  authorize: { digest: { session: 0, presented: 1 }, fresh: { login: 0, code: 0, browser: 1, offered: 2 } },
+  consent: { digest: { login: 0, browser: 1, session: 2, presented: 3 }, fresh: { code: 0, offered: 2 } },
+  signIn: { digest: { login: 0, browser: 1, candidate: 1, session: 4, presented: 5 }, fresh: { spare: 0, offered: 1 } },
+} as const;
 
 export type LoginWrite = LoginRowWrite | RowWrite;
 
 export type Issue = Readonly<{ key: AuthorizationCode; request: IssueRequest }>;
 
-export type WriteFailure = "expiry_out_of_range" | "row_not_read";
+type WriteFailure = "expiry_out_of_range" | "row_not_read";
 
 export type LoginFailure =
   | WriteFailure
@@ -52,24 +58,26 @@ export type LoginFailure =
 
 export type CookieFields = Readonly<{ value: CookieValue; max_age: Seconds }>;
 
-export type CookieSession = Readonly<{
+type CookieSession = Readonly<{
   id: SessionId;
   held: Session | null;
   presented: PresentedCookie | null;
   offered: CookieSecret;
 }>;
 
-const stateOf = ({ sessions, logins, codes }: LoginSnapshot): LoginState => ({
-  sessions: [...sessions].reduce(
-    (table, [id, session]) => put(table, id, Session.slot(session)),
-    initialLogin.sessions,
-  ),
-  logins: [...logins].reduce((table, [id, held]) => put(table, id, Login.slot(held)), initialLogin.logins),
-  bindings: [...codes].reduce((table, [key, code]) => put(table, key, Code.binding(code)), initialLogin.bindings),
-});
+export const LoginSnapshot = {
+  state: ({ sessions, logins, codes }: LoginSnapshot): LoginState => ({
+    sessions: [...sessions].reduce(
+      (table, [id, session]) => put(table, id, Session.slot(session)),
+      initialLogin.sessions,
+    ),
+    logins: [...logins].reduce((table, [id, held]) => put(table, id, Login.slot(held)), initialLogin.logins),
+    bindings: [...codes].reduce((table, [key, code]) => put(table, key, Code.binding(code)), initialLogin.bindings),
+  }),
+} as const;
 
 export const decideLogin = (command: LoginCommand, snapshot: LoginSnapshot, now: Time): Decided => {
-  const before = stateOf(snapshot);
+  const before = LoginSnapshot.state(snapshot);
   const { reply, effect } = loginRule(Code.stateAt(null, initial.tokens, now), before, sessionLimits, command);
   return { reply, effect, before, next: applyLogin(before, effect) };
 };
@@ -90,7 +98,7 @@ const sessionWrite = (
 ): Result<RowWrite | null, WriteFailure> => {
   const read = snapshot.sessions.get(id);
   if (read === undefined) return err("row_not_read");
-  const after = decided.next.sessions.get(id) ?? { kind: "no_session" };
+  const after = decided.next.sessions.get(id) ?? Session.slot(null);
   switch (after.kind) {
     case "no_session":
       return ok(null);
@@ -151,7 +159,6 @@ export const fieldsOf = ({ value, maxAge }: SessionCookie | BrowserCookie): Cook
 export const spentCookieOf = ({ login }: LoginEffect): CookieFields | null =>
   login.kind === "login_stored" && login.value.record.progress.kind === "login_done" ? fieldsOf(Login.cleared()) : null;
 
-// A session without a secret is given the offered one, which its cookie then has to carry.
 export const sessionCookieOf = (
   { session }: LoginEffect,
   { id, held, presented, offered }: CookieSession,
