@@ -328,6 +328,28 @@ mod tests {
     }
 
     #[test]
+    fn keeps_key_material_out_of_errors_and_debug_output() {
+        let marker = "dGVzdC1vbmx5LWtleS1tYXRlcmlhbA";
+        for label in ["PRIVATE KEY", "RSA PRIVATE KEY", "PUBLIC KEY", "EC PRIVATE KEY"] {
+            let text = format!("-----BEGIN {label}-----\n{marker}==\n-----END {label}-----\n");
+            for error in [signing(text.as_bytes()).err(), published(text.as_bytes()).err()] {
+                assert!(error.is_some());
+                assert!(!format!("{error:?}").contains(marker));
+            }
+        }
+
+        let bytes = pkcs8(&generate());
+        let set = KeySet::new(signing(&bytes).unwrap(), Vec::new()).unwrap();
+        let debug = format!("{set:?}");
+        let text = String::from_utf8(bytes).unwrap();
+        for line in text.lines().filter(|line| line.len() == 64) {
+            assert!(!debug.contains(line));
+        }
+        assert!(debug.contains("signing: SigningKey { kid: KeyId("));
+        assert!(!debug.contains("key_pair"));
+    }
+
+    #[test]
     fn rejects_a_key_of_another_algorithm() {
         let mut private = vec![
             0x30, 0x2E, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x04, 0x22,

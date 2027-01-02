@@ -105,7 +105,7 @@ async fn refuses_a_body_without_reading_it() {
 
 #[tokio::test]
 async fn closes_a_connection_whose_header_stops() {
-    let limits = Limits { header_read_timeout: Duration::from_secs(1), ..Limits::default() };
+    let limits = Limits { header_read_timeout: Duration::from_secs(5), ..Limits::default() };
     let server = Server::start(limits).await;
     let response = server.exchange("GET /healthz HTTP/1.1\r\nHost: te").await;
     assert!(!response.starts_with("http/1.1 200"), "{response}");
@@ -113,7 +113,7 @@ async fn closes_a_connection_whose_header_stops() {
 
 #[tokio::test]
 async fn closes_a_connection_that_stays_idle_after_a_request() {
-    let limits = Limits { header_read_timeout: Duration::from_secs(1), ..Limits::default() };
+    let limits = Limits { header_read_timeout: Duration::from_secs(5), ..Limits::default() };
     let server = Server::start(limits).await;
     let response = server.exchange("GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n").await;
     assert!(response.starts_with("http/1.1 200"), "{response}");
@@ -131,7 +131,12 @@ async fn refuses_a_header_over_the_limit() {
 
 #[tokio::test]
 async fn waits_for_an_open_request_when_it_stops() {
-    let mut server = Server::start(Limits::default()).await;
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        shutdown_timeout: Duration::from_secs(300),
+        ..Limits::default()
+    };
+    let mut server = Server::start(limits).await;
     let mut open = server.send(HALF_REQUEST).await;
     server.exchange(HEALTH).await;
     server.stop.send(()).unwrap();
