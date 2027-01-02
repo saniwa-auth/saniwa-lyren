@@ -8,16 +8,17 @@ The generator writes Rust from the Lyren rules. The generator uses the same inte
 
 The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
 
-The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish the crate to crates.io.
+The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish a crate with this name. The `saniwa-oauth` crate, which is not published yet, is planned to contain the generated `exchange.rs`. See [Libraries](libraries.md).
 
 ## API
 
 ### Types
 
-- `AuthorizationCode`, `ClientId` and `TokenId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
-- `Time` holds a `u64`.
+- `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
+- `AccessState` holds the terms of access tokens and the status of sessions in two `BTreeMap` tables. A missing key means `TermsSlot::NoTerms` or `SessionStatus::UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm, and the enums do not have `#[non_exhaustive]`. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
 - The crate forbids `unsafe` code.
 

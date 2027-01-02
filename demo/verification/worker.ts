@@ -8,7 +8,8 @@ export class Verification extends Stored {
   override async fetch(): Promise<Response> {
     createSchema(this.sql);
     const report = await conform(subjectOn(this.sql));
-    return Response.json({ plugin: codeStorage.name, report });
+    if (report.kind === "err") return Response.json(report.error, { status: 500 });
+    return Response.json({ plugin: codeStorage.name, report: report.value });
   }
 }
 

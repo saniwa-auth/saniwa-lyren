@@ -1,7 +1,7 @@
 import { advance, Finding, LIMITS, Settled, type HostError, type Port, type Step } from "./flow.ts";
 import { exchange, exchangePort, issue } from "./host.ts";
 import { DEFAULT_RUNS, ITEM_NAMES, type ItemName } from "./items.ts";
-import { ok, type Result } from "./result.ts";
+import { err, ok, type Result } from "./result.ts";
 import { judgeExchange, judgeIssue, type Binding, type Refusal } from "./rule-judge.ts";
 import {
   apply,
@@ -54,8 +54,10 @@ export const TokenSeen = {
 export type Connection<Granted, Spent> = Readonly<{
   storage: Storage<Granted, Spent>;
   token: (id: TokenId) => Promise<Result<TokenSeen, StorageError>>;
+  close: () => Promise<void>;
 }>;
 
+/** If `binding.spent` records when the token expires, that time must be FUTURE or later too. */
 export type Subject<Granted, Spent> = Readonly<{
   /** Every call opens a connection to the same storage area, which is empty when the run starts. */
   connect: () => Promise<Connection<Granted, Spent>>;
@@ -69,16 +71,21 @@ export type Options = Readonly<{
   replayTrials?: number;
 }>;
 
+export type InvalidOptions = Readonly<{ kind: "invalid_options"; names: readonly (keyof Options)[] }>;
+
+export const InvalidOptions = {
+  of: (names: readonly (keyof Options)[]): InvalidOptions => ({ kind: "invalid_options", names }),
+} as const;
+
 export type ReportItem = Readonly<{
   name: ItemName;
   runs: number;
   violations: readonly string[];
   violated: number;
+  unsettled: number;
 }>;
 
 export type Report = Readonly<{ items: readonly ReportItem[] }>;
-
-export const passed = (report: Report): boolean => report.items.every((item) => item.violated === 0);
 
 const CONNECTIONS = 8;
 const ISSUE_RETRIES = 5;
@@ -88,7 +95,6 @@ const SEED = 0x4e495741;
 const ORDER_LIMIT = 10_000;
 const KEPT_VIOLATIONS = 5;
 const SHOWN_LENGTH = 400;
-const EXPIRIES: readonly number[] = [1, 2 ** 31, 2 ** 32, Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER];
 const VERSIONS: readonly OauthVersion[] = ["oauth_2_0", "oauth_2_1"];
 const CHALLENGES: readonly CodeChallenge[] = ["with_challenge", "without_challenge"];
 const KINDS: readonly ClientKind[] = ["confidential", "public"];
@@ -212,9 +218,18 @@ const difference = (actual: unknown, expected: unknown): string | undefined => {
   }
 };
 
+type Trial = Readonly<{ problem: string | undefined; unsettled: number }>;
+
+const Trial = {
+  of: (problem: string | undefined, unsettled = 0): Trial => ({ problem, unsettled }),
+} as const;
+
 type Tally = Readonly<{
   record: (problem: string | undefined) => void;
   expect: (what: string, actual: unknown, expected: unknown) => void;
+  thrown: (problem: string) => void;
+  trial: (trial: Trial) => void;
+  requireSettledTrial: () => void;
   clean: () => boolean;
   item: () => ReportItem;
 }>;
@@ -223,6 +238,8 @@ const Tally = {
   open: (name: ItemName): Tally => {
     let runs = 0;
     let violated = 0;
+    let unsettled = 0;
+    let settledTrials = 0;
     const violations: string[] = [];
     const record = (problem: string | undefined): void => {
       runs += 1;
@@ -236,8 +253,23 @@ const Tally = {
         const problem = difference(actual, expected);
         record(problem === undefined ? undefined : `${what}: ${problem}`);
       },
+      thrown: (problem) => {
+        runs += 1;
+        violated += 1;
+        violations.push(problem);
+      },
+      trial: (trial) => {
+        unsettled += trial.unsettled;
+        if (trial.unsettled === 0) settledTrials += 1;
+        record(trial.problem);
+      },
+      requireSettledTrial: () => {
+        if (settledTrials === 0) {
+          record("every trial had a request that kept ending with a serialization error, so no race was examined");
+        }
+      },
       clean: () => violated === 0,
-      item: () => ({ name, runs, violations: [...violations], violated }),
+      item: () => ({ name, runs, violations: [...violations], violated, unsettled }),
     };
   },
 } as const;
@@ -276,6 +308,17 @@ const tokenOf = (name: string): TokenId => known(tokenId(name));
 const clientOf = (name: string): ClientId => known(clientId(name));
 const timeOf = (value: number): Time => known(time(value));
 
+/** Later than the year 2100 in seconds, milliseconds and microseconds, so an expiry from here on never passes. */
+export const FUTURE: Time = timeOf(2 ** 52);
+
+const EXPIRIES: readonly number[] = [
+  FUTURE + 1,
+  FUTURE + 2 ** 31,
+  FUTURE + 2 ** 32,
+  Number.MAX_SAFE_INTEGER - 1,
+  Number.MAX_SAFE_INTEGER,
+];
+
 const OWNER = clientOf("client-a");
 
 const issuanceOf = (
@@ -309,7 +352,7 @@ const presentationOf = (
 });
 
 const grantedFor = <Granted, Spent>(binding: Binding<Granted, Spent>, code: AuthorizationCode): Granted =>
-  binding.granted(issuanceOf(code, 100, "oauth_2_0"));
+  binding.granted(issuanceOf(code, FUTURE + 100, "oauth_2_0"));
 
 const refused = (refusal: Refusal) => ok(Settled.refused(refusal));
 
@@ -324,7 +367,7 @@ const operations: Check = async ({ connect, binding }, tally) => {
   const other = tokenOf("operations-token-2");
   const granted = grantedFor(binding, first);
   const replaced = binding.granted(
-    issuanceOf(first, 200, "oauth_2_1", { challenge: "without_challenge", kind: "public" }),
+    issuanceOf(first, FUTURE + 200, "oauth_2_1", { challenge: "without_challenge", kind: "public" }),
   );
   const spent = Found.used(binding.spent(first, granted, held));
   const record = (code: AuthorizationCode, id: TokenId) =>
@@ -391,7 +434,9 @@ const randomRequest = (
   const code = random.pick(codes);
   const client = clientOf(random.mostly("client-a", "client-b"));
   if (random.below(4) === 0) {
-    const expiresAt = timeOf(random.pick([1, 100, 101, 2 ** 32, Number.MAX_SAFE_INTEGER]));
+    const expiresAt = timeOf(
+      random.pick([FUTURE + 1, FUTURE + 100, FUTURE + 101, FUTURE + 2 ** 32, Number.MAX_SAFE_INTEGER]),
+    );
     return {
       kind: "issue_code",
       value: {
@@ -517,7 +562,7 @@ const sequential: Check = async ({ connect, binding }, tally, options) => {
     let model = initial;
     let problem: string | undefined;
     for (let step = 0; step < STEPS && problem === undefined; step += 1) {
-      const now = timeOf(random.pick([0, 99, 100, 101, Number.MAX_SAFE_INTEGER]));
+      const now = timeOf(random.pick([0, FUTURE + 99, FUTURE + 100, FUTURE + 101, Number.MAX_SAFE_INTEGER]));
       const command = randomRequest(random, codes, tokens);
       model = Model.at(model, now);
       const verdict = rule(model, command);
@@ -564,6 +609,8 @@ const together = async <Value>(requests: readonly Promise<Value>[]): Promise<rea
   });
 };
 
+const aborted = (error: HostError): boolean => error.kind === "storage" && error.error.kind === "serialization";
+
 const issueRepeated = async <Granted, Spent>(
   storage: Storage<Granted, Spent>,
   record: IssueRecord<Granted>,
@@ -583,41 +630,53 @@ const concurrentIssue: Check = async ({ connect, binding }, tally, options) => {
     const code = codeOf(`${label}-code`);
     const requests = pool.map(({ storage }, index) => ({
       storage,
-      granted: binding.granted(issuanceOf(code, 100 + index, "oauth_2_0")),
+      granted: binding.granted(issuanceOf(code, FUTURE + 100 + index, "oauth_2_0")),
     }));
     const results = await together(
       requests.map(({ storage, granted }) => issueRepeated(storage, IssueRecord.of(code, granted))),
     );
     const saved = requests.filter((_, index) => same(results[index], ok("saved")));
     const registered = results.filter((result) => same(result, ok("already_registered")));
+    const unsettled = results.filter((result) => result.kind === "err" && result.error.kind === "serialization").length;
     const [winner] = saved;
-    if (winner === undefined || saved.length !== 1 || registered.length !== results.length - 1) {
-      tally.record(`${label}: the issues ended with ${show(results)}`);
+    const answered = saved.length + registered.length + unsettled === results.length;
+    if (!answered || saved.length > 1 || (winner === undefined && unsettled === 0)) {
+      tally.trial(Trial.of(`${label}: the issues ended with ${show(results)}`, unsettled));
       continue;
     }
     const found = await first.storage.find(code);
-    const problem = difference(found, ok(Found.unused(winner.granted)));
-    tally.record(problem === undefined ? undefined : `${label}: ${problem}`);
+    const expected = winner === undefined ? Found.absent() : Found.unused(winner.granted);
+    const problem = difference(found, ok(expected));
+    tally.trial(Trial.of(problem === undefined ? undefined : `${label}: ${problem}`, unsettled));
   }
+  tally.requireSettledTrial();
 };
 
-const raceProblem = async <Granted, Spent>(
-  { token }: Connection<Granted, Spent>,
+const raceOutcome = async <Granted, Spent>(
+  { storage, token }: Connection<Granted, Spent>,
+  binding: Binding<Granted, Spent>,
+  code: AuthorizationCode,
   label: string,
   results: readonly Result<Settled<ExchangeRecord<Spent>, ReplayRecord, Refusal>, HostError>[],
   tokens: readonly TokenId[],
-): Promise<string | undefined> => {
+): Promise<Trial> => {
   const problems: string[] = [];
-  let granted = 0;
+  const winners: Spent[] = [];
+  const unsettled = results.filter((result) => result.kind === "err" && aborted(result.error)).length;
+  const replayed = results.some((result) => result.kind === "ok" && result.value.kind === "revoked");
+  // A request that gave up may have been the one that would have revoked the token.
+  const mayStayActive = unsettled > 0 && !replayed;
   for (const [index, id] of tokens.entries()) {
     const result = results[index];
     const stored = await token(id);
-    if (stored.kind === "ok" && stored.value.kind === "active") problems.push(`token ${index} stayed active`);
     let expected: TokenSeen;
     if (result?.kind === "ok" && result.value.kind === "granted") {
-      granted += 1;
-      expected = TokenSeen.revoked();
+      winners.push(result.value.record.spent);
+      const active = TokenSeen.active(OWNER);
+      expected = mayStayActive && same(stored, ok(active)) ? active : TokenSeen.revoked();
     } else if (result?.kind === "ok" && result.value.kind !== "granted" && result.value.refusal === "invalid_grant") {
+      expected = TokenSeen.noToken();
+    } else if (result?.kind === "err" && aborted(result.error)) {
       expected = TokenSeen.noToken();
     } else {
       problems.push(`request ${index} ended with ${show(result)}`);
@@ -626,8 +685,15 @@ const raceProblem = async <Granted, Spent>(
     const problem = difference(stored, ok(expected));
     if (problem !== undefined) problems.push(`token ${index}: ${problem}`);
   }
-  if (granted !== 1) problems.unshift(`${granted} requests succeeded`);
-  return problems.length === 0 ? undefined : `${label}: ${problems.join("; ")}`;
+  if (winners.length > 1 || (winners.length === 0 && unsettled === 0)) {
+    problems.unshift(`${winners.length} requests succeeded`);
+  } else if (unsettled > 0) {
+    const [spent] = winners;
+    const expected = spent === undefined ? Found.unused(grantedFor(binding, code)) : Found.used(spent);
+    const problem = difference(await storage.find(code), ok(expected));
+    if (problem !== undefined) problems.push(`code after ${winners.length} successes: ${problem}`);
+  }
+  return Trial.of(problems.length === 0 ? undefined : `${label}: ${problems.join("; ")}`, unsettled);
 };
 
 const issueShared = async <Granted, Spent>(
@@ -688,11 +754,12 @@ const interleavings: Check = async <Granted, Spent>(
       widths.push(pending.length);
     }
     const results = requests.flatMap(({ step }) => (step.kind === "done" ? [step.result] : []));
-    tally.record(await raceProblem(connection, label, results, tokens));
+    tally.trial(await raceOutcome(connection, binding, code, label, results, tokens));
     const last = taken.findLastIndex((choice, index) => choice + 1 < (widths[index] ?? 0));
     choices = last < 0 ? undefined : [...taken.slice(0, last), (taken[last] ?? 0) + 1];
   }
   if (!overlapped) tally.record("no order ran both lookups before the first write");
+  tally.requireSettledTrial();
 };
 
 const sleep = (milliseconds: number): Promise<void> =>
@@ -706,11 +773,11 @@ const race = async <Granted, Spent>(
   binding: Binding<Granted, Spent>,
   label: string,
   delays: readonly number[],
-): Promise<string | undefined> => {
+): Promise<Trial> => {
   const now = timeOf(0);
   const code = codeOf(`${label}-code`);
   const unissued = await issueShared(first, binding, code);
-  if (unissued !== undefined) return unissued;
+  if (unissued !== undefined) return Trial.of(unissued);
   const requests = pool.map(({ storage }, index) => ({
     storage,
     token: tokenOf(`${label}-token-${index}`),
@@ -722,8 +789,10 @@ const race = async <Granted, Spent>(
       return exchange(storage, presentationOf(code, token), judgeExchange(now, binding));
     }),
   );
-  return raceProblem(
+  return raceOutcome(
     first,
+    binding,
+    code,
     label,
     results,
     requests.map(({ token }) => token),
@@ -734,8 +803,9 @@ const concurrentExchange: Check = async ({ connect, binding }, tally, options) =
   const pool = await openPool(connect);
   const [first] = pool;
   for (let trial = 0; trial < (options.concurrentTrials ?? DEFAULT_RUNS.concurrent_exchange); trial += 1) {
-    tally.record(await race(pool, first, binding, `concurrent-${trial}`, []));
+    tally.trial(await race(pool, first, binding, `concurrent-${trial}`, []));
   }
+  tally.requireSettledTrial();
 };
 
 const replayDuringExchange: Check = async ({ connect, binding }, tally, options) => {
@@ -745,8 +815,9 @@ const replayDuringExchange: Check = async ({ connect, binding }, tally, options)
   for (let trial = 0; trial < (options.replayTrials ?? DEFAULT_RUNS.replay_during_exchange); trial += 1) {
     const late = random.below(REPLAY_DELAY_MILLISECONDS);
     const delays = trial % 2 === 0 ? [0, late] : [late, 0];
-    tally.record(await race(pool, first, binding, `replay-${trial}`, delays));
+    tally.trial(await race(pool, first, binding, `replay-${trial}`, delays));
   }
+  tally.requireSettledTrial();
 };
 
 const expiryAndReread: Check = async ({ connect, binding }, tally) => {
@@ -789,17 +860,31 @@ const expiryAndReread: Check = async ({ connect, binding }, tally) => {
   }
 };
 
+// It has both cases and both normalization forms, so every variation differs from the name it is made from.
+const MARK = "Aa\u00e9e\u0301";
+
+const variationsOf = (name: string): readonly (readonly [string, string])[] => {
+  const variations: readonly (readonly [string, string])[] = [
+    ["in lower case", name.toLowerCase()],
+    ["in upper case", name.toUpperCase()],
+    ["with a trailing space", `${name} `],
+    ["in NFC", name.normalize("NFC")],
+    ["in NFD", name.normalize("NFD")],
+  ];
+  return variations.filter(([, variation]) => variation !== name);
+};
+
 const identifiers: Check = async ({ connect, binding }, tally) => {
   const { storage, token } = await connect();
   const random = Random.seeded(SEED);
   const long = Array.from({ length: 5000 }, () => String.fromCharCode(97 + random.below(26))).join("");
   const now = timeOf(0);
   for (const [number, text] of ["\0", "a\0b", "é-日本-🔑", long].entries()) {
-    const key = codeOf(`identifiers-${number}-code-${text}`);
-    const neighbor = codeOf(`identifiers-${number}-code-${text}-other`);
+    const key = codeOf(`identifiers-${number}-code-${MARK}-${text}`);
+    const neighbor = codeOf(`identifiers-${number}-code-${MARK}-${text}-other`);
     const owner = clientOf(`identifiers-client-${text}`);
-    const held = tokenOf(`identifiers-${number}-token-${text}`);
-    const granted = binding.granted(issuanceOf(key, 100, "oauth_2_0", { client: owner }));
+    const held = tokenOf(`identifiers-${number}-token-${MARK}-${text}`);
+    const granted = binding.granted(issuanceOf(key, FUTURE + 100, "oauth_2_0", { client: owner }));
     const presented = presentationOf(key, held, { client: owner });
     const present = () => exchange(storage, presented, judgeExchange(now, binding));
     tally.expect("unknown code", await storage.find(key), ok(Found.absent()));
@@ -813,6 +898,12 @@ const identifiers: Check = async ({ connect, binding }, tally) => {
     tally.expect("exchanged token", await token(held), ok(TokenSeen.active(owner)));
     const longer = tokenOf(`${held}-other`);
     tally.expect("token with a longer name", await token(longer), ok(TokenSeen.noToken()));
+    for (const [variation, name] of variationsOf(key)) {
+      tally.expect(`code ${variation}`, await storage.find(codeOf(name)), ok(Found.absent()));
+    }
+    for (const [variation, name] of variationsOf(held)) {
+      tally.expect(`token ${variation}`, await token(tokenOf(name)), ok(TokenSeen.noToken()));
+    }
     tally.expect("replay", await present(), ok(Settled.revoked(ReplayRecord.of(key, held), "invalid_grant")));
     tally.expect("revoked token", await token(held), ok(TokenSeen.revoked()));
   }
@@ -829,19 +920,51 @@ const CHECKS: Readonly<Record<ItemName, Check>> = {
   identifiers,
 };
 
+export const passed = (report: Report): boolean =>
+  report.items.length === ITEM_NAMES.length &&
+  ITEM_NAMES.every((name) => report.items.filter((item) => item.name === name).length === 1) &&
+  report.items.every((item) => item.runs >= 1 && item.violated === 0);
+
+const OPTION_NAMES: readonly (keyof Options)[] = ["rounds", "issueTrials", "concurrentTrials", "replayTrials"];
+
+const runCheck = async <Granted, Spent>(
+  name: ItemName,
+  subject: Subject<Granted, Spent>,
+  options: Options,
+): Promise<ReportItem> => {
+  const tally = Tally.open(name);
+  const opened: Connection<Granted, Spent>[] = [];
+  const connect = async (): Promise<Connection<Granted, Spent>> => {
+    const connection = await subject.connect();
+    opened.push(connection);
+    return connection;
+  };
+  try {
+    await CHECKS[name]({ connect, binding: subject.binding }, tally, options);
+  } catch (thrown) {
+    tally.thrown(`threw ${String(thrown)}`);
+  } finally {
+    for (const connection of opened) {
+      try {
+        await connection.close();
+      } catch (thrown) {
+        tally.thrown(`closing a connection threw ${String(thrown)}`);
+      }
+    }
+  }
+  return tally.item();
+};
+
 export const conform = async <Granted, Spent>(
   subject: Subject<Granted, Spent>,
   options: Options = {},
-): Promise<Report> => {
+): Promise<Result<Report, InvalidOptions>> => {
+  const invalid = OPTION_NAMES.filter((name) => {
+    const value = options[name];
+    return value !== undefined && !(Number.isSafeInteger(value) && value > 0);
+  });
+  if (invalid.length > 0) return err(InvalidOptions.of(invalid));
   const items: ReportItem[] = [];
-  for (const name of ITEM_NAMES) {
-    const tally = Tally.open(name);
-    try {
-      await CHECKS[name](subject, tally, options);
-    } catch (thrown) {
-      tally.record(`threw ${String(thrown)}`);
-    }
-    items.push(tally.item());
-  }
-  return { items };
+  for (const name of ITEM_NAMES) items.push(await runCheck(name, subject, options));
+  return ok({ items });
 };

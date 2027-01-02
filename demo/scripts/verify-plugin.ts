@@ -203,7 +203,7 @@ const verify = async (): Promise<void> => {
   const started = performance.now();
   const answer = await runInWorkerd();
   for (const item of answer.report.items) {
-    console.log(`${item.name}: ${item.violated} violations in ${item.runs} runs`);
+    console.log(`${item.name}: ${item.violated} violations and ${item.unsettled} unsettled in ${item.runs} runs`);
     for (const violation of item.violations) console.log(`  ${violation}`);
   }
   console.log(`workerd ran the conformance suite in ${((performance.now() - started) / 1000).toFixed(1)} seconds`);

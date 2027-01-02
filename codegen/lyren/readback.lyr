@@ -22,7 +22,8 @@ let env.ir.(
   applied, argument_read, bound_read, branch, called, constant, constant_declared, constructed,
   declaration, empty_table, expression, field_read, function_declared, function_definition,
   matched, number_type, primitive_declared, program, record_field, record_made, record_type,
-  successor, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+  successor, sum_definition, sum_type, table, table_read, table_type, time_after, time_literal,
+  value_type,
 )
 let env.model.(
   constructor_in, model, model_of, record_of, sum_of_constructor, table_of,
@@ -205,6 +206,13 @@ let term : ref context -> str -> ref expression -> list used ->
   | held indent (successor argument) log -> (
     match inner held indent argument log with
       | (written, next) -> ("(${written} + 1)", next)
+  )
+  | held indent (time_after (start, duration)) log -> (
+    match inner held indent start log with
+      | (first, next) -> (
+        match inner held indent duration next with
+          | (second, after) -> ("(${first} + ${second})", after)
+      )
   )
 
 let applied_term : ref context -> str -> ref constructor_name -> ref expression -> list used ->

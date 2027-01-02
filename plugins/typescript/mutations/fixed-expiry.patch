@@ -5,7 +5,7 @@
  
    unusedRow: (code) => {
 -    const row = Code.row(code);
-+    const row = { ...Code.row(code), expires_at: 100 };
++    const row = { ...Code.row(code), expires_at: 2 ** 52 };
      return { value: row, expiresAt: row.expires_at };
    },
  

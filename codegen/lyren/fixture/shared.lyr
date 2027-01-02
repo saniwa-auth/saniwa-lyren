@@ -24,7 +24,7 @@ let env.ids.(
 )
 let env.ir.(
   constant_declared, declaration, expression, function_declared, program, record_declared,
-  successor, sum_declared, time_literal, value_type,
+  successor, sum_declared, time_after, time_literal, value_type,
 )
 let env.model.(
   constructor_in, describe, field_of, model, model_of, record_of, same_type, sum_of,
@@ -71,6 +71,7 @@ let counted : u32 -> ref expression -> u32 / diverge :=
 let timed : ref expression -> bool :=
   | (time_literal _) -> true
   | (successor _)    -> true
+  | (time_after _)   -> true
   | _                -> false
 
 let shape : ref expression -> (u32, bool) / diverge :=

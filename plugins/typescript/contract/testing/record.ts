@@ -6,7 +6,7 @@ import { InScope, SUPPORTED } from "../scope.ts";
 
 export const passing: Report = {
   items: ITEM_NAMES.map(
-    (name): ReportItem => ({ name, runs: DEFAULT_RUNS[name], violations: [], violated: 0 }),
+    (name): ReportItem => ({ name, runs: DEFAULT_RUNS[name], violations: [], violated: 0, unsettled: 0 }),
   ),
 };
 

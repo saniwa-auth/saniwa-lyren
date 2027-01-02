@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -408,7 +408,7 @@
+ }
+ 
+ fn time_after(start: &Time, duration: &Duration) -> Result<Time, TimeOverflow> {
+-    start.0.checked_add(duration.0).map(Time).ok_or(TimeOverflow)
++    start.0.checked_add(duration.0 + 1).map(Time).ok_or(TimeOverflow)
+ }
+ 
+ #[must_use]

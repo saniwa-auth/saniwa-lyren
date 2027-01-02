@@ -11,6 +11,9 @@ const WEIGHTS: ReadonlyMap<string, number> = new Map([
   ["present_at", 7],
   ["ruled", 7],
   ["apply", 7],
+  ["judge_access", 4],
+  ["grant_access", 4],
+  ["apply_grant", 4],
 ]);
 const UPDATE_WEIGHT = 4;
 
@@ -55,6 +58,11 @@ export const tableOf = (program: Program, record: string, field: string): Table 
   return table;
 };
 
+export const updatedTableOf = (
+  program: Program,
+  { table }: Extract<Case, { readonly kind: "update" }>,
+): Table => tableOf(program, table.record, table.field);
+
 export const holdsTable = (program: Program, type: Type): boolean =>
   type.kind === "record" &&
   declarationOf(program, "record", type.name).fields.some((field) => field.type.kind === "table");
@@ -92,7 +100,7 @@ export const signatureOf = (program: Program, name: string): Signature => {
 
 export const parameterTypesOf = (program: Program, current: Case): readonly Type[] => {
   if (current.kind === "call") return signatureOf(program, current.name).parameters;
-  const { record, field, value } = tableOf(program, "state", current.table);
+  const { record, field, value } = updatedTableOf(program, current);
   return [{ kind: "table", record, field }, value];
 };
 
@@ -101,7 +109,7 @@ export const inputsOf = (current: Case): readonly Datum[] =>
 
 export const selectorsFor = (program: Program, current: Case): readonly Selector[] => {
   if (current.kind === "update") {
-    const { value } = tableOf(program, "state", current.table);
+    const { value } = updatedTableOf(program, current);
     return [{ field: null, probe: null, type: value }];
   }
   return selectorsOf(program, signatureOf(program, current.name).result);

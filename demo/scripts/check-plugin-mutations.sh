@@ -20,8 +20,9 @@ copy() {
 }
 
 conform() {
-  node "$1/demo/scripts/conform-on-node.ts" >"$2" 2>&1 || {
-    cat "$2"
+  # Some versions of Node warn about node:sqlite on stderr, which the checks of the log must not see.
+  node "$1/demo/scripts/conform-on-node.ts" >"$2" 2>"$2.stderr" || {
+    cat "$2" "$2.stderr"
     fail "the conformance suite did not run"
   }
 }
@@ -44,7 +45,8 @@ for patch in "$root"/plugins/typescript/mutations/*.patch; do
     issue-overwrites) items="operations concurrent_issue" ;;
     revoke-through-another-code) items="operations" ;;
     truncate-token-keys) items="identifiers" ;;
-    fixed-expiry | fixed-kind) items="sequential expiry_and_reread" ;;
+    fixed-expiry) items="operations sequential concurrent_issue expiry_and_reread identifiers" ;;
+    fixed-kind) items="sequential expiry_and_reread" ;;
     *) fail "$name: no item is expected to be violated" ;;
   esac
   echo "== mutation $name"

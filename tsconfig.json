@@ -18,5 +18,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["codegen", "generated", "plugins/typescript"]
+  "include": ["codegen", "generated", "plugins/typescript", "scripts"]
 }

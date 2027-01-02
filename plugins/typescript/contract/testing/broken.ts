@@ -6,12 +6,14 @@ import {
   time,
   tokenId,
   type Grant,
+  type AuthorizationCode,
   type Parsed,
   type Spent,
   type TokenId,
 } from "../rules.ts";
 import { Found, type Storage } from "../storage.ts";
 import { memoryStorage, memorySubject, memoryToken, turn, type Tables } from "./memory.ts";
+import { snapshotSubject } from "./snapshot-memory.ts";
 
 export type Mutation = Readonly<{
   name: string;
@@ -161,6 +163,49 @@ const readThenInsert = replaced((_, tables) => ({
   },
 }));
 
+const foldedKeys =
+  (codeKey: (code: AuthorizationCode) => AuthorizationCode, tokenKey: (id: TokenId) => TokenId) =>
+  (): Subject<Grant, Spent> =>
+    memorySubject(
+      (tables) => {
+        const storage = memoryStorage(tables);
+        return {
+          issue: ({ code, granted }) => storage.issue({ code: codeKey(code), granted }),
+          find: (code) => storage.find(codeKey(code)),
+          exchange: ({ code, token, spent }) =>
+            storage.exchange({ code: codeKey(code), token: tokenKey(token), spent }),
+          revoke: ({ code, token }) => storage.revoke({ code: codeKey(code), token: tokenKey(token) }),
+        };
+      },
+      (tables) => {
+        const read = memoryToken(tables);
+        return (id) => read(tokenKey(id));
+      },
+    );
+
+const FOLDS: readonly (readonly [string, (text: string) => string])[] = [
+  ["compare without case", (text) => text.toLowerCase()],
+  ["ignore trailing spaces", (text) => text.replace(/ +$/u, "")],
+  ["normalize to NFC", (text) => text.normalize("NFC")],
+];
+
+const folded: readonly Mutation[] = FOLDS.flatMap(([name, fold]) => {
+  const codeKey = (code: AuthorizationCode) => accepted(authorizationCode(fold(code)), code);
+  const tokenKey = (id: TokenId) => accepted(tokenId(fold(id)), id);
+  return [
+    { name: `codes and tokens ${name}`, subject: foldedKeys(codeKey, tokenKey), caught: ["identifiers"] },
+    { name: `tokens ${name}`, subject: foldedKeys((code) => code, tokenKey), caught: ["identifiers"] },
+  ];
+});
+
+const deleteAfterExchange = replaced((storage, tables) => ({
+  exchange: async (exchange) => {
+    const result = await storage.exchange(exchange);
+    if (result.kind === "ok" && result.value === "exchanged") tables.codes.delete(exchange.code);
+    return result;
+  },
+}));
+
 export const mutations: readonly Mutation[] = [
   {
     name: "drop the unused condition",
@@ -209,4 +254,20 @@ export const mutations: readonly Mutation[] = [
   { name: "revoke through another code", subject: revokeThroughAnyCode, caught: ["operations"] },
   { name: "issue overwrites a code", subject: issueOverwrites, caught: ["operations", "concurrent_issue"] },
   { name: "read, then insert", subject: readThenInsert, caught: ["concurrent_issue"] },
+  ...folded,
+  {
+    name: "delete a used code right after its exchange",
+    subject: deleteAfterExchange,
+    caught: ["operations", "sequential", "expiry_and_reread", "identifiers"],
+  },
+  {
+    name: "keep the writes aborted on a held row",
+    subject: () => snapshotSubject(["row_held_until_commit"]),
+    caught: ["concurrent_exchange", "replay_during_exchange"],
+  },
+  {
+    name: "keep the writes aborted on every overlap",
+    subject: () => snapshotSubject(["every_overlap_aborts"]),
+    caught: ["concurrent_issue", "concurrent_exchange", "replay_during_exchange"],
+  },
 ];

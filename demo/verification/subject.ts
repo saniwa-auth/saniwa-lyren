@@ -1,5 +1,5 @@
 import { Cause } from "../../plugins/typescript/contract/brand.ts";
-import { TokenSeen, type Subject as ConformanceSubject } from "../../plugins/typescript/contract/conformance.ts";
+import { FUTURE, TokenSeen, type Subject as ConformanceSubject } from "../../plugins/typescript/contract/conformance.ts";
 import { err, ok, type Result } from "../../plugins/typescript/contract/result.ts";
 import type { Binding } from "../../plugins/typescript/contract/rule-judge.ts";
 import type { AuthorizationCode, CodeChallenge, Time } from "../../plugins/typescript/contract/rules.ts";
@@ -41,8 +41,8 @@ const attributesOf = (code: AuthorizationCode, challenge: CodeChallenge): Attrib
   };
 };
 
-// The conformance suite runs at time 0, and a row that ends then would be swept.
-const tokenExpiryOf = (code: AuthorizationCode): Time => known(timeOf(seedOf(code) + 1));
+// The storage sweeps by the real time, so no row of the run may end before FUTURE.
+const tokenExpiryOf = (code: AuthorizationCode): Time => known(timeOf(FUTURE + seedOf(code)));
 
 export const binding: Binding<UnusedCode, UsedCode> = {
   granted: ({ code, client, expiresAt, version, challenge, kind }) =>
@@ -73,13 +73,15 @@ const tokenSeen = (row: unknown): Result<TokenSeen, StorageError> => {
 // No exception of the SQLite of a Durable Object is known to mean that nothing was written.
 const classify: Classify = () => undefined;
 
-export const subjectOn = (sql: Sql): ConformanceSubject<UnusedCode, UsedCode> => {
-  const context = { sql, limits: maximumRows, now: 0, source: null };
-  return {
-    binding,
-    connect: async () => ({
+export const subjectOn = (sql: Sql): ConformanceSubject<UnusedCode, UsedCode> => ({
+  binding,
+  connect: async () => {
+    const context = { sql, limits: maximumRows, now: Math.floor(Date.now() / 1000), source: null };
+    return {
       storage: separately(sql.transaction, codeStorage.open(context), classify),
       token: async (id) => tokenSeen(readToken(context, id)),
-    }),
-  };
-};
+      // The Durable Object owns the database, so a connection holds nothing to release.
+      close: async () => {},
+    };
+  },
+});

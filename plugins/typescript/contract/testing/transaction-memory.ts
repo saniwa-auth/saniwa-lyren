@@ -90,6 +90,7 @@ export const transactionMemorySubject = (): Subject<Grant, Spent> => {
     connect: async () => ({
       storage: separately(transaction, storage, classifySqlite),
       token: async (id) => token(id),
+      close: async () => {},
     }),
     binding: memoryBinding,
   };

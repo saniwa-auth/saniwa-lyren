@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"codegen/**/*.test.ts\"",
+    "test": "node --test \"codegen/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "test:plugins": "node --test \"plugins/typescript/**/*.test.ts\""
   },
   "devDependencies": {

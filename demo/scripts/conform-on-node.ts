@@ -7,4 +7,5 @@ import { createSchema } from "../worker/plugins/store.ts";
 const sql = database();
 createSchema(sql);
 const report = await conform(subjectOn(sql));
-for (const item of report.items) console.log(`${item.name} ${item.violated}/${item.runs}`);
+if (report.kind === "err") throw new Error(`the conformance suite did not run: ${report.error.kind}`);
+for (const item of report.value.items) console.log(`${item.name} ${item.violated}/${item.runs}`);

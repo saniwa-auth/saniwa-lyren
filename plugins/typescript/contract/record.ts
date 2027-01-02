@@ -32,10 +32,14 @@ export const ItemError = {
   }),
 } as const;
 
-export type CompositionError = ItemError | Readonly<{ kind: "violated"; item: ItemName; violated: Count }>;
+export type CompositionError =
+  | ItemError
+  | Readonly<{ kind: "violated"; item: ItemName; violated: Count }>
+  | Readonly<{ kind: "unsettled"; item: ItemName; unsettled: Count }>;
 
 export const CompositionError = {
   violated: (item: ItemName, violated: Count): CompositionError => ({ kind: "violated", item, violated }),
+  unsettled: (item: ItemName, unsettled: Count): CompositionError => ({ kind: "unsettled", item, unsettled }),
 } as const;
 
 const recordedItem = (name: ItemName, runs: Count): RecordedItem => ({ name, runs, result: "tested" });
@@ -68,6 +72,9 @@ export const VerificationRecord = {
   ): Result<VerificationRecord, CompositionError> => {
     const violated = report.items.find((item) => item.violated > 0);
     if (violated !== undefined) return err(CompositionError.violated(violated.name, Count.of(violated.violated)));
+    // Every supported storage runs its transactions synchronously, so no request may give up.
+    const gaveUp = report.items.find((item) => item.unsettled > 0);
+    if (gaveUp !== undefined) return err(CompositionError.unsettled(gaveUp.name, Count.of(gaveUp.unsettled)));
     const checked = VerificationRecord.checkItems(
       report.items.map((item) => recordedItem(item.name, Count.of(item.runs))),
     );

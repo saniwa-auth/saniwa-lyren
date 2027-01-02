@@ -11,7 +11,7 @@ import { Token } from "../worker/app/provider/domain/token.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import { sha256 } from "../worker/plugins/crypto.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
+import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
 import { core, database, hashing } from "./harness.ts";
 
@@ -203,7 +203,7 @@ describe("the exchange of a code by the provider", () => {
 
   const keep = async (table: string, secretValue: string, value: unknown): Promise<void> => {
     sql.all(
-      "INSERT INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?)",
       table,
       await sha256(secretValue),
       JSON.stringify(value),
@@ -258,7 +258,7 @@ describe("the exchange of a code by the provider", () => {
       token_key: await sha256(access),
       token_expires_at: second() + 600,
     });
-    assert.equal(await userOf(access), 200);
+    assert.equal(await userOf(access), 401, "a token without a session is refused");
     await refused(await exchange("code-1", verifier), 400, "invalid_grant");
     assert.deepEqual(await valueOf("token", access), { status: "revoked" });
     assert.equal(await userOf(access), 401);
@@ -271,20 +271,55 @@ describe("the exchange of a code by the provider", () => {
       token_key: await sha256("access-1"),
       token_expires_at: second() + 600,
     });
-    await keep("token", "access-1", {
+    const active = {
       status: "active",
       client: client.clientId,
       subject: "hanako",
       scope: "openid",
       expires_at: second() + 600,
-    });
-    assert.equal(await userOf("access-1"), 200);
+    };
+    await keep("token", "access-1", active);
+    assert.equal(await userOf("access-1"), 401, "a token without a session is refused");
     await refused(await exchange("code-1", client.pkce().verifier), 400, "invalid_grant");
-    assert.equal(await userOf("access-1"), 200);
+    assert.deepEqual(await valueOf("token", "access-1"), active);
     await refused(await exchange("code-1", verifier), 400, "invalid_grant");
     assert.equal(await userOf("access-1"), 401);
     const [row] = sql.all("SELECT expires_at FROM rows WHERE tbl = 'token'");
     assert.equal(row?.["expires_at"], second() + 600);
+  });
+
+  test("a token is accepted only with an ongoing session of its own user", async () => {
+    const token = {
+      status: "active",
+      client: client.clientId,
+      subject: "hanako",
+      scope: "openid",
+      expires_at: second() + 600,
+      session: await sha256("session-1"),
+    };
+    const session = {
+      status: "ongoing",
+      subject: "hanako",
+      auth_time: second(),
+      used_at: second(),
+      expires_at: second() + 600,
+      clients: [client.clientId],
+    };
+    const statusWith = async (held: object, from: object | null): Promise<number> => {
+      await keep("token", "access-1", held);
+      if (from === null) sql.all("DELETE FROM rows WHERE tbl = 'session'");
+      else await keep("session", "session-1", from);
+      return userOf("access-1");
+    };
+    assert.equal(await statusWith(token, session), 200);
+    assert.equal(await statusWith(token, { ...session, subject: "taro" }), 401, "another user");
+    assert.equal(await statusWith(token, { status: "ended", expires_at: second() + 600 }), 401, "ended");
+    assert.equal(await statusWith(token, null), 401, "no record of the session");
+    assert.equal(await statusWith({ ...token, expires_at: second() }, session), 401, "expired");
+    assert.equal(await statusWith({ ...token, expires_at: "later" }, session), 401, "an unreadable expiry");
+    assert.equal(await statusWith({ ...token, status: "other" }, session), 401, "an unreadable status");
+    assert.equal(await statusWith({ status: "revoked" }, session), 401, "revoked");
+    assert.equal(await statusWith(token, session), 200);
   });
 
   test("a row that cannot be restored gets 500 and changes no row", async () => {
@@ -371,5 +406,43 @@ describe("the exchange of a code by the provider", () => {
       await refused(await exchange(code, verifier, { redirect_uri }), 400, "invalid_grant");
     }
     assert.equal((await exchange(code, verifier, { pad: "\u0001".repeat(5000) })).status, 200);
+  });
+
+  const accessFor = async (code: string, verifier: string): Promise<string> => {
+    const response = await exchange(code, verifier);
+    assert.equal(response.status, 200);
+    const body: { access_token: string } = await response.json();
+    return body.access_token;
+  };
+
+  test("a replay after the code has expired still revokes the token", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const access = await accessFor(code, verifier);
+    const unused = await client.obtainCode(send);
+    now += 61_000;
+    // Every write sweeps the expired rows.
+    await client.obtainCode(send);
+    assert.equal(await valueOf("code", unused.code), undefined);
+    assert.equal(await userOf(access), 200);
+    await refused(await exchange(code, verifier), 400, "invalid_grant");
+    assert.deepEqual(await valueOf("token", access), { status: "revoked" });
+    assert.equal(await userOf(access), 401);
+  });
+
+  test("a used code is swept together with its token when the token expires", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const access = await accessFor(code, verifier);
+    const expiry = second() + 600;
+    now = (expiry - 1) * 1000;
+    deleteExpired(sql, second());
+    assert.notEqual(await valueOf("code", code), undefined);
+    assert.notEqual(await valueOf("token", access), undefined);
+    now = expiry * 1000;
+    assert.equal(await userOf(access), 401);
+    deleteExpired(sql, second());
+    assert.equal(await valueOf("code", code), undefined);
+    assert.equal(await valueOf("token", access), undefined);
+    await refused(await exchange(code, verifier), 400, "invalid_grant");
+    assert.equal(await userOf(access), 401);
   });
 });

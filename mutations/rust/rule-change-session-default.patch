@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -434,7 +434,7 @@
+     table: &BTreeMap<SessionId, SessionStatus>,
+     key: &SessionId,
+ ) -> SessionStatus {
+-    table.get(key).cloned().unwrap_or(SessionStatus::UnknownSession)
++    table.get(key).cloned().unwrap_or(SessionStatus::SessionOngoing)
+ }
+ 
+ #[must_use]

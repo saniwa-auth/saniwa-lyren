@@ -263,6 +263,15 @@ The host retries storage operations up to five times in total per request. After
 - The host retries `find` and `revoke` after a lost connection.
 - The host does not retry `issue` or `exchange` after a lost connection, because the result of the write is unknown.
 
+The host does not wait between retries. The Rust contract has the same limits, and the Rust host also does not wait between retries.
+
+The host returns an error when a request exceeds a limit:
+
+- If the request exceeds the limit of reads after conflicts, the host returns the error `contention`.
+- If the request exceeds the limit of retries, the host returns the last storage error and the stage in which the error occurred. The stage is find, write or revocation.
+
+The caller must not treat such an error as a success or as a refusal. The caller must answer with a server error. If a request reaches the limit during the revocation, the token can remain valid. When the same code is presented again, the host tries the revocation again.
+
 The contract has two forms of storage:
 
 - `Storage`: the operations are asynchronous.
@@ -276,6 +285,16 @@ When the generated rules detect a replay of a code, the host revokes the token. 
 The host uses only a code that the content of an issue or an exchange contains. The decision function returns no code, and the host attaches the code to the record. The decision function therefore cannot create a record for a different code.
 
 The function `separately` runs each operation of a `TransactionStorage` in one transaction. `separately` requires an argument that is a function to convert a database exception into a `StorageError`. The conversion function must return `serialization` only if the transaction wrote nothing. The conversion function must return `connection_lost` if the result of the commit is unknown. If the conversion function cannot convert an exception, the caller of `separately` receives the exception unchanged.
+
+### Retention of rows
+
+A plugin may delete an unused code after the code expires. The host exchanges neither an expired code nor a code that does not exist.
+
+A plugin must keep the records of a used code and of its token until the time at which the token is no longer accepted. When the code is presented again, the host uses the used code to find the token and revokes the token.
+
+The expiry time of the token determines this time, and the expiry time of the code does not. The types of the contract do not hold the expiry time of a token. The user of the plugin therefore passes the expiry time of the token to the plugin as an attribute. If the user cannot pass this expiry time, the plugin must not delete these rows.
+
+A plugin must not delete the record of a token before the plugin deletes the record of the code. If the plugin deletes the record of the token first, the revocation on a replay results in `token_not_recorded`, and the host returns an error.
 
 ### Comparison with the Rust contract
 
@@ -306,6 +325,11 @@ To run the conformance tests, pass to `conform` a function that opens a connecti
 - a replay during an exchange
 - the boundary of the expiry time, and reading again through another connection
 - identifiers of codes and of tokens with NUL, with non-ASCII text and with 5000 characters
+- identifiers of codes and of tokens that differ only in letter case, trailing whitespace or Unicode normalization, which the plugin must treat as different identifiers
+
+The tests that confirm that rows remain use an expiry time far in the future. A plugin that deletes expired rows can therefore run these tests. The conformance tests close every connection that the tests open.
+
+In a test of concurrent requests, serialization failures can continue until a request reaches the limit of retries. The conformance tests count such a request as `unsettled`, not as a violation. The conformance tests also test the stored state in this case. The conformance tests report a violation if every attempt has an `unsettled` request.
 
 The conformance tests can compare attributes that consist of primitives, plain objects, arrays and typed arrays. The conformance tests report any other value, such as a `Date`, a `Map` or a `Set`, as a violation.
 
@@ -321,7 +345,7 @@ The function `connect` in `plugins/typescript/contract/verified.ts` accepts only
 - The record names another plugin.
 - The record lacks an item of the conformance tests, repeats an item or has fewer runs of an item than the default number.
 
-The verification writes a record only if every item of the conformance tests completes the default number of runs without a violation.
+The verification writes a record only if every item of the conformance tests completes the default number of runs without a violation and without an `unsettled` request.
 
 The function `connectUnverified` in `plugins/typescript/contract/development.ts` connects a plugin without a record for development and tests. `connectUnverified` returns a different type from the type that `connect` returns. `demo/check-layout.sh` rejects an import of `development.ts` by the demo Worker.
 
@@ -381,6 +405,7 @@ The TypeScript contract has the following limits:
 - A time is an integer up to 2^53-1.
 - The tests do not use identifiers that contain an unpaired surrogate. A plugin that converts identifiers to UTF-8 for storage can store different identifiers as the same value.
 - The conformance tests do not test a process or a database that stops in the middle of an operation.
+- The conformance tests do not test the conditions of retention by letting time pass. The conformance tests only confirm that used rows with an expiry time far in the future remain. They do not detect a plugin that deletes a used code at the expiry time of the code. The tests of each plugin must cover this case.
 - The tests do not detect a malicious plugin.
 - The conformance tests do not test the conversion function that the caller passes to `separately`.
 - The conformance tests do not test that the caller commits the transaction after the result `revocation_to_commit`.

@@ -1,14 +1,6 @@
 {
   "declarations": [
     {
-      "kind": "primitive",
-      "name": "put",
-      "operation": {
-        "kind": "table_update"
-      },
-      "result": null
-    },
-    {
       "kind": "type",
       "name": "client_kind",
       "constructors": [
@@ -849,40 +841,6 @@
       ]
     },
     {
-      "kind": "function",
-      "name": "revoke",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "token_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_slot"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "apply",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "state"
-        },
-        {
-          "kind": "sum",
-          "name": "event"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "state"
-      },
-      "fallible": true
-    },
-    {
       "kind": "primitive",
       "name": "match_client",
       "operation": {
@@ -1156,6 +1114,472 @@
         "name": "verdict"
       },
       "fallible": false
+    },
+    {
+      "kind": "primitive",
+      "name": "put",
+      "operation": {
+        "kind": "table_update"
+      },
+      "result": null
+    },
+    {
+      "kind": "record",
+      "name": "access_grant",
+      "fields": [
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "longest",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "token_terms",
+      "fields": [
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "terms_slot",
+      "constructors": [
+        {
+          "name": "no_terms",
+          "argument": null
+        },
+        {
+          "name": "terms_of",
+          "argument": {
+            "kind": "record",
+            "name": "token_terms"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_status",
+      "constructors": [
+        {
+          "name": "unknown_session",
+          "argument": null
+        },
+        {
+          "name": "session_ongoing",
+          "argument": null
+        },
+        {
+          "name": "session_ended",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "access_state",
+      "fields": [
+        {
+          "name": "terms",
+          "type": {
+            "kind": "table",
+            "record": "access_state",
+            "field": "terms"
+          }
+        },
+        {
+          "name": "sessions",
+          "type": {
+            "kind": "table",
+            "record": "access_state",
+            "field": "sessions"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial_access",
+      "type": {
+        "kind": "record",
+        "name": "access_state"
+      }
+    },
+    {
+      "kind": "type",
+      "name": "lifetime_check",
+      "constructors": [
+        {
+          "name": "lifetime_allowed",
+          "argument": null
+        },
+        {
+          "name": "lifetime_empty",
+          "argument": null
+        },
+        {
+          "name": "lifetime_too_long",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "grant_outcome",
+      "constructors": [
+        {
+          "name": "nothing_granted",
+          "argument": null
+        },
+        {
+          "name": "access_granted",
+          "argument": {
+            "kind": "record",
+            "name": "token_terms"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "access_reply",
+      "constructors": [
+        {
+          "name": "access_accepted",
+          "argument": null
+        },
+        {
+          "name": "invalid_token",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "lifetime_within",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "lifetime_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_lifetime",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "lifetime_check"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "grant_checked",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_grant"
+        },
+        {
+          "kind": "sum",
+          "name": "lifetime_check"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "grant_outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "grant_for",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_grant"
+        },
+        {
+          "kind": "sum",
+          "name": "session_status"
+        },
+        {
+          "kind": "sum",
+          "name": "lifetime_check"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "grant_outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "grant_at",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_grant"
+        },
+        {
+          "kind": "sum",
+          "name": "session_status"
+        },
+        {
+          "kind": "sum",
+          "name": "lifetime_check"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "grant_outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "grant_access",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "access_grant"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "grant_outcome"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "apply_grant",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "sum",
+          "name": "grant_outcome"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "access_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide_access",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "token_status"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "session_status"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "access_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_terms",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "sum",
+          "name": "token_status"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "access_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_token",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "token_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "access_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_access",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "access_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "revoke",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "token_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "sum",
+          "name": "event"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "state"
+      },
+      "fallible": true
     }
   ],
   "tables": [
@@ -1178,6 +1602,26 @@
         "name": "token_slot"
       },
       "empty": "no_token"
+    },
+    {
+      "record": "access_state",
+      "field": "terms",
+      "key": "token_id",
+      "value": {
+        "kind": "sum",
+        "name": "terms_slot"
+      },
+      "empty": "no_terms"
+    },
+    {
+      "record": "access_state",
+      "field": "sessions",
+      "key": "session_id",
+      "value": {
+        "kind": "sum",
+        "name": "session_status"
+      },
+      "empty": "unknown_session"
     }
   ]
 }
