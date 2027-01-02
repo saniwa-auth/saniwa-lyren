@@ -1,0 +1,33 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(active, initial, state, token_of)
+let env.maps.(put)
+let env.access.(access_state, initial_access, terms_of)
+let env.session.(consented, session_running)
+let env.login.(bound_to, initial_login, login_state)
+let env.ownership.(bearer_user, judge_bearer)
+let env.userinfo.(answer_userinfo, userinfo_claims)
+
+let issued : state := (
+  clock := 0,
+  codes := initial.codes,
+  tokens := put initial.tokens 9 (token_of (code := 4, client := 1, status := active))
+)
+
+let recorded : access_state := (
+  terms := | (t : nat) -> terms_of (token := 9, session := 1, expires_at := 4),
+  sessions := initial_access.sessions
+)
+
+let before : login_state := (
+  sessions := | (s : nat) -> session_running (
+      user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> consented
+    ),
+  logins := initial_login.logins,
+  bindings := | (c : nat) -> bound_to (client := 1, user := 5, session := 1, signed_in_at := 0)
+)
+
+let {pub} token_is_of_user_5 : judge_bearer issued recorded before 9 = bearer_user 5 := opaque refl
+
+let {pub} subject_is_the_token_number :
+  answer_userinfo issued recorded before 9 = userinfo_claims 9 := opaque refl

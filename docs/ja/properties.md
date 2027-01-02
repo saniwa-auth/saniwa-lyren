@@ -233,6 +233,31 @@
 - `replay_is_unchanged`: `rule` が再提示を記録する場合、`exchange_for_user` は `rule` と同じ結果を返します。
   - 証明: [`proofs/ownership_exchanges.lyr`](../../proofs/ownership_exchanges.lyr)
 
+### UserInfo
+
+`answer_userinfo` は[規則](rules.md#userinfo)で説明しています。一般的な定理は任意の状態について成り立ちます。これらの定理で「アクセストークンのコードが利用者に対応する」とは、状態がトークンとそのコードを記録し、そのコードの対応がその利用者を示すことです。
+
+- `claims_come_from_bearer`: `answer_userinfo` がクレームを返す場合、`judge_bearer` はそのトークンを受理し、クレームの利用者を返しています。
+  - 証明: [`proofs/userinfo_answers.lyr`](../../proofs/userinfo_answers.lyr)
+- `claims_name_bound_user`: `answer_userinfo` がクレームを返す場合、クレームの利用者はトークンのコードに記録された利用者です。この定理は、状態がトークンとそのコードおよびコードの対応を記録していることを前提にします。
+  - 証明: [`proofs/userinfo_answers.lyr`](../../proofs/userinfo_answers.lyr)
+- `issuance_binds_token`: `respond` が ID トークンを発行した交換の直後、アクセストークンのコードは ID トークンの `sub` の利用者に対応します。
+  - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
+- `bound_code_keeps_its_binding` と `logout_keeps_code_binding`: `login_rule` と `logout_rule` のどのコマンドの結果を適用しても、既にあるコードと利用者の対応は変わりません。
+  - 証明: [`proofs/login_bindings.lyr`](../../proofs/login_bindings.lyr)
+- `step_keeps_token_bound`: 1つの操作は、どの状態からでもこの対応を保ちます。操作は、`rule` のコマンド・`respond` による交換・`login_rule` のコマンド・`logout_rule` のコマンドのどれかです。これらの操作は、発行・交換・再提示による失効・時間の経過・サインイン・同意・サインアウトを含みます。
+  - 証明: [`proofs/userinfo_steps.lyr`](../../proofs/userinfo_steps.lyr)
+- `bound_token_claims_name_bound_user`: この対応がある状態で `answer_userinfo` がトークンについてクレームを返す場合、クレームの利用者は対応の利用者です。
+  - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
+- `userinfo_subject_matches_id_token`: 対象は、`respond` が ID トークンを発行した交換の後に、`step_keeps_token_bound` の操作が任意の順序で任意の回数続く場合です。その後に `answer_userinfo` がその交換のアクセストークンについてクレームを返せば、クレームの利用者は ID トークンの `sub` の利用者と同じです。列は任意の状態から始まります。`answer_userinfo` がトークンを拒否する場合、この定理は何も示しません。
+  - 証明: [`proofs/userinfo_history.lyr`](../../proofs/userinfo_history.lyr)
+- `example_is_issued`・`example_exchange_reaches`・`example_pass_reaches`・`example_join_reaches`・`example_is_answered`・`example_history_reaches`: これらは特定の状態と値についての定理です。`example_is_issued` は、交換が ID トークンを発行することを示します。`example_exchange_reaches` は、交換の後の状態を示します。`example_pass_reaches` は、時刻が進んだ後の状態を示します。`example_join_reaches` は、別の利用者が最初のセッションの Cookie の秘密を持たずにサインインした後の状態を示します。`example_is_answered` は、最後の状態で UserInfo が ID トークンと同じ利用者を返すことを示します。各段階の最後の状態は、次の段階の最初の状態と同じ定義です。これらの状態は [`proofs/userinfo_example_states.lyr`](../../proofs/userinfo_example_states.lyr) で定義しています。`example_history_reaches` は、交換の直後の状態から2つの操作の列が最後の状態に達することを示します。
+  - 証明: [`proofs/userinfo_example_exchange.lyr`](../../proofs/userinfo_example_exchange.lyr)・[`proofs/userinfo_example_join.lyr`](../../proofs/userinfo_example_join.lyr)・[`proofs/userinfo_examples.lyr`](../../proofs/userinfo_examples.lyr)・[`proofs/userinfo_history_examples.lyr`](../../proofs/userinfo_history_examples.lyr)
+
+`userinfo_subject_matches_id_token` をこの例に直接当てはめた証明はありません。このような証明では、Lyren の検査が容量の上限を超えるためです。例の最初の状態は手で書いた値です。規則が空の状態からこの状態に到達できることは示していません。
+
+OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トークンの `sub` の照合をクライアントに要求しています。`userinfo_subject_matches_id_token` により、交換の後の任意の操作の列の後で、規則が返すクレームについてこの照合は失敗しません。定理は利用者の番号を比較します。そのためホストは、2つの番号を同じ方法で `sub` に変換する必要があります。
+
 ### ログアウト後の戻り先
 
 `choose_departure` は[規則](rules.md#ログアウト後の戻り先)で説明しています。定理は、記載した条件を満たすすべての `departure_request` で成り立ちます。
@@ -501,3 +526,16 @@
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
 - `native_loopback_port_may_vary` と `native_localhost_port_may_vary`: ネイティブアプリの場合、規則はループバックアドレスか `localhost` の `http` の URI でポート番号の違いを許可します。
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+
+### Discovery
+
+これらの定理の対象は、[Discovery](rules.md#discovery) のメタデータを決める `metadata_of` です。
+
+- `published_basic_is_accepted` と `accepted_basic_is_published`: 公開する文書が `client_secret_basic` を含むのは、設定が `client_secret_basic` を受け付けるときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_support.lyr`](../../proofs/metadata_support.lyr)
+- `published_none_is_accepted` と `accepted_public_is_published`: 公開する文書が `none` を含むのは、設定が `none` を受け付けるときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_support.lyr`](../../proofs/metadata_support.lyr)
+- `refusing_both_is_rejected`・`rejected_refuses_basic`・`rejected_refuses_public_clients`: 規則が公開を拒否するのは、設定がどちらの方式も受け付けないときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_rejections.lyr`](../../proofs/metadata_rejections.lyr)
+- `basic_method_has_accepted_client` と `none_method_has_accepted_client`: 公開する各方式には、`judge_client` が `nothing_found` を返すクライアントの宣言があります。`client_secret_basic` についての宣言は、`client_secret` を使う機密クライアントです。`none` についての宣言は、`no_client_authentication` のパブリッククライアントです。
+  - 証明: [`proofs/metadata_clients.lyr`](../../proofs/metadata_clients.lyr)

@@ -1,0 +1,13 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -6347,7 +6347,9 @@
+             PublicClientSupport::PublicClientsAccepted => {
+                 MetadataReply::MetadataPublished(document_of(&PublishedMethods::NoneMethodOnly))
+             }
+-            PublicClientSupport::PublicClientsRefused => MetadataReply::MetadataRejected,
++            PublicClientSupport::PublicClientsRefused => {
++                MetadataReply::MetadataPublished(document_of(&PublishedMethods::NoneMethodOnly))
++            }
+         },
+     }
+ }

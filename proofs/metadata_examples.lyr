@@ -1,0 +1,18 @@
+let env.core.proof.(refl)
+let env.metadata.(
+  basic_accepted, basic_and_none_methods, basic_method_only, document_of, metadata_of,
+  metadata_published, public_clients_accepted, public_clients_refused, published_methods,
+)
+
+let {pub} document_keeps_methods :
+  forall (m : published_methods) -> (document_of m).authentication_methods = m :=
+  opaque
+    | m -> refl
+
+let {pub} accepting_both_publishes_both :
+  metadata_of basic_accepted public_clients_accepted =
+    metadata_published (document_of basic_and_none_methods) := opaque refl
+
+let {pub} accepting_basic_only_publishes_basic :
+  metadata_of basic_accepted public_clients_refused =
+    metadata_published (document_of basic_method_only) := opaque refl

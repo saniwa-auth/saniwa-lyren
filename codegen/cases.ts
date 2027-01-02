@@ -634,6 +634,10 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
       bearers.map(({ access, held }) => call("judge_bearer", issued, access, held, natural(1))),
     ),
     added(
+      "answer_userinfo",
+      bearers.map(({ access, held }) => call("answer_userinfo", issued, access, held, natural(1))),
+    ),
+    added(
       "judge_recorded",
       bearers.map(({ access, held, terms }) =>
         call("judge_recorded", terms, issued, access, held, natural(1)),

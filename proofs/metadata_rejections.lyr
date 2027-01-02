@@ -1,0 +1,57 @@
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.metadata.(
+  basic_accepted, basic_refused, basic_support, metadata_document, metadata_of, metadata_rejected,
+  metadata_reply, public_client_support, public_clients_accepted, public_clients_refused,
+)
+
+let basic_of_form : metadata_reply -> basic_support :=
+  | r ->
+    elim (| (r0 : metadata_reply) -> basic_support) basic_refused (
+      | (d : metadata_document) -> basic_accepted
+    ) r
+
+let public_of_form : metadata_reply -> public_client_support :=
+  | r ->
+    elim (| (r0 : metadata_reply) -> public_client_support) public_clients_refused (
+      | (d : metadata_document) -> public_clients_accepted
+    ) r
+
+let {pub} refusing_both_is_rejected :
+  forall (b : basic_support) (p : public_client_support) ->
+    b = basic_refused -> p = public_clients_refused -> metadata_of b p = metadata_rejected :=
+  opaque
+    | b p no_basic no_public ->
+      trans (cong (| (x : basic_support) -> metadata_of x p) no_basic) (
+        cong (| (y : public_client_support) -> metadata_of basic_refused y) no_public
+      )
+
+let {pub} rejected_refuses_basic :
+  forall (b : basic_support) (p : public_client_support) ->
+    metadata_of b p = metadata_rejected -> b = basic_refused :=
+  opaque
+    | b p ->
+      elim (
+        | (x : basic_support) -> metadata_of x p = metadata_rejected -> x = basic_refused
+      ) (
+        elim (
+          | (y : public_client_support) ->
+            metadata_of basic_accepted y = metadata_rejected -> basic_accepted = basic_refused
+        ) (| q -> cong basic_of_form q) (| q -> cong basic_of_form q) p
+      ) (| q -> refl) b
+
+let {pub} rejected_refuses_public_clients :
+  forall (b : basic_support) (p : public_client_support) ->
+    metadata_of b p = metadata_rejected -> p = public_clients_refused :=
+  opaque
+    | b p ->
+      elim (
+        | (y : public_client_support) ->
+          metadata_of b y = metadata_rejected -> y = public_clients_refused
+      ) (
+        elim (
+          | (x : basic_support) ->
+            metadata_of x public_clients_accepted = metadata_rejected ->
+              public_clients_accepted = public_clients_refused
+        ) (| q -> cong public_of_form q) (| q -> cong public_of_form q) b
+      ) (| q -> refl) p

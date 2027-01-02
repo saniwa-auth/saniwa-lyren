@@ -1,0 +1,63 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.path.(symm)
+let env.model.(active, token_of)
+let env.access.(access_state)
+let env.login.(code_binding)
+let env.identity.(
+  apply_response, identity_request, issued_response, respond, response_issued, token_response,
+)
+let env.identity_claims.(issued_id_token)
+let env.identity_users.(id_token_names_bound_user)
+let env.userinfo.(answer_userinfo, userinfo_claims)
+let env.userinfo_answers.(claims_name_bound_user)
+let env.userinfo_exchanges.(issued_response_records_token)
+let env.userinfo_operations.(
+  exchange_by_user, exchange_judgement, userinfo_state, userinfo_step,
+)
+let env.userinfo_bound.(token_bound, token_bound_of, token_bound_record)
+
+let {pub} bound_token_claims_name_bound_user :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (a : access_state) (u : nat) ->
+    token_bound t c k s ->
+    answer_userinfo s.identity.current a s.logout.login t = userinfo_claims u -> u = k.user :=
+  opaque
+    | t c k s a u held p ->
+      claims_name_bound_user s.identity.current a s.logout.login t u (
+        code := c, client := (token_bound_record t c k s held).client,
+        status := (token_bound_record t c k s held).status
+      ) k p (token_bound_record t c k s held).recorded (token_bound_record t c k s held).bound
+
+let {pub} issued_token_bound :
+  userinfo_state -> identity_request -> issued_response -> type 0 :=
+  | s q x -> (
+    binding : code_binding,
+    holds : token_bound q.presentation.token q.presentation.code binding (
+      userinfo_step s (exchange_by_user q)
+    ),
+    subject : x.claims.subject = binding.user
+  )
+
+let {pub} issuance_binds_token :
+  forall (s : userinfo_state) (q : identity_request) (x : issued_response) ->
+    respond s.identity s.logout.login q = response_issued x -> issued_token_bound s q x :=
+  opaque
+    | s q x p -> (
+      binding := (issued_id_token s.identity s.logout.login q x p).backing.binding,
+      holds := token_bound_of (
+        client := x.claims.audience,
+        status := active,
+        recorded := elim (
+          | (y : token_response) (e : respond s.identity s.logout.login q = y) ->
+            (apply_response s.identity y).current.tokens q.presentation.token =
+              token_of (code := q.presentation.code, client := x.claims.audience, status := active)
+        ) (issued_response_records_token s.identity s.logout.login q x p) (
+          symm (exchange_judgement.meaning s.identity s.logout.login q)
+        ),
+        bound := (issued_id_token s.identity s.logout.login q x p).backing.bound
+      ),
+      subject := id_token_names_bound_user s.identity s.logout.login q x (
+        issued_id_token s.identity s.logout.login q x p
+      ).backing.binding (issued_id_token s.identity s.logout.login q x p).backing.bound p
+    )

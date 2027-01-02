@@ -7863,6 +7863,381 @@
     },
     {
       "kind": "type",
+      "name": "basic_support",
+      "constructors": [
+        {
+          "name": "basic_accepted",
+          "argument": null
+        },
+        {
+          "name": "basic_refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "public_client_support",
+      "constructors": [
+        {
+          "name": "public_clients_accepted",
+          "argument": null
+        },
+        {
+          "name": "public_clients_refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_methods",
+      "constructors": [
+        {
+          "name": "basic_method_only",
+          "argument": null
+        },
+        {
+          "name": "none_method_only",
+          "argument": null
+        },
+        {
+          "name": "basic_and_none_methods",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_scope",
+      "constructors": [
+        {
+          "name": "openid_scope",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_response_type",
+      "constructors": [
+        {
+          "name": "code_response_type",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_response_mode",
+      "constructors": [
+        {
+          "name": "query_response_mode",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_grant_type",
+      "constructors": [
+        {
+          "name": "authorization_code_grant_type",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_subject_type",
+      "constructors": [
+        {
+          "name": "public_subject_type",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_signature",
+      "constructors": [
+        {
+          "name": "rs256_signature",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_challenge_method",
+      "constructors": [
+        {
+          "name": "s256_challenge_method",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "published_parameter",
+      "constructors": [
+        {
+          "name": "parameter_unsupported",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "claim_name",
+      "constructors": [
+        {
+          "name": "claim_iss",
+          "argument": null
+        },
+        {
+          "name": "claim_sub",
+          "argument": null
+        },
+        {
+          "name": "claim_aud",
+          "argument": null
+        },
+        {
+          "name": "claim_exp",
+          "argument": null
+        },
+        {
+          "name": "claim_iat",
+          "argument": null
+        },
+        {
+          "name": "claim_auth_time",
+          "argument": null
+        },
+        {
+          "name": "claim_nonce",
+          "argument": null
+        },
+        {
+          "name": "claim_sid",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "published_claims",
+      "fields": [
+        {
+          "name": "issuer_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "subject_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "audience_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "expiry_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "issue_time_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "authentication_time_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "nonce_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        },
+        {
+          "name": "session_claim",
+          "type": {
+            "kind": "sum",
+            "name": "claim_name"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "metadata_document",
+      "fields": [
+        {
+          "name": "authentication_methods",
+          "type": {
+            "kind": "sum",
+            "name": "published_methods"
+          }
+        },
+        {
+          "name": "offered_scope",
+          "type": {
+            "kind": "sum",
+            "name": "published_scope"
+          }
+        },
+        {
+          "name": "offered_response_type",
+          "type": {
+            "kind": "sum",
+            "name": "published_response_type"
+          }
+        },
+        {
+          "name": "offered_response_mode",
+          "type": {
+            "kind": "sum",
+            "name": "published_response_mode"
+          }
+        },
+        {
+          "name": "offered_grant_type",
+          "type": {
+            "kind": "sum",
+            "name": "published_grant_type"
+          }
+        },
+        {
+          "name": "request_uri_parameter",
+          "type": {
+            "kind": "sum",
+            "name": "published_parameter"
+          }
+        },
+        {
+          "name": "request_parameter",
+          "type": {
+            "kind": "sum",
+            "name": "published_parameter"
+          }
+        },
+        {
+          "name": "claims_parameter",
+          "type": {
+            "kind": "sum",
+            "name": "published_parameter"
+          }
+        },
+        {
+          "name": "offered_subject_type",
+          "type": {
+            "kind": "sum",
+            "name": "published_subject_type"
+          }
+        },
+        {
+          "name": "offered_signature",
+          "type": {
+            "kind": "sum",
+            "name": "published_signature"
+          }
+        },
+        {
+          "name": "offered_challenge",
+          "type": {
+            "kind": "sum",
+            "name": "published_challenge_method"
+          }
+        },
+        {
+          "name": "listed_claims",
+          "type": {
+            "kind": "record",
+            "name": "published_claims"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "metadata_reply",
+      "constructors": [
+        {
+          "name": "metadata_rejected",
+          "argument": null
+        },
+        {
+          "name": "metadata_published",
+          "argument": {
+            "kind": "record",
+            "name": "metadata_document"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "provider_claims",
+      "type": {
+        "kind": "record",
+        "name": "published_claims"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "document_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "published_methods"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "metadata_document"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "metadata_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "basic_support"
+        },
+        {
+          "kind": "sum",
+          "name": "public_client_support"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "metadata_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
       "name": "application_type",
       "constructors": [
         {
@@ -8747,6 +9122,65 @@
       "result": {
         "kind": "sum",
         "name": "request_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "userinfo_reply",
+      "constructors": [
+        {
+          "name": "userinfo_refused",
+          "argument": null
+        },
+        {
+          "name": "userinfo_claims",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "userinfo_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "bearer"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "userinfo_reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "answer_userinfo",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "userinfo_reply"
       },
       "fallible": false
     }
