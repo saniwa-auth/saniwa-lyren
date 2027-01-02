@@ -68,6 +68,7 @@ export const RevocationWrite = {
   of: (token: TokenId): RevocationWrite => ({ token }),
 } as const;
 
+/** A plugin may delete an unused code once it has expired. It must keep a used code and its token until the token can no longer be accepted, because a replay has to find and revoke that token. It must not delete the token before the code. */
 export type Storage<Granted, Spent> = Readonly<{
   /** Saves the code only if it is not registered. */
   issue: (record: IssueRecord<Granted>) => Promise<Result<Issued, StorageError>>;

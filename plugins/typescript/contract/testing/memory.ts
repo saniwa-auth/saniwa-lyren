@@ -61,7 +61,7 @@ export const memorySubject = (
 ): Subject<Grant, Spent> => {
   const tables: Tables = { codes: new Map(), tokens: new Map() };
   return {
-    connect: async () => ({ storage: storageOf(tables), token: tokenOf(tables) }),
+    connect: async () => ({ storage: storageOf(tables), token: tokenOf(tables), close: async () => {} }),
     binding: memoryBinding,
   };
 };
