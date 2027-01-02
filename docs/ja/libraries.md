@@ -4,14 +4,13 @@
 
 ## 概要
 
-このライブラリを使うと、プログラムは生成した Rust と TypeScript を利用できます。このプロジェクトは、生成コードを `spec/` の規則から作ります。**ライブラリはまだ公開していません。** そのため、まだ導入できません。
+このライブラリを使うと、プログラムは生成した Rust・TypeScript・Blood を利用できます。このプロジェクトは、生成コードを `spec/` の規則から作ります。**ライブラリはまだ公開していません。** そのため、まだ導入できません。
 
 パッケージは言語ごとに1つです。
 
 - Rust: crates.io の `saniwa-oauth`
 - TypeScript: npm の `@saniwa-auth/oauth`
-
-Blood のライブラリは、Blood の生成コードが `main` に入った後に加える予定です。Blood のライブラリには同じ版を使う計画です。利用者には Git のタグで参照してもらう計画です。
+- Blood: `generated/blood/` の `saniwa_oauth`。Blood には中央レジストリがないため、利用者はこの Git リポジトリのタグを参照する
 
 公開する API は次のとおりです。
 
@@ -20,9 +19,9 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 - 識別子と時刻と期間の生成
 - 状態のテーブルを読む関数
 - 型
-- `RULES_DIGEST`
+- `RULES_DIGEST`。Blood にはなく、Git のタグが規則を特定する
 
-`check_redirect`・`decide`・`decide_access` などの個々の判定関数は公開しません。判定関数を公開すると、公開後に互換性を保つ対象が増えるためです。
+`check_redirect`・`decide`・`decide_access` などの個々の判定関数は、Rust と TypeScript のライブラリでは公開しません。判定関数を公開すると、公開後に互換性を保つ対象が増えるためです。Blood には、別のパッケージにある検査から使える状態を保ったまま、関数を利用者から隠す方法がありません。そのため、公開する API の関数は [Blood のライブラリの README](../../packages/blood/README.md#public-api) に記載します。
 
 ## ライブラリが保証しないこと
 
@@ -50,7 +49,7 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 - 同じ入力への判定結果が変わる変更。型が同じでも該当し、セキュリティの修正も含む
 - enum や union への値の追加
 
-この方針の代償として、利用者は `0.y` の範囲の自動更新ではセキュリティの修正を受け取れません。このためプロジェクトは、修正前の版を crates.io では yank します。npm では deprecate します。
+この方針の代償として、利用者は `0.y` の範囲の自動更新ではセキュリティの修正を受け取れません。このためプロジェクトは、修正前の版を crates.io では yank します。npm では deprecate します。[Blood のパッケージの公式ガイド](https://github.com/anomalyco/blood/blob/v0.0.30/docs/guide/packages.md)には、Git のタグで公開した版を取り下げる方法の記載がありません。Blood の利用者への通知は変更履歴だけです。
 
 [変更履歴](../../packages/CHANGELOG.md)には、判定結果が変わる入力と、根拠となる要求を記載します。
 
@@ -63,6 +62,8 @@ Blood のライブラリは、Blood の生成コードが `main` に入った後
 `RULES_DIGEST` の値は、`sha256:` の後にこのコマンドが出力する16進数を続けたものです。
 
 ## パッケージの作り方と検査
+
+### Rust と TypeScript
 
 `packages/` にはパッケージの手書きの部分だけを置きます。生成コードの複製は置きません。`scripts/build-packages.sh` が生成コードを `generated/` からコピーして、パッケージを作ります。
 
@@ -86,9 +87,23 @@ sh scripts/check-packages.sh .work/packages
 
 `scripts/build-packages.sh` の出力先は、空のディレクトリか、まだ存在しないディレクトリにする必要があります。片方のパッケージだけを扱う場合は、2つのスクリプトのコマンドの末尾に `rust` か `typescript` を付けます。Rust のパッケージには、rustup と Cargo と crates.io への接続も必要です。
 
+### Blood
+
+利用者は `generated/blood/` のディレクトリをそのまま取得します。そのため、パッケージを作る手順はありません。`packages/blood/` には README と利用例を置きます。
+
+`scripts/check-blood-package.sh` は `codegen-blood` ジョブで動きます。このスクリプトは、このリポジトリのファイルからローカルの Git リポジトリを作り、版のタグを付けます。その後、次のことを検査します。
+
+- `blood pkg add` がタグからパッケージを取得できること
+- 取得したパッケージの各ファイルが `generated/blood/` のファイルと一致すること
+- 利用例が `blood check` と `blood lint` に合格し、実行できること
+
+このスクリプトには Blood 0.0.30 が必要です。スクリプトは GitHub からは取得しません。そのため、README の `github:` を使うコマンドは最初の公開まで確認できません。
+
 ## 公開の流れ
 
-人が GitHub で Release を公開すると、`.github/workflows/publish.yml` が動きます。処理の順序は次のとおりです。
+**Blood のライブラリは、タグ `v<版>` が GitHub に入った時点で利用できるようになります。** その前に `publish.yml` の承認や検査はありません。そのため、[各 Release の手順](#各-release-の手順)ではタグを付ける前に CI の結果を確認します。付けたタグは移動しないでください。タグが移動すると、Blood は取得したパッケージを拒否します。
+
+以降は crates.io と npm の説明です。人が GitHub で Release を公開すると、`.github/workflows/publish.yml` が動きます。処理の順序は次のとおりです。
 
 1. `scripts/check-release.sh` が次の項目を検査する
    - 版とタグ
@@ -124,30 +139,51 @@ workflow は、CI で検査済みのパッケージを公開します。crates.i
    - Required reviewers を設定する
    - 管理者による保護の迂回を許可しない
    - 配備元をタグ `v*` に限定する
-3. crates.io で、新しいクレートを公開できる API トークンを作る。このトークンを environment `crates-io` の secret `CRATES_IO_TOKEN` に登録する。トークンが必要な理由は、crates.io の trusted publishing を公開済みのクレートにしか設定できないこと
-4. npm で有効期限の短い granular access token を作り、environment `npm` の secret `NPM_TOKEN` に登録する。最初の公開でこのトークンに必要な権限は未確認
-5. [各 Release の手順](#各-release-の手順)に従って最初の Release を公開し、承認する。新しいパッケージを stage すると、npm は仮の版 `0.0.0-stage` を承認前に公開する
-6. 公開後に、両方のレジストリで trusted publishing を設定する
+3. GitHub に、対象がタグ `v*` で適用状態が Active の tag ruleset を2つ作る。タグが Blood のライブラリの公開になるため。この ruleset を検査するスクリプトはない
+   - 1つ目には「Restrict creations」を設定する。bypass list には、版を公開する人だけを入れる
+   - 2つ目には「Restrict updates」と「Restrict deletions」を設定する。bypass list は空にする
+4. crates.io で、新しいクレートを公開できる API トークンを作る。このトークンを environment `crates-io` の secret `CRATES_IO_TOKEN` に登録する。トークンが必要な理由は、crates.io の trusted publishing を公開済みのクレートにしか設定できないこと
+5. npm で有効期限の短い granular access token を作り、environment `npm` の secret `NPM_TOKEN` に登録する。最初の公開でこのトークンに必要な権限は未確認
+6. [各 Release の手順](#各-release-の手順)に従って最初の Release を公開し、承認する。新しいパッケージを stage すると、npm は仮の版 `0.0.0-stage` を承認前に公開する
+7. 公開後に、両方のレジストリで trusted publishing を設定する
    - リポジトリは `saniwa-auth/saniwa-lyren`
    - workflow のファイル名は `publish.yml`
    - environment 名は `crates-io` か `npm`
    - npm では `npm stage publish` だけを許可する
    - npm の設定は、2日以内に最初の公開が成功しないと失効する。そのため次の Release の直前に設定する
-7. 両方のトークンをレジストリで失効させ、2つの secret を削除する。`CRATES_IO_TOKEN` が残っていると、workflow は crates.io で trusted publishing を使わない
+8. 両方のトークンをレジストリで失効させ、2つの secret を削除する。`CRATES_IO_TOKEN` が残っていると、workflow は crates.io で trusted publishing を使わない
 
 出典は次のとおりです。
 
+- [GitHub の ruleset の規則](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 - [npm の staged publishing](https://docs.npmjs.com/staged-publishing)
 - [npm の trusted publishers](https://docs.npmjs.com/trusted-publishers)
 - [crates.io の trusted publishing](https://crates.io/docs/trusted-publishing)
 
 ## 各 Release の手順
 
-1. `packages/rust/Cargo.toml` と `packages/typescript/package.json` の版を同じ値にする
+1. `packages/rust/Cargo.toml`・`packages/typescript/package.json`・`generated/blood/package.blood` の版を同じ値にする。`packages/blood/README.md` の導入コマンドのタグも同じ版にする
 2. `packages/CHANGELOG.md` に `## <版>` の節を書く。その節に「Not published yet.」の行があれば消す。最初の公開のプルリクエストでは、各 README と `docs/` の未公開の記述も更新する
 3. プルリクエストをマージする
-4. 版が公開済みのどの版よりも高いことを確認する。npm に承認待ちの staged の版がないことも確認する。その後、`main` のコミットにタグ `v<版>` を付けて、GitHub の Release を公開する
-5. 2つの environment の実行を承認する
-6. npm の画面で staged のパッケージを確認して承認する
+4. 版が公開済みのどの版よりも高いことを確認する。npm に承認待ちの staged の版がないことも確認する
+5. タグを付ける `main` のコミットを検査する。どれかの検査に失敗した場合は、先に進まない
+   - コミットをチェックアウトして `sh scripts/package-version.sh` を実行する。コマンドが Release の版を出力することを確認する
+   - プルリクエストだけでなく、このコミットそのものの CI が成功したことを確認する。`.github/workflows/ci.yml` は `main` への push のたびに動く。次のコマンドが1行以上を出力し、すべての行が `completed success` であることを確認する
+
+     ```sh
+     gh run list --workflow ci.yml --branch main --event push --commit "$(git rev-parse HEAD)" --json status,conclusion --jq '.[] | "\(.status) \(.conclusion)"'
+     ```
+
+   - コマンドが何も出力しない場合、このコミットでは CI が動いていない。CI が成功した `main` のコミットを選ぶ
+6. このコミットにタグ `v<版>` を付けて、GitHub の Release を公開する。Blood のライブラリは、この時点から利用できる
+7. 2つの environment の実行を承認する
+8. npm の画面で staged のパッケージを確認して承認する
 
 片方の公開が失敗した場合は、GitHub Actions で「Re-run all jobs」を選択します。この版の npm のパッケージが既に staged になっている場合は、先に承認します。workflow は公開済みの版をもう一度確認し、この版があるレジストリを飛ばします。「Re-run failed jobs」ではこの確認が行われないため、公開のジョブは実行を拒否します。
+
+失敗を直すために新しいコミットが必要な場合、この版の Blood のライブラリは既に利用できる状態です。crates.io か npm にもこの版がある可能性があります。次の手順で進めます。
+
+1. タグを移動も削除もしない
+2. 3つのパッケージすべてに、より高い新しい版を設定する。公開に成功したパッケージも含む
+3. `packages/CHANGELOG.md` にある失敗した版の節を残し、この版があるライブラリを書く。Blood のライブラリだけにある場合は、そのことを書く
+4. 新しい版を、この節の最初の手順から公開する

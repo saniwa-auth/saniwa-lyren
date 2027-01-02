@@ -1,4 +1,4 @@
-namespace saniwa_lyren_exchange
+namespace saniwa_oauth
 
 fn sample_code() -> AuthorizationCode fails { EmptyIdentifier } {
     AuthorizationCode.new("do-not-print-code")?
