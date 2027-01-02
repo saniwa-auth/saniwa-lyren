@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-rust.md)
 
 The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for Rust and TypeScript. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
 
-The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
+The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
 
 The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish the crate to crates.io.
 
@@ -97,6 +97,8 @@ The two scripts also confirm the following:
 
 `scripts/observe-rust.sh` generates the Rust from two Lyren exports, `exchange.exp` and `standard.exp` in `codegen/testdata/`. `scripts/check-codegen.sh` confirms that these files match the exports of the Lyren checker. A change to `spec/` that changes the exports therefore also requires new files in `codegen/testdata/`.
 
+`scripts/observe-rust.sh` writes the observation program and the proof modules from `generated/program/exchange.json`. Before that, the script confirms that the file matches the generator output and that the file [declares every public function](code-generation.md#declarations-in-json) of the generated Rust.
+
 ## Commands
 
 You need the following tools:
@@ -114,6 +116,8 @@ sh toolchain/install.sh "$HOME/lyren"
 ```
 
 ### Regeneration
+
+A change that requires a new `src/exchange.rs` can also require new [declarations in JSON](development.md#regenerating-the-declarations-in-json).
 
 The commands write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.
 
@@ -172,6 +176,6 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 - The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The checks do not measure whether the representative inputs run every branch of the Rust. For TypeScript, `codegen/coverage.test.ts` measures the branches.
-- The checks trust `codegen/observe-rust.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust the representative inputs and `rustc`.
+- The checks trust `codegen/observe-rust.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust the other files in `codegen/` that these two programs import, the declarations in `generated/program/exchange.json`, the representative inputs and `rustc`.
 - The comparison of identifiers does not run in constant time.
 - `apply` copies both tables in full for every event.

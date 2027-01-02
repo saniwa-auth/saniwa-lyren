@@ -6,7 +6,7 @@ This document explains what `standards/` declares, what its check confirms and h
 
 `standards/` declares in Lyren how this repository treats the requirements of the standards. A program generates a conformance table from these declarations. The table is available in [English](../generated/standards/conformance.md) and in [Japanese](../generated/standards/conformance.ja.md).
 
-So far, `standards/` declares requirements of RFC 6749 and RFC 7636 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
+So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
 
 ## Declarations
 
@@ -15,10 +15,10 @@ The files in `standards/` have the following roles:
 - `ids.lyr`: the identifiers of documents, requirements, design decisions, effects, OAuth versions and parties. The code calls a party `stance`
 - `types.lyr`: the types of the declarations
 - `documents.lyr`, `requirements.lyr`, `decisions.lyr` and `effects.lyr`: the declarations that the following sections describe
-- `claims/`: for each requirement that is met or partly met, a proposition that states its meaning and a proof of the proposition
+- `claims/`: propositions and their proofs for requirements, design decisions and effects
 - `claims/vocabulary.lyr`: the terms that the propositions use, such as `changes_nothing`, `not_accepted` and `presented_by_owner`
 - `words.lyr` and `render.lyr`: the wording and the structure of the table
-- `emit.lyr`: the lists of citations, identifiers and treatments that the check reads
+- `emit.lyr`: the lists of identifiers, treatments and supports that the check reads
 - `main.lyr`: the program that prints the table and these lists
 
 `standards/` does not build on its own. `render.lyr` imports the theorem names of the table from the module `cited`. `scripts/check-standards.sh` reads these names from the files in `standards/claims/` and generates `cited.lyr` in a temporary directory.
@@ -33,7 +33,7 @@ A document is a standard or a draft that requirements quote. `standards/document
 - maturity: published or Internet-Draft
 - URL
 
-The declared documents are RFC 6749, RFC 7636 and the OAuth 2.1 draft.
+The declared documents are RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700, OpenID Connect Core 1.0 and the OAuth 2.1 draft.
 
 ### Requirements and treatments
 
@@ -62,18 +62,31 @@ A treatment does not cite theorems. `met` takes no argument, and `partly` takes 
 
 ### Claims and evidence
 
-Each requirement that is `met` or `partly` has the file `standards/claims/<identifier>.lyr`. A requirement with another treatment has no such file. The file is written in the dependent dialect of Lyren and declares two items:
+A claim file holds a proposition and its proof. Requirements, design decisions and effects use claim files in the same way.
 
-- `<identifier>_claim`: a proposition that states what the requirement means
-- `<identifier>_evidence`: a proof of the proposition, built from theorems in `proofs/`
+Each design decision and each explanation of an effect has one `support`:
 
-The type checker confirms that the evidence proves the proposition, so it rejects a theorem that does not fit. It does not compare the proposition with the quoted text.
+- `partly_proven`: the proposition shows only a part of the decision or explanation. The declaration also explains what remains. The table shows "partly proven"
+- `unproven`: there is no proposition. The declaration gives the reason. The table shows "not proven"
 
-For each requirement that is `met` or `partly`, the table links to the claim file and lists theorems. `scripts/check-standards.sh` reads the theorem names from the definition of `<identifier>_evidence`. A theorem appears in the table if all of the following are true:
+Each of the following has the file `standards/claims/<name>.lyr`:
+
+- a requirement that is `met` or `partly`. `<name>` is the identifier
+- a design decision that is `partly_proven`. `<name>` is the identifier
+- an explanation of an effect that is `partly_proven`. `<name>` is `<effect>_<version>_<party>`, such as `redirect_uri_omission_oauth_2_0_legitimate_client`
+
+No other requirement, design decision or explanation has such a file. The file is written in the dependent dialect of Lyren and declares two items:
+
+- `<name>_claim`: a proposition that states what the requirement, the design decision or the explanation means
+- `<name>_evidence`: a proof of the proposition, built from theorems in `proofs/`
+
+The type checker confirms that the evidence proves the proposition, so it rejects a theorem that does not fit. It does not compare the proposition with the quoted text or with the explanation.
+
+For each claim file, the table links to the file and lists theorems. `scripts/check-standards.sh` reads the theorem names from the definition of `<name>_evidence`. A theorem appears in the table if all of the following are true:
 
 - `proofs/` declares it with `opaque`
 - the claim file imports it by name
-- the definition of `<identifier>_evidence` names it
+- the definition of `<name>_evidence` names it
 
 A theorem that the evidence uses only through another definition in the same file does not appear. Put such a helper lemma in `proofs/`.
 
@@ -81,14 +94,11 @@ A theorem that the evidence uses only through another definition in the same fil
 
 A design decision is a judgment of this project, such as an interpretation of a standard. `standards/decisions.lyr` records the following items for each decision:
 
+- name, which is the same text as the identifier
 - title
 - reason
 - related requirements
-- cited theorems
-
-A design decision may cite no theorem. The table then states that the model does not prove it.
-
-A design decision cites a theorem with two strings, the module name and the theorem name. It has no claim file, and the check confirms only that the cited name exists.
+- `support`, which [Claims and evidence](#claims-and-evidence) describes
 
 ### Effects of choices
 
@@ -98,24 +108,26 @@ An effect explains what a choice means for each party. For each effect, `standar
 - the legitimate client: `legitimate_client`
 - a third party: `third_party`
 
-Each explanation names the theorems that it cites, or an empty list. An effect cites theorems in the same way as a design decision. The only declared effect is the omission of `redirect_uri` in the token request.
+Each combination of a version and a party has its own text and its own `support`. `standards/` builds the name of each explanation from `effect_name`, `version_name` and `stance_name` in `effects.lyr`.
+
+The only declared effect is the omission of `redirect_uri` in the token request. Its two explanations for the user are `unproven`, because the model has neither users nor sign-in.
 
 ## What the check confirms
 
 `scripts/check-standards.sh` confirms the following:
 
 - Every requirement has a treatment, and every effect has an explanation for each OAuth version and party. The Lyren type checker rejects a missing branch.
-- Every `met` or `partly` requirement has a claim file, and no other requirement has one. Every file in `standards/claims/` except `vocabulary.lyr` is named after a requirement.
-- Every name that a claim file imports from a module of `proofs/` is declared in that module. Every `<identifier>_evidence` definition names at least one theorem of `proofs/`.
+- Every `met` or `partly` requirement has a claim file. Every `partly_proven` design decision and explanation of an effect also has one. No other requirement, design decision or explanation has one.
+- Every file in `standards/claims/` except `vocabulary.lyr` is named after a requirement, a design decision or an explanation of an effect.
+- Every name that a claim file imports from a module of `proofs/` is declared in that module. Every `<name>_evidence` definition names at least one theorem of `proofs/`.
 - The evidence in every claim file passes the type check.
-- Every name that a design decision or an effect cites exists in the cited module in `proofs/`.
 - The lists contain every identifier in `standards/ids.lyr` exactly once. This applies to documents, requirements, design decisions, effects, OAuth versions and parties. The check counts requirements document by document, so it also rejects a requirement whose document is missing from the list of documents.
 - The list of OAuth versions in `standards/ids.lyr` is the same as in `spec/redemption.lyr`. The program that generates the table cannot import `spec/`, so the list is written in both places.
 - The tables in `generated/standards/` are identical to the output of the program.
 
-The script runs the check in stages. The `theorems` stage checks the imports of the claim files, and the `evidence` stage checks which requirements have claim files and whether the evidence type checks. The `citations` stage checks the names that design decisions and effects cite.
+The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. Both stages cover requirements, design decisions and effects.
 
-The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For the patched copies, the script runs the `evidence` stage only with `wrong-theorem.patch`, `drop-evidence.patch` and `extra-evidence.patch`.
+The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
 
 ## What the check does not confirm
 
@@ -123,9 +135,9 @@ A person has to review the following points:
 
 - No requirement is missing. The check finds only a requirement that `ids.lyr` defines and no array contains.
 - Each quoted text matches the original text.
-- Each proposition means what the quoted text says. A proposition that says nothing about the requirement, such as `0 = 0`, also passes the type check.
-- The theorems that a design decision or an effect cites support it.
-- Each explanation matches the proposition and the theorems.
+- Each proposition means what the quoted text, the design decision or the explanation of the effect says. A proposition that says nothing about it, such as `0 = 0`, also passes the type check.
+- Each design decision and explanation of an effect that has no proposition is correct.
+- Each explanation of a treatment or of what remains matches the proposition and the theorems.
 
 ## Adding a requirement
 
@@ -207,6 +219,10 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - `wrong-theorem.patch`: replaces a theorem in `code_expires_shortly.lyr` with one that does not prove the proposition
    - `drop-evidence.patch`: deletes `matching_verifier_continues.lyr`
    - `extra-evidence.patch`: adds `code_lifetime_is_limited.lyr` for a requirement that is `host_duty`
+   - `rename-module.patch`: replaces an import in the claim file of an effect with a module that does not exist
+   - `wrong-effect-theorem.patch`: replaces a theorem in the evidence for an effect with one that does not prove the proposition
+   - `drop-decision-evidence.patch`: deletes the claim file of a design decision
+   - `extra-effect-evidence.patch`: adds a claim file for an explanation of an effect that is `unproven`
 
    Recreate each patch that the following command reports:
 
@@ -232,9 +248,18 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
 
 ### Adding an effect or a design decision
 
-An effect and a design decision have no treatment and no claim file, so skip step 4. Each cites theorems with `proof "<module>" "<theorem>"`. The remaining steps are the same, with the following files and definitions:
+An effect and a design decision have no treatment. Instead, each design decision and each explanation of an effect has a `support`. Follow the steps above with the following differences:
+
+- Step 3: choose a `support` instead of a treatment. Judge from the statements of the theorems in `proofs/`. For `partly_proven`, write what remains in English and Japanese. For `unproven`, write the reason in English and Japanese.
+- Step 4: for `partly_proven`, create `standards/claims/<name>.lyr`. For `unproven`, do not create the file.
+  - Write `<name>_claim` so that it states the content of the design decision or of the explanation. Do not copy the statement of a theorem.
+  - If the design decision or the explanation says something that the proposition does not show, correct the text or describe that content in what remains.
+  - Describe content that depends on the result of a comparison by the host in what remains.
+  - The other rules of step 4 also apply.
+
+In the other steps, edit the following files and definitions:
 
 - design decision: `decision_id` in `ids.lyr`, `all_decisions` and `decision_of` in `decisions.lyr`, and `decision_item` in `emit.lyr`
-- effect: `effect_id` in `ids.lyr`, `all_effects`, `effect_title` and `consequence_of` in `effects.lyr`, and `effect_item` in `emit.lyr`
+- effect: `effect_id` in `ids.lyr`, `all_effects`, `effect_name`, `effect_title` and `consequence_of` in `effects.lyr`, and `effect_item` in `emit.lyr`
 
 `consequence_of` needs six branches for each effect, one for each combination of the two OAuth versions and the three parties.

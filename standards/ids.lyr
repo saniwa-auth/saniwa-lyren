@@ -4,6 +4,10 @@ let env.core.universe.(type)
 let {pub} document_id : type 0 := (
   | rfc6749
   | rfc7636
+  | rfc8252
+  | rfc8414
+  | rfc9700
+  | openid_connect_core
   | oauth21_draft
 )
 
@@ -53,6 +57,42 @@ let {pub} requirement_id : type 0 := (
   | matching_verifier_continues
   | invalid_replay_keeps_tokens
   | redirect_uri_compatibility
+  | redirect_uri_is_compared_exactly
+  | public_client_uses_pkce
+  | confidential_client_uses_pkce
+  | pkce_is_supported
+  | verifier_use_is_enforced
+  | pkce_downgrade_is_rejected
+  | pkce_support_is_detectable
+  | client_authentication_is_enforced
+  | authorization_response_is_encrypted
+  | http_redirect_uri_is_not_allowed
+  | native_app_localhost_port_may_vary
+  | loopback_redirect_port_may_vary
+  | native_app_is_public_client
+  | client_type_is_recorded
+  | native_app_redirect_uri_is_registered
+  | private_use_scheme_is_domain_based
+  | private_use_scheme_without_period_is_rejected
+  | shared_secret_is_not_required
+  | shared_secret_does_not_identify_app
+  | pkce_methods_are_published
+  | nonce_is_included_in_id_token
+  | nonce_value_is_not_processed
+  | openid_scope_is_requested
+  | openid_request_contains_redirect_uri
+  | openid_redirect_uri_matches_registration
+  | openid_redirect_uri_uses_https
+  | authentication_request_error_is_returned
+  | openid_confidential_client_authenticates
+  | openid_client_is_authenticated
+  | openid_code_belongs_to_client
+  | openid_code_is_valid
+  | openid_code_is_not_reused
+  | openid_redirect_uri_is_identical
+  | omitted_redirect_uri_may_be_accepted
+  | code_is_from_openid_request
+  | default_authentication_method_is_basic
 )
 
 let {pub} decision_id : type 0 := (

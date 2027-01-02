@@ -25,10 +25,12 @@ flowchart TD
     terms --> generator["生成器 codegen/main.ts"]
     declarations["codegen/representation.ts の宣言"] --> generator
     generator --> output["生成コード<br>TypeScript と Rust"]
+    generator --> program["宣言の JSON<br>generated/program/"]
     generator --> readback["Lyren に逆変換した規則"]
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
     spec --> reading
     output --> comparison["出力の検査: 実行結果を spec/ と比較"]
+    program --> comparison
     spec --> comparison
 ```
 
@@ -44,6 +46,8 @@ Lyren の型検査器は、検査済みの項を `lyr check --dependent --export
 - `typescript SPEC WORK`: エクスポートから TypeScript を生成して標準出力に出力
 - `rust SPEC WORK`: エクスポートから Rust を生成して標準出力に出力
 - `readback SPEC WORK`: 読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
+- `program SPEC WORK`: 生成器がエクスポートと `codegen/representation.ts` から得た宣言を JSON として標準出力に出力
+- `standalone EXPORT`: 1つのエクスポートの宣言を、`codegen/representation.ts` を使わずに JSON として標準出力に出力
 
 `modules` は `spec/` のモジュールをコピーし、次の2つのモジュールを追加します。
 
@@ -90,6 +94,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 
 - コンストラクターの引数が0個または1個の直和型
 - レコード
+- レコードのフィールドとして持つ、数値から値への表
 - 関数
 - 場合分け
 - 定数
@@ -122,7 +127,9 @@ Lyren の型検査器は、生成したコードの実行結果を `spec/` と�
 
 代表的な入力は `codegen/cases.ts` で定義しており、すべての言語で共通です。
 
-生成器が `spec/` から生成する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
+JSON が宣言する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
+
+結果の表に、検査が比較しないキーがある場合も、検査は失敗します。TypeScript では、関数の呼び出しが入力を変更した場合も検査は失敗します。
 
 検査は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
 
@@ -130,5 +137,27 @@ Lyren の型検査器は、生成したコードの実行結果を `spec/` と�
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
 
 `generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。
+
+### 宣言の JSON
+
+実行結果を比較するプログラムは、生成器を import しません。これらのプログラムは、型・関数のシグネチャ・表を `generated/program/` の JSON ファイルから読みます。生成コードの中の名前も、`codegen/names.ts` で独自に導きます。リポジトリは次のファイルをコミットします。
+
+- `exchange.json`: 生成コードの宣言。代表的な入力の比較と分岐の網羅のテストがこのファイルを読みます
+- `redemption.json` と `issue.json`: `spec/redemption.lyr` と `spec/issue.lyr` の宣言。全入力の比較がこの2つのファイルを読みます
+
+次の検査は、コミットした JSON ファイルと生成器の出力の違いを検出します。
+
+- `scripts/check-codegen.sh`: 3つのファイルすべて
+- `scripts/check-codegen-rules.sh` と `scripts/observe-rust.sh`: `exchange.json`
+- `pnpm test`: `exchange.json` と `redemption.json`。`codegen/testdata/` のエクスポートを使います
+
+生成器が JSON に宣言を書き漏らす可能性があります。そのため代表的な入力を比較するプログラムは、生成コードと `exchange.json` の対応も検査します。
+
+- TypeScript: JSON が宣言していない値をモジュールが export している場合、検査は失敗します。識別子と時刻の作成関数は例外です
+- Rust: JSON が宣言していない公開関数、関数・構造体・列挙型以外の公開項目、未知の公開メソッドのどれかがコードにある場合、検査は失敗します。関数が `Result` を返すかどうかがコードと JSON で異なる場合も、検査は失敗します
+
+この2つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。そのため、JSON が宣言していない公開の構造体か列挙型があっても、Rust の検査は失敗しません。
+
+コマンドは [宣言の JSON の再生成](development.md#宣言の-json-の再生成) で説明します。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

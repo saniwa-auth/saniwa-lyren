@@ -1,0 +1,67 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(
+  authenticated, check_verifier, code_challenge, confidential, no_verifier, oauth_2_0,
+  same_redirect_uri, without_challenge,
+)
+let env.issue.(with_nonce)
+let env.model.(
+  accepted, command, exchange_code, grant, invalid_request, issue_code, presentation,
+)
+let env.history.(run, start, world)
+let env.pkce.(verifier_needs_challenge)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(owner_unpaired_verifier_changes_nothing)
+let env.refusals.(unchanged_is_not_accepted)
+let env.examples.(
+  oauth_2_0_accepts_nonce_instead_of_pkce, unexpected_verifier_is_invalid_request,
+)
+let env.vocabulary.(
+  changes_nothing, code_was_issued_as, example_matching_exchange, never, not_accepted, refused_with,
+  replies_with,
+)
+
+let example_issue_without_challenge : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := without_challenge, kind := confidential, nonce := with_nonce
+  )
+
+let example_exchange_without_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let {pub} pkce_downgrade_is_rejected_claim : type 0 := (
+  unexpected_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.challenge = without_challenge ->
+      (p.verifier = no_verifier -> never) ->
+      changes_nothing w p,
+  unchanged_request_is_not_accepted :
+    forall (w : world) (p : presentation) -> changes_nothing w p -> not_accepted w p,
+  code_without_challenge_can_be_exchanged :
+    replies_with (run start example_issue_without_challenge) example_exchange_without_verifier
+      accepted,
+  code_without_challenge_refuses_a_verifier :
+    refused_with (run start example_issue_without_challenge) example_matching_exchange
+      invalid_request
+)
+
+let {pub} pkce_downgrade_is_rejected_evidence : pkce_downgrade_is_rejected_claim := (
+  unexpected_verifier := | w p g issued plain sent ->
+    owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_unpaired_verifier_changes_nothing w p g issued own (
+          trans (
+            cong (| (c : code_challenge) -> check_verifier g.version g.kind c p.verifier) plain
+          ) (verifier_needs_challenge g.version g.kind p.verifier sent)
+        )
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    ),
+  unchanged_request_is_not_accepted := unchanged_is_not_accepted,
+  code_without_challenge_can_be_exchanged := oauth_2_0_accepts_nonce_instead_of_pkce,
+  code_without_challenge_refuses_a_verifier := unexpected_verifier_is_invalid_request
+)

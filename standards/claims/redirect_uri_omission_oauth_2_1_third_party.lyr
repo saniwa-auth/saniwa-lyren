@@ -1,0 +1,61 @@
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(
+  check_redirect, check_verifier, no_verifier, oauth_2_1, oauth_version, redirect_allowed,
+  verifier_allowed, verifier_differs, verifier_match, verifier_matches,
+)
+let env.model.(exchange_code, grant, presentation)
+let env.history.(run, world)
+let env.reachable.(verifier_for)
+let env.stranger_properties.(stranger_changes_nothing)
+let env.owner_mismatch.(failed_check_changes_nothing)
+let env.pkce.(differs_never_allowed, oauth_2_1_requires_pkce)
+let env.refusals.(unchanged_is_not_accepted)
+let env.vocabulary.(
+  changes_nothing, never, not_accepted, presented_by_owner, presented_by_stranger,
+)
+
+let {pub} redirect_uri_omission_oauth_2_1_third_party_claim : type 0 := (
+  other_client_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_stranger w p g -> g.version = oauth_2_1 -> changes_nothing w p,
+  original_client_without_matching_verifier_is_refused :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> g.version = oauth_2_1 ->
+      (p.verifier = verifier_matches -> never) ->
+      (unchanged : changes_nothing w p, denied : not_accepted w p)
+)
+
+let {pub} redirect_uri_omission_oauth_2_1_third_party_evidence :
+  redirect_uri_omission_oauth_2_1_third_party_claim := (
+  other_client_changes_nothing := | w p g q new ->
+    stranger_changes_nothing w p g q.issued q.other,
+  original_client_without_matching_verifier_is_refused := | w p g q new unmatched ->
+    (| (same : changes_nothing w p) ->
+      (unchanged := same, denied := unchanged_is_not_accepted w p same)) (
+      failed_check_changes_nothing w p g q.issued q.own (
+        | (redirect : check_redirect g.version p.redirect = redirect_allowed)
+          (verifier : verifier_for g p = verifier_allowed) ->
+          elim (| (v : verifier_match) -> p.verifier = v -> never) (
+            | (matching : p.verifier = verifier_matches) -> unmatched matching
+          ) (
+            | (differs : p.verifier = verifier_differs) ->
+              differs_never_allowed g.version g.kind g.challenge p.verifier differs verifier
+          ) (
+            | (missing : p.verifier = no_verifier) ->
+              oauth_2_1_requires_pkce g.kind g.challenge (
+                trans (
+                  symm (
+                    trans (
+                      cong (
+                        | (o : oauth_version) -> check_verifier o g.kind g.challenge p.verifier
+                      ) new
+                    ) (cong (check_verifier oauth_2_1 g.kind g.challenge) missing)
+                  )
+                ) verifier
+              )
+          ) p.verifier refl
+      )
+    )
+)

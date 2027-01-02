@@ -1,0 +1,35 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(no_credentials, no_verifier, same_redirect_uri)
+let env.model.(accepted, command, exchange_code, invalid_grant, verdict)
+let env.history.(run, start)
+let env.examples.(
+  public_client_with_pkce_is_accepted, public_client_without_verifier_is_invalid_grant,
+  valid_exchange_is_accepted,
+)
+let env.vocabulary.(
+  example_confidential_issue, example_matching_exchange,
+  example_matching_exchange_without_credentials, example_public_issue, refused_with, replies_with,
+)
+
+let example_exchange_without_verifier : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := no_credentials,
+    redirect := same_redirect_uri, verifier := no_verifier
+  )
+
+let {pub} pkce_is_supported_claim : type 0 := (
+  confidential_client_example :
+    replies_with (run start example_confidential_issue) example_matching_exchange accepted,
+  public_client_example :
+    replies_with (run start example_public_issue) example_matching_exchange_without_credentials
+      accepted,
+  public_client_without_verifier_example :
+    refused_with (run start example_public_issue) example_exchange_without_verifier invalid_grant
+)
+
+let {pub} pkce_is_supported_evidence : pkce_is_supported_claim := (
+  confidential_client_example := cong (| (v : verdict) -> v.reply) valid_exchange_is_accepted,
+  public_client_example := public_client_with_pkce_is_accepted,
+  public_client_without_verifier_example := public_client_without_verifier_is_invalid_grant
+)
