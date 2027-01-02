@@ -1,0 +1,84 @@
+let env.core.proof.(refl)
+let env.std.proof.path.(cong, trans)
+let env.model.(verdict)
+let env.access.(check_lifetime, lifetime_allowed, lifetime_check)
+let env.identity.(
+  claims_of, identity_claims, respond_within, apply_response, identity_state, respond,
+  respond_verdict, response_issued, token_response,
+)
+let env.ownership.(exchange_for_user)
+let env.userinfo_operations.(exchange_by_user, exchange_judgement, userinfo_step, with_identity)
+let env.userinfo_example_states.(
+  granted, identity_before, login_before, example_before, example_request, example_response,
+  identity_exchanged, example_state,
+)
+
+// The response is built in stages, because the checker rejects a proof that evaluates it in one step.
+let exchange_is_accepted :
+  exchange_for_user identity_before.current login_before example_request.presentation =
+    example_response.verdict :=
+  opaque refl
+
+let response_is_bounded :
+  respond_verdict example_response.verdict identity_before login_before example_request =
+    respond_within (check_lifetime 3 6 4) example_response.verdict (
+      claims_of identity_before example_request (code := 4, granted := granted, token := 3) (
+        client := 1, user := 5, session := 2, signed_in_at := 2
+      )
+    ) :=
+  opaque refl
+
+let lifetime_is_allowed : check_lifetime 3 6 4 = lifetime_allowed := opaque refl
+
+let claims_are_built :
+  claims_of identity_before example_request (code := 4, granted := granted, token := 3) (
+    client := 1, user := 5, session := 2, signed_in_at := 2
+  ) = example_response.claims :=
+  opaque refl
+
+let {pub} example_is_issued :
+  respond example_before.identity example_before.logout.login example_request =
+    response_issued example_response :=
+  opaque
+    trans (
+      cong (
+        | (v : verdict) -> respond_verdict v identity_before login_before example_request
+      ) exchange_is_accepted
+    ) (
+      trans response_is_bounded (
+        trans (
+          cong (
+            | (c : lifetime_check) ->
+              respond_within c example_response.verdict (
+                claims_of identity_before example_request (
+                  code := 4, granted := granted, token := 3
+                ) (client := 1, user := 5, session := 2, signed_in_at := 2)
+              )
+          ) lifetime_is_allowed
+        ) (
+          cong (
+            | (k : identity_claims) ->
+              response_issued (verdict := example_response.verdict, claims := k)
+          ) claims_are_built
+        )
+      )
+    )
+
+let exchange_applies :
+  apply_response identity_before (response_issued example_response) = identity_exchanged :=
+  opaque refl
+
+let {pub} example_exchange_reaches :
+  userinfo_step example_before (exchange_by_user example_request) =
+    example_state identity_exchanged login_before :=
+  opaque
+    trans (
+      cong (
+        | (x : token_response) ->
+          with_identity example_before (apply_response identity_before x)
+      ) (
+        trans (
+          exchange_judgement.meaning identity_before login_before example_request
+        ) example_is_issued
+      )
+    ) (cong (| (i : identity_state) -> example_state i login_before) exchange_applies)

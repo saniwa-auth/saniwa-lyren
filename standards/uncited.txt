@@ -125,3 +125,14 @@ metadata_support.*: Part of the server metadata of this project. The requirement
 metadata_rejections.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
 metadata_clients.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
 metadata_examples.*: Part of the server metadata of this project. The requirements of OpenID Connect Discovery for it are not declared yet.
+userinfo.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_answers.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_exchanges.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_operations.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_records.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_bound.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_steps.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_subjects.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_example_exchange.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_example_join.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_examples.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.

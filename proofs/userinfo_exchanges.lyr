@@ -1,0 +1,188 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(
+  accepted, active, code_exchanged, event, exchange_record, happened, host_reused_number,
+  invalid_client, invalid_grant, invalid_request, issuance, no_event, outcome, replay_record, reply,
+  token_of, verdict,
+)
+let env.access.(check_lifetime, lifetime_check)
+let env.login.(binding_slot, code_binding, login_state)
+let env.ownership.(exchange_for_user)
+let env.identity.(
+  apply_noted, apply_response, claims_of, identity_claims, identity_request, identity_state, issued_response,
+  no_nonce, respond, respond_bound, respond_event, respond_outcome, respond_reply, respond_within,
+  response_issued, response_refused, response_withheld, token_response,
+)
+let env.identity_claims.(id_token_is_for_client_of_code, judged, record_of)
+let env.user_exchanges.(accepted_user_exchange, user_exchange)
+let env.reachable.(absurd, one_not_zero, put_here)
+
+let within_cases :
+  forall (goal : token_response -> type 0) (c : lifetime_check) (v : verdict)
+    (k : identity_claims) -> goal response_withheld ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_within c v k) :=
+  opaque
+    | goal c v k withheld issued ->
+      elim (| (y : lifetime_check) -> goal (respond_within y v k)) (
+        issued (verdict := v, claims := k) refl
+      ) withheld withheld c
+
+let outcome_cases :
+  forall (goal : token_response -> type 0) (o : outcome) (v : verdict) (t : identity_state)
+    (b : login_state) (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    goal (response_refused (reply := invalid_grant, outcome := no_event)) ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_outcome o v t b q) :=
+  opaque
+    | goal o v t b q withheld refused unbound issued ->
+      elim (| (y : outcome) -> goal (respond_outcome y v t b q)) refused (
+        | (e : event) ->
+          elim (| (y : event) -> goal (respond_event y v t b q)) (| (i : issuance) -> refused) (
+            | (r : exchange_record) ->
+              elim (| (x : binding_slot) -> goal (respond_bound x v t q r)) unbound (
+                | (k : code_binding) ->
+                  within_cases goal (check_lifetime t.current.clock q.expires_at q.longest) v (
+                    claims_of t q r k
+                  ) withheld issued
+              ) (b.bindings r.code)
+          ) (| (r : replay_record) -> refused) refused e
+      ) o
+
+let response_cases :
+  forall (goal : token_response -> type 0) (r : reply) (v : verdict) (t : identity_state)
+    (b : login_state) (q : identity_request) -> goal response_withheld -> goal (response_refused v) ->
+    goal (response_refused (reply := invalid_grant, outcome := no_event)) ->
+    (forall (x : issued_response) -> x.verdict = v -> goal (response_issued x)) ->
+    goal (respond_reply r v t b q) :=
+  opaque
+    | goal r v t b q withheld refused unbound issued ->
+      elim (| (y : reply) -> goal (respond_reply y v t b q)) (
+        outcome_cases goal v.outcome v t b q withheld refused unbound issued
+      ) refused refused refused refused r
+
+let {pub} applied_response_cases :
+  forall (goal : identity_state -> type 0) (t : identity_state) (b : login_state)
+    (q : identity_request) -> goal t ->
+    goal (apply_noted t (verdict := exchange_for_user t.current b q.presentation, nonce := no_nonce)) ->
+    goal (apply_response t (respond t b q)) :=
+  opaque
+    | goal t b q held applied ->
+      response_cases (| (x : token_response) -> goal (apply_response t x)) (judged t b q).reply (
+        judged t b q
+      ) t b q held applied held (
+        | (x : issued_response) (same : x.verdict = judged t b q) ->
+          elim (
+            | (y : verdict) (e : judged t b q = y) ->
+              goal (apply_noted t (verdict := y, nonce := no_nonce))
+          ) applied (symm same)
+      )
+
+let response_rank : token_response -> nat :=
+  | r ->
+    elim (| (y : token_response) -> nat) 0 (| (v : verdict) -> 0) (
+      | (x : issued_response) -> 1
+    ) r
+
+let issued_in : issued_response -> token_response -> issued_response :=
+  | d r ->
+    elim (| (y : token_response) -> issued_response) d (| (v : verdict) -> d) (
+      | (x : issued_response) -> x
+    ) r
+
+let withheld_is_not_issued :
+  forall (a : type 0) (x : issued_response) -> response_withheld = response_issued x -> a :=
+  opaque
+    | a x q -> absurd a (one_not_zero (symm (cong response_rank q)))
+
+let refused_is_not_issued :
+  forall (a : type 0) (v : verdict) (x : issued_response) ->
+    response_refused v = response_issued x -> a :=
+  opaque
+    | a v x q -> absurd a (one_not_zero (symm (cong response_rank q)))
+
+let issued_verdict_is_judged :
+  forall (r : reply) (v : verdict) (t : identity_state) (b : login_state) (q : identity_request)
+    (x : issued_response) -> respond_reply r v t b q = response_issued x -> x.verdict = v :=
+  opaque
+    | r v t b q x ->
+      response_cases (| (y : token_response) -> y = response_issued x -> x.verdict = v) r v t b q (
+        withheld_is_not_issued (x.verdict = v) x
+      ) (refused_is_not_issued (x.verdict = v) v x) (
+        refused_is_not_issued (x.verdict = v) (reply := invalid_grant, outcome := no_event) x
+      ) (
+        | (z : issued_response) (same : z.verdict = v) ->
+          (| (p : response_issued z = response_issued x) ->
+            trans (symm (cong (| (y : issued_response) -> y.verdict) (cong (issued_in z) p))) same)
+      )
+
+let issued_reply_is_accepted :
+  forall (r : reply) (v : verdict) (t : identity_state) (b : login_state) (q : identity_request)
+    (x : issued_response) -> respond_reply r v t b q = response_issued x -> r = accepted :=
+  opaque
+    | r v t b q x ->
+      elim (| (y : reply) -> respond_reply y v t b q = response_issued x -> y = accepted) (
+        | (p : respond_reply accepted v t b q = response_issued x) -> refl
+      ) (refused_is_not_issued (invalid_client = accepted) v x) (
+        refused_is_not_issued (invalid_grant = accepted) v x
+      ) (refused_is_not_issued (host_reused_number = accepted) v x) (
+        refused_is_not_issued (invalid_request = accepted) v x
+      ) r
+
+let exchanged_token :
+  forall (t : identity_state) (v : verdict) (r : exchange_record) ->
+    v.outcome = happened (code_exchanged r) ->
+    (apply_noted t (verdict := v, nonce := no_nonce)).current.tokens r.token =
+      token_of (code := r.code, client := r.granted.client, status := active) :=
+  opaque
+    | t v r exchanged ->
+      elim (
+        | (o : outcome) (e : happened (code_exchanged r) = o) ->
+          (apply_noted t (verdict := (reply := v.reply, outcome := o), nonce := no_nonce)).current.tokens
+              r.token =
+            token_of (code := r.code, client := r.granted.client, status := active)
+      ) (
+        put_here t.current.tokens r.token (
+          token_of (code := r.code, client := r.granted.client, status := active)
+        )
+      ) (symm exchanged)
+
+let token_after :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (v : verdict) -> user_exchange t.current b q.presentation v -> x.verdict = v ->
+    respond t b q = response_issued x ->
+    (apply_response t (respond t b q)).current.tokens q.presentation.token =
+      token_of (code := q.presentation.code, client := x.claims.audience, status := active) :=
+  opaque
+    | t b q x v e same p ->
+      trans (
+        cong (| (y : token_response) -> (apply_response t y).current.tokens q.presentation.token) p
+      ) (
+        trans (
+          cong (
+            | (z : verdict) ->
+              (apply_noted t (verdict := z, nonce := no_nonce)).current.tokens q.presentation.token
+          ) same
+        ) (
+          trans (exchanged_token t v (record_of q e.held) e.exchange) (
+            cong (
+              | (c : nat) -> token_of (code := q.presentation.code, client := c, status := active)
+            ) (symm (id_token_is_for_client_of_code t b q x e.held e.code_open p))
+          )
+        )
+      )
+
+let {pub} issued_response_records_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    respond t b q = response_issued x ->
+    (apply_response t (respond t b q)).current.tokens q.presentation.token =
+      token_of (code := q.presentation.code, client := x.claims.audience, status := active) :=
+  opaque
+    | t b q x p ->
+      token_after t b q x (judged t b q) (
+        accepted_user_exchange t.current b q.presentation (
+          issued_reply_is_accepted (judged t b q).reply (judged t b q) t b q x p
+        )
+      ) (issued_verdict_is_judged (judged t b q).reply (judged t b q) t b q x p) p

@@ -1,0 +1,119 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(symm)
+let env.model.(issued_token, verdict)
+let env.overwrite.(same_record)
+let env.rules.(rule)
+let env.login.(apply_login, bound_to, code_binding, login_effect, login_rule)
+let env.logout.(apply_logout, logout_rule, logout_verdict)
+let env.identity.(apply_noted, apply_response, identity_request, respond, token_response)
+let env.identity_steps.(plain_command)
+let env.login_bindings.(bound_code_keeps_its_binding, logout_keeps_code_binding)
+let env.userinfo_records.(command_keeps_record, response_keeps_record)
+let env.userinfo_bound.(identity_change_keeps, logout_change_keeps, token_bound)
+let env.userinfo_operations.(
+  command_judgement, exchange_judgement, logged_in, login_judgement, login_operation,
+  exchange_by_user, logout_judgement, logout_operation, run_login, run_logout, run_plain,
+  userinfo_operation, userinfo_state, userinfo_step,
+)
+
+let plain_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (p : plain_command) ->
+    token_bound t c k s ->
+    token_bound t c k (userinfo_step s (run_plain p)) :=
+  opaque
+    | t c k s p held ->
+      identity_change_keeps t c k s (
+        apply_noted s.identity (
+          verdict := command_judgement.run s.identity.current p.command, nonce := p.nonce
+        )
+      ) (
+        | (r : issued_token) (kept : same_record (s.identity.current.tokens t) r) ->
+          elim (
+            | (v : verdict) (e : rule s.identity.current p.command = v) ->
+              same_record (
+                (apply_noted s.identity (verdict := v, nonce := p.nonce)).current.tokens t
+              ) r
+          ) (command_keeps_record s.identity p.nonce p.command t r kept) (
+            symm (command_judgement.meaning s.identity.current p.command)
+          )
+      ) held
+
+let exchange_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (q : identity_request) ->
+    token_bound t c k s -> token_bound t c k (userinfo_step s (exchange_by_user q)) :=
+  opaque
+    | t c k s q held ->
+      identity_change_keeps t c k s (
+        apply_response s.identity (exchange_judgement.run s.identity s.logout.login q)
+      ) (
+        | (r : issued_token) (kept : same_record (s.identity.current.tokens t) r) ->
+          elim (
+            | (x : token_response) (e : respond s.identity s.logout.login q = x) ->
+              same_record ((apply_response s.identity x).current.tokens t) r
+          ) (response_keeps_record s.identity s.logout.login q t r kept) (
+            symm (exchange_judgement.meaning s.identity s.logout.login q)
+          )
+      ) held
+
+let login_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (q : login_operation) ->
+    token_bound t c k s -> token_bound t c k (userinfo_step s (run_login q)) :=
+  opaque
+    | t c k s q held ->
+      logout_change_keeps t c k s (
+        logged_in s (
+          login_judgement.run s.identity.current s.logout.login q.limits q.command
+        )
+      ) (
+        | (kept : s.logout.login.bindings c = bound_to k) ->
+          elim (
+            | (y : login_effect)
+              (e : (login_rule s.identity.current s.logout.login q.limits q.command).effect = y) ->
+              (apply_login s.logout.login y).bindings c = bound_to k
+          ) (
+            bound_code_keeps_its_binding s.identity.current s.logout.login q.limits q.command c k
+              kept
+          ) (
+            symm (
+              login_judgement.meaning s.identity.current s.logout.login q.limits q.command
+            )
+          )
+      ) held
+
+let logout_keeps :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (q : logout_operation) ->
+    token_bound t c k s -> token_bound t c k (userinfo_step s (run_logout q)) :=
+  opaque
+    | t c k s q held ->
+      logout_change_keeps t c k s (
+        apply_logout s.logout (
+          logout_judgement.run s.identity.current s.logout q.lifetime q.command
+        )
+      ) (
+        | (kept : s.logout.login.bindings c = bound_to k) ->
+          elim (
+            | (v : logout_verdict)
+              (e : logout_rule s.identity.current s.logout q.lifetime q.command = v) ->
+              (apply_logout s.logout v).login.bindings c = bound_to k
+          ) (
+            logout_keeps_code_binding s.identity.current s.logout q.lifetime q.command c k kept
+          ) (
+            symm (logout_judgement.meaning s.identity.current s.logout q.lifetime q.command)
+          )
+      ) held
+
+let {pub} step_keeps_token_bound :
+  forall (t c : nat) (k : code_binding) (s : userinfo_state) (m : userinfo_operation) ->
+    token_bound t c k s -> token_bound t c k (userinfo_step s m) :=
+  opaque
+    | t c k s m held ->
+      elim (| (y : userinfo_operation) -> token_bound t c k (userinfo_step s y)) (
+        | (p : plain_command) -> plain_keeps t c k s p held
+      ) (
+        | (q : identity_request) -> exchange_keeps t c k s q held
+      ) (
+        | (q : login_operation) -> login_keeps t c k s q held
+      ) (
+        | (q : logout_operation) -> logout_keeps t c k s q held
+      ) m
