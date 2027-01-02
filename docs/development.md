@@ -28,7 +28,7 @@ This document explains the directory layout and how to run the checks. It also l
 
 ## Pinned Lyren version
 
-The checks use Lyren `nightly-2026-12-31.244`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it.
+The checks use Lyren `nightly-2027-01-02.1`. `toolchain/lyren.lock` pins this version and the SHA-256 hash of its Linux x86_64 archive. `toolchain/install.sh` downloads the archive and verifies the hash before unpacking it.
 
 ## Checking the rules
 
