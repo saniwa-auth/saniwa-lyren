@@ -4,6 +4,19 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaseDirectory(PathBuf);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotAnAbsoluteDirectory;
+
+impl BaseDirectory {
+    pub fn new(path: PathBuf) -> Result<Self, NotAnAbsoluteDirectory> {
+        let valid = path.is_absolute() && !has_parent(&path);
+        valid.then_some(Self(path)).ok_or(NotAnAbsoluteDirectory)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FileName(String);
 
@@ -84,7 +97,7 @@ struct Members {
     published_keys: Vec<String>,
 }
 
-pub fn parse(bytes: &[u8], directory: &Path) -> Result<Settings, SettingsError> {
+pub fn parse(bytes: &[u8], directory: &BaseDirectory) -> Result<Settings, SettingsError> {
     if bytes.iter().find(|byte| !byte.is_ascii_whitespace()) != Some(&b'{') {
         return Err(SettingsError::NotAnObject);
     }
@@ -137,15 +150,22 @@ pub fn parse(bytes: &[u8], directory: &Path) -> Result<Settings, SettingsError> 
     })
 }
 
-fn resolve(directory: &Path, text: &str) -> Result<PathBuf, SettingsError> {
+fn resolve(directory: &BaseDirectory, text: &str) -> Result<PathBuf, SettingsError> {
     if text.is_empty() {
         return Err(SettingsError::EmptyPath);
     }
-    Ok(directory.join(text))
+    Ok(directory.0.join(text))
 }
 
-fn resolve_without_parent(directory: &Path, text: &str) -> Result<PathBuf, SettingsError> {
-    if Path::new(text).components().any(|part| part == Component::ParentDir) {
+fn has_parent(path: &Path) -> bool {
+    path.components().any(|part| part == Component::ParentDir)
+}
+
+fn resolve_without_parent(
+    directory: &BaseDirectory,
+    text: &str,
+) -> Result<PathBuf, SettingsError> {
+    if has_parent(Path::new(text)) {
         return Err(SettingsError::ParentDirectory);
     }
     resolve(directory, text)
@@ -167,7 +187,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{Settings, SettingsError, parse};
+    use super::{BaseDirectory, NotAnAbsoluteDirectory, Settings, SettingsError, parse};
 
     fn members() -> Value {
         json!({
@@ -186,7 +206,8 @@ mod tests {
     }
 
     fn parse_in(directory: &str, value: &Value) -> Result<Settings, SettingsError> {
-        parse(value.to_string().as_bytes(), Path::new(directory))
+        let directory = BaseDirectory::new(PathBuf::from(directory)).unwrap();
+        parse(value.to_string().as_bytes(), &directory)
     }
 
     fn failure(value: &Value) -> Option<SettingsError> {
@@ -257,9 +278,17 @@ mod tests {
 
     #[test]
     fn rejects_directories_that_overlap() {
-        for path in ["./client-values/", "client-values/server", ".", "client-values/./a"] {
+        for path in [
+            "./client-values/",
+            "client-values/server",
+            ".",
+            "client-values/./a",
+            "/etc/saniwa/client-values/server",
+            "/etc/./saniwa/client-values",
+            "/etc",
+        ] {
             let value = with("server_secrets_directory", json!(path));
-            for directory in ["", "/etc/saniwa"] {
+            for directory in ["/etc/saniwa", "/etc/./saniwa/"] {
                 assert_eq!(
                     parse_in(directory, &value).err(),
                     Some(SettingsError::OverlappingSecretDirectories),
@@ -269,7 +298,27 @@ mod tests {
         }
         let value = with("client_secrets_directory", json!("server-values/clients"));
         assert_eq!(failure(&value), Some(SettingsError::OverlappingSecretDirectories));
-        assert!(parse_in("", &with("server_secrets_directory", json!("client-values-2"))).is_ok());
+        for path in ["client-values-2", "/srv/server-values"] {
+            assert_eq!(failure(&with("server_secrets_directory", json!(path))), None, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn accepts_the_directory_of_the_file_next_to_an_unrelated_one() {
+        let mut value = with("client_secrets_directory", json!("."));
+        value["server_secrets_directory"] = json!("/srv/server-values");
+        assert_eq!(failure(&value), None);
+    }
+
+    #[test]
+    fn needs_an_absolute_base_directory_without_a_parent() {
+        for path in ["", ".", "conf", "../conf", "/etc/../srv"] {
+            assert_eq!(
+                BaseDirectory::new(PathBuf::from(path)),
+                Err(NotAnAbsoluteDirectory),
+                "{path:?}"
+            );
+        }
     }
 
     #[test]

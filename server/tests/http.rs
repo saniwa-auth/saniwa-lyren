@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 const JWKS: &str = r#"{"keys":[]}"#;
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -51,6 +51,16 @@ async fn read_until_close(stream: &mut TcpStream) -> String {
     let _ = timeout(DEADLINE, stream.read_to_end(&mut received))
         .await
         .expect("the server did not close the connection");
+    String::from_utf8(received).unwrap().to_ascii_lowercase()
+}
+
+async fn exchange_on(stream: &mut TcpStream) -> String {
+    stream.write_all(b"GET /healthz HTTP/1.1\r\nHost: test\r\n\r\n").await.unwrap();
+    let mut received = Vec::new();
+    while !received.ends_with(b"\r\n\r\nok") {
+        let read = timeout(DEADLINE, stream.read_buf(&mut received)).await.unwrap().unwrap();
+        assert_ne!(read, 0, "the server closed the connection without a response");
+    }
     String::from_utf8(received).unwrap().to_ascii_lowercase()
 }
 
@@ -130,6 +140,53 @@ async fn refuses_a_header_over_the_limit() {
     let request = format!("GET /healthz HTTP/1.1\r\nHost: test\r\nX-Long: {long}\r\n\r\n");
     let response = server.exchange(&request).await;
     assert!(response.starts_with("http/1.1 431"), "{response}");
+}
+
+#[tokio::test]
+async fn answers_the_next_request_after_the_lifetime_and_then_closes() {
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        connection_lifetime: Duration::from_secs(5),
+        shutdown_timeout: Duration::from_secs(300),
+        ..Limits::default()
+    };
+    let server = Server::start(limits).await;
+    let mut stream = server.send("").await;
+    assert!(!exchange_on(&mut stream).await.contains("connection: close"));
+
+    sleep(Duration::from_secs(6)).await;
+    assert!(exchange_on(&mut stream).await.contains("connection: close"));
+    assert_eq!(read_until_close(&mut stream).await, "");
+}
+
+#[tokio::test]
+async fn loses_no_request_of_a_client_that_keeps_using_connections() {
+    let limits = Limits {
+        connection_lifetime: Duration::from_millis(200),
+        ..Limits::default()
+    };
+    let server = Server::start(limits).await;
+    let mut stream = server.send("").await;
+    let mut replaced = 0;
+    while replaced < 3 {
+        if exchange_on(&mut stream).await.contains("connection: close") {
+            stream = server.send("").await;
+            replaced += 1;
+        }
+    }
+}
+
+#[tokio::test]
+async fn closes_an_idle_connection_after_the_lifetime() {
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        connection_lifetime: Duration::from_secs(1),
+        shutdown_timeout: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    let server = Server::start(limits).await;
+    let mut stream = server.send("").await;
+    assert_eq!(read_until_close(&mut stream).await, "");
 }
 
 #[tokio::test]
