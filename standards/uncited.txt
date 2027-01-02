@@ -83,6 +83,7 @@ login.*: Part of the session design of this project. The requirements of OpenID 
 ownership.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_bindings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_replacing.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_earlier_session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
