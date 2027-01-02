@@ -1,6 +1,6 @@
 --- a/plugins/rust/postgres/src/codec.rs
 +++ b/plugins/rust/postgres/src/codec.rs
-@@ -33,9 +33,9 @@
+@@ -32,9 +32,9 @@
                  OauthVersion::Oauth20 => 20,
                  OauthVersion::Oauth21 => 21,
              },

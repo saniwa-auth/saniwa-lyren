@@ -9,7 +9,7 @@ use saniwa_lyren_plugin::{
     Cause, Exchanged, GrantCodec, Issued, Revocation, Storage, StorageError,
 };
 
-use crate::codec::{GrantColumns, PostgresCodec, decode_code, text};
+use crate::codec::{GrantColumns, PostgresCodec, decode_code};
 
 // The keys are hashes, because a B-tree index entry cannot hold a long identifier.
 const TABLES: &str = "
@@ -34,8 +34,13 @@ const TABLES: &str = "
 // IF NOT EXISTS does not stop two concurrent creations from failing.
 const SCHEMA_LOCK: i64 = 0x5341_4e49_5741;
 
+// Identifiers are stored as bytes, because TEXT cannot hold NUL.
 fn bytes(identifier: &str) -> &[u8] {
     identifier.as_bytes()
+}
+
+fn text(bytes: Vec<u8>) -> Result<String, StorageError> {
+    String::from_utf8(bytes).map_err(|_| corrupt())
 }
 
 // The error of the driver is not kept, because its detail can quote a stored value.
@@ -121,7 +126,7 @@ impl Storage for PostgresStorage {
                      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code_hash) DO NOTHING",
                     &[
                         &bytes(code.as_str()),
-                        &client_id,
+                        &bytes(&client_id),
                         &expires_at,
                         &version,
                         &with_challenge,
@@ -150,13 +155,14 @@ impl Storage for PostgresStorage {
                 return Ok(CodeState::Absent);
             };
             let columns = GrantColumns {
-                client_id: row.try_get(0).map_err(failure)?,
+                client_id: text(row.try_get(0).map_err(failure)?)?,
                 expires_at: row.try_get(1).map_err(failure)?,
                 version: row.try_get(2).map_err(failure)?,
                 with_challenge: row.try_get(3).map_err(failure)?,
                 public_client: row.try_get(4).map_err(failure)?,
             };
-            decode_code(&columns, row.try_get(5).map_err(failure)?).map_err(|_| corrupt())
+            let used_by: Option<Vec<u8>> = row.try_get(5).map_err(failure)?;
+            decode_code(&columns, used_by.map(text).transpose()?).map_err(|_| corrupt())
         })
     }
 
@@ -231,8 +237,8 @@ impl Inspect for PostgresStorage {
             else {
                 return Ok(TokenSlot::NoToken);
             };
-            let code = text(row.try_get(0).map_err(failure)?).map_err(|_| corrupt())?;
-            let client_id = text(row.try_get(1).map_err(failure)?).map_err(|_| corrupt())?;
+            let code = text(row.try_get(0).map_err(failure)?)?;
+            let client_id = text(row.try_get(1).map_err(failure)?)?;
             let status = match row.try_get(2).map_err(failure)? {
                 "active" => TokenStatus::Active,
                 "revoked" => TokenStatus::Revoked,

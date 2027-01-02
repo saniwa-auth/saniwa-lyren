@@ -1,11 +1,11 @@
 --- a/plugins/rust/postgres/src/storage.rs
 +++ b/plugins/rust/postgres/src/storage.rs
-@@ -35,7 +35,7 @@
- const SCHEMA_LOCK: i64 = 0x5341_4e49_5741;
+@@ -36,7 +36,7 @@
  
+ // Identifiers are stored as bytes, because TEXT cannot hold NUL.
  fn bytes(identifier: &str) -> &[u8] {
 -    identifier.as_bytes()
 +    identifier.split('\0').next().unwrap_or_default().as_bytes()
  }
  
- // The error of the driver is not kept, because its detail can quote a stored value.
+ fn text(bytes: Vec<u8>) -> Result<String, StorageError> {
