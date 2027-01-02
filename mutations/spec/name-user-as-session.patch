@@ -1,0 +1,11 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -112,7 +112,7 @@
+       // OpenID Connect Core requires auth_time only after max_age or a request for it. Including it always is our decision.
+       authenticated_at := k.signed_in_at,
+       // OpenID Connect Front-Channel Logout section 3 defines sid as optional. Including it always is our decision.
+-      session := k.session
++      session := k.user
+     )
+ 
+ let {pub} respond_within : lifetime_check -> verdict -> identity_claims -> token_response :=

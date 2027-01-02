@@ -955,8 +955,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "If present in the Authentication Request, Authorization Servers MUST include a \"nonce\" Claim in the ID Token with the Claim Value being the nonce value sent in the Authentication Request.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not build ID tokens and do not receive the value of `nonce`. The host must store the value with the code and include the same value in the ID token. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the request has a `nonce`. In that case, the client needs this claim to detect the injection of a code. Section 4.5.3.2 of RFC 9700 requires additional precautions for this use, and the rules do not check them.",
-      ja := "規則は、ID トークンを作成せず、`nonce` の値も受け取りません。ホストは、値をコードとともに保存し、同じ値を ID トークンに含める必要があります。OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。この場合、クライアントがコードの注入を検出するには、このクレームが必要です。RFC 9700 の 4.5.3.2 節はこの利用に追加の注意事項を求めていますが、規則はこの注意事項を確認しません。",
+      en := "The function `rule` receives only whether the request has a `nonce`. The separate function `respond` returns the recorded value for the ID token, but this entry does not cite its theorem yet. The host builds the ID token, so it must include the returned value. A host that does not use `respond` must store the value with the code. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the request has a `nonce`. In that case, the client needs this claim to detect the injection of a code. Section 4.5.3.2 of RFC 9700 requires additional precautions for this use, and the rules do not check them.",
+      ja := "関数 `rule` が受け取るのは、リクエストに `nonce` があるかどうかだけです。別の関数 `respond` は、記録した値を ID トークン用に返します。ただし、この項目はその定理をまだ引用していません。ID トークンはホストが作成するため、ホストは返された値を含める必要があります。`respond` を使わないホストは、値をコードとともに保存する必要があります。OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。この場合、クライアントがコードの注入を検出するには、このクレームが必要です。RFC 9700 の 4.5.3.2 節はこの利用に追加の注意事項を求めていますが、規則はこの注意事項を確認しません。",
     ),
   )
   | ids.nonce_value_is_not_processed -> (
@@ -967,8 +967,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "Authorization Servers SHOULD perform no other processing on \"nonce\" values used.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules receive only whether the authorization request has a `nonce`, and they use this fact to decide whether `code_challenge` is required. They do not receive the value. The host should copy the value to the ID token without any other processing.",
-      ja := "規則が受け取るのは、認可リクエストに `nonce` があるかどうかだけです。規則は、この有無を `code_challenge` が必須かどうかの判断に使い、値は受け取りません。ホストは、値にほかの処理をせずに ID トークンへ含めてください。",
+      en := "The function `rule` receives only whether the authorization request has a `nonce`, and it uses this fact to decide whether `code_challenge` is required. The function `respond` returns the recorded value without a change. The host should copy the value to the ID token without any other processing.",
+      ja := "関数 `rule` が受け取るのは、認可リクエストに `nonce` があるかどうかだけです。`rule` は、この有無を `code_challenge` が必須かどうかの判断に使います。関数 `respond` は、記録した値を変えずに返します。ホストは、値にほかの処理をせずに ID トークンへ含めてください。",
     ),
   )
   | ids.openid_scope_is_requested -> (

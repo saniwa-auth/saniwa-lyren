@@ -18,7 +18,7 @@ let env.login.(
   consent_needed, login_required, password_wrong, wrong_password, login_of,
 )
 
-let at_time : nat -> state :=
+let {pub} at_time : nat -> state :=
   | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
 
 let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
@@ -116,7 +116,7 @@ let opened : login_state := apply_login initial_login opening_effect
 
 let signed : login_state := apply_login opened signing_effect
 
-let agreed : login_state := apply_login signed agreeing_effect
+let {pub} agreed : login_state := apply_login signed agreeing_effect
 
 let repeating_effect : login_effect :=
   changed (session_stored (session := 2, record := touch_session 3 limits approved)) closes_nothing login_unchanged (

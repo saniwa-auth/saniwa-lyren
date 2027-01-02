@@ -628,58 +628,6 @@ pub enum DepartureCheck {
     DepartureAllowed(Departure),
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum NonceSlot {
-    NoNonce,
-    NonceOf(NonceValue),
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct IdentityState {
-    pub current: State,
-    pub nonces: BTreeMap<AuthorizationCode, NonceSlot>,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NotedIssuance {
-    pub issuance: Issuance,
-    pub nonce: NonceSlot,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct NotedVerdict {
-    pub verdict: Verdict,
-    pub nonce: NonceSlot,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct IdentityRequest {
-    pub presentation: Presentation,
-    pub expires_at: Time,
-    pub longest: Duration,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct IdentityClaims {
-    pub audience: ClientId,
-    pub nonce: NonceSlot,
-    pub issued_at: Time,
-    pub expires_at: Time,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct IssuedResponse {
-    pub verdict: Verdict,
-    pub claims: IdentityClaims,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum TokenResponse {
-    ResponseWithheld,
-    ResponseRefused(Verdict),
-    ResponseIssued(IssuedResponse),
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NumberMatch {
     NumbersMatch,
@@ -995,6 +943,73 @@ pub enum Placement {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Backing {
+    Backed,
+    Unbacked,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Bearer {
+    BearerRefused,
+    BearerUser(UserId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum NonceSlot {
+    NoNonce,
+    NonceOf(NonceValue),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct IdentityState {
+    pub current: State,
+    pub nonces: BTreeMap<AuthorizationCode, NonceSlot>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NotedIssuance {
+    pub issuance: Issuance,
+    pub nonce: NonceSlot,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct NotedVerdict {
+    pub verdict: Verdict,
+    pub nonce: NonceSlot,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct IdentityRequest {
+    pub presentation: Presentation,
+    pub expires_at: Time,
+    pub longest: Duration,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct IdentityClaims {
+    pub subject: UserId,
+    pub audience: ClientId,
+    pub nonce: NonceSlot,
+    pub issued_at: Time,
+    pub expires_at: Time,
+    pub authenticated_at: Time,
+    pub session: SessionId,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct IssuedResponse {
+    pub verdict: Verdict,
+    pub claims: IdentityClaims,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum TokenResponse {
+    ResponseWithheld,
+    ResponseRefused(Verdict),
+    ResponseIssued(IssuedResponse),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LogoutProgress {
     AwaitingAnswer,
     LogoutDone,
@@ -1080,18 +1095,6 @@ pub struct LogoutVerdict {
     pub reply: LogoutReply,
     pub closing: Closing,
     pub change: LogoutChange,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Backing {
-    Backed,
-    Unbacked,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Bearer {
-    BearerRefused,
-    BearerUser(UserId),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1282,14 +1285,6 @@ pub fn access_state_sessions_at(
 }
 
 #[must_use]
-pub fn identity_state_nonces_at(
-    table: &BTreeMap<AuthorizationCode, NonceSlot>,
-    key: &AuthorizationCode,
-) -> NonceSlot {
-    table.get(key).cloned().unwrap_or(NonceSlot::NoNonce)
-}
-
-#[must_use]
 pub fn session_record_consents_at(
     table: &BTreeMap<ClientId, ConsentMark>,
     key: &ClientId,
@@ -1316,6 +1311,14 @@ pub fn login_state_bindings_at(
     key: &AuthorizationCode,
 ) -> BindingSlot {
     table.get(key).cloned().unwrap_or(BindingSlot::NoBinding)
+}
+
+#[must_use]
+pub fn identity_state_nonces_at(
+    table: &BTreeMap<AuthorizationCode, NonceSlot>,
+    key: &AuthorizationCode,
+) -> NonceSlot {
+    table.get(key).cloned().unwrap_or(NonceSlot::NoNonce)
 }
 
 #[must_use]
@@ -2061,260 +2064,6 @@ pub fn depart(hint_trust: &HintTrust, departure_request: &DepartureRequest) -> D
 #[must_use]
 pub fn choose_departure(departure_request: &DepartureRequest) -> DepartureCheck {
     depart(&trust_hint(&departure_request.hint), departure_request)
-}
-
-#[must_use]
-pub fn initial_identity() -> IdentityState {
-    IdentityState {
-        current: State { clock: Time(0), codes: BTreeMap::new(), tokens: BTreeMap::new() },
-        nonces: BTreeMap::new(),
-    }
-}
-
-#[must_use]
-pub fn presence_of_nonce(nonce_slot: &NonceSlot) -> NoncePresence {
-    match nonce_slot {
-        NonceSlot::NoNonce => NoncePresence::WithoutNonce,
-        NonceSlot::NonceOf(_) => NoncePresence::WithNonce,
-    }
-}
-
-#[must_use]
-pub fn issuance_noted(noted_issuance: &NotedIssuance) -> Issuance {
-    Issuance {
-        code: noted_issuance.issuance.code.clone(),
-        client: noted_issuance.issuance.client.clone(),
-        expires_at: noted_issuance.issuance.expires_at,
-        version: noted_issuance.issuance.version,
-        challenge: noted_issuance.issuance.challenge,
-        kind: noted_issuance.issuance.kind,
-        nonce: presence_of_nonce(&noted_issuance.nonce),
-    }
-}
-
-#[must_use]
-pub fn issue_noted(state: &State, noted_issuance: &NotedIssuance) -> NotedVerdict {
-    NotedVerdict {
-        verdict: issue_checked(
-            &check_issue(
-                &noted_issuance.issuance.version,
-                &noted_issuance.issuance.kind,
-                &noted_issuance.issuance.challenge,
-                &presence_of_nonce(&noted_issuance.nonce),
-            ),
-            &numbered(&issue_at(
-                &issuance_noted(noted_issuance),
-                &state_codes_at(&state.codes, &noted_issuance.issuance.code),
-            )),
-        ),
-        nonce: noted_issuance.nonce.clone(),
-    }
-}
-
-pub fn apply_noted_event(
-    identity_state: &IdentityState,
-    nonce_slot: &NonceSlot,
-    event: &Event,
-) -> Result<IdentityState, TimeOverflow> {
-    match event {
-        Event::CodeIssued(issuance) => Ok(IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: put(
-                    &identity_state.current.codes,
-                    &issuance.code,
-                    &CodeState::Unused(Grant {
-                        client: issuance.client.clone(),
-                        expires_at: issuance.expires_at,
-                        version: issuance.version,
-                        challenge: issuance.challenge,
-                        kind: issuance.kind,
-                    }),
-                ),
-                tokens: identity_state.current.tokens.clone(),
-            },
-            nonces: put(&identity_state.nonces, &issuance.code, nonce_slot),
-        }),
-        Event::CodeExchanged(exchange_record) => Ok(IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: put(
-                    &identity_state.current.codes,
-                    &exchange_record.code,
-                    &CodeState::Used(Spent {
-                        granted: exchange_record.granted.clone(),
-                        token: exchange_record.token.clone(),
-                    }),
-                ),
-                tokens: put(
-                    &identity_state.current.tokens,
-                    &exchange_record.token,
-                    &TokenSlot::TokenOf(IssuedToken {
-                        code: exchange_record.code.clone(),
-                        client: exchange_record.granted.client.clone(),
-                        status: TokenStatus::Active,
-                    }),
-                ),
-            },
-            nonces: identity_state.nonces.clone(),
-        }),
-        Event::ReplayDetected(replay_record) => Ok(IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: identity_state.current.codes.clone(),
-                tokens: put(
-                    &identity_state.current.tokens,
-                    &replay_record.token,
-                    &revoke(
-                        &state_tokens_at(&identity_state.current.tokens, &replay_record.token),
-                    ),
-                ),
-            },
-            nonces: identity_state.nonces.clone(),
-        }),
-        Event::TimePassed => Ok(IdentityState {
-            current: State {
-                clock: next_time(&identity_state.current.clock)?,
-                codes: identity_state.current.codes.clone(),
-                tokens: identity_state.current.tokens.clone(),
-            },
-            nonces: identity_state.nonces.clone(),
-        }),
-    }
-}
-
-pub fn apply_noted(
-    identity_state: &IdentityState,
-    noted_verdict: &NotedVerdict,
-) -> Result<IdentityState, TimeOverflow> {
-    match &noted_verdict.verdict.outcome {
-        Outcome::NoEvent => Ok(identity_state.clone()),
-        Outcome::Happened(event) => apply_noted_event(identity_state, &noted_verdict.nonce, event),
-    }
-}
-
-#[must_use]
-pub fn claims_of(
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-    exchange_record: &ExchangeRecord,
-) -> IdentityClaims {
-    IdentityClaims {
-        audience: exchange_record.granted.client.clone(),
-        nonce: identity_state_nonces_at(&identity_state.nonces, &exchange_record.code),
-        issued_at: identity_state.current.clock,
-        expires_at: identity_request.expires_at,
-    }
-}
-
-#[must_use]
-pub fn respond_within(
-    lifetime_check: &LifetimeCheck,
-    verdict: &Verdict,
-    identity_claims: &IdentityClaims,
-) -> TokenResponse {
-    match lifetime_check {
-        LifetimeCheck::LifetimeAllowed => TokenResponse::ResponseIssued(
-            IssuedResponse { verdict: verdict.clone(), claims: identity_claims.clone() },
-        ),
-        LifetimeCheck::LifetimeEmpty => TokenResponse::ResponseWithheld,
-        LifetimeCheck::LifetimeTooLong => TokenResponse::ResponseWithheld,
-    }
-}
-
-pub fn respond_event(
-    event: &Event,
-    verdict: &Verdict,
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-) -> Result<TokenResponse, TimeOverflow> {
-    match event {
-        Event::CodeIssued(_) => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Event::CodeExchanged(exchange_record) => Ok(respond_within(
-            &check_lifetime(
-                &identity_state.current.clock,
-                &identity_request.expires_at,
-                &identity_request.longest,
-            )?,
-            verdict,
-            &claims_of(identity_state, identity_request, exchange_record),
-        )),
-        Event::ReplayDetected(_) => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Event::TimePassed => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-    }
-}
-
-pub fn respond_outcome(
-    outcome: &Outcome,
-    verdict: &Verdict,
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-) -> Result<TokenResponse, TimeOverflow> {
-    match outcome {
-        Outcome::NoEvent => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Outcome::Happened(event) => respond_event(event, verdict, identity_state, identity_request),
-    }
-}
-
-pub fn respond_reply(
-    reply: &Reply,
-    verdict: &Verdict,
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-) -> Result<TokenResponse, TimeOverflow> {
-    match reply {
-        Reply::Accepted => {
-            respond_outcome(&verdict.outcome, verdict, identity_state, identity_request)
-        }
-        Reply::InvalidClient => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Reply::InvalidGrant => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Reply::HostReusedNumber => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-        Reply::InvalidRequest => Ok(TokenResponse::ResponseRefused(verdict.clone())),
-    }
-}
-
-pub fn respond_verdict(
-    verdict: &Verdict,
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-) -> Result<TokenResponse, TimeOverflow> {
-    respond_reply(&verdict.reply, verdict, identity_state, identity_request)
-}
-
-pub fn respond(
-    identity_state: &IdentityState,
-    identity_request: &IdentityRequest,
-) -> Result<TokenResponse, TimeOverflow> {
-    respond_verdict(
-        &present_at(
-            &identity_state.current,
-            &identity_request.presentation,
-            &state_codes_at(&identity_state.current.codes, &identity_request.presentation.code),
-        ),
-        identity_state,
-        identity_request,
-    )
-}
-
-pub fn apply_response(
-    identity_state: &IdentityState,
-    token_response: &TokenResponse,
-) -> Result<IdentityState, TimeOverflow> {
-    match token_response {
-        TokenResponse::ResponseWithheld => Ok(identity_state.clone()),
-        TokenResponse::ResponseRefused(verdict) => match &verdict.outcome {
-            Outcome::NoEvent => Ok(identity_state.clone()),
-            Outcome::Happened(event) => {
-                apply_noted_event(identity_state, &NonceSlot::NoNonce, event)
-            }
-        },
-        TokenResponse::ResponseIssued(issued_response) => match &issued_response.verdict.outcome {
-            Outcome::NoEvent => Ok(identity_state.clone()),
-            Outcome::Happened(event2) => {
-                apply_noted_event(identity_state, &NonceSlot::NoNonce, event2)
-            }
-        },
-    }
 }
 
 #[must_use]
@@ -4865,6 +4614,555 @@ pub fn apply_login(login_state: &LoginState, login_effect: &LoginEffect) -> Logi
 }
 
 #[must_use]
+pub fn backing_matching(number_match: &NumberMatch, backing: &Backing) -> Backing {
+    match number_match {
+        NumberMatch::NumbersMatch => *backing,
+        NumberMatch::NumbersDiffer => Backing::Unbacked,
+    }
+}
+
+#[must_use]
+pub fn backing_session(session_slot: &SessionSlot, user: &UserId) -> Backing {
+    match session_slot {
+        SessionSlot::NoSession => Backing::Unbacked,
+        SessionSlot::SessionRunning(session_record) => {
+            backing_matching(&match_number(&session_record.user, user), &Backing::Backed)
+        }
+        SessionSlot::SessionFinished => Backing::Unbacked,
+    }
+}
+
+#[must_use]
+pub fn backing_of(
+    login_state: &LoginState,
+    client: &ClientId,
+    binding_slot: &BindingSlot,
+) -> Backing {
+    match binding_slot {
+        BindingSlot::NoBinding => Backing::Unbacked,
+        BindingSlot::BoundTo(code_binding) => backing_matching(
+            &match_number(&code_binding.client, client),
+            &backing_session(
+                &login_state_sessions_at(&login_state.sessions, &code_binding.session),
+                &code_binding.user,
+            ),
+        ),
+    }
+}
+
+#[must_use]
+pub fn backed_verdict(backing: &Backing, verdict: &Verdict) -> Verdict {
+    match backing {
+        Backing::Backed => verdict.clone(),
+        Backing::Unbacked => Verdict { reply: Reply::InvalidGrant, outcome: Outcome::NoEvent },
+    }
+}
+
+#[must_use]
+pub fn checked_event(
+    event: &Event,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+    verdict: &Verdict,
+) -> Verdict {
+    match event {
+        Event::CodeIssued(_) => verdict.clone(),
+        Event::CodeExchanged(exchange_record) => backed_verdict(
+            &backing_of(
+                login_state,
+                &exchange_record.granted.client,
+                &login_state_bindings_at(&login_state.bindings, code),
+            ),
+            verdict,
+        ),
+        Event::ReplayDetected(_) => verdict.clone(),
+        Event::TimePassed => verdict.clone(),
+    }
+}
+
+#[must_use]
+pub fn checked_exchange(
+    outcome: &Outcome,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+    verdict: &Verdict,
+) -> Verdict {
+    match outcome {
+        Outcome::NoEvent => verdict.clone(),
+        Outcome::Happened(event) => checked_event(event, login_state, code, verdict),
+    }
+}
+
+#[must_use]
+pub fn checked_verdict(
+    verdict: &Verdict,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+) -> Verdict {
+    checked_exchange(&verdict.outcome, login_state, code, verdict)
+}
+
+#[must_use]
+pub fn exchange_for_user(
+    state: &State,
+    login_state: &LoginState,
+    presentation: &Presentation,
+) -> Verdict {
+    checked_verdict(
+        &present_at(state, presentation, &state_codes_at(&state.codes, &presentation.code)),
+        login_state,
+        &presentation.code,
+    )
+}
+
+#[must_use]
+pub fn access_view(
+    access_state: &AccessState,
+    login_state: &LoginState,
+    session: &SessionId,
+) -> AccessState {
+    AccessState {
+        terms: access_state.terms.clone(),
+        sessions: put(
+            &access_state.sessions,
+            session,
+            &status_of(&login_state_sessions_at(&login_state.sessions, session)),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_backed(backing: &Backing, user: &UserId) -> Bearer {
+    match backing {
+        Backing::Backed => Bearer::BearerUser(user.clone()),
+        Backing::Unbacked => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn bearer_session(number_match: &NumberMatch, bearer: &Bearer) -> Bearer {
+    match number_match {
+        NumberMatch::NumbersMatch => bearer.clone(),
+        NumberMatch::NumbersDiffer => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn bearer_terms(
+    terms_slot: &TermsSlot,
+    code_binding: &CodeBinding,
+    backing: &Backing,
+) -> Bearer {
+    match terms_slot {
+        TermsSlot::NoTerms => Bearer::BearerRefused,
+        TermsSlot::TermsOf(token_terms) => bearer_session(
+            &match_number(&token_terms.session, &code_binding.session),
+            &bearer_backed(backing, &code_binding.user),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_binding(
+    binding_slot: &BindingSlot,
+    terms_slot: &TermsSlot,
+    backing: &Backing,
+) -> Bearer {
+    match binding_slot {
+        BindingSlot::NoBinding => Bearer::BearerRefused,
+        BindingSlot::BoundTo(code_binding) => bearer_terms(terms_slot, code_binding, backing),
+    }
+}
+
+#[must_use]
+pub fn bearer_token(
+    token_slot: &TokenSlot,
+    terms_slot: &TermsSlot,
+    login_state: &LoginState,
+) -> Bearer {
+    match token_slot {
+        TokenSlot::NoToken => Bearer::BearerRefused,
+        TokenSlot::TokenOf(issued_token) => bearer_binding(
+            &login_state_bindings_at(&login_state.bindings, &issued_token.code),
+            terms_slot,
+            &backing_of(
+                login_state,
+                &issued_token.client,
+                &login_state_bindings_at(&login_state.bindings, &issued_token.code),
+            ),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_checked(access_reply: &AccessReply, bearer: &Bearer) -> Bearer {
+    match access_reply {
+        AccessReply::AccessAccepted => bearer.clone(),
+        AccessReply::InvalidToken => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn judge_recorded(
+    terms_slot: &TermsSlot,
+    state: &State,
+    access_state: &AccessState,
+    login_state: &LoginState,
+    token: &TokenId,
+) -> Bearer {
+    match terms_slot {
+        TermsSlot::NoTerms => Bearer::BearerRefused,
+        TermsSlot::TermsOf(token_terms) => {
+            let token_slot = state_tokens_at(&state.tokens, token);
+            let access_reply = match &token_slot {
+                TokenSlot::NoToken => AccessReply::InvalidToken,
+                TokenSlot::TokenOf(issued_token) => {
+                    let terms_slot2 = access_state_terms_at(&access_state.terms, token);
+                    match &terms_slot2 {
+                        TermsSlot::NoTerms => AccessReply::InvalidToken,
+                        TermsSlot::TermsOf(token_terms2) => decide_access(
+                            &issued_token.status,
+                            &timeliness_at(&state.clock, &token_terms2.expires_at),
+                            &access_state_sessions_at(
+                                &put(
+                                    &access_state.sessions,
+                                    &token_terms.session,
+                                    &status_of(
+                                        &login_state_sessions_at(&login_state.sessions, &token_terms.session),
+                                    ),
+                                ),
+                                &token_terms2.session,
+                            ),
+                        ),
+                    }
+                }
+            };
+            let token_slot2 = state_tokens_at(&state.tokens, token);
+            let bearer = match &token_slot2 {
+                TokenSlot::NoToken => Bearer::BearerRefused,
+                TokenSlot::TokenOf(issued_token2) => {
+                    let binding_slot = login_state_bindings_at(&login_state.bindings, &issued_token2.code);
+                    match &binding_slot {
+                        BindingSlot::NoBinding => Bearer::BearerRefused,
+                        BindingSlot::BoundTo(code_binding) => bearer_session(
+                            &match_number(&token_terms.session, &code_binding.session),
+                            &bearer_backed(
+                                &backing_of(
+                                    login_state,
+                                    &issued_token2.client,
+                                    &login_state_bindings_at(&login_state.bindings, &issued_token2.code),
+                                ),
+                                &code_binding.user,
+                            ),
+                        ),
+                    }
+                }
+            };
+            bearer_checked(&access_reply, &bearer)
+        }
+    }
+}
+
+#[must_use]
+pub fn judge_bearer(
+    state: &State,
+    access_state: &AccessState,
+    login_state: &LoginState,
+    token: &TokenId,
+) -> Bearer {
+    judge_recorded(
+        &access_state_terms_at(&access_state.terms, token),
+        state,
+        access_state,
+        login_state,
+        token,
+    )
+}
+
+#[must_use]
+pub fn initial_identity() -> IdentityState {
+    IdentityState {
+        current: State { clock: Time(0), codes: BTreeMap::new(), tokens: BTreeMap::new() },
+        nonces: BTreeMap::new(),
+    }
+}
+
+#[must_use]
+pub fn presence_of_nonce(nonce_slot: &NonceSlot) -> NoncePresence {
+    match nonce_slot {
+        NonceSlot::NoNonce => NoncePresence::WithoutNonce,
+        NonceSlot::NonceOf(_) => NoncePresence::WithNonce,
+    }
+}
+
+#[must_use]
+pub fn issuance_noted(noted_issuance: &NotedIssuance) -> Issuance {
+    Issuance {
+        code: noted_issuance.issuance.code.clone(),
+        client: noted_issuance.issuance.client.clone(),
+        expires_at: noted_issuance.issuance.expires_at,
+        version: noted_issuance.issuance.version,
+        challenge: noted_issuance.issuance.challenge,
+        kind: noted_issuance.issuance.kind,
+        nonce: presence_of_nonce(&noted_issuance.nonce),
+    }
+}
+
+#[must_use]
+pub fn issue_noted(state: &State, noted_issuance: &NotedIssuance) -> NotedVerdict {
+    NotedVerdict {
+        verdict: issue_checked(
+            &check_issue(
+                &noted_issuance.issuance.version,
+                &noted_issuance.issuance.kind,
+                &noted_issuance.issuance.challenge,
+                &presence_of_nonce(&noted_issuance.nonce),
+            ),
+            &numbered(&issue_at(
+                &issuance_noted(noted_issuance),
+                &state_codes_at(&state.codes, &noted_issuance.issuance.code),
+            )),
+        ),
+        nonce: noted_issuance.nonce.clone(),
+    }
+}
+
+pub fn apply_noted_event(
+    identity_state: &IdentityState,
+    nonce_slot: &NonceSlot,
+    event: &Event,
+) -> Result<IdentityState, TimeOverflow> {
+    match event {
+        Event::CodeIssued(issuance) => Ok(IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    &identity_state.current.codes,
+                    &issuance.code,
+                    &CodeState::Unused(Grant {
+                        client: issuance.client.clone(),
+                        expires_at: issuance.expires_at,
+                        version: issuance.version,
+                        challenge: issuance.challenge,
+                        kind: issuance.kind,
+                    }),
+                ),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: put(&identity_state.nonces, &issuance.code, nonce_slot),
+        }),
+        Event::CodeExchanged(exchange_record) => Ok(IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    &identity_state.current.codes,
+                    &exchange_record.code,
+                    &CodeState::Used(Spent {
+                        granted: exchange_record.granted.clone(),
+                        token: exchange_record.token.clone(),
+                    }),
+                ),
+                tokens: put(
+                    &identity_state.current.tokens,
+                    &exchange_record.token,
+                    &TokenSlot::TokenOf(IssuedToken {
+                        code: exchange_record.code.clone(),
+                        client: exchange_record.granted.client.clone(),
+                        status: TokenStatus::Active,
+                    }),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        }),
+        Event::ReplayDetected(replay_record) => Ok(IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: identity_state.current.codes.clone(),
+                tokens: put(
+                    &identity_state.current.tokens,
+                    &replay_record.token,
+                    &revoke(
+                        &state_tokens_at(&identity_state.current.tokens, &replay_record.token),
+                    ),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        }),
+        Event::TimePassed => Ok(IdentityState {
+            current: State {
+                clock: next_time(&identity_state.current.clock)?,
+                codes: identity_state.current.codes.clone(),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: identity_state.nonces.clone(),
+        }),
+    }
+}
+
+pub fn apply_noted(
+    identity_state: &IdentityState,
+    noted_verdict: &NotedVerdict,
+) -> Result<IdentityState, TimeOverflow> {
+    match &noted_verdict.verdict.outcome {
+        Outcome::NoEvent => Ok(identity_state.clone()),
+        Outcome::Happened(event) => apply_noted_event(identity_state, &noted_verdict.nonce, event),
+    }
+}
+
+#[must_use]
+pub fn claims_of(
+    identity_state: &IdentityState,
+    identity_request: &IdentityRequest,
+    exchange_record: &ExchangeRecord,
+    code_binding: &CodeBinding,
+) -> IdentityClaims {
+    IdentityClaims {
+        subject: code_binding.user.clone(),
+        audience: exchange_record.granted.client.clone(),
+        nonce: identity_state_nonces_at(&identity_state.nonces, &exchange_record.code),
+        issued_at: identity_state.current.clock,
+        expires_at: identity_request.expires_at,
+        authenticated_at: code_binding.signed_in_at,
+        session: code_binding.session.clone(),
+    }
+}
+
+#[must_use]
+pub fn respond_within(
+    lifetime_check: &LifetimeCheck,
+    verdict: &Verdict,
+    identity_claims: &IdentityClaims,
+) -> TokenResponse {
+    match lifetime_check {
+        LifetimeCheck::LifetimeAllowed => TokenResponse::ResponseIssued(
+            IssuedResponse { verdict: verdict.clone(), claims: identity_claims.clone() },
+        ),
+        LifetimeCheck::LifetimeEmpty => TokenResponse::ResponseWithheld,
+        LifetimeCheck::LifetimeTooLong => TokenResponse::ResponseWithheld,
+    }
+}
+
+pub fn respond_bound(
+    binding_slot: &BindingSlot,
+    verdict: &Verdict,
+    identity_state: &IdentityState,
+    identity_request: &IdentityRequest,
+    exchange_record: &ExchangeRecord,
+) -> Result<TokenResponse, TimeOverflow> {
+    match binding_slot {
+        BindingSlot::NoBinding => Ok(TokenResponse::ResponseRefused(
+            Verdict { reply: Reply::InvalidGrant, outcome: Outcome::NoEvent },
+        )),
+        BindingSlot::BoundTo(code_binding) => Ok(respond_within(
+            &check_lifetime(
+                &identity_state.current.clock,
+                &identity_request.expires_at,
+                &identity_request.longest,
+            )?,
+            verdict,
+            &claims_of(identity_state, identity_request, exchange_record, code_binding),
+        )),
+    }
+}
+
+pub fn respond_event(
+    event: &Event,
+    verdict: &Verdict,
+    identity_state: &IdentityState,
+    login_state: &LoginState,
+    identity_request: &IdentityRequest,
+) -> Result<TokenResponse, TimeOverflow> {
+    match event {
+        Event::CodeIssued(_) => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Event::CodeExchanged(exchange_record) => respond_bound(
+            &login_state_bindings_at(&login_state.bindings, &exchange_record.code),
+            verdict,
+            identity_state,
+            identity_request,
+            exchange_record,
+        ),
+        Event::ReplayDetected(_) => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Event::TimePassed => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+    }
+}
+
+pub fn respond_outcome(
+    outcome: &Outcome,
+    verdict: &Verdict,
+    identity_state: &IdentityState,
+    login_state: &LoginState,
+    identity_request: &IdentityRequest,
+) -> Result<TokenResponse, TimeOverflow> {
+    match outcome {
+        Outcome::NoEvent => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Outcome::Happened(event) => {
+            respond_event(event, verdict, identity_state, login_state, identity_request)
+        }
+    }
+}
+
+pub fn respond_reply(
+    reply: &Reply,
+    verdict: &Verdict,
+    identity_state: &IdentityState,
+    login_state: &LoginState,
+    identity_request: &IdentityRequest,
+) -> Result<TokenResponse, TimeOverflow> {
+    match reply {
+        Reply::Accepted => {
+            respond_outcome(&verdict.outcome, verdict, identity_state, login_state, identity_request)
+        }
+        Reply::InvalidClient => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Reply::InvalidGrant => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Reply::HostReusedNumber => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+        Reply::InvalidRequest => Ok(TokenResponse::ResponseRefused(verdict.clone())),
+    }
+}
+
+pub fn respond_verdict(
+    verdict: &Verdict,
+    identity_state: &IdentityState,
+    login_state: &LoginState,
+    identity_request: &IdentityRequest,
+) -> Result<TokenResponse, TimeOverflow> {
+    respond_reply(&verdict.reply, verdict, identity_state, login_state, identity_request)
+}
+
+pub fn respond(
+    identity_state: &IdentityState,
+    login_state: &LoginState,
+    identity_request: &IdentityRequest,
+) -> Result<TokenResponse, TimeOverflow> {
+    respond_verdict(
+        &exchange_for_user(&identity_state.current, login_state, &identity_request.presentation),
+        identity_state,
+        login_state,
+        identity_request,
+    )
+}
+
+pub fn apply_response(
+    identity_state: &IdentityState,
+    token_response: &TokenResponse,
+) -> Result<IdentityState, TimeOverflow> {
+    match token_response {
+        TokenResponse::ResponseWithheld => Ok(identity_state.clone()),
+        TokenResponse::ResponseRefused(verdict) => match &verdict.outcome {
+            Outcome::NoEvent => Ok(identity_state.clone()),
+            Outcome::Happened(event) => {
+                apply_noted_event(identity_state, &NonceSlot::NoNonce, event)
+            }
+        },
+        TokenResponse::ResponseIssued(issued_response) => match &issued_response.verdict.outcome {
+            Outcome::NoEvent => Ok(identity_state.clone()),
+            Outcome::Happened(event2) => {
+                apply_noted_event(identity_state, &NonceSlot::NoNonce, event2)
+            }
+        },
+    }
+}
+
+#[must_use]
 pub fn initial_logout() -> LogoutState {
     LogoutState {
         login: LoginState { sessions: BTreeMap::new(), logins: BTreeMap::new(), bindings: BTreeMap::new() },
@@ -5333,272 +5631,6 @@ pub fn apply_logout(logout_state: &LogoutState, logout_verdict: &LogoutVerdict) 
             ),
         },
     }
-}
-
-#[must_use]
-pub fn backing_matching(number_match: &NumberMatch, backing: &Backing) -> Backing {
-    match number_match {
-        NumberMatch::NumbersMatch => *backing,
-        NumberMatch::NumbersDiffer => Backing::Unbacked,
-    }
-}
-
-#[must_use]
-pub fn backing_session(session_slot: &SessionSlot, user: &UserId) -> Backing {
-    match session_slot {
-        SessionSlot::NoSession => Backing::Unbacked,
-        SessionSlot::SessionRunning(session_record) => {
-            backing_matching(&match_number(&session_record.user, user), &Backing::Backed)
-        }
-        SessionSlot::SessionFinished => Backing::Unbacked,
-    }
-}
-
-#[must_use]
-pub fn backing_of(
-    login_state: &LoginState,
-    client: &ClientId,
-    binding_slot: &BindingSlot,
-) -> Backing {
-    match binding_slot {
-        BindingSlot::NoBinding => Backing::Unbacked,
-        BindingSlot::BoundTo(code_binding) => backing_matching(
-            &match_number(&code_binding.client, client),
-            &backing_session(
-                &login_state_sessions_at(&login_state.sessions, &code_binding.session),
-                &code_binding.user,
-            ),
-        ),
-    }
-}
-
-#[must_use]
-pub fn backed_verdict(backing: &Backing, verdict: &Verdict) -> Verdict {
-    match backing {
-        Backing::Backed => verdict.clone(),
-        Backing::Unbacked => Verdict { reply: Reply::InvalidGrant, outcome: Outcome::NoEvent },
-    }
-}
-
-#[must_use]
-pub fn checked_event(
-    event: &Event,
-    login_state: &LoginState,
-    code: &AuthorizationCode,
-    verdict: &Verdict,
-) -> Verdict {
-    match event {
-        Event::CodeIssued(_) => verdict.clone(),
-        Event::CodeExchanged(exchange_record) => backed_verdict(
-            &backing_of(
-                login_state,
-                &exchange_record.granted.client,
-                &login_state_bindings_at(&login_state.bindings, code),
-            ),
-            verdict,
-        ),
-        Event::ReplayDetected(_) => verdict.clone(),
-        Event::TimePassed => verdict.clone(),
-    }
-}
-
-#[must_use]
-pub fn checked_exchange(
-    outcome: &Outcome,
-    login_state: &LoginState,
-    code: &AuthorizationCode,
-    verdict: &Verdict,
-) -> Verdict {
-    match outcome {
-        Outcome::NoEvent => verdict.clone(),
-        Outcome::Happened(event) => checked_event(event, login_state, code, verdict),
-    }
-}
-
-#[must_use]
-pub fn checked_verdict(
-    verdict: &Verdict,
-    login_state: &LoginState,
-    code: &AuthorizationCode,
-) -> Verdict {
-    checked_exchange(&verdict.outcome, login_state, code, verdict)
-}
-
-#[must_use]
-pub fn exchange_for_user(
-    state: &State,
-    login_state: &LoginState,
-    presentation: &Presentation,
-) -> Verdict {
-    checked_verdict(
-        &present_at(state, presentation, &state_codes_at(&state.codes, &presentation.code)),
-        login_state,
-        &presentation.code,
-    )
-}
-
-#[must_use]
-pub fn access_view(
-    access_state: &AccessState,
-    login_state: &LoginState,
-    session: &SessionId,
-) -> AccessState {
-    AccessState {
-        terms: access_state.terms.clone(),
-        sessions: put(
-            &access_state.sessions,
-            session,
-            &status_of(&login_state_sessions_at(&login_state.sessions, session)),
-        ),
-    }
-}
-
-#[must_use]
-pub fn bearer_backed(backing: &Backing, user: &UserId) -> Bearer {
-    match backing {
-        Backing::Backed => Bearer::BearerUser(user.clone()),
-        Backing::Unbacked => Bearer::BearerRefused,
-    }
-}
-
-#[must_use]
-pub fn bearer_session(number_match: &NumberMatch, bearer: &Bearer) -> Bearer {
-    match number_match {
-        NumberMatch::NumbersMatch => bearer.clone(),
-        NumberMatch::NumbersDiffer => Bearer::BearerRefused,
-    }
-}
-
-#[must_use]
-pub fn bearer_terms(
-    terms_slot: &TermsSlot,
-    code_binding: &CodeBinding,
-    backing: &Backing,
-) -> Bearer {
-    match terms_slot {
-        TermsSlot::NoTerms => Bearer::BearerRefused,
-        TermsSlot::TermsOf(token_terms) => bearer_session(
-            &match_number(&token_terms.session, &code_binding.session),
-            &bearer_backed(backing, &code_binding.user),
-        ),
-    }
-}
-
-#[must_use]
-pub fn bearer_binding(
-    binding_slot: &BindingSlot,
-    terms_slot: &TermsSlot,
-    backing: &Backing,
-) -> Bearer {
-    match binding_slot {
-        BindingSlot::NoBinding => Bearer::BearerRefused,
-        BindingSlot::BoundTo(code_binding) => bearer_terms(terms_slot, code_binding, backing),
-    }
-}
-
-#[must_use]
-pub fn bearer_token(
-    token_slot: &TokenSlot,
-    terms_slot: &TermsSlot,
-    login_state: &LoginState,
-) -> Bearer {
-    match token_slot {
-        TokenSlot::NoToken => Bearer::BearerRefused,
-        TokenSlot::TokenOf(issued_token) => bearer_binding(
-            &login_state_bindings_at(&login_state.bindings, &issued_token.code),
-            terms_slot,
-            &backing_of(
-                login_state,
-                &issued_token.client,
-                &login_state_bindings_at(&login_state.bindings, &issued_token.code),
-            ),
-        ),
-    }
-}
-
-#[must_use]
-pub fn bearer_checked(access_reply: &AccessReply, bearer: &Bearer) -> Bearer {
-    match access_reply {
-        AccessReply::AccessAccepted => bearer.clone(),
-        AccessReply::InvalidToken => Bearer::BearerRefused,
-    }
-}
-
-#[must_use]
-pub fn judge_recorded(
-    terms_slot: &TermsSlot,
-    state: &State,
-    access_state: &AccessState,
-    login_state: &LoginState,
-    token: &TokenId,
-) -> Bearer {
-    match terms_slot {
-        TermsSlot::NoTerms => Bearer::BearerRefused,
-        TermsSlot::TermsOf(token_terms) => {
-            let token_slot = state_tokens_at(&state.tokens, token);
-            let access_reply = match &token_slot {
-                TokenSlot::NoToken => AccessReply::InvalidToken,
-                TokenSlot::TokenOf(issued_token) => {
-                    let terms_slot2 = access_state_terms_at(&access_state.terms, token);
-                    match &terms_slot2 {
-                        TermsSlot::NoTerms => AccessReply::InvalidToken,
-                        TermsSlot::TermsOf(token_terms2) => decide_access(
-                            &issued_token.status,
-                            &timeliness_at(&state.clock, &token_terms2.expires_at),
-                            &access_state_sessions_at(
-                                &put(
-                                    &access_state.sessions,
-                                    &token_terms.session,
-                                    &status_of(
-                                        &login_state_sessions_at(&login_state.sessions, &token_terms.session),
-                                    ),
-                                ),
-                                &token_terms2.session,
-                            ),
-                        ),
-                    }
-                }
-            };
-            let token_slot2 = state_tokens_at(&state.tokens, token);
-            let bearer = match &token_slot2 {
-                TokenSlot::NoToken => Bearer::BearerRefused,
-                TokenSlot::TokenOf(issued_token2) => {
-                    let binding_slot = login_state_bindings_at(&login_state.bindings, &issued_token2.code);
-                    match &binding_slot {
-                        BindingSlot::NoBinding => Bearer::BearerRefused,
-                        BindingSlot::BoundTo(code_binding) => bearer_session(
-                            &match_number(&token_terms.session, &code_binding.session),
-                            &bearer_backed(
-                                &backing_of(
-                                    login_state,
-                                    &issued_token2.client,
-                                    &login_state_bindings_at(&login_state.bindings, &issued_token2.code),
-                                ),
-                                &code_binding.user,
-                            ),
-                        ),
-                    }
-                }
-            };
-            bearer_checked(&access_reply, &bearer)
-        }
-    }
-}
-
-#[must_use]
-pub fn judge_bearer(
-    state: &State,
-    access_state: &AccessState,
-    login_state: &LoginState,
-    token: &TokenId,
-) -> Bearer {
-    judge_recorded(
-        &access_state_terms_at(&access_state.terms, token),
-        state,
-        access_state,
-        login_state,
-        token,
-    )
 }
 
 #[must_use]

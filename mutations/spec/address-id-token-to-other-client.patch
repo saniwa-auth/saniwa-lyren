@@ -1,8 +1,8 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -96,7 +96,7 @@
-   | t q r ->
-     (
+@@ -104,7 +104,7 @@
+       // OpenID Connect Core section 2: sub identifies the End-User at the issuer.
+       subject := k.user,
        // OpenID Connect Core section 2: aud must contain the client_id of the Relying Party.
 -      audience := r.granted.client,
 +      audience := r.token,

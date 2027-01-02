@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -5590,7 +5590,7 @@
+     nonce: identityStateNoncesAt(identityState.nonces, exchangeRecord.code),
+     issuedAt: identityState.current.clock,
+     expiresAt: identityRequest.expiresAt,
+-    authenticatedAt: codeBinding.signedInAt,
++    authenticatedAt: identityState.current.clock,
+     session: codeBinding.session,
+   };
+ };

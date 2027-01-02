@@ -73,6 +73,14 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=identity_claims file=identity_claims lemma=issue_time_is_clock code=E38 ;;
     issue-long-id-token)
       module=identity_claims file=identity_claims lemma=issued_lifetime_is_allowed ;;
+    name-session-as-subject)
+      module=identity_users file=identity_users lemma=subject_is_bound_user code=E38 ;;
+    date-authentication-at-issue)
+      module=identity_users file=identity_users lemma=authentication_time_is_bound_one code=E38 ;;
+    name-user-as-session)
+      module=identity_users file=identity_users lemma=session_is_bound_one code=E38 ;;
+    issue-id-token-after-sign-out)
+      module=identity_claims file=identity_claims lemma=refused_exchange_issues_no_id_token code=E38 ;;
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;

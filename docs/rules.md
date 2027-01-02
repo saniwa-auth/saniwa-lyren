@@ -14,7 +14,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/redemption.lyr`](../spec/redemption.lyr): the decision function `decide` and the functions `check_client`, `check_redirect` and `check_verifier`
 - [`spec/apply.lyr`](../spec/apply.lyr): `apply`
 - [`spec/access.lyr`](../spec/access.lyr): the rules for [access tokens](#access-tokens), which have their own state
-- [`spec/identity.lyr`](../spec/identity.lyr): the rules for the claims of [ID Tokens](#id-tokens), which call `rule` and keep the nonce of each code
+- [`spec/identity.lyr`](../spec/identity.lyr): the rules for the claims of [ID Tokens](#id-tokens), which keep the nonce of each code and take the user, the time of authentication and the session from the sign-in
 - [`spec/session.lyr`](../spec/session.lyr): the rules for [sessions](#sessions)
 - [`spec/prompts.lyr`](../spec/prompts.lyr): the [decision for a request](#decision-for-a-request)
 - [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
@@ -263,26 +263,45 @@ RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one
 
 ## ID Tokens
 
-[`spec/identity.lyr`](../spec/identity.lyr) decides when the response to an exchange contains an ID Token. It also decides the values of `aud`, `nonce`, `iat` and `exp`. These rules call `rule`, so a host that uses them does not call `rule` separately for the issuance and the exchange of a code.
+[`spec/identity.lyr`](../spec/identity.lyr) decides when the response to an exchange contains an ID Token. It also decides the values of `sub`, `aud`, `nonce`, `iat`, `exp`, `auth_time` and `sid`. These rules call `rule` for the issuance and [`exchange_for_user`](#users-of-codes-and-tokens) for the exchange, so a host that uses them does not call these functions separately.
 
-The rules do not decide `iss`, `sub`, `auth_time` and `sid`. [Limitations](limitations.md#outside-the-model) describes this.
+The rules do not decide `iss`. [Limitations](limitations.md#outside-the-model) describes this.
 
 ### Results
 
 The function `respond` returns one of three results:
 
-- `response_issued`: the verdict of `rule` and the claims of the ID Token
-- `response_refused`: the verdict of `rule`, which did not accept the exchange. There is no ID Token
-- `response_withheld`: `rule` accepted the exchange, but the lifetime of the ID Token is not allowed. The state does not change, so the code stays unused. The host must correct the lifetime
+- `response_issued`: the verdict of `exchange_for_user` and the claims of the ID Token
+- `response_refused`: the verdict of `exchange_for_user`, which did not accept the exchange. There is no ID Token
+- `response_withheld`: `exchange_for_user` accepted the exchange, but the lifetime of the ID Token is not allowed. The state does not change, so the code stays unused. The host must correct the lifetime
 
 OpenID Connect Core section 3.1.3.3 requires an ID Token in a successful response. `respond` therefore never returns the verdict of an accepted exchange without the claims.
 
+`respond` takes the state of sign-in and refuses an exchange that `rule` alone would accept in the following cases. The verdict is `invalid_grant` with no event, so the code stays unused.
+
+- The code has no binding.
+- The binding names another client than the one that received the code.
+- The session of the binding does not exist or has ended.
+- The session of the binding belongs to another user.
+
+As for `exchange_for_user`, a session that has only reached a deadline does not cause a refusal.
+
 ### Claims
 
+- `subject`: the user in the binding of the code. Section 2 of OpenID Connect Core requires `sub`
 - `audience`: the client that received the code. OpenID Connect Core section 2 requires the `client_id` of the Relying Party in `aud`
 - `nonce`: the nonce recorded for the code, or `no_nonce` if the authorization request had none. Section 2 requires the same value as in the request
 - `issued_at`: the clock in the state
 - `expires_at`: the expiry time that the host supplies
+- `authenticated_at`: the time of the sign-in in the binding of the code, for the claim `auth_time`
+- `session`: the session in the binding of the code, for the claim `sid`
+
+`login_rule` creates the [binding](#users-of-codes-and-tokens) when it allows a code. The request to `respond` has no field for the user, the time or the session, so the caller cannot pass other values for them.
+
+The rules always return `authenticated_at` and `session`. This is a decision of this project:
+
+- Section 2 and section 3.1.2.1 require `auth_time` only if the authorization request uses `max_age` or requests the claim as an Essential Claim. Otherwise the claim is optional. The rules do not record whether the request needs the claim, and always including it meets the requirement.
+- OpenID Connect Front-Channel Logout 1.0 section 3 and Back-Channel Logout 1.0 section 2.1 define `sid` as an optional claim. A provider that announces support for `sid` in these specifications also includes it in its ID Tokens.
 
 `respond` checks the expiry time with `check_lifetime`, as for an [access token](#lifetime). The expiry time must be later than the current time and must not exceed the current time plus the longest lifetime. Section 2 requires `exp` but sets no limit on the lifetime. The limit is a decision of this project.
 
@@ -294,7 +313,7 @@ The host uses these functions:
 
 1. `issue_noted` judges the issuance of a code together with its nonce. It derives the presence of the nonce from the nonce itself and ignores the field `nonce` of `issuance`. The result contains the verdict and the nonce.
 2. `apply_noted` takes this result, applies the verdict and records the nonce in one step. It does not take the nonce separately, so the recorded nonce is the one that `issue_noted` judged.
-3. `respond` judges an exchange.
+3. `respond` judges an exchange with the state of sign-in.
 4. `apply_response` applies the result of `respond`. It does not take a nonce.
 
 ### Responsibilities of the host for ID Tokens
@@ -302,6 +321,10 @@ The host uses these functions:
 - The host must put the nonce string into the ID Token without any other processing. In the generated code, `NonceValue` holds the string itself. The rules in `spec/` represent it as a number, so the same string must have the same number and different strings must have different numbers.
 - The host must omit the claim `nonce` if the rules return `no_nonce`.
 - The host must supply the expiry time and the longest lifetime in the unit of its clock. `iat` and `exp` are numbers of seconds since 1970-01-01T00:00:00Z.
+- The host must pass the current state of sign-in to `respond`, and must read and change both states in one transaction.
+- The host must convert `subject` to a `sub` value that is unique at the issuer and is never assigned to another user. The value must not exceed 255 ASCII characters.
+- The host must convert `authenticated_at` to seconds since 1970-01-01T00:00:00Z for `auth_time`.
+- The host must give each session its own `sid` value. The value must not contain the Cookie secret or another value that gives access to the session. The demo uses a digest of the session identifier.
 - The host signs the ID Token and manages the keys.
 - The host must use these rules only for an OpenID Connect request.
 

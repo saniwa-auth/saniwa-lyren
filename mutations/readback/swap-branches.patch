@@ -5,9 +5,9 @@
      (elim
        (| (y : code_state) -> outcome)
 -      (happened (code_issued x1))
--      (| (b194 : grant) -> no_event)
+-      (| (b195 : grant) -> no_event)
 +      no_event
-+      (| (b194 : grant) -> (happened (code_issued x1)))
-       (| (b195 : spent) -> no_event)
++      (| (b195 : grant) -> (happened (code_issued x1)))
+       (| (b196 : spent) -> no_event)
        x2)
  

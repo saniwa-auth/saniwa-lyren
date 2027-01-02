@@ -12,8 +12,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
 - `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
-- The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`, `sub`, `auth_time` and `sid`. The host must set `sub` to the user who signed in, `auth_time` to the time of that authentication and `iss` to its own issuer identifier. No theorem covers these claims.
-- `respond` calls `rule` and not [`exchange_for_user`](rules.md#users-of-codes-and-tokens). It therefore does not refuse an exchange after the session of the code has ended. The host must check this before it uses the result of `respond`.
+- The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`. The host must set it to its own issuer identifier. No theorem covers this claim, or the conversion of the user, the time and the session to the values of `sub`, `auth_time` and `sid`.
+- The function `rule` alone does not check the sign-in of a code. It accepts the exchange of a code without a binding, a code whose binding names another client, and a code whose session has ended or belongs to another user. The host must respond to an exchange only with the result of [`respond`](rules.md#id-tokens) or [`exchange_for_user`](rules.md#users-of-codes-and-tokens), which refuse these exchanges.
+- The rules for ID Tokens do not record whether the authorization request used `max_age` or requested `auth_time`. They always return the time of the authentication.
 - The rules for ID Tokens do not cover the signature, the algorithm and the keys. The host must sign each ID Token.
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
@@ -87,7 +88,7 @@ The rules for sign-in and sign-out also assume that the host does the following:
 - stores the state, and reads and changes it in one transaction
 - passes as the expected user the user of a verified `id_token_hint`
 - calls `read_prompt` and rejects `prompt_conflict`
-- uses `exchange_for_user` for an exchange request
+- uses `respond` for an exchange request of OpenID Connect, and `exchange_for_user` for any other exchange request
 - calls `sign_out` only after the user has confirmed the sign-out, because `sign_out` does not check the confirmation
 - passes to `sign_out` only a session number that the user may end, because `sign_out` does not check the Cookie secret
 

@@ -1,0 +1,128 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(code_state, grant, spent, unused)
+let env.session.(session_finished, session_record, session_running, session_slot)
+let env.login.(binding_slot, bound_to, code_binding, login_state, no_binding)
+let env.identity.(
+  apply_response, identity_claims, identity_request, identity_state, issued_response, respond,
+  response_issued, response_withheld,
+)
+let env.identity_claims.(issued_for, issued_id_token)
+let env.reachable.(one_not_zero)
+
+let slot_rank : binding_slot -> nat :=
+  | x -> elim (| (y : binding_slot) -> nat) 0 (| (k : code_binding) -> 1) x
+
+let bound_in : code_binding -> binding_slot -> code_binding :=
+  | k x ->
+    elim (| (y : binding_slot) -> code_binding) k (| (held : code_binding) -> held) x
+
+let running_rank : session_slot -> nat :=
+  | x -> elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> 1) 0 x
+
+let running_in : session_record -> session_slot -> session_record :=
+  | r x ->
+    elim (| (y : session_slot) -> session_record) r (| (held : session_record) -> held) r x
+
+let granted_in : grant -> code_state -> grant :=
+  | g x ->
+    elim (| (y : code_state) -> grant) g (| (held : grant) -> held) (| (s : spent) -> g) x
+
+let binding_is_recorded :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (c : identity_claims)
+    (k : code_binding) (i : issued_for t b q c) ->
+    b.bindings q.presentation.code = bound_to k -> i.backing.binding = k :=
+  opaque
+    | t b q c k i bound -> cong (bound_in k) (trans (symm i.backing.bound) bound)
+
+let session_is_recorded :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (c : identity_claims)
+    (k : code_binding) (i : issued_for t b q c) (x : session_slot) ->
+    b.bindings q.presentation.code = bound_to k -> b.sessions k.session = x ->
+    x = session_running i.backing.owner :=
+  opaque
+    | t b q c k i x bound found ->
+      trans (symm found) (
+        trans (
+          cong (| (y : code_binding) -> b.sessions y.session) (
+            symm (binding_is_recorded t b q c k i bound)
+          )
+        ) i.backing.running
+      )
+
+let {pub} code_without_binding_gets_no_id_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    b.bindings q.presentation.code = no_binding -> respond t b q = response_issued x -> 1 <= 0 :=
+  opaque
+    | t b q x none p ->
+      one_not_zero (
+        cong slot_rank (trans (symm (issued_id_token t b q x p).backing.bound) none)
+      )
+
+let {pub} code_bound_to_other_client_gets_no_id_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (k : code_binding) (g : grant) -> b.bindings q.presentation.code = bound_to k ->
+    t.current.codes q.presentation.code = unused g -> (k.client = g.client -> 1 <= 0) ->
+    respond t b q = response_issued x -> 1 <= 0 :=
+  opaque
+    | t b q x k g bound open differs p ->
+      differs (
+        trans (
+          cong (| (y : code_binding) -> y.client) (
+            symm (binding_is_recorded t b q x.claims k (issued_id_token t b q x p) bound)
+          )
+        ) (
+          trans (issued_id_token t b q x p).backing.same_client (
+            cong (| (y : grant) -> y.client) (
+              cong (granted_in g) (trans (symm (issued_id_token t b q x p).code_open) open)
+            )
+          )
+        )
+      )
+
+let {pub} finished_session_gets_no_id_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (k : code_binding) -> b.bindings q.presentation.code = bound_to k ->
+    b.sessions k.session = session_finished -> respond t b q = response_issued x -> 1 <= 0 :=
+  opaque
+    | t b q x k bound over p ->
+      one_not_zero (
+        symm (
+          cong running_rank (
+            session_is_recorded t b q x.claims k (issued_id_token t b q x p) session_finished (
+              bound
+            ) over
+          )
+        )
+      )
+
+let {pub} session_of_other_user_gets_no_id_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (k : code_binding) (r : session_record) -> b.bindings q.presentation.code = bound_to k ->
+    b.sessions k.session = session_running r -> (r.user = k.user -> 1 <= 0) ->
+    respond t b q = response_issued x -> 1 <= 0 :=
+  opaque
+    | t b q x k r bound running differs p ->
+      differs (
+        trans (
+          cong (| (y : session_record) -> y.user) (
+            cong (running_in r) (
+              session_is_recorded t b q x.claims k (issued_id_token t b q x p) (
+                session_running r
+              ) bound running
+            )
+          )
+        ) (
+          trans (issued_id_token t b q x p).backing.same_user (
+            cong (| (y : code_binding) -> y.user) (
+              binding_is_recorded t b q x.claims k (issued_id_token t b q x p) bound
+            )
+          )
+        )
+      )
+
+let {pub} withheld_response_changes_nothing :
+  forall (t : identity_state) -> apply_response t response_withheld = t :=
+  opaque
+    | t -> refl

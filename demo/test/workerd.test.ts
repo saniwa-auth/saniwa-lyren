@@ -325,7 +325,7 @@ describe("workerd", () => {
     const html = await asked.text();
     const field = (name: string): string => new RegExp(`name="${name}" value="([\\w-]+)"`).exec(html)?.[1] ?? "";
     const cookie = `${(asked.headers.get("set-cookie") ?? "").split(";")[0]}; ${session}`;
-    const answer = { request: field("request"), binding: field("binding"), decision: "signout" };
+    const answer = { request: field("request"), binding: field("binding"), shown: field("shown"), decision: "signout" };
     const done = await client.post(send, "/logout/confirm", answer, { cookie });
     assert.equal(done.status, 303);
     assert.equal(done.headers.get("location"), `${issuer}/client/signed-out?state=out-1`);

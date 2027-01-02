@@ -2061,476 +2061,6 @@
     },
     {
       "kind": "type",
-      "name": "nonce_slot",
-      "constructors": [
-        {
-          "name": "no_nonce",
-          "argument": null
-        },
-        {
-          "name": "nonce_of",
-          "argument": {
-            "kind": "number",
-            "meaning": "nonce_value"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "identity_state",
-      "fields": [
-        {
-          "name": "current",
-          "type": {
-            "kind": "record",
-            "name": "state"
-          }
-        },
-        {
-          "name": "nonces",
-          "type": {
-            "kind": "table",
-            "record": "identity_state",
-            "field": "nonces"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "constant",
-      "name": "initial_identity",
-      "type": {
-        "kind": "record",
-        "name": "identity_state"
-      }
-    },
-    {
-      "kind": "record",
-      "name": "noted_issuance",
-      "fields": [
-        {
-          "name": "issuance",
-          "type": {
-            "kind": "record",
-            "name": "issuance"
-          }
-        },
-        {
-          "name": "nonce",
-          "type": {
-            "kind": "sum",
-            "name": "nonce_slot"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "noted_verdict",
-      "fields": [
-        {
-          "name": "verdict",
-          "type": {
-            "kind": "record",
-            "name": "verdict"
-          }
-        },
-        {
-          "name": "nonce",
-          "type": {
-            "kind": "sum",
-            "name": "nonce_slot"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "identity_request",
-      "fields": [
-        {
-          "name": "presentation",
-          "type": {
-            "kind": "record",
-            "name": "presentation"
-          }
-        },
-        {
-          "name": "expires_at",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        },
-        {
-          "name": "longest",
-          "type": {
-            "kind": "number",
-            "meaning": "duration"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "identity_claims",
-      "fields": [
-        {
-          "name": "audience",
-          "type": {
-            "kind": "number",
-            "meaning": "client_id"
-          }
-        },
-        {
-          "name": "nonce",
-          "type": {
-            "kind": "sum",
-            "name": "nonce_slot"
-          }
-        },
-        {
-          "name": "issued_at",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        },
-        {
-          "name": "expires_at",
-          "type": {
-            "kind": "number",
-            "meaning": "time"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "record",
-      "name": "issued_response",
-      "fields": [
-        {
-          "name": "verdict",
-          "type": {
-            "kind": "record",
-            "name": "verdict"
-          }
-        },
-        {
-          "name": "claims",
-          "type": {
-            "kind": "record",
-            "name": "identity_claims"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "token_response",
-      "constructors": [
-        {
-          "name": "response_withheld",
-          "argument": null
-        },
-        {
-          "name": "response_refused",
-          "argument": {
-            "kind": "record",
-            "name": "verdict"
-          }
-        },
-        {
-          "name": "response_issued",
-          "argument": {
-            "kind": "record",
-            "name": "issued_response"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "function",
-      "name": "presence_of_nonce",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "nonce_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "nonce_presence"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "issuance_noted",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "noted_issuance"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "issuance"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "issue_noted",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "state"
-        },
-        {
-          "kind": "record",
-          "name": "noted_issuance"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "noted_verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "apply_noted_event",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "sum",
-          "name": "nonce_slot"
-        },
-        {
-          "kind": "sum",
-          "name": "event"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "identity_state"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "apply_noted",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "noted_verdict"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "identity_state"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "claims_of",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        },
-        {
-          "kind": "record",
-          "name": "exchange_record"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "identity_claims"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "respond_within",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "lifetime_check"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "identity_claims"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "respond_event",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "event"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "respond_outcome",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "outcome"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "respond_reply",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "reply"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "respond_verdict",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "respond",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "record",
-          "name": "identity_request"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "token_response"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "function",
-      "name": "apply_response",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "identity_state"
-        },
-        {
-          "kind": "sum",
-          "name": "token_response"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "identity_state"
-      },
-      "fallible": true
-    },
-    {
-      "kind": "type",
       "name": "number_match",
       "constructors": [
         {
@@ -5557,6 +5087,970 @@
     },
     {
       "kind": "type",
+      "name": "backing",
+      "constructors": [
+        {
+          "name": "backed",
+          "argument": null
+        },
+        {
+          "name": "unbacked",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "bearer",
+      "constructors": [
+        {
+          "name": "bearer_refused",
+          "argument": null
+        },
+        {
+          "name": "bearer_user",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "backing_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backing_session",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backing_of",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        },
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backed_verdict",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "backing"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_event",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "event"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_exchange",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "outcome"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_verdict",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "exchange_for_user",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "access_view",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "access_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_backed",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "backing"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_session",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "bearer"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_terms",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "code_binding"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_binding",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_token",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "token_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_checked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "access_reply"
+        },
+        {
+          "kind": "sum",
+          "name": "bearer"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_recorded",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_bearer",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "nonce_slot",
+      "constructors": [
+        {
+          "name": "no_nonce",
+          "argument": null
+        },
+        {
+          "name": "nonce_of",
+          "argument": {
+            "kind": "number",
+            "meaning": "nonce_value"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "identity_state",
+      "fields": [
+        {
+          "name": "current",
+          "type": {
+            "kind": "record",
+            "name": "state"
+          }
+        },
+        {
+          "name": "nonces",
+          "type": {
+            "kind": "table",
+            "record": "identity_state",
+            "field": "nonces"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial_identity",
+      "type": {
+        "kind": "record",
+        "name": "identity_state"
+      }
+    },
+    {
+      "kind": "record",
+      "name": "noted_issuance",
+      "fields": [
+        {
+          "name": "issuance",
+          "type": {
+            "kind": "record",
+            "name": "issuance"
+          }
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "kind": "sum",
+            "name": "nonce_slot"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "noted_verdict",
+      "fields": [
+        {
+          "name": "verdict",
+          "type": {
+            "kind": "record",
+            "name": "verdict"
+          }
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "kind": "sum",
+            "name": "nonce_slot"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "identity_request",
+      "fields": [
+        {
+          "name": "presentation",
+          "type": {
+            "kind": "record",
+            "name": "presentation"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "longest",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "identity_claims",
+      "fields": [
+        {
+          "name": "subject",
+          "type": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        },
+        {
+          "name": "audience",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "kind": "sum",
+            "name": "nonce_slot"
+          }
+        },
+        {
+          "name": "issued_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "authenticated_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "issued_response",
+      "fields": [
+        {
+          "name": "verdict",
+          "type": {
+            "kind": "record",
+            "name": "verdict"
+          }
+        },
+        {
+          "name": "claims",
+          "type": {
+            "kind": "record",
+            "name": "identity_claims"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "token_response",
+      "constructors": [
+        {
+          "name": "response_withheld",
+          "argument": null
+        },
+        {
+          "name": "response_refused",
+          "argument": {
+            "kind": "record",
+            "name": "verdict"
+          }
+        },
+        {
+          "name": "response_issued",
+          "argument": {
+            "kind": "record",
+            "name": "issued_response"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "presence_of_nonce",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "nonce_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "nonce_presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "issuance_noted",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "noted_issuance"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "issuance"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "issue_noted",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "noted_issuance"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "noted_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply_noted_event",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "sum",
+          "name": "nonce_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "event"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "identity_state"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "apply_noted",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "noted_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "identity_state"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "claims_of",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        },
+        {
+          "kind": "record",
+          "name": "exchange_record"
+        },
+        {
+          "kind": "record",
+          "name": "code_binding"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "identity_claims"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "respond_within",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "lifetime_check"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_claims"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "respond_bound",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        },
+        {
+          "kind": "record",
+          "name": "exchange_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "respond_event",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "event"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "respond_outcome",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "outcome"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "respond_reply",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "reply"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "respond_verdict",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "respond",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "identity_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_response"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "apply_response",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "identity_state"
+        },
+        {
+          "kind": "sum",
+          "name": "token_response"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "identity_state"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "type",
       "name": "logout_progress",
       "constructors": [
         {
@@ -6570,424 +7064,6 @@
     },
     {
       "kind": "type",
-      "name": "backing",
-      "constructors": [
-        {
-          "name": "backed",
-          "argument": null
-        },
-        {
-          "name": "unbacked",
-          "argument": null
-        }
-      ]
-    },
-    {
-      "kind": "type",
-      "name": "bearer",
-      "constructors": [
-        {
-          "name": "bearer_refused",
-          "argument": null
-        },
-        {
-          "name": "bearer_user",
-          "argument": {
-            "kind": "number",
-            "meaning": "user_id"
-          }
-        }
-      ]
-    },
-    {
-      "kind": "function",
-      "name": "backing_matching",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "number_match"
-        },
-        {
-          "kind": "sum",
-          "name": "backing"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "backing"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "backing_session",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "session_slot"
-        },
-        {
-          "kind": "number",
-          "meaning": "user_id"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "backing"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "backing_of",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "client_id"
-        },
-        {
-          "kind": "sum",
-          "name": "binding_slot"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "backing"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "backed_verdict",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "backing"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "checked_event",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "event"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "authorization_code"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "checked_exchange",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "outcome"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "authorization_code"
-        },
-        {
-          "kind": "record",
-          "name": "verdict"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "checked_verdict",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "verdict"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "authorization_code"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "exchange_for_user",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "state"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "record",
-          "name": "presentation"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "verdict"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "access_view",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "access_state"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "session_id"
-        }
-      ],
-      "result": {
-        "kind": "record",
-        "name": "access_state"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_backed",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "backing"
-        },
-        {
-          "kind": "number",
-          "meaning": "user_id"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_session",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "number_match"
-        },
-        {
-          "kind": "sum",
-          "name": "bearer"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_terms",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "terms_slot"
-        },
-        {
-          "kind": "record",
-          "name": "code_binding"
-        },
-        {
-          "kind": "sum",
-          "name": "backing"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_binding",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "binding_slot"
-        },
-        {
-          "kind": "sum",
-          "name": "terms_slot"
-        },
-        {
-          "kind": "sum",
-          "name": "backing"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_token",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "token_slot"
-        },
-        {
-          "kind": "sum",
-          "name": "terms_slot"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "bearer_checked",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "access_reply"
-        },
-        {
-          "kind": "sum",
-          "name": "bearer"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "judge_recorded",
-      "parameters": [
-        {
-          "kind": "sum",
-          "name": "terms_slot"
-        },
-        {
-          "kind": "record",
-          "name": "state"
-        },
-        {
-          "kind": "record",
-          "name": "access_state"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "token_id"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "function",
-      "name": "judge_bearer",
-      "parameters": [
-        {
-          "kind": "record",
-          "name": "state"
-        },
-        {
-          "kind": "record",
-          "name": "access_state"
-        },
-        {
-          "kind": "record",
-          "name": "login_state"
-        },
-        {
-          "kind": "number",
-          "meaning": "token_id"
-        }
-      ],
-      "result": {
-        "kind": "sum",
-        "name": "bearer"
-      },
-      "fallible": false
-    },
-    {
-      "kind": "type",
       "name": "application_type",
       "constructors": [
         {
@@ -7834,16 +7910,6 @@
       "empty": "unknown_session"
     },
     {
-      "record": "identity_state",
-      "field": "nonces",
-      "key": "authorization_code",
-      "value": {
-        "kind": "sum",
-        "name": "nonce_slot"
-      },
-      "empty": "no_nonce"
-    },
-    {
       "record": "session_record",
       "field": "consents",
       "key": "client_id",
@@ -7882,6 +7948,16 @@
         "name": "binding_slot"
       },
       "empty": "no_binding"
+    },
+    {
+      "record": "identity_state",
+      "field": "nonces",
+      "key": "authorization_code",
+      "value": {
+        "kind": "sum",
+        "name": "nonce_slot"
+      },
+      "empty": "no_nonce"
     },
     {
       "record": "logout_state",
