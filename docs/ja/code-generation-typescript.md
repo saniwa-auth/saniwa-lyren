@@ -27,9 +27,11 @@
 - `respond` と `applyResponse`: 交換に対する ID トークンのクレームを決定する関数と、その結果の適用
 - `initialIdentity`: nonce がない初期状態
 - `identityStateNoncesAt`: nonce の表から1件を読み取る関数
-- `matchNumber`: 同じ種類の2つの識別子の一致を判定する関数
-- `authorizationCode` と `clientId` と `tokenId` と `nonceValue` と `sessionId` と `userId` と `loginId` と `browserId`: 識別子の作成関数
-- `time` と `duration`: 時刻の作成関数と期間の作成関数
+- `attemptRule` と `applyAttempt` と `initialAttempts`: サインインの試行回数の制限の規則の判定・その結果の適用・初期状態
+- `attemptStateSourcesAt` と `attemptStatePairsAt`: サインインの試行の表から1件を読み取る関数
+- `matchNumber`: 同じ種類の2つの識別子か2つの世代の一致を判定する関数
+- `authorizationCode`・`clientId`・`tokenId`・`nonceValue`・`sessionId`・`userId`・`loginId`・`browserId`・`attemptSource`・`attemptPair`: 識別子の作成関数
+- `time`・`duration`・`count`・`round`: 時刻・期間・回数・世代の作成関数
 - `stateCodesAt`: 認可コードの表から1件を読み取る関数
 - `stateTokensAt`: トークンの表から1件を読み取る関数
 - `accessStateTermsAt`: トークンの有効条件の表から1件を読み取る関数
@@ -41,17 +43,19 @@
 
 ## ブランド型と整数の時刻
 
-生成した TypeScript は、識別子・時刻・期間にブランド型を使用します。
+生成した TypeScript は、識別子・時刻・期間・回数・世代にブランド型を使用します。
 
-- `AuthorizationCode` と `ClientId` と `TokenId` と `NonceValue` と `SessionId` と `UserId` と `LoginId` と `LogoutId` と `BrowserId`: それぞれ別の文字列のブランド型
-- `Time` と `Duration`: それぞれ別の整数のブランド型
+- `AuthorizationCode`・`ClientId`・`TokenId`・`NonceValue`・`SessionId`・`UserId`・`LoginId`・`LogoutId`・`BrowserId`・`AttemptSource`・`AttemptPair`: それぞれ別の文字列のブランド型
+- `Time`・`Duration`・`Count`・`Round`: それぞれ別の整数のブランド型
 
 作成関数は値を検証して、`Parsed` 型の結果を返します。受け付けた値の結果は `{ kind: "ok", value }` で、拒否した値の結果は `{ kind: "rejected" }` です。作成関数は次の値を拒否します。
 
 - 空文字列の識別子
-- 0以上の安全な整数でない時刻と期間
+- 0以上の安全な整数でない時刻・期間・回数・世代
 
-`matchNumber` は識別子の種類ごとにオーバーロードを1つ持つため、異なる2種類、時刻、期間を渡す呼び出しは型エラーになります。`pnpm typecheck` は、識別子の取り違えと、時刻と期間の取り違えが型エラーになることも検査します。この検査は `codegen/identifiers.types.ts` にあります。
+期間の終わり・回数・世代が安全な整数の範囲を超える場合、`attemptRule` は `RangeError` を送出します。
+
+`matchNumber` は、識別子の種類ごとと `Round` にオーバーロードを1つずつ持ちます。そのため、異なる2種類・時刻・期間・回数を渡す呼び出しは型エラーになります。`pnpm typecheck` は、識別子の取り違えと、時刻と期間の取り違えが型エラーになることも検査します。この検査は `codegen/identifiers.types.ts` にあります。
 
 ## 出力の検査
 

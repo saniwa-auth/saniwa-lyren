@@ -21,7 +21,10 @@ This document lists what the model does not cover and what the checks do not gua
 - The rules do not record the values of `redirect_uri`, `code_challenge` and `code_challenge_method`. `rule` does not record the `nonce` either. The rules for ID Tokens record a number that represents the `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
 - `judge_access` alone does not compare the user of a token with the user of its session. The host must use `judge_bearer`.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
-- The sign-in rules do not limit the number of attempts with a wrong password.
+- `login_rule` does not limit the number of attempts with a wrong password. The separate [rules for the limit on sign-in attempts](rules.md#limit-on-sign-in-attempts) limit them. No rule connects `login_rule` with `attempt_rule`, so the host must call `attempt_rule` before it checks a password.
+- The limit on sign-in attempts uses windows of a fixed length. Around the boundary of two consecutive windows, the rules can admit nearly twice the limit within a time shorter than one window.
+- The limit on sign-in attempts has no count for a user alone. It therefore does not limit the total number of attempts for one user from many sources.
+- The rules count only sign-in attempts of a source and of a pair. Limits that products in the environment of the host count, such as a limit on the total number of requests, are outside the rules.
 - The rules do not verify the signature of `id_token_hint`, parse or compare URLs, or read client registrations. `choose_departure` takes the results from the host.
 - The rules do not compare `sid` or `sub` of `id_token_hint` with the current session or user. `choose_departure` checks only that the hint has `sub`.
 - `choose_departure` accepts an expired hint and does not check that the hint belongs to a recent session.
@@ -66,6 +69,9 @@ This document lists what the model does not cover and what the checks do not gua
 - the client in `client_id`, the client `registered` and the result of the URI comparison
 - the answer of the user on the sign-out confirmation page
 - the number of the session that the answered sign-out confirmation page showed, `shown`
+- the numbers of the source and of the pair of a sign-in attempt
+- the window and the limits of sign-in attempts
+- the end and the round of a returned attempt
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -94,13 +100,23 @@ The rules for sign-in and sign-out also assume that the host does the following:
 
 The host must run `issue_code` only when `login_rule` allows a code. The host must use the same code number and the client recorded in the binding of the code. No rule connects `login_rule` with `issue_code`. `exchange_for_user` and `judge_bearer` refuse the exchange and the tokens of a code without a binding.
 
+The rules for the limit on sign-in attempts assume that the host does the following:
+
+- identifies the source and the user of a request, checks the password and chooses the form of the response
+- deletes no record before its window ends. A deletion sets the count back to 0, so the properties of the limits no longer hold
+- reserves an attempt before it checks the password, and makes the decision and stores the records in one transaction
+- returns only an attempt whose password it did not check
+- returns each reservation once. The rules do not separate the reservations of one window, so two returns of one reservation lower the count by 2
+- passes the same limits at every operation and a window of at least 1, which the theorems about the number of admissions assume
+
 ## What the checks do not guarantee
 
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
-- The checks compare the functions generated from the rules, such as `rule`, `judge_access`, `grant_access`, `login_rule` and `logout_rule`, with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The checks compare the functions generated from the rules, such as `rule`, `judge_access`, `grant_access`, `login_rule`, `logout_rule` and `attempt_rule`, with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The demo does not use the rules for ID Tokens yet. Hand-written code builds its ID Tokens.
-- The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
+- The demo does not use the rules for the limit on sign-in attempts yet. Hand-written code limits its sign-in attempts.
+- The only evidence for the generated code that matches identifiers and rounds, compares times and counts, adds a duration to a time, subtracts 1 from a count and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
 - The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.
 - A mistake can be consistent between a field and the keys of a table, for example when both the field `session` and the table `sessions` are declared as `token_id`. Neither the proofs of the reading check nor the comparison of the run results detects such a mistake.
@@ -137,7 +153,7 @@ The following documents describe the limitations of their own subjects:
 
 - The generator restores a read of a table that the same expression has updated only when the expression has updated the table once. It rejects every other such read.
 - The generated `within_age` adds the age limit to the sign-in time before it looks at its first argument, so it can report a time overflow in a case where the rules do not compute the sum.
-- The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
+- The generator supports two additions to a time: the number 1 and a duration. It also supports the addition of the number 1 to a count or a round. It rejects every other addition.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes the names, order and types of the fields from the record definitions in the sources in `spec/`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

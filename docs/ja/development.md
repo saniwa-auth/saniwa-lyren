@@ -171,9 +171,9 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 `blood` の部分は、生成器の結果を次のものと比較します。
 
 - fixture に対する期待する出力の `codegen/lyren/fixture/expected/fixture.blood`
-- `codegen/lyren/fixture/expected/emit/blood.tsv` と `codegen/lyren/fixture/expected/emit/blood/` の22件。生成器は3件で Blood を出力し、19件で入力を拒否する必要があります。拒否する入力ではエラーメッセージの全文を比較します
+- `codegen/lyren/fixture/expected/emit/blood.tsv` と `codegen/lyren/fixture/expected/emit/blood/` の25件。生成器は4件で Blood を出力し、21件で入力を拒否する必要があります。拒否する入力ではエラーメッセージの全文を比較します
 
-この22件は、以前の TypeScript 版の Blood の生成器のテストについて入力と結果を記録したものです。`blood` の部分は `generated/blood/exchange.blood` を比較しません。このファイルを比較するのは `scripts/check-codegen.sh` だけです。
+最初の22件は、以前の TypeScript 版の Blood の生成器のテストについて入力と結果を記録したものです。`blood` の部分は `generated/blood/exchange.blood` を比較しません。このファイルを比較するのは `scripts/check-codegen.sh` だけです。
 
 このスクリプトは、検査する部分の名前を引数で受け取ります。引数を指定しない場合は、すべての部分を検査します。Docker ですべての部分の検査が170秒を超える場合は、複数回に分けて実行してください。
 

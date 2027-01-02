@@ -14,14 +14,16 @@
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId`、`NonceValue`、`SessionId`、`UserId`、`LoginId`、`LogoutId`、`BrowserId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
+- `AuthorizationCode`・`ClientId`・`TokenId`・`NonceValue`・`SessionId`・`UserId`・`LoginId`・`LogoutId`・`BrowserId`・`AttemptSource`・`AttemptPair` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
 - 識別子の `Debug` 出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。時刻と期間の和が `u64` の範囲を超える場合、`check_lifetime` と `grant_access` は `Err(TimeOverflow)` を返します。
 - `State` は時刻と2つの `BTreeMap` テーブルを保持します。`codes` に存在しないキーは `CodeState::Absent` を意味します。`tokens` に存在しないキーは `TokenSlot::NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
 - `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `BTreeMap` テーブルで保持します。存在しないキーは `TermsSlot::NoTerms` か `SessionStatus::UnknownSession` を意味します。
 - 規則の直和型は列挙型です。生成した `match` 式には `_` の分岐がありません。列挙型には `#[non_exhaustive]` を付けていません。そのため規則の値が増えると、呼び出し側の `_` の分岐がない `match` 式は新しい値に対応するまでコンパイルできません。
 - `LoginState` は、セッション、ログイン、コードの紐づけを3つの `BTreeMap` テーブルで保持します。`SessionRecord` はセッションの同意を `BTreeMap` で保持します。存在しないキーは `SessionSlot::NoSession`、`LoginSlot::NoLogin`、`BindingSlot::NoBinding`、`ConsentMark::NotConsented` のいずれかを意味します。
-- トレイト `Identifier` を実装するのは識別子の型だけです。
+- `Count` と `Round` は別の型で、それぞれ `u64` を保持します。各型は `new` 関数と `get` 関数を持ちます。
+- `AttemptState` は、送信元の記録と組の記録を2つの `BTreeMap` テーブルで保持します。存在しないキーは `TallySlot::NoTally` を意味します。`attempt_state_sources_at` 関数と `attempt_state_pairs_at` 関数は、この既定値を適用してテーブルを読み取ります。
+- トレイト `Identifier` を実装するのは識別子の型と `Round` だけです。
 - クレートは `unsafe` のコードを禁止しています。
 
 ### 関数
@@ -36,7 +38,7 @@
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。時刻が `u64::MAX` を超える場合に、`apply` は `Err(TimeOverflow)` を返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
-- `match_number` は同じ型の2つの識別子を受け取り、`NumberMatch` を返します。2種類の識別子か `Time` を渡す呼び出しはコンパイルできません。
+- `match_number` は同じ型の2つの識別子か2つの `Round` の値を受け取り、`NumberMatch` を返します。2種類の識別子・`Time`・`Count` を渡す呼び出しはコンパイルできません。
 - `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64::MAX` を超える場合に、`login_rule` は `Err(TimeOverflow)` を返します。
 - `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
 - `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64::MAX` を超える場合に、`logout_rule` は `Err(TimeOverflow)` を返します。
@@ -45,6 +47,8 @@
 - `issue_noted` は状態と `NotedIssuance` を受け取り、判定と nonce を持つ `NotedVerdict` を返します。`apply_noted` は ID トークンの状態と `NotedVerdict` を受け取り、新しい ID トークンの状態を返します。
 - `respond` は ID トークンの状態、ログインの状態、`IdentityRequest` を受け取り、`TokenResponse` を返します。`respond` は、時刻が `u64::MAX` を超える場合に `Err(TimeOverflow)` を返します。`apply_response` は ID トークンの状態と `TokenResponse` を受け取り、新しい ID トークンの状態を返します。
 - `initial_identity` は、初期状態の `State` と、nonce の空の `BTreeMap` を持つ ID トークンの状態を返します。存在しないキーは `NonceSlot::NoNonce` を意味します。
+- `attempt_rule` は状態・試行の状態・`AttemptLimits`・`AttemptCommand` を受け取り、`AttemptVerdict` を返します。期間の終わり・回数・世代が `u64::MAX` を超える場合に、`attempt_rule` は `Err(TimeOverflow)` を返します。
+- `apply_attempt` は試行の状態と `AttemptVerdict` を受け取り、新しい試行の状態を返します。`initial_attempts` は、テーブルが空の試行の状態を返します。
 
 ### 使用例
 

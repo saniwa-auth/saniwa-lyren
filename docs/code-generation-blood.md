@@ -14,9 +14,11 @@ The package in `generated/blood/` is named `saniwa_oauth`. The package has no de
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId`, `BrowserId`, `AttemptSource` and `AttemptPair` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
+- `Count` and `Round` are separate types, and each holds a `u64`. Each type has the functions `new` and `get`. `Round` implements the trait `Identifier`.
+- `AttemptState` holds the records of sources and of pairs in two `Map` tables. A missing key means `TallySlot.NoTally`. The functions `attempt_state_sources_at` and `attempt_state_pairs_at` read the tables with this default.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
 - `AccessState` holds the terms of access tokens and the status of sessions in two `Map` tables. A missing key in `terms` means `TermsSlot.NoTerms`. A missing key in `sessions` means `SessionStatus.UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
@@ -46,8 +48,10 @@ The functions generated from the rules return new values. The functions do not c
 - `issue_noted` takes a state and a `NotedIssuance` and returns a `NotedVerdict`, which holds the verdict and the nonce. `apply_noted` takes an identity state and a `NotedVerdict` and returns a new identity state.
 - `respond` takes an identity state, a sign-in state and an `IdentityRequest` and returns a `TokenResponse`. `respond` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
 - `initial_identity` returns an identity state with an initial `State` and an empty `Map` of nonces. A missing key means `NonceSlot.NoNonce`.
+- `attempt_rule` takes a state, an attempt state, the `AttemptLimits` and an `AttemptCommand` and returns an `AttemptVerdict`. `attempt_rule` fails with `TimeOverflow` when the end of a window, a count or a round would exceed the maximum value of `u64`.
+- `apply_attempt` takes an attempt state and an `AttemptVerdict` and returns a new attempt state. `initial_attempts` returns an attempt state with empty tables.
 
-The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule`, `logout_rule`, `respond`, `apply_noted`, `apply_response` and the functions of the sign-in and sign-out rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
+The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule`, `logout_rule`, `respond`, `apply_noted`, `apply_response`, `attempt_rule`, the functions of the sign-in and sign-out rules that add to a time and the functions of the rules for sign-in attempts that add to a time, a count or a round can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
 
 ### Example
 
