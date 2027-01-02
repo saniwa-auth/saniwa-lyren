@@ -11,7 +11,7 @@ import { Token } from "../worker/app/provider/domain/token.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
 import { sha256 } from "../worker/plugins/crypto.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
+import { createSchema, deleteExpired, maximumRows, type Sql } from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
 import { core, database, hashing } from "./harness.ts";
 
@@ -354,6 +354,31 @@ describe("the exchange of a code by the provider", () => {
     assert.equal((await exchange(code, verifier)).status, 200);
   });
 
+  test("a replay keeps the revocation when the second decision fails", async () => {
+    const second: Core[] = [
+      () => {
+        throw new CoreFailure();
+      },
+      () => ({ writes: [], result: { status: 500, headers: [], body: "" } }),
+    ];
+    for (const failing of second) {
+      const { code, verifier } = await client.obtainCode(send);
+      const response = await exchange(code, verifier);
+      assert.equal(response.status, 200);
+      const access = ((await response.json()) as Record<string, string>)["access_token"] ?? "";
+      assert.equal(await userOf(access), 200);
+      host = {
+        ...host,
+        core: (name, input) =>
+          name === "decide" && "ruled" in (input as object) ? failing(name, input) : core(name, input),
+      };
+      assert.equal((await exchange(code, verifier)).status, 500);
+      host = { ...host, core };
+      assert.deepEqual(await valueOf("token", access), { status: "revoked" });
+      assert.equal(await userOf(access), 401);
+    }
+  });
+
   test("a full token table leaves the code unused", async () => {
     const { code, verifier } = await client.obtainCode(send);
     const before = everyRow();
@@ -381,5 +406,43 @@ describe("the exchange of a code by the provider", () => {
       await refused(await exchange(code, verifier, { redirect_uri }), 400, "invalid_grant");
     }
     assert.equal((await exchange(code, verifier, { pad: "\u0001".repeat(5000) })).status, 200);
+  });
+
+  const accessFor = async (code: string, verifier: string): Promise<string> => {
+    const response = await exchange(code, verifier);
+    assert.equal(response.status, 200);
+    const body: { access_token: string } = await response.json();
+    return body.access_token;
+  };
+
+  test("a replay after the code has expired still revokes the token", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const access = await accessFor(code, verifier);
+    const unused = await client.obtainCode(send);
+    now += 61_000;
+    // Every write sweeps the expired rows.
+    await client.obtainCode(send);
+    assert.equal(await valueOf("code", unused.code), undefined);
+    assert.equal(await userOf(access), 200);
+    await refused(await exchange(code, verifier), 400, "invalid_grant");
+    assert.deepEqual(await valueOf("token", access), { status: "revoked" });
+    assert.equal(await userOf(access), 401);
+  });
+
+  test("a used code is swept together with its token when the token expires", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const access = await accessFor(code, verifier);
+    const expiry = second() + 600;
+    now = (expiry - 1) * 1000;
+    deleteExpired(sql, second());
+    assert.notEqual(await valueOf("code", code), undefined);
+    assert.notEqual(await valueOf("token", access), undefined);
+    now = expiry * 1000;
+    assert.equal(await userOf(access), 401);
+    deleteExpired(sql, second());
+    assert.equal(await valueOf("code", code), undefined);
+    assert.equal(await valueOf("token", access), undefined);
+    await refused(await exchange(code, verifier), 400, "invalid_grant");
+    assert.equal(await userOf(access), 401);
   });
 });

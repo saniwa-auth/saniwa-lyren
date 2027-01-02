@@ -1,4 +1,5 @@
-// expect: record "both" is not declared in the representation
+// expect: field "first" of record "both" is a natural number without a declared meaning
+let env.core.num.(nat)
 let env.core.universe.(type)
 
 let {pub} side : type 0 := (
@@ -7,7 +8,7 @@ let {pub} side : type 0 := (
 )
 
 let {pub} both : type 0 := (
-  first : side,
+  first : nat,
   second : side,
 )
 

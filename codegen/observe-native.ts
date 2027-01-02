@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { casesFor, PROBES, type Case } from "./cases.ts";
-import { identifier, type Datum } from "./data.ts";
+import { casesFor, type Case } from "./cases.ts";
+import { identifier, PROBES, type Datum } from "./data.ts";
 import {
   isNumberMeaning,
   readProgram,
@@ -14,6 +14,7 @@ import {
   type Table,
   type Type,
 } from "./declarations.ts";
+import { assertSpecExported } from "./inventory.ts";
 import {
   assertAllObserved,
   declarationOf,
@@ -29,6 +30,7 @@ import {
   type Proof,
   type Selector,
 } from "./proofs.ts";
+import { specModules } from "./spec-modules.ts";
 
 const CASES_PER_FUNCTION = 50;
 
@@ -283,6 +285,7 @@ const run = (args: readonly string[], target: Target): string => {
     throw new Error(usage);
   }
   const { program, selected } = observed(programPath);
+  assertSpecExported(specModules(spec), program);
   const proofs = proofsFrom(program, selected, readFileSync(output, "utf8"));
   const written = writeModules(spec, work, program, proofs);
   writeFileSync(join(work, "proofs.count"), `${proofs.length}\n`);

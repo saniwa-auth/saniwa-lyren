@@ -31,6 +31,8 @@ export const fieldOf = (datum: Datum, name: string): Datum => {
   return found;
 };
 
+export const PROBES: readonly number[] = [1, 2, 3, 4];
+
 const DIGITS = [5, 9, 1, 7, 3, 8, 0, 6, 2, 4];
 
 export const IDENTIFIERS: readonly string[] = DIGITS.map((digit) => `id-${digit}`);
