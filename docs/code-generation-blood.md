@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-blood.md)
 
 `generated/blood/` contains Blood generated from the Lyren rules. The generator in `codegen/lyren/` writes `generated/blood/exchange.blood`. The entry point of the Blood output is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. [Code generation](code-generation.md) explains the generator and the checks of the generated code.
 
-The package in `generated/blood/` is named `saniwa_oauth`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant` and `initial_access`.
+The package in `generated/blood/` is named `saniwa_oauth`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant`, `initial_access`, `judge_client`, `judge_uri` and `check_request`.
 
 `exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. `LICENSE` is a copy of the file in the repository root. Blood has no central registry, so users fetch the package from a Git tag. See [Libraries](libraries.md).
 

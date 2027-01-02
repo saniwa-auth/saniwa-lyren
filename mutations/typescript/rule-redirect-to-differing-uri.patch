@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1484,7 +1484,7 @@
+     case "only_port_differs":
+       return checkPort(applicationType, uriComparison.scheme, uriComparison.host);
+     case "uri_differs":
+-      return "redirect_refused";
++      return "may_redirect";
+     default:
+       return unexpected(uriComparison.difference, "UriDifference");
+   }

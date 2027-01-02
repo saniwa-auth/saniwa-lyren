@@ -388,6 +388,25 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
 
   const initial = constantNamed("initial");
 
+  const applications = every("application_type");
+  const parts = records("uri_parts", {});
+  const declaredUris = complete("declared_uri", [
+    tagged("relative_uri"),
+    ...parts.map((value) => tagged("absolute_uri", value)),
+  ]);
+  const comparisons = records("uri_comparison", {});
+  const requestedClients = complete("requested_client", [
+    tagged("no_client_id"),
+    tagged("repeated_client_id"),
+    tagged("unknown_client_id"),
+    ...applications.map((application) => tagged("known_client_id", application)),
+  ]);
+  const requestedRedirects = complete("requested_redirect", [
+    tagged("redirect_uri_absent"),
+    tagged("redirect_uri_repeated"),
+    ...comparisons.map((value) => tagged("redirect_uri_sent", value)),
+  ]);
+
   const calls = (name: string, inputs: readonly (readonly Datum[])[]) =>
     [name, inputs.map((values) => call(name, ...values))] as const;
 
@@ -449,6 +468,24 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
       updates({ record: "state", field: "codes" }, codesOf(pkce20, pkce21), UPDATE_KEYS, codeStates),
     ],
     ["state.tokens", updates({ record: "state", field: "tokens" }, tokens, UPDATE_KEYS, slots)],
+    calls("check_parts", pairs(applications, parts)),
+    calls("check_uri", pairs(applications, declaredUris)),
+    calls("judge_client", records("client_declaration", {}).map((value) => [value])),
+    calls(
+      "judge_uri",
+      pairs(pairs(every("severity"), applications), declaredUris).map(
+        ([[severity, application], uri]) => [severity, application, uri],
+      ),
+    ),
+    calls("check_comparison", pairs(applications, comparisons)),
+    calls("check_requested_redirect", pairs(applications, requestedRedirects)),
+    calls(
+      "check_request",
+      records("authorization_request", {
+        client: requestedClients,
+        redirect: requestedRedirects,
+      }).map((value) => [value]),
+    ),
   ]);
 };
 

@@ -1580,6 +1580,811 @@
         "name": "state"
       },
       "fallible": true
+    },
+    {
+      "kind": "type",
+      "name": "application_type",
+      "constructors": [
+        {
+          "name": "web_application",
+          "argument": null
+        },
+        {
+          "name": "native_application",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "uri_scheme",
+      "constructors": [
+        {
+          "name": "https_scheme",
+          "argument": null
+        },
+        {
+          "name": "http_scheme",
+          "argument": null
+        },
+        {
+          "name": "scheme_with_period",
+          "argument": null
+        },
+        {
+          "name": "scheme_without_period",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "uri_host",
+      "constructors": [
+        {
+          "name": "loopback_address",
+          "argument": null
+        },
+        {
+          "name": "localhost_name",
+          "argument": null
+        },
+        {
+          "name": "other_host",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "fragment_presence",
+      "constructors": [
+        {
+          "name": "with_fragment",
+          "argument": null
+        },
+        {
+          "name": "without_fragment",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "wildcard_presence",
+      "constructors": [
+        {
+          "name": "with_wildcard",
+          "argument": null
+        },
+        {
+          "name": "without_wildcard",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "uri_parts",
+      "fields": [
+        {
+          "name": "scheme",
+          "type": {
+            "kind": "sum",
+            "name": "uri_scheme"
+          }
+        },
+        {
+          "name": "host",
+          "type": {
+            "kind": "sum",
+            "name": "uri_host"
+          }
+        },
+        {
+          "name": "fragment",
+          "type": {
+            "kind": "sum",
+            "name": "fragment_presence"
+          }
+        },
+        {
+          "name": "wildcard",
+          "type": {
+            "kind": "sum",
+            "name": "wildcard_presence"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "declared_uri",
+      "constructors": [
+        {
+          "name": "relative_uri",
+          "argument": null
+        },
+        {
+          "name": "absolute_uri",
+          "argument": {
+            "kind": "record",
+            "name": "uri_parts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "uri_check",
+      "constructors": [
+        {
+          "name": "uri_accepted",
+          "argument": null
+        },
+        {
+          "name": "localhost_discouraged",
+          "argument": null
+        },
+        {
+          "name": "private_scheme_discouraged",
+          "argument": null
+        },
+        {
+          "name": "uri_not_absolute",
+          "argument": null
+        },
+        {
+          "name": "fragment_refused",
+          "argument": null
+        },
+        {
+          "name": "wildcard_refused",
+          "argument": null
+        },
+        {
+          "name": "http_refused",
+          "argument": null
+        },
+        {
+          "name": "scheme_refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "pkce_policy",
+      "constructors": [
+        {
+          "name": "pkce_required",
+          "argument": null
+        },
+        {
+          "name": "pkce_optional",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "pkce_check",
+      "constructors": [
+        {
+          "name": "pkce_accepted",
+          "argument": null
+        },
+        {
+          "name": "omission_discouraged",
+          "argument": null
+        },
+        {
+          "name": "omission_refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "authentication_method",
+      "constructors": [
+        {
+          "name": "client_secret",
+          "argument": null
+        },
+        {
+          "name": "client_key",
+          "argument": null
+        },
+        {
+          "name": "no_client_authentication",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "method_check",
+      "constructors": [
+        {
+          "name": "method_accepted",
+          "argument": null
+        },
+        {
+          "name": "native_credentials_discouraged",
+          "argument": null
+        },
+        {
+          "name": "secret_of_public_client",
+          "argument": null
+        },
+        {
+          "name": "key_of_public_client",
+          "argument": null
+        },
+        {
+          "name": "method_missing",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redirect_count",
+      "constructors": [
+        {
+          "name": "no_redirect_uris",
+          "argument": null
+        },
+        {
+          "name": "some_redirect_uris",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "severity",
+      "constructors": [
+        {
+          "name": "nothing_found",
+          "argument": null
+        },
+        {
+          "name": "warned",
+          "argument": null
+        },
+        {
+          "name": "refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "client_declaration",
+      "fields": [
+        {
+          "name": "kind",
+          "type": {
+            "kind": "sum",
+            "name": "client_kind"
+          }
+        },
+        {
+          "name": "application",
+          "type": {
+            "kind": "sum",
+            "name": "application_type"
+          }
+        },
+        {
+          "name": "version",
+          "type": {
+            "kind": "sum",
+            "name": "oauth_version"
+          }
+        },
+        {
+          "name": "pkce",
+          "type": {
+            "kind": "sum",
+            "name": "pkce_policy"
+          }
+        },
+        {
+          "name": "method",
+          "type": {
+            "kind": "sum",
+            "name": "authentication_method"
+          }
+        },
+        {
+          "name": "redirects",
+          "type": {
+            "kind": "sum",
+            "name": "redirect_count"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "check_http",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_host"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_host",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "uri_host"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_scheme",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_scheme"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_host"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_parts",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "record",
+          "name": "uri_parts"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_uri",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "declared_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_pkce",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "pkce_policy"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "pkce_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_credentials_holder",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "method_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_method",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "authentication_method"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "method_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "uri_severity",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "uri_check"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "pkce_severity",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "pkce_check"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "method_severity",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "method_check"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "count_severity",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "redirect_count"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "worse",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "severity"
+        },
+        {
+          "kind": "sum",
+          "name": "severity"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_client",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "client_declaration"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_uri",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "severity"
+        },
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "declared_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "uri_difference",
+      "constructors": [
+        {
+          "name": "same_uri",
+          "argument": null
+        },
+        {
+          "name": "only_port_differs",
+          "argument": null
+        },
+        {
+          "name": "uri_differs",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "uri_comparison",
+      "fields": [
+        {
+          "name": "difference",
+          "type": {
+            "kind": "sum",
+            "name": "uri_difference"
+          }
+        },
+        {
+          "name": "scheme",
+          "type": {
+            "kind": "sum",
+            "name": "uri_scheme"
+          }
+        },
+        {
+          "name": "host",
+          "type": {
+            "kind": "sum",
+            "name": "uri_host"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "requested_client",
+      "constructors": [
+        {
+          "name": "no_client_id",
+          "argument": null
+        },
+        {
+          "name": "repeated_client_id",
+          "argument": null
+        },
+        {
+          "name": "unknown_client_id",
+          "argument": null
+        },
+        {
+          "name": "known_client_id",
+          "argument": {
+            "kind": "sum",
+            "name": "application_type"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "requested_redirect",
+      "constructors": [
+        {
+          "name": "redirect_uri_absent",
+          "argument": null
+        },
+        {
+          "name": "redirect_uri_repeated",
+          "argument": null
+        },
+        {
+          "name": "redirect_uri_sent",
+          "argument": {
+            "kind": "record",
+            "name": "uri_comparison"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "authorization_request",
+      "fields": [
+        {
+          "name": "client",
+          "type": {
+            "kind": "sum",
+            "name": "requested_client"
+          }
+        },
+        {
+          "name": "redirect",
+          "type": {
+            "kind": "sum",
+            "name": "requested_redirect"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "request_check",
+      "constructors": [
+        {
+          "name": "may_redirect",
+          "argument": null
+        },
+        {
+          "name": "client_refused",
+          "argument": null
+        },
+        {
+          "name": "redirect_refused",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "check_port",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_scheme"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_host"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "request_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_comparison",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "record",
+          "name": "uri_comparison"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "request_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_requested_redirect",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "requested_redirect"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "request_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_request",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "authorization_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "request_check"
+      },
+      "fallible": false
     }
   ],
   "tables": [

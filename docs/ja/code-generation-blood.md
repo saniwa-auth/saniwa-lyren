@@ -6,7 +6,7 @@
 
 `generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`codegen/lyren/` の生成器が `generated/blood/exchange.blood` を出力します。Blood の出力の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
 
-`generated/blood/` のパッケージの名前は `saniwa_oauth` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access` の各関数を提供します。
+`generated/blood/` のパッケージの名前は `saniwa_oauth` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。
 
 生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。`LICENSE` はリポジトリのルートにあるファイルの複製です。Blood には中央レジストリがないため、利用者は Git のタグからパッケージを取得します。詳しくは [ライブラリ](libraries.md) で説明します。
 

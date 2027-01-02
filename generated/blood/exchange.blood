@@ -391,6 +391,159 @@ pub enum AccessReply {
     InvalidToken,
 }
 
+@derive(Copy, Eq, Show)
+pub enum ApplicationType {
+    WebApplication,
+    NativeApplication,
+}
+
+@derive(Copy, Eq, Show)
+pub enum UriScheme {
+    HttpsScheme,
+    HttpScheme,
+    SchemeWithPeriod,
+    SchemeWithoutPeriod,
+}
+
+@derive(Copy, Eq, Show)
+pub enum UriHost {
+    LoopbackAddress,
+    LocalhostName,
+    OtherHost,
+}
+
+@derive(Copy, Eq, Show)
+pub enum FragmentPresence {
+    WithFragment,
+    WithoutFragment,
+}
+
+@derive(Copy, Eq, Show)
+pub enum WildcardPresence {
+    WithWildcard,
+    WithoutWildcard,
+}
+
+@derive(Eq, Show)
+pub struct UriParts {
+    pub scheme: UriScheme,
+    pub host: UriHost,
+    pub fragment: FragmentPresence,
+    pub wildcard: WildcardPresence,
+}
+
+@derive(Eq, Show)
+pub enum DeclaredUri {
+    RelativeUri,
+    AbsoluteUri(UriParts),
+}
+
+@derive(Copy, Eq, Show)
+pub enum UriCheck {
+    UriAccepted,
+    LocalhostDiscouraged,
+    PrivateSchemeDiscouraged,
+    UriNotAbsolute,
+    FragmentRefused,
+    WildcardRefused,
+    HttpRefused,
+    SchemeRefused,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PkcePolicy {
+    PkceRequired,
+    PkceOptional,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PkceCheck {
+    PkceAccepted,
+    OmissionDiscouraged,
+    OmissionRefused,
+}
+
+@derive(Copy, Eq, Show)
+pub enum AuthenticationMethod {
+    ClientSecret,
+    ClientKey,
+    NoClientAuthentication,
+}
+
+@derive(Copy, Eq, Show)
+pub enum MethodCheck {
+    MethodAccepted,
+    NativeCredentialsDiscouraged,
+    SecretOfPublicClient,
+    KeyOfPublicClient,
+    MethodMissing,
+}
+
+@derive(Copy, Eq, Show)
+pub enum RedirectCount {
+    NoRedirectUris,
+    SomeRedirectUris,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Severity {
+    NothingFound,
+    Warned,
+    Refused,
+}
+
+@derive(Eq, Show)
+pub struct ClientDeclaration {
+    pub kind: ClientKind,
+    pub application: ApplicationType,
+    pub version: OauthVersion,
+    pub pkce: PkcePolicy,
+    pub method: AuthenticationMethod,
+    pub redirects: RedirectCount,
+}
+
+@derive(Copy, Eq, Show)
+pub enum UriDifference {
+    SameUri,
+    OnlyPortDiffers,
+    UriDiffers,
+}
+
+@derive(Eq, Show)
+pub struct UriComparison {
+    pub difference: UriDifference,
+    pub scheme: UriScheme,
+    pub host: UriHost,
+}
+
+@derive(Eq, Show)
+pub enum RequestedClient {
+    NoClientId,
+    RepeatedClientId,
+    UnknownClientId,
+    KnownClientId(ApplicationType),
+}
+
+@derive(Eq, Show)
+pub enum RequestedRedirect {
+    RedirectUriAbsent,
+    RedirectUriRepeated,
+    RedirectUriSent(UriComparison),
+}
+
+@derive(Eq, Show)
+pub struct AuthorizationRequest {
+    pub client: RequestedClient,
+    pub redirect: RequestedRedirect,
+}
+
+@derive(Copy, Eq, Show)
+pub enum RequestCheck {
+    MayRedirect,
+    ClientRefused,
+    RedirectRefused,
+}
+
 priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
     let value = previous.value.checked_add(1) catch {
         std.Overflow { .. } => fail TimeOverflow {},
@@ -991,6 +1144,232 @@ pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
             clock: next_time(state.clock)?,
             codes: state.codes.clone(),
             tokens: state.tokens.clone(),
+        },
+    }
+}
+
+pub fn check_http(application_type: ApplicationType, uri_host: UriHost) -> UriCheck {
+    match application_type {
+        .WebApplication => UriCheck.HttpRefused,
+        .NativeApplication => match uri_host {
+            .LoopbackAddress => UriCheck.UriAccepted,
+            .LocalhostName => UriCheck.LocalhostDiscouraged,
+            .OtherHost => UriCheck.HttpRefused,
+        },
+    }
+}
+
+pub fn check_host(uri_host: UriHost) -> UriCheck {
+    match uri_host {
+        .LoopbackAddress => UriCheck.UriAccepted,
+        .LocalhostName => UriCheck.LocalhostDiscouraged,
+        .OtherHost => UriCheck.UriAccepted,
+    }
+}
+
+pub fn check_scheme(
+    application_type: ApplicationType,
+    uri_scheme: UriScheme,
+    uri_host: UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        .HttpsScheme => check_host(uri_host),
+        .HttpScheme => check_http(application_type, uri_host),
+        .SchemeWithPeriod => match application_type {
+            .WebApplication => UriCheck.PrivateSchemeDiscouraged,
+            .NativeApplication => UriCheck.UriAccepted,
+        },
+        .SchemeWithoutPeriod => UriCheck.SchemeRefused,
+    }
+}
+
+pub fn check_parts(application_type: ApplicationType, uri_parts: UriParts) -> UriCheck {
+    match uri_parts.fragment {
+        .WithFragment => UriCheck.FragmentRefused,
+        .WithoutFragment => match uri_parts.wildcard {
+            .WithWildcard => UriCheck.WildcardRefused,
+            .WithoutWildcard => check_scheme(application_type, uri_parts.scheme, uri_parts.host),
+        },
+    }
+}
+
+pub fn check_uri(application_type: ApplicationType, declared_uri: DeclaredUri) -> UriCheck {
+    match declared_uri {
+        .RelativeUri => UriCheck.UriNotAbsolute,
+        .AbsoluteUri(uri_parts) => check_parts(application_type, uri_parts),
+    }
+}
+
+pub fn check_pkce(
+    oauth_version: OauthVersion,
+    client_kind: ClientKind,
+    pkce_policy: PkcePolicy,
+) -> PkceCheck {
+    match pkce_policy {
+        .PkceRequired => PkceCheck.PkceAccepted,
+        .PkceOptional => match oauth_version {
+            .Oauth20 => match client_kind {
+                .Confidential => PkceCheck.OmissionDiscouraged,
+                .Public => PkceCheck.OmissionRefused,
+            },
+            .Oauth21 => PkceCheck.OmissionRefused,
+        },
+    }
+}
+
+pub fn check_credentials_holder(application_type: ApplicationType) -> MethodCheck {
+    match application_type {
+        .WebApplication => MethodCheck.MethodAccepted,
+        .NativeApplication => MethodCheck.NativeCredentialsDiscouraged,
+    }
+}
+
+pub fn check_method(
+    client_kind: ClientKind,
+    application_type: ApplicationType,
+    authentication_method: AuthenticationMethod,
+) -> MethodCheck {
+    match authentication_method {
+        .ClientSecret => match client_kind {
+            .Confidential => check_credentials_holder(application_type),
+            .Public => MethodCheck.SecretOfPublicClient,
+        },
+        .ClientKey => match client_kind {
+            .Confidential => check_credentials_holder(application_type),
+            .Public => MethodCheck.KeyOfPublicClient,
+        },
+        .NoClientAuthentication => match client_kind {
+            .Confidential => MethodCheck.MethodMissing,
+            .Public => MethodCheck.MethodAccepted,
+        },
+    }
+}
+
+pub fn uri_severity(uri_check: UriCheck) -> Severity {
+    match uri_check {
+        .UriAccepted => Severity.NothingFound,
+        .LocalhostDiscouraged => Severity.Warned,
+        .PrivateSchemeDiscouraged => Severity.Warned,
+        .UriNotAbsolute => Severity.Refused,
+        .FragmentRefused => Severity.Refused,
+        .WildcardRefused => Severity.Refused,
+        .HttpRefused => Severity.Refused,
+        .SchemeRefused => Severity.Refused,
+    }
+}
+
+pub fn pkce_severity(pkce_check: PkceCheck) -> Severity {
+    match pkce_check {
+        .PkceAccepted => Severity.NothingFound,
+        .OmissionDiscouraged => Severity.Warned,
+        .OmissionRefused => Severity.Refused,
+    }
+}
+
+pub fn method_severity(method_check: MethodCheck) -> Severity {
+    match method_check {
+        .MethodAccepted => Severity.NothingFound,
+        .NativeCredentialsDiscouraged => Severity.Warned,
+        .SecretOfPublicClient => Severity.Refused,
+        .KeyOfPublicClient => Severity.Refused,
+        .MethodMissing => Severity.Refused,
+    }
+}
+
+pub fn count_severity(redirect_count: RedirectCount) -> Severity {
+    match redirect_count {
+        .NoRedirectUris => Severity.Refused,
+        .SomeRedirectUris => Severity.NothingFound,
+    }
+}
+
+pub fn worse(severity1: Severity, severity2: Severity) -> Severity {
+    match severity1 {
+        .NothingFound => severity2,
+        .Warned => match severity2 {
+            .NothingFound => Severity.Warned,
+            .Warned => Severity.Warned,
+            .Refused => Severity.Refused,
+        },
+        .Refused => Severity.Refused,
+    }
+}
+
+pub fn judge_client(client_declaration: ClientDeclaration) -> Severity {
+    worse(
+        pkce_severity(
+            check_pkce(client_declaration.version, client_declaration.kind, client_declaration.pkce),
+        ),
+        worse(
+            method_severity(check_method(
+                client_declaration.kind,
+                client_declaration.application,
+                client_declaration.method,
+            )),
+            count_severity(client_declaration.redirects),
+        ),
+    )
+}
+
+pub fn judge_uri(
+    severity: Severity,
+    application_type: ApplicationType,
+    declared_uri: DeclaredUri,
+) -> Severity {
+    worse(severity, uri_severity(check_uri(application_type, declared_uri)))
+}
+
+pub fn check_port(
+    application_type: ApplicationType,
+    uri_scheme: UriScheme,
+    uri_host: UriHost,
+) -> RequestCheck {
+    match application_type {
+        .WebApplication => RequestCheck.RedirectRefused,
+        .NativeApplication => match uri_scheme {
+            .HttpsScheme => RequestCheck.RedirectRefused,
+            .HttpScheme => match uri_host {
+                .LoopbackAddress => RequestCheck.MayRedirect,
+                .LocalhostName => RequestCheck.MayRedirect,
+                .OtherHost => RequestCheck.RedirectRefused,
+            },
+            .SchemeWithPeriod => RequestCheck.RedirectRefused,
+            .SchemeWithoutPeriod => RequestCheck.RedirectRefused,
+        },
+    }
+}
+
+pub fn check_comparison(
+    application_type: ApplicationType,
+    uri_comparison: UriComparison,
+) -> RequestCheck {
+    match uri_comparison.difference {
+        .SameUri => RequestCheck.MayRedirect,
+        .OnlyPortDiffers => {
+            check_port(application_type, uri_comparison.scheme, uri_comparison.host)
+        },
+        .UriDiffers => RequestCheck.RedirectRefused,
+    }
+}
+
+pub fn check_requested_redirect(
+    application_type: ApplicationType,
+    requested_redirect: RequestedRedirect,
+) -> RequestCheck {
+    match requested_redirect {
+        .RedirectUriAbsent => RequestCheck.RedirectRefused,
+        .RedirectUriRepeated => RequestCheck.RedirectRefused,
+        .RedirectUriSent(uri_comparison) => check_comparison(application_type, uri_comparison),
+    }
+}
+
+pub fn check_request(authorization_request: AuthorizationRequest) -> RequestCheck {
+    match authorization_request.client {
+        .NoClientId => RequestCheck.ClientRefused,
+        .RepeatedClientId => RequestCheck.ClientRefused,
+        .UnknownClientId => RequestCheck.ClientRefused,
+        .KnownClientId(application_type) => {
+            check_requested_redirect(application_type, authorization_request.redirect)
         },
     }
 }

@@ -19,6 +19,8 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `judgeAccess`: the function that decides whether to accept an access token
 - `grantAccess` and `applyGrant`: the functions that limit the lifetime of an access token and record its terms
 - `initialAccess`: the initial state of the terms and the sessions
+- `judgeClient` and `judgeUri`: the functions that judge a client registration. The rules name these functions `judge_client` and `judge_uri`
+- `checkRequest`: the function that decides whether the host may redirect to the requested `redirect_uri`. The rules name this function `check_request`
 - `authorizationCode`, `clientId`, `tokenId` and `sessionId`: the functions that create identifiers
 - `time` and `duration`: the functions that create a time and a duration
 - `stateCodesAt`: the function that reads one entry from the table of authorization codes
