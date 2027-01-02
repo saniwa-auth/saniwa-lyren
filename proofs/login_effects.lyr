@@ -1,0 +1,180 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(symm)
+let env.redemption.(timeliness)
+let env.session.(
+  consent_mark, number_match, numbers_match, presence, presence_at, presence_of, presence_within,
+  session_change, session_proof, session_record, session_running, session_slot, session_standing,
+  stored_session,
+)
+let env.prompts.(
+  age_limit, choose_step, expected_user, prompt, recency, match_expected, reuse, reuse_matching,
+  reuse_of, reuse_recent, not_reusable, nothing_consented, reusable, silent_consented, step,
+)
+let env.login.(
+  binding_change, binding_slot, code_binding, guarded_login, login_change, login_record, login_reply,
+  login_slot, login_of, login_state, login_verdict, no_login, number_in_use, stale_login,
+  stored_binding, stored_login, unchanged_with, when_code_free, when_login_free,
+)
+let env.reachable.(zero)
+
+let {pub} slot_fits : nat -> session_slot -> type 0 :=
+  | u x ->
+    elim (| (y : session_slot) -> type 0) (zero = zero) (| (r : session_record) -> r.user = u) (1 <= 0) x
+
+let {pub} store_fits : login_state -> session_change -> type 0 :=
+  | b e ->
+    elim (| (y : session_change) -> type 0) (zero = zero) (
+      | (s : stored_session) -> slot_fits s.record.user (b.sessions s.session)
+    ) e
+
+let {pub} same_login : login_record -> login_record -> type 0 :=
+  | r h -> (browser : h.browser = r.browser, client : h.client = r.client)
+
+let {pub} login_fits : login_record -> login_slot -> type 0 :=
+  | r x -> elim (| (y : login_slot) -> type 0) (zero = zero) (| (h : login_record) -> same_login r h) x
+
+let {pub} record_fits : login_state -> login_change -> type 0 :=
+  | b e ->
+    elim (| (y : login_change) -> type 0) (zero = zero) (
+      | (s : stored_login) -> login_fits s.record (b.logins s.login)
+    ) e
+
+let {pub} names_session : stored_session -> code_binding -> type 0 :=
+  | s k -> (session : s.session = k.session, user : s.record.user = k.user)
+
+let {pub} binding_fits : session_change -> binding_change -> type 0 :=
+  | e c ->
+    elim (| (y : binding_change) -> type 0) (zero = zero) (
+      | (k : stored_binding) ->
+        elim (| (y : session_change) -> type 0) (1 <= 0) (| (s : stored_session) -> names_session s k.record) e
+    ) c
+
+let {pub} verdict_fits : login_state -> login_verdict -> type 0 :=
+  | b v -> (
+    stores : store_fits b v.effect.session,
+    records : record_fits b v.effect.login,
+    binds : binding_fits v.effect.session v.effect.binding
+  )
+
+let {pub} reply_fits : forall (b : login_state) (r : login_reply) -> verdict_fits b (unchanged_with r) :=
+  opaque
+    | b r -> (stores := refl, records := refl, binds := refl)
+
+let {pub} guarded_fits :
+  forall (b : login_state) (m : number_match) (t : timeliness) (v : login_verdict) ->
+    verdict_fits b v -> verdict_fits b (guarded_login m t v) :=
+  opaque
+    | b m t v fits ->
+      elim (| (y : number_match) -> verdict_fits b (guarded_login y t v)) (
+        elim (| (z : timeliness) -> verdict_fits b (guarded_login numbers_match z v)) fits (
+          reply_fits b stale_login
+        ) t
+      ) (reply_fits b stale_login) m
+
+let {pub} login_free_fits :
+  forall (b : login_state) (x : login_slot) (v : login_verdict) ->
+    (x = no_login -> verdict_fits b v) -> verdict_fits b (when_login_free x v) :=
+  opaque
+    | b x v ->
+      elim (| (y : login_slot) -> (y = no_login -> verdict_fits b v) -> verdict_fits b (when_login_free y v)) (
+        | (f : no_login = no_login -> verdict_fits b v) -> f refl
+      ) (
+        | (h : login_record) (f : login_of h = no_login -> verdict_fits b v) -> reply_fits b number_in_use
+      ) x
+
+let {pub} code_free_fits :
+  forall (b : login_state) (x : binding_slot) (v : login_verdict) ->
+    verdict_fits b v -> verdict_fits b (when_code_free x v) :=
+  opaque
+    | b x v fits ->
+      elim (| (y : binding_slot) -> verdict_fits b (when_code_free y v)) fits (
+        | (k : code_binding) -> reply_fits b number_in_use
+      ) x
+
+let {pub} running_fits :
+  forall (b : login_state) (s : nat) (r : session_record) ->
+    b.sessions s = session_running r -> slot_fits r.user (b.sessions s) :=
+  opaque
+    | b s r running ->
+      elim (| (x : session_slot) (q : session_running r = x) -> slot_fits r.user x) refl (symm running)
+
+let {pub} new_record_fits :
+  forall (b : login_state) (l : nat) (r : login_record) -> b.logins l = no_login -> login_fits r (b.logins l) :=
+  opaque
+    | b l r free -> elim (| (x : login_slot) (q : no_login = x) -> login_fits r x) refl (symm free)
+
+let {pub} held_record_fits :
+  forall (b : login_state) (l : nat) (r h : login_record) ->
+    b.logins l = login_of h -> same_login r h -> login_fits r (b.logins l) :=
+  opaque
+    | b l r h found same -> elim (| (x : login_slot) (q : login_of h = x) -> login_fits r x) same (symm found)
+
+let {pub} presence_has : (session_record -> type 0) -> presence -> type 0 :=
+  | p v -> elim (| (y : presence) -> type 0) (zero = zero) p v
+
+let {pub} present_session :
+  forall (now : nat) (proof : session_proof) (x : session_slot) ->
+    presence_has (| (r : session_record) -> x = session_running r) (presence_at now proof x) :=
+  opaque
+    | now proof x ->
+      elim (
+        | (y : session_proof) ->
+          presence_has (| (r : session_record) -> x = session_running r) (presence_at now y x)
+      ) (
+        elim (
+          | (z : session_slot) ->
+            presence_has (| (r : session_record) -> z = session_running r) (presence_of now z)
+        ) refl (
+          | (h : session_record) ->
+            elim (
+              | (t : timeliness) ->
+                presence_has (| (r : session_record) -> session_running h = session_running r) (presence_within t h)
+            ) refl refl (session_standing now h)
+        ) refl x
+      ) refl proof
+
+let reuse_has : (session_record -> type 0) -> reuse -> type 0 :=
+  | p u -> elim (| (y : reuse) -> type 0) (zero = zero) p u
+
+let {pub} step_has : (session_record -> type 0) -> step -> type 0 :=
+  | p d -> elim (| (y : step) -> type 0) (zero = zero) p p (zero = zero) (zero = zero) d
+
+let reused :
+  forall (p : session_record -> type 0) (now : nat) (v : presence) (age : age_limit) (e : expected_user) ->
+    presence_has p v -> reuse_has p (reuse_of now v age e) :=
+  opaque
+    | p now v age e ->
+      elim (| (y : presence) -> presence_has p y -> reuse_has p (reuse_of now y age e)) (
+        | (none : zero = zero) -> refl
+      ) (
+        | (r : session_record) (held : p r) ->
+          elim (| (t : timeliness) -> reuse_has p (reuse_recent t e r)) (
+            elim (| (m : number_match) -> reuse_has p (reuse_matching m r)) held refl (match_expected e r.user)
+          ) refl (recency now r.signed_in_at age)
+      ) v
+
+let chosen :
+  forall (p : session_record -> type 0) (a : prompt) (u : reuse) (client : nat) ->
+    reuse_has p u -> step_has p (choose_step a u client) :=
+  opaque
+    | p a u client ->
+      elim (| (y : reuse) -> reuse_has p y -> step_has p (choose_step a y client)) (
+        | (none : zero = zero) ->
+          elim (| (z : prompt) -> step_has p (choose_step z not_reusable client)) refl refl refl refl a
+      ) (
+        | (r : session_record) (held : p r) ->
+          elim (| (z : prompt) -> step_has p (choose_step z (reusable r) client)) (
+            elim (| (c : consent_mark) -> step_has p (silent_consented c r)) refl held (r.consents client)
+          ) refl held (
+            elim (| (c : consent_mark) -> step_has p (nothing_consented c r)) held held (r.consents client)
+          ) a
+      ) u
+
+let {pub} requested_step :
+  forall (p : session_record -> type 0) (a : prompt) (now : nat) (v : presence) (age : age_limit)
+    (e : expected_user) (client : nat) ->
+    presence_has p v -> step_has p (choose_step a (reuse_of now v age e) client) :=
+  opaque
+    | p a now v age e client held -> chosen p a (reuse_of now v age e) client (reused p now v age e held)

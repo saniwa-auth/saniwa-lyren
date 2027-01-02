@@ -1,0 +1,67 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.session.(presence_at, session_limits, session_record, session_running)
+let env.prompts.(choose_step, reuse_of, step)
+let env.login.(
+  ask_agreement, ask_user, awaiting_consent, awaiting_user, consent_needed, decide_request,
+  issue_directly, login_request, login_required, login_state, new_login, no_login, request_at,
+)
+let env.login_effects.(
+  code_free_fits, login_free_fits, new_record_fits, present_session, reply_fits, requested_step,
+  running_fits, step_has, verdict_fits,
+)
+let env.reachable.(zero)
+
+let decided_fits :
+  forall (b : login_state) (d : step) (now : nat) (limits : session_limits) (q : login_request) ->
+    step_has (| (r : session_record) -> b.sessions q.session = session_running r) d ->
+    verdict_fits b (decide_request d now limits q (b.logins q.login) (b.bindings q.code)) :=
+  opaque
+    | b d now limits q ->
+      elim (
+        | (y : step) ->
+          step_has (| (r : session_record) -> b.sessions q.session = session_running r) y ->
+            verdict_fits b (decide_request y now limits q (b.logins q.login) (b.bindings q.code))
+      ) (
+        | (none : zero = zero) ->
+          login_free_fits b (b.logins q.login) (ask_user now limits q) (
+            | (free : b.logins q.login = no_login) -> (
+              stores := refl,
+              records := new_record_fits b q.login (new_login now limits q awaiting_user) free,
+              binds := refl
+            )
+          )
+      ) (
+        | (r : session_record) (running : b.sessions q.session = session_running r) ->
+          login_free_fits b (b.logins q.login) (ask_agreement now limits q r) (
+            | (free : b.logins q.login = no_login) -> (
+              stores := running_fits b q.session r running,
+              records := new_record_fits b q.login (
+                new_login now limits q (awaiting_consent (user := r.user, at := r.signed_in_at))
+              ) free,
+              binds := refl
+            )
+          )
+      ) (
+        | (r : session_record) (running : b.sessions q.session = session_running r) ->
+          code_free_fits b (b.bindings q.code) (issue_directly now limits q r) (
+            stores := running_fits b q.session r running,
+            records := refl,
+            binds := (session := refl, user := refl)
+          )
+      ) (| (none : zero = zero) -> reply_fits b login_required) (
+        | (none : zero = zero) -> reply_fits b consent_needed
+      ) d
+
+let {pub} request_fits :
+  forall (now : nat) (b : login_state) (limits : session_limits) (q : login_request) ->
+    verdict_fits b (request_at now b limits q) :=
+  opaque
+    | now b limits q ->
+      decided_fits b (
+        choose_step q.prompt (reuse_of now (presence_at now q.proof (b.sessions q.session)) q.age q.expected) q.client
+      ) now limits q (
+        requested_step (| (r : session_record) -> b.sessions q.session = session_running r) q.prompt now (
+          presence_at now q.proof (b.sessions q.session)
+        ) q.age q.expected q.client (present_session now q.proof (b.sessions q.session))
+      )

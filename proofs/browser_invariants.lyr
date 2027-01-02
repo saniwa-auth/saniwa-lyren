@@ -1,0 +1,14 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.login_invariants.(holds, invariant)
+let env.logout.(logout_state)
+
+// A constructor, because the checker exceeds its capacity when it compares two states under a plain definition.
+let {pub} within : invariant -> logout_state -> type 0 :=
+  | i o -> (
+    | within_of (holds i o.login)
+  )
+
+let {pub} inside : forall (i : invariant) (o : logout_state) -> within i o -> holds i o.login :=
+  opaque
+    | i o h -> elim (| (g : within i o) -> holds i o.login) (| (e : holds i o.login) -> e) h

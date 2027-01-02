@@ -1,0 +1,24 @@
+let env.core.num.(nat)
+let env.logout.(logout_state)
+let env.login_invariants.(holds, invariant)
+let env.sequences.(folded, reached_keeps)
+let env.browser_requests.(arrival, arrive)
+let env.browser_invariants.(inside, within, within_of)
+let env.browser_invariant_steps.(arrive_keeps)
+
+// The step is a variable, because the checker exceeds its capacity when it evaluates the rules here.
+let any_step_keeps :
+  forall (next : logout_state -> arrival -> logout_state) ->
+    (forall (i : invariant) (o : logout_state) (a : arrival) -> within i o -> within i (next o a)) ->
+    forall (i : invariant) (o last : logout_state) (arrivals : nat -> arrival) (k : nat) ->
+      folded logout_state arrival next o arrivals k = last -> holds i o.login -> holds i last.login :=
+  opaque
+    | next keeps i o last arrivals k reached held ->
+      inside i last (
+        reached_keeps logout_state arrival next (within i) (keeps i) o last arrivals k reached (within_of held)
+      )
+
+let {pub} requests_keep :
+  forall (i : invariant) (o last : logout_state) (arrivals : nat -> arrival) (k : nat) ->
+    folded logout_state arrival arrive o arrivals k = last -> holds i o.login -> holds i last.login :=
+  opaque any_step_keeps arrive arrive_keeps

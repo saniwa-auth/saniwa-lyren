@@ -1,0 +1,334 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+let env.session.(
+  match_number, no_session, number_match, numbers_differ, numbers_match, presented_slot,
+  session_finished, session_limits, session_proof, session_record, session_running, session_slot,
+  session_standing,
+)
+let env.prompts.(match_expected)
+let env.login.(
+  admitted, awaiting_consent, enter_current, enter_live, enter_matching, enter_session,
+  expected_sign_in, first_sign_in, keep_live, keep_matching, keep_number, keep_opened, keep_session,
+  keep_slot, login_of, login_progress, login_record, login_slot, login_state, moved_login, no_login,
+  no_target, not_placed, number_in_use, open_candidate, open_new, open_spare, opened_as, opened_session,
+  password_result, placed, placed_session, placement, placing, placing_of, progress_sign_in,
+  resent_sign_in, same_user_sign_in, settle, sign_in_mark, sign_in_request, sign_in_to, stale_login,
+  target, target_at, targeted, turned_away, login_done, wrong_password,
+)
+let env.login_effects.(
+  guarded_fits, held_record_fits, reply_fits, running_fits, slot_fits, store_fits, verdict_fits,
+)
+let env.numbers.(matched_is_same)
+let env.reachable.(absurd, one_not_zero, zero)
+
+let target_fits : login_state -> target -> type 0 :=
+  | b t -> elim (| (y : target) -> type 0) (zero = zero) (| (s : targeted) -> store_fits b s.session) t
+
+let placement_fits : login_state -> placement -> type 0 :=
+  | b p -> elim (| (y : placement) -> type 0) (zero = zero) (| (s : placed_session) -> store_fits b s.session) p
+
+let free_fits :
+  forall (b : login_state) (s u : nat) -> b.sessions s = no_session -> slot_fits u (b.sessions s) :=
+  opaque
+    | b s u free -> elim (| (x : session_slot) (q : no_session = x) -> slot_fits u x) refl (symm free)
+
+let spare_fits : forall (p : placing) -> target_fits p.before (open_spare (p.before.sessions p.spare) p) :=
+  opaque
+    | p ->
+      elim (| (y : session_slot) -> p.before.sessions p.spare = y -> target_fits p.before (open_spare y p)) (
+        | (free : p.before.sessions p.spare = no_session) -> free_fits p.before p.spare p.opening.user free
+      ) (
+        | (r : session_record) (running : p.before.sessions p.spare = session_running r) -> refl
+      ) (
+        | (over : p.before.sessions p.spare = session_finished) -> refl
+      ) (p.before.sessions p.spare) refl
+
+let candidate_fits : forall (p : placing) -> target_fits p.before (open_new p) :=
+  opaque
+    | p ->
+      elim (| (y : session_slot) -> p.before.sessions p.candidate = y -> target_fits p.before (open_candidate y p)) (
+        | (free : p.before.sessions p.candidate = no_session) ->
+          free_fits p.before p.candidate p.opening.user free
+      ) (
+        | (r : session_record) (running : p.before.sessions p.candidate = session_running r) -> spare_fits p
+      ) (
+        | (over : p.before.sessions p.candidate = session_finished) -> spare_fits p
+      ) (p.before.sessions p.candidate) refl
+
+let shows_cookie : placing -> type 0 :=
+  | p ->
+    forall (held : session_record) -> p.current = session_running held ->
+      p.before.sessions p.cookie = session_running held
+
+let live_fits :
+  forall (p : placing) (t : timeliness) ->
+    slot_fits p.opening.user (p.before.sessions p.cookie) -> target_fits p.before (enter_live t p) :=
+  opaque
+    | p t same ->
+      elim (| (y : timeliness) -> target_fits p.before (enter_live y p)) same (candidate_fits p) t
+
+let same_user_fits :
+  forall (b : login_state) (s u : nat) (held : session_record) ->
+    b.sessions s = session_running held -> held.user = u -> slot_fits u (b.sessions s) :=
+  opaque
+    | b s u held running same ->
+      elim (| (v : nat) (q : held.user = v) -> slot_fits v (b.sessions s)) (running_fits b s held running) same
+
+let matching_fits :
+  forall (p : placing) (held : session_record) (m : number_match) ->
+    match_number held.user p.opening.user = m -> p.before.sessions p.cookie = session_running held ->
+      target_fits p.before (enter_matching m held p) :=
+  opaque
+    | p held m ->
+      elim (
+        | (y : number_match) ->
+          match_number held.user p.opening.user = y -> p.before.sessions p.cookie = session_running held ->
+            target_fits p.before (enter_matching y held p)
+      ) (
+        | (same : match_number held.user p.opening.user = numbers_match)
+          (running : p.before.sessions p.cookie = session_running held) ->
+          live_fits p (session_standing p.now held) (
+            same_user_fits p.before p.cookie p.opening.user held running (
+              matched_is_same held.user p.opening.user same
+            )
+          )
+      ) (
+        | (other : match_number held.user p.opening.user = numbers_differ)
+          (running : p.before.sessions p.cookie = session_running held) -> candidate_fits p
+      ) m
+
+let enter_fits : forall (p : placing) -> shows_cookie p -> target_fits p.before (enter_session p) :=
+  opaque
+    | p shown ->
+      elim (| (y : session_slot) -> p.current = y -> target_fits p.before (enter_current y p)) (
+        | (none : p.current = no_session) -> candidate_fits p
+      ) (
+        | (held : session_record) (running : p.current = session_running held) ->
+          matching_fits p held (match_number held.user p.opening.user) refl (shown held running)
+      ) (
+        | (over : p.current = session_finished) -> candidate_fits p
+      ) p.current refl
+
+let number_fits :
+  forall (p : placing) (k : nat) (at_cookie at_candidate at_spare : number_match) ->
+    target_fits p.before (enter_session p) ->
+      target_fits p.before (keep_number at_cookie at_candidate at_spare k p) :=
+  opaque
+    | p k at_cookie at_candidate at_spare entered ->
+      elim (| (y : number_match) -> target_fits p.before (keep_number y at_candidate at_spare k p)) refl (
+        elim (| (z : number_match) -> target_fits p.before (keep_number numbers_differ z at_spare k p)) refl (
+          elim (
+            | (t : number_match) -> target_fits p.before (keep_number numbers_differ numbers_differ t k p)
+          ) refl entered at_spare
+        ) at_candidate
+      ) at_cookie
+
+let kept_slot_fits :
+  forall (p : placing) (k : nat) (x : session_slot) ->
+    target_fits p.before (enter_session p) -> target_fits p.before (keep_slot x k p) :=
+  opaque
+    | p k x entered ->
+      elim (| (y : session_slot) -> target_fits p.before (keep_slot y k p)) entered (
+        | (held : session_record) ->
+          elim (| (m : number_match) -> target_fits p.before (keep_matching m held k p)) (
+            elim (| (t : timeliness) -> target_fits p.before (keep_live t k p)) (
+              number_fits p k (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) entered
+            ) entered (session_standing p.now held)
+          ) entered (match_number held.user p.opening.user)
+      ) entered x
+
+let keep_fits :
+  forall (p : placing) (o : opened_session) ->
+    target_fits p.before (enter_session p) -> target_fits p.before (keep_opened o p) :=
+  opaque
+    | p o entered ->
+      elim (| (y : opened_session) -> target_fits p.before (keep_opened y p)) entered (
+        | (k : nat) -> kept_slot_fits p k (p.before.sessions k) entered
+      ) o
+
+let settle_fits :
+  forall (p : placing) (t : target) -> target_fits p.before t -> placement_fits p.before (settle t p) :=
+  opaque
+    | p t ->
+      elim (| (y : target) -> target_fits p.before y -> placement_fits p.before (settle y p)) (
+        | (none : target_fits p.before no_target) -> refl
+      ) (| (s : targeted) (fits : target_fits p.before (target_at s)) -> fits) t
+
+let presented_running :
+  forall (p : session_proof) (x : session_slot) (r : session_record) ->
+    presented_slot p x = session_running r -> x = session_running r :=
+  opaque
+    | p x r ->
+      elim (| (y : session_proof) -> presented_slot y x = session_running r -> x = session_running r) (
+        | (same : x = session_running r) -> same
+      ) (
+        | (bad : no_session = session_running r) ->
+          absurd (x = session_running r) (
+            one_not_zero (
+              symm (
+                cong (
+                  | (s : session_slot) -> elim (| (y : session_slot) -> nat) 0 (| (v : session_record) -> 1) 0 s
+                ) bad
+              )
+            )
+          )
+      ) p
+
+let entering_fits :
+  forall (now : nat) (limits : session_limits) (u : nat) (b : login_state) (o : opened_session)
+    (q : sign_in_request) ->
+    target_fits b (enter_session (placing_of now limits u b o q)) :=
+  opaque
+    | now limits u b o q ->
+      enter_fits (placing_of now limits u b o q) (
+        | (held : session_record) (running : presented_slot q.proof (b.sessions q.session) = session_running held) ->
+          presented_running q.proof (b.sessions q.session) held running
+      )
+
+let entered_fits :
+  forall (now : nat) (limits : session_limits) (u : nat) (b : login_state) (o : opened_session)
+    (q : sign_in_request) ->
+    placement_fits b (settle (enter_session (placing_of now limits u b o q)) (placing_of now limits u b o q)) :=
+  opaque
+    | now limits u b o q ->
+      settle_fits (placing_of now limits u b o q) (enter_session (placing_of now limits u b o q)) (
+        entering_fits now limits u b o q
+      )
+
+let kept_fits :
+  forall (now : nat) (limits : session_limits) (u : nat) (b : login_state) (o : opened_session)
+    (q : sign_in_request) ->
+    placement_fits b (settle (keep_session (placing_of now limits u b o q)) (placing_of now limits u b o q)) :=
+  opaque
+    | now limits u b o q ->
+      settle_fits (placing_of now limits u b o q) (keep_session (placing_of now limits u b o q)) (
+        keep_fits (placing_of now limits u b o q) o (entering_fits now limits u b o q)
+      )
+
+let admitted_fits :
+  forall (b : login_state) (p : placement) (n : nat) (held : login_record) (progress : login_progress) ->
+    b.logins n = login_of held -> placement_fits b p -> verdict_fits b (admitted p n held progress) :=
+  opaque
+    | b p n held progress found ->
+      elim (| (y : placement) -> placement_fits b y -> verdict_fits b (admitted y n held progress)) (
+        | (none : placement_fits b not_placed) -> reply_fits b number_in_use
+      ) (
+        | (s : placed_session) (fits : placement_fits b (placed s)) -> (
+          stores := fits,
+          records := held_record_fits b n (moved_login held (opened_as s.number) progress) held found (
+            browser := refl, client := refl
+          ),
+          binds := refl
+        )
+      ) p
+
+let turned_fits :
+  forall (b : login_state) (p : placement) (n : nat) (held : login_record) ->
+    b.logins n = login_of held -> placement_fits b p -> verdict_fits b (turned_away p n held) :=
+  opaque
+    | b p n held found ->
+      elim (| (y : placement) -> placement_fits b y -> verdict_fits b (turned_away y n held)) (
+        | (none : placement_fits b not_placed) -> reply_fits b number_in_use
+      ) (
+        | (s : placed_session) (fits : placement_fits b (placed s)) -> (
+          stores := fits,
+          records := held_record_fits b n (moved_login held (opened_as s.number) login_done) held found (
+            browser := refl, client := refl
+          ),
+          binds := refl
+        )
+      ) p
+
+let first_fits :
+  forall (a : password_result) (now : nat) (limits : session_limits) (b : login_state) (q : sign_in_request)
+    (held : login_record) ->
+    b.logins q.login = login_of held -> verdict_fits b (first_sign_in a now limits b q held) :=
+  opaque
+    | a now limits b q held found ->
+      elim (| (y : password_result) -> verdict_fits b (first_sign_in y now limits b q held)) (
+        reply_fits b wrong_password
+      ) (
+        | (u : nat) ->
+          elim (
+            | (m : number_match) ->
+              verdict_fits b (
+                expected_sign_in m (
+                  settle (enter_session (placing_of now limits u b held.opened q)) (
+                    placing_of now limits u b held.opened q
+                  )
+                ) now u q.login held
+              )
+          ) (
+            admitted_fits b (
+              settle (enter_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held (awaiting_consent (user := u, at := now)) found (
+              entered_fits now limits u b held.opened q
+            )
+          ) (
+            turned_fits b (
+              settle (enter_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held found (entered_fits now limits u b held.opened q)
+          ) (match_expected held.expected u)
+      ) a
+
+let resent_fits :
+  forall (a : password_result) (now : nat) (limits : session_limits) (b : login_state) (q : sign_in_request)
+    (held : login_record) (mark : sign_in_mark) ->
+    b.logins q.login = login_of held -> verdict_fits b (resent_sign_in a now limits b q held mark) :=
+  opaque
+    | a now limits b q held mark found ->
+      elim (| (y : password_result) -> verdict_fits b (resent_sign_in y now limits b q held mark)) (
+        reply_fits b stale_login
+      ) (
+        | (u : nat) ->
+          elim (
+            | (m : number_match) ->
+              verdict_fits b (
+                same_user_sign_in m (
+                  settle (keep_session (placing_of now limits u b held.opened q)) (
+                    placing_of now limits u b held.opened q
+                  )
+                ) q.login held mark
+              )
+          ) (
+            admitted_fits b (
+              settle (keep_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held (awaiting_consent mark) found (kept_fits now limits u b held.opened q)
+          ) (reply_fits b stale_login) (match_number mark.user u)
+      ) a
+
+let progress_fits :
+  forall (progress : login_progress) (now : nat) (limits : session_limits) (b : login_state) (q : sign_in_request)
+    (held : login_record) ->
+    b.logins q.login = login_of held -> verdict_fits b (progress_sign_in progress now limits b q held) :=
+  opaque
+    | progress now limits b q held found ->
+      elim (| (y : login_progress) -> verdict_fits b (progress_sign_in y now limits b q held)) (
+        first_fits q.password now limits b q held found
+      ) (
+        | (mark : sign_in_mark) -> resent_fits q.password now limits b q held mark found
+      ) (reply_fits b stale_login) progress
+
+let {pub} sign_in_fits :
+  forall (x : login_slot) (now : nat) (limits : session_limits) (b : login_state) (q : sign_in_request) ->
+    b.logins q.login = x -> verdict_fits b (sign_in_to x now limits b q) :=
+  opaque
+    | x now limits b q ->
+      elim (| (y : login_slot) -> b.logins q.login = y -> verdict_fits b (sign_in_to y now limits b q)) (
+        | (none : b.logins q.login = no_login) -> reply_fits b stale_login
+      ) (
+        | (held : login_record) (found : b.logins q.login = login_of held) ->
+          guarded_fits b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+            progress_sign_in held.progress now limits b q held
+          ) (progress_fits held.progress now limits b q held found)
+      ) x

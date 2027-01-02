@@ -1,0 +1,29 @@
+let env.core.proof.(elim)
+let env.logout.(
+  apply_logout, close_target, logout_change, logout_command, logout_rule, logout_state, logout_verdict, store_logout,
+  stored_logout,
+)
+let env.login_invariants.(holds, invariant)
+let env.login_invariant_steps.(holds_after_closing)
+let env.browser_requests.(arrival, by_logout)
+let env.browser_invariants.(inside, within, within_of)
+
+let stored_keeps :
+  forall (i : invariant) (o : logout_state) (e : logout_change) ->
+    holds i o.login -> holds i (store_logout o e).login :=
+  opaque
+    | i o e held ->
+      elim (| (y : logout_change) -> holds i (store_logout o y).login) held (| (s : stored_logout) -> held) e
+
+let applied_keeps :
+  forall (i : invariant) (o : logout_state) (v : logout_verdict) ->
+    holds i o.login -> holds i (apply_logout o v).login :=
+  opaque
+    | i o v held ->
+      stored_keeps i (close_target o v.closing) v.change (holds_after_closing i o.login v.closing held)
+
+let {pub} logout_keeps :
+  forall (i : invariant) (o : logout_state) (a : arrival) -> within i o ->
+    forall (c : logout_command) -> within i (by_logout o a c) :=
+  opaque
+    | i o a held c -> within_of (applied_keeps i o (logout_rule a.world o a.lifetime c) (inside i o held))

@@ -1,0 +1,62 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.model.(state)
+let env.session.(closing, session_limits)
+let env.login.(
+  apply_login, bound_to, close_session, code_binding, login_command, login_rule, login_state,
+)
+let env.login_invariants.(
+  beginning, bond, code_bond, holds, holds_as, invariant, login_start, owner, owners_agree, session_owner, stated,
+)
+let env.login_users.(closed_connected, closed_owned, closed_started)
+let env.login_owner_steps.(owner_after_login)
+let env.login_start_steps.(start_after_login)
+let env.login_bond_steps.(bond_after_login)
+let env.login_agreement_steps.(agreement_after_login)
+
+// The next state is a variable, because the checker exceeds its capacity when it evaluates the rule in each case.
+let each_holds :
+  forall (b next : login_state) ->
+    (forall (x : owner) -> holds (session_owner x) b -> holds (session_owner x) next) ->
+    (forall (x : beginning) -> holds (login_start x) b -> holds (login_start x) next) ->
+    (forall (x : bond) -> holds (code_bond x) b -> holds (code_bond x) next) ->
+    (holds owners_agree b -> holds owners_agree next) ->
+    forall (i : invariant) -> holds i b -> holds i next :=
+  opaque
+    | b next owners starts bonds agreement i ->
+      elim (| (y : invariant) -> holds y b -> holds y next) owners starts bonds agreement i
+
+let {pub} holds_after_login :
+  forall (i : invariant) (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    holds i b -> holds i (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | i w b limits c ->
+      each_holds b (apply_login b (login_rule w b limits c).effect) (
+        | (x : owner) -> owner_after_login x w b limits c
+      ) (| (x : beginning) -> start_after_login x w b limits c) (| (x : bond) -> bond_after_login x w b limits c) (
+        agreement_after_login w b limits c
+      ) i
+
+let closed_bound :
+  forall (b : login_state) (x : closing) (c : nat) (k : code_binding) ->
+    b.bindings c = bound_to k -> (close_session b x).bindings c = bound_to k :=
+  opaque
+    | b x c k held ->
+      elim (| (y : closing) -> (close_session b y).bindings c = bound_to k) held (| (n : nat) -> held) x
+
+let {pub} holds_after_closing :
+  forall (i : invariant) (b : login_state) (x : closing) -> holds i b -> holds i (close_session b x) :=
+  opaque
+    | i b x ->
+      elim (| (y : invariant) -> holds y b -> holds y (close_session b x)) (
+        | (y : owner) (h : holds (session_owner y) b) ->
+          holds_as (closed_owned y.session y.user b x (stated (session_owner y) b h))
+      ) (
+        | (y : beginning) (h : holds (login_start y) b) ->
+          holds_as (closed_started y.login y.record b x (stated (login_start y) b h))
+      ) (
+        | (y : bond) (h : holds (code_bond y) b) ->
+          holds_as (closed_bound b x y.code y.record (stated (code_bond y) b h))
+      ) (
+        | (h : holds owners_agree b) -> holds_as (closed_connected b x (stated owners_agree b h))
+      ) i
