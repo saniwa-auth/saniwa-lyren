@@ -4,7 +4,7 @@ English | [日本語](ja/code-generation-blood.md)
 
 ## Overview
 
-`generated/blood/` contains Blood generated from the Lyren rules. A generator written in Lyren writes `generated/blood/exchange.blood`. The entry point of this generator is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. The generator in TypeScript does not write Blood. [Code generation](code-generation.md) explains the generators in this repository and the checks of the generated code.
+`generated/blood/` contains Blood generated from the Lyren rules. The generator in `codegen/lyren/` writes `generated/blood/exchange.blood`. The entry point of the Blood output is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. [Code generation](code-generation.md) explains the generator and the checks of the generated code.
 
 The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
 
@@ -126,7 +126,9 @@ The two scripts also confirm the following:
 - `codegen/misuse/accepted.blood` uses the package correctly and must compile.
 - Each other `.blood` file in `codegen/misuse/` misuses the package, for example by passing a `ClientId` as an `AuthorizationCode`. `blood check` must reject each file with the expected error.
 
-`scripts/observe-blood.sh` writes the observation program and the proof modules from `generated/program/exchange.json`. Before that, the script confirms that this file [declares every public function](code-generation.md#declarations-in-json) of the generated Blood. The script does not run a generator. `scripts/check-codegen.sh` confirms that `exchange.json` matches the output of the generator in TypeScript. `scripts/check-codegen.sh` also confirms that `generated/blood/exchange.blood` is identical to the output of `sh scripts/generate.sh blood`. [Development](development.md#checking-the-generator-in-lyren) explains the checks of the generator in Lyren.
+`scripts/observe-blood.sh` runs the committed `generated/blood/exchange.blood` and does not run the generator. `scripts/check-codegen.sh` confirms that this file and `generated/program/exchange.json` are identical to the generator output.
+
+`scripts/observe-blood.sh` writes the observation program and the proof modules from `generated/program/exchange.json`. Before that, the script confirms that the file [declares every public function](code-generation.md#declarations-in-json) of the generated Blood. [Development](development.md#checking-the-generator) explains the checks of the generator.
 
 ## Commands
 
@@ -148,24 +150,18 @@ export PATH="$HOME/blood:$PATH"
 
 ### Regeneration
 
-`sh scripts/generate.sh blood` writes the Blood to standard output. The command uses Node.js 24 or later and `lyr`. The script writes the representation modules with Node.js and exports them with `lyr`. The script then uses `lyr` to build `codegen/lyren/main_lower.lyr` and `codegen/lyren/main_blood.lyr`, and runs both programs.
-
-A change that requires a new `exchange.blood` can also require new [declarations in JSON](development.md#regenerating-the-declarations-in-json).
-
-The commands write the output to a temporary file and then move the file. A direct redirection would empty the target file before the generator runs.
+The command regenerates every generated file, including `exchange.blood`, the generated TypeScript, the generated Rust and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. Regeneration does not need Node.js. See [Generating and checking code](development.md#generating-and-checking-code) for details.
 
 Regenerate on Linux x86_64:
 
 ```sh
-PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
-  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh generate
 ```
 
 Regenerate on macOS with Docker:
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
-  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh generate
 ```
 
 ### Package checks

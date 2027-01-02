@@ -1,0 +1,9 @@
+saniwa-program 1
+1
+type
+option
+1
+option_value
+none
+0
+end

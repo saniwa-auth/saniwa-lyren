@@ -12,7 +12,7 @@
 2. Blood
 3. TypeScript
 
-Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript・Rust・Blood です。TypeScript と Rust は TypeScript で書いた生成器が出力します。Blood は `codegen/lyren/` にある Lyren で書いた生成器が出力します。言語ごとの内容は次の文書で説明します。
+Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript・Rust・Blood です。言語ごとの内容は次の文書で説明します。
 
 - [TypeScript のコード生成](code-generation-typescript.md)
 - [Rust のコード生成](code-generation-rust.md)
@@ -23,18 +23,14 @@ Go と Java への対応は後の課題です。現時点で生成できる言�
 ```mermaid
 flowchart TD
     spec["spec/ の規則"] -->|検査してエクスポート| terms["検査済みの項"]
-    terms --> generator["生成器 codegen/main.ts"]
-    declarations["codegen/representation.ts の宣言"] --> generator
-    generator --> output["生成コード<br>TypeScript と Rust"]
+    terms --> generator["生成器 codegen/lyren/"]
+    declarations["codegen/lyren/representation.lyr の宣言"] --> generator
+    generator --> output["生成コード<br>TypeScript・Rust・Blood"]
     generator --> program["宣言の JSON<br>generated/program/"]
     generator --> readback["Lyren に逆変換した規則"]
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
     spec --> reading
     output --> comparison["出力の検査: 実行結果を spec/ と比較"]
-    terms --> lyrenGenerator["Lyren 版の生成器<br>codegen/lyren/main_lower.lyr と main_blood.lyr"]
-    lyrenDeclarations["codegen/lyren/representation.lyr の宣言"] --> lyrenGenerator
-    lyrenGenerator --> blood["生成した Blood<br>generated/blood/"]
-    blood --> comparison
     program --> comparison
     spec --> comparison
 ```
@@ -43,27 +39,36 @@ flowchart TD
 
 ## 生成器の入力と出力
 
+生成器は Lyren で書いたプログラムです。生成器は Lyren の型検査器のエクスポートを読み取り、TypeScript・Rust・Blood・JSON を出力します。生成には Node.js が不要です。
+
 Lyren の型検査器は、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器が Lyren のソースコードから読み取るのは、公開する宣言の名前と import だけです。
 
-`codegen/main.ts` には次のサブコマンドがあります。`SPEC` は規則のディレクトリで、`WORK` は作業用のディレクトリです。
+生成器は段ごとに別の実行ファイルです。`main_lower.lyr` が中間表現をテキストで出力し、後続の段はこのテキストを読み取ります。各実行ファイルのソースは `codegen/lyren/` にあります。`SPEC` は規則のディレクトリで、`WORK` は作業用のディレクトリです。`PROGRAM` は中間表現を格納したファイルです。
 
-- `modules SPEC WORK`: 型検査器に渡すモジュールを `WORK` に用意
-- `typescript SPEC WORK`: エクスポートから TypeScript を生成して標準出力に出力
-- `rust SPEC WORK`: エクスポートから Rust を生成して標準出力に出力
-- `readback SPEC WORK`: 読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
-- `program SPEC WORK`: 生成器がエクスポートと `codegen/representation.ts` から得た宣言を JSON として標準出力に出力
-- `standalone EXPORT`: 1つのエクスポートの宣言を、`codegen/representation.ts` を使わずに JSON として標準出力に出力
+- `main_modules.lyr SPEC WORK`: 型検査器に渡すモジュールを `WORK` に用意
+- `main_lower.lyr EXPORT [BASE]`: 中間表現を標準出力に出力。`BASE` を指定した場合は `codegen/lyren/representation.lyr` の宣言を使用。省略した場合はこの宣言を使わずに1つのエクスポートを読み取り
+- `main_rust.lyr PROGRAM`: Rust を標準出力に出力
+- `main_typescript.lyr PROGRAM`: TypeScript を標準出力に出力
+- `main_blood.lyr PROGRAM`: Blood を標準出力に出力
+- `main_json.lyr PROGRAM`: 宣言を JSON として標準出力に出力
+- `main_readback.lyr SPEC WORK PROGRAM`: 生成器が読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
 
-`modules` は `spec/` のモジュールをコピーし、次の2つのモジュールを追加します。
+`main_modules.lyr` は `spec/` のモジュールをコピーし、次の2つのモジュールを追加します。
 
 - `representation_fields.lyr`: レコードのフィールドを読み取る関数のモジュール。`spec/` の項のエクスポートに使用
 - `representation_base.lyr`: `spec/` が使う標準ライブラリの import だけのモジュール。標準ライブラリの宣言と `spec/` の宣言の区別に使用
 
-`scripts/generate.sh` は `modules`・エクスポート・コードの生成を順に実行します。生成する言語は引数の `typescript`・`rust`・`blood` のいずれかで指定し、省略した場合は `typescript` です。`blood` の場合、このスクリプトは `codegen/main.ts` でコードを生成しません。`lyr` で `codegen/lyren/main_lower.lyr` と `codegen/lyren/main_blood.lyr` をビルドし、2つのプログラムを実行します。
+`scripts/generate.sh OUT` は生成器をビルドしてエクスポートを作成します。このスクリプトは次のファイルをディレクトリ `OUT` に出力します。
+
+- `OUT/generated/`: 生成コードと宣言の JSON
+- `OUT/codegen/testdata/`: 規則の3つのエクスポート
+- `OUT/work/`: エクスポート用のモジュールとそのエクスポートと `readback.lyr`
+
+`scripts/generate.sh --tar` は、`generated/` と `codegen/testdata/` を tar アーカイブとして標準出力に出力します。リポジトリを読み取り専用でマウントするコンテナからファイルを取り出すときに使用できます。通常の開発では、代わりに [`scripts/codegen.sh`](development.md#コードの生成と検査) を実行します。
 
 ## 表現の宣言
 
-Lyren の規則は、識別子と時刻を自然数で表現します。自然数だけでは値の種類を区別できないため、`codegen/representation.ts` で種類を宣言します。
+Lyren の規則は、識別子と時刻を自然数で表現します。自然数だけでは値の種類を区別できないため、`codegen/lyren/representation.lyr` で種類を宣言します。
 
 このファイルは次の内容を宣言します。
 
@@ -78,7 +83,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 - `authorization_code`
 - `client_id`
 - `token_id`
-- `time`
+- `time_meaning`
 
 生成器は次の関数をプリミティブとして扱います。
 
@@ -86,7 +91,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 - `timeliness_at`: 時刻の比較
 - `put`: 表の更新
 
-公開する関数・定数・レコードを `spec/` に追加する開発者は、このファイルにも宣言を追加する必要があります。Lyren 版の生成器は宣言を `codegen/lyren/representation.lyr` から読みます。そのため開発者は、このファイルにも同じ変更を加える必要があります。次の場合、生成器はエラーを報告します。
+公開する関数・定数・レコードを `spec/` に追加する開発者は、このファイルにも宣言を追加する必要があります。次の場合、生成器はエラーを報告します。
 
 - 宣言が不足している場合
 - `spec/` にないものをこのファイルが宣言している場合
@@ -113,11 +118,11 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 
 対応していない項がある場合、生成器はエラーを報告して何も出力しません。
 
-`codegen/unsupported/` には、Lyren の型検査には合格するものの生成器が拒否すべきサンプルがあります。各サンプルの1行目は、期待するエラーメッセージを示します。`scripts/check-codegen.sh` は、生成器が各サンプルをそのメッセージで拒否して何も出力しないことを確認します。
+`codegen/unsupported/` には、Lyren の型検査には合格するものの生成器が拒否すべきサンプルがあります。各サンプルの1行目は、期待するエラーメッセージを示します。`scripts/check-lyren-generator.sh` の `lower-unsupported` は、生成器が各サンプルをそのメッセージで拒否して何も出力しないことを確認します。
 
 ## 読み取りの検査
 
-生成器は、読み取った規則を Lyren に逆変換します。Lyren の型検査器は、逆変換した各関数と各定数が全入力で正本の規則と等しいことを検証します。
+生成器は、読み取った規則を Lyren に逆変換します。Lyren の型検査器は、逆変換した各関数と各定数が全入力で正本の規則と等しいことを検証します。`scripts/check-codegen.sh` は、この証明の名前と生成した定義の名前が一致することも確認します。証明が1件もない場合も検査は失敗します。
 
 3つのプリミティブは、この証明の対象外です。プリミティブは、生成したコードを代表的な入力で比較することだけで検査します。
 
@@ -136,26 +141,18 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 結果の表に、検査が比較しないキーがある場合も、検査は失敗します。TypeScript では、関数の呼び出しが入力を変更した場合も検査は失敗します。
 
-検査は、`generated/typescript/exchange.ts`・`generated/rust/src/exchange.rs`・`generated/blood/exchange.blood` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
-
-- TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
-- Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
-- Blood: `scripts/check-codegen.sh` と `scripts/check-lyren-generator.sh`
+`scripts/check-codegen.sh` は、`generated/typescript/exchange.ts`・`generated/rust/src/exchange.rs`・`generated/blood/exchange.blood` が生成器の出力と完全に一致することも確認します。`scripts/check-codegen-rules.sh` と `scripts/observe-rust.sh` と `scripts/observe-blood.sh` はコミットしたこれらのファイルを読み、生成器を実行しません。
 
 `generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 ### 宣言の JSON
 
-実行結果を比較するプログラムは、生成器を import しません。これらのプログラムは、型・関数のシグネチャ・表を `generated/program/` の JSON ファイルから読みます。生成コードの中の名前も、`codegen/names.ts` で独自に導きます。リポジトリは次のファイルをコミットします。
+実行結果を比較するプログラムは TypeScript で書いてあり、生成器のコードを使いません。これらのプログラムは、型・関数のシグネチャ・表を `generated/program/` の JSON ファイルから読みます。生成コードの中の名前も、`codegen/names.ts` で独自に導きます。リポジトリは次のファイルをコミットします。
 
 - `exchange.json`: 生成コードの宣言。代表的な入力の比較と分岐の網羅のテストがこのファイルを読みます
 - `redemption.json` と `issue.json`: `spec/redemption.lyr` と `spec/issue.lyr` の宣言。全入力の比較がこの2つのファイルを読みます
 
-次の検査は、コミットした JSON ファイルと生成器の出力の違いを検出します。
-
-- `scripts/check-codegen.sh`: 3つのファイルすべて
-- `scripts/check-codegen-rules.sh` と `scripts/observe-rust.sh`: `exchange.json`
-- `pnpm test`: `exchange.json` と `redemption.json`。`codegen/testdata/` のエクスポートを使います
+`scripts/check-codegen.sh` は、コミットした JSON ファイルと生成器の出力の違いを検出します。このスクリプトは3つのファイルすべてを比較します。
 
 生成器が JSON に宣言を書き漏らす可能性があります。そのため代表的な入力を比較するプログラムは、生成コードと `exchange.json` の対応も検査します。
 
@@ -165,6 +162,6 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 この3つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。そのため、JSON が宣言していない公開の構造体か列挙型があっても、Rust の検査は失敗しません。
 
-コマンドは [宣言の JSON の再生成](development.md#宣言の-json-の再生成) で説明します。
+このファイルを再生成するコマンドは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

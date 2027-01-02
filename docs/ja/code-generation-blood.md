@@ -4,7 +4,7 @@
 
 ## 概要
 
-`generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`generated/blood/exchange.blood` は、Lyren で書いた生成器が出力します。この生成器の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。TypeScript 版の生成器は Blood を出力しません。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
+`generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`codegen/lyren/` の生成器が `generated/blood/exchange.blood` を出力します。Blood の出力の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
 
 `generated/blood/` のパッケージの名前は `saniwa_lyren_exchange` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
 
@@ -126,7 +126,9 @@ blood build app.main --dev -o app-dev
 - パッケージを正しく使用する `codegen/misuse/accepted.blood` がコンパイルできること。
 - `codegen/misuse/` のほかの各 `.blood` ファイルを、`blood check` が想定どおりのエラーで拒否すること。各ファイルは、`ClientId` を `AuthorizationCode` として渡すといった誤用を含みます。
 
-`scripts/observe-blood.sh` は、観測用のプログラムと証明モジュールを `generated/program/exchange.json` から作ります。その前にこのスクリプトは、このファイルが生成した Blood の[すべての公開関数を宣言している](code-generation.md#宣言の-json)ことを確認します。このスクリプトは生成器を実行しません。`exchange.json` が TypeScript 版の生成器の出力と一致することは、`scripts/check-codegen.sh` が確認します。`scripts/check-codegen.sh` は、`generated/blood/exchange.blood` が `sh scripts/generate.sh blood` の出力と完全に一致することも確認します。Lyren で書いた生成器の検査は、[開発](development.md#lyren-版の生成器の検査)で説明しています。
+`scripts/observe-blood.sh` はコミットした `generated/blood/exchange.blood` を実行し、生成器を実行しません。このファイルと `generated/program/exchange.json` が生成器の出力と完全に一致することは、`scripts/check-codegen.sh` が確認します。
+
+`scripts/observe-blood.sh` は、観測用のプログラムと証明モジュールを `generated/program/exchange.json` から作ります。その前にこのスクリプトは、このファイルが生成した Blood の[すべての公開関数を宣言している](code-generation.md#宣言の-json)ことを確認します。生成器の検査は、[開発](development.md#生成器の検査)で説明しています。
 
 ## 手順
 
@@ -148,24 +150,18 @@ export PATH="$HOME/blood:$PATH"
 
 ### 再生成
 
-`sh scripts/generate.sh blood` は、Blood のコードを標準出力に出力します。このコマンドは Node.js 24 以降と `lyr` を使用します。このスクリプトは表現のモジュールを Node.js で書き出し、`lyr` でエクスポートします。その後 `lyr` で `codegen/lyren/main_lower.lyr` と `codegen/lyren/main_blood.lyr` をビルドし、2つのプログラムを実行します。
-
-`exchange.blood` の更新が必要な変更では、[宣言の JSON](development.md#宣言の-json-の再生成) の更新も必要になることがあります。
-
-以下のコマンドは出力を一時ファイルに書き込んだ後、そのファイルを生成先に移動します。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。
+このコマンドは、`exchange.blood` と生成した TypeScript と生成した Rust と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。再生成には Node.js が不要です。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 Linux x86_64 で再生成します。
 
 ```sh
-PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
-  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh generate
 ```
 
 macOS で Docker を使って再生成します。
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh blood > generated/blood/exchange.blood.tmp &&
-  mv generated/blood/exchange.blood.tmp generated/blood/exchange.blood
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh generate
 ```
 
 ### パッケージの検査

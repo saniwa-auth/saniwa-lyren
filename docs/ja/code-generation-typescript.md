@@ -69,22 +69,18 @@
 
 ## 再生成
 
-Lyren と Node.js は [開発](development.md) の説明に従って準備してください。以下のコマンドは、リポジトリのルートディレクトリで実行してください。
+[証明の検査](../../README.ja.md#証明の検査) の手順で Lyren をインストールしてください。再生成には Node.js が不要です。以下のコマンドは、リポジトリのルートディレクトリで実行してください。
 
-生成ファイルの更新が必要な変更では、[宣言の JSON](development.md#宣言の-json-の再生成) の更新も必要になることがあります。
-
-出力は一時ファイルに書き込み、その後で生成先に移動します。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。そのため生成に失敗すると、空のファイルが残ります。
+このコマンドは、生成した Rust と生成した Blood と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 Linux x86_64 で再生成します。
 
 ```sh
-PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh > generated/typescript/exchange.ts.tmp &&
-  mv generated/typescript/exchange.ts.tmp generated/typescript/exchange.ts
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh generate
 ```
 
 macOS で Docker を使って再生成します。
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh > generated/typescript/exchange.ts.tmp &&
-  mv generated/typescript/exchange.ts.tmp generated/typescript/exchange.ts
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh generate
 ```

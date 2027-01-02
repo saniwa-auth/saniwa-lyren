@@ -1,34 +1,62 @@
 #!/bin/sh
 set -eu
 
+usage="usage: sh scripts/generate.sh OUT|--tar"
 root=$(cd "$(dirname "$0")/.." && pwd)
-target=typescript
-case ${1:-} in
-  typescript | rust | blood)
-    target=$1
-    shift
-    ;;
-esac
-if [ "$#" -gt 0 ]; then
-  work=$1
+if [ "$#" -ne 1 ]; then
+  echo "$usage" >&2
+  exit 2
+fi
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+if [ "$1" = --tar ]; then
+  out="$build/out"
 else
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
+  out=$1
 fi
+mkdir -p "$out/work" "$out/codegen/testdata" "$out/generated/typescript" \
+  "$out/generated/rust/src" "$out/generated/blood" "$out/generated/program"
+out=$(cd "$out" && pwd)
+work="$out/work"
 
-node "$root/codegen/main.ts" modules "$root/spec" "$work"
-for module in representation_fields representation_base; do
-  (cd "$work" && lyr check --dependent --export "$module.exp" "$module.lyr") >&2
+run() {
+  program=$1
+  shift
+  "$build/main_$program" "$@"
+}
+
+export_module() {
+  (cd "$work" && lyr check --dependent --export "$1.exp" "$1.lyr") >&2
+}
+
+echo "== build the generator" >&2
+cp "$root"/codegen/lyren/*.lyr "$build/"
+for name in modules lower typescript rust blood json readback; do
+  (cd "$build" && lyr check --dialect full "main_$name.lyr") >&2
+  (cd "$build" && lyr build --dialect full --memory 256 "main_$name.lyr" --out "main_$name") >&2
 done
-if [ "$target" != blood ]; then
-  node "$root/codegen/main.ts" "$target" "$root/spec" "$work"
-  exit
+
+echo "== export" >&2
+run modules "$root/spec" "$work"
+for module in representation_fields representation_base redemption issue; do
+  export_module "$module"
+done
+cp "$work/representation_fields.exp" "$out/codegen/testdata/exchange.exp"
+cp "$work/representation_base.exp" "$out/codegen/testdata/standard.exp"
+cp "$work/redemption.exp" "$out/codegen/testdata/redemption.exp"
+
+echo "== generate" >&2
+run lower "$work/representation_fields.exp" "$work/representation_base.exp" >"$build/exchange.txt"
+run typescript "$build/exchange.txt" >"$out/generated/typescript/exchange.ts"
+run rust "$build/exchange.txt" >"$out/generated/rust/src/exchange.rs"
+run blood "$build/exchange.txt" >"$out/generated/blood/exchange.blood"
+run json "$build/exchange.txt" >"$out/generated/program/exchange.json"
+for module in redemption issue; do
+  run lower "$work/$module.exp" >"$build/$module.txt"
+  run json "$build/$module.txt" >"$out/generated/program/$module.json"
+done
+run readback "$root/spec" "$work" "$build/exchange.txt"
+
+if [ "$1" = --tar ]; then
+  tar -C "$out" -cf - generated codegen
 fi
-
-mkdir -p "$work/lyren"
-cp "$root"/codegen/lyren/*.lyr "$work/lyren/"
-for entry in main_lower main_blood; do
-  (cd "$work/lyren" && lyr build --dialect full --memory 256 "$entry.lyr" --out "$entry") >&2
-done
-"$work/lyren/main_lower" "$work/representation_fields.exp" "$work/representation_base.exp" >"$work/program.txt"
-"$work/lyren/main_blood" "$work/program.txt"

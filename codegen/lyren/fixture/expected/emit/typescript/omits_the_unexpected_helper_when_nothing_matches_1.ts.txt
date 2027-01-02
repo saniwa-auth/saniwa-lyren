@@ -1,0 +1,9 @@
+// Generated from spec/ by codegen/main.ts. Do not edit.
+
+export type Side = "side_value";
+
+export const pick = (
+  side: Side,
+): Side => {
+  return side;
+};

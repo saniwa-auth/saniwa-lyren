@@ -1,0 +1,18 @@
+saniwa-program 1
+2
+type
+default
+1
+default_value
+none
+function
+pick
+1
+sum
+default
+sum
+default
+argument
+0
+0
+end

@@ -11,6 +11,9 @@ fixture="$root/codegen/lyren/fixture"
 expected="$fixture/expected"
 src="$work/src"
 out="$work/out"
+drop=
+# The positions in the exports of spec/ move with spec/, so their messages are compared without.
+position='s/line [0-9]*: \(.*\) in "[^"]*"$/\1/'
 all="export rust typescript blood json readback modules text lower lower-cases lower-unsupported shared"
 
 fail() {
@@ -43,7 +46,8 @@ refuses() {
   printf 'codegen: %s\n' "$message" >"$work/message"
   [ "$status" -eq 1 ] || fail "expected status 1 but got $status for: $message"
   [ ! -s "$work/stdout" ] || fail "output on stdout for: $message"
-  cmp "$work/message" "$work/stderr" || fail "expected \"$message\" but got \"$(cat "$work/stderr")\""
+  sed "$drop" "$work/stderr" >"$work/reason"
+  cmp "$work/message" "$work/reason" || fail "expected \"$message\" but got \"$(cat "$work/stderr")\""
   echo "refused: $message"
 }
 
@@ -215,44 +219,53 @@ check_export() {
   refuses 'line 7: wrong number of arguments in "sumgroup 1 3 3 4 5"' "$reprint" "$work/broken.exp"
 }
 
+# NAME STATUS EXPECTED
+emitted_row() {
+  case $2 in
+    ok) want="emit/$target/$3" ;;
+    *) want=$3 ;;
+  esac
+  gives "$2" "$want" "$src/main_$target" "$expected/emit/$target/$1.txt"
+}
+
+emitted() {
+  target=$1
+  row_of=emitted_row
+  each_row "$expected/emit/$target.tsv"
+}
+
 check_rust() {
   build main_rust
   writes "$expected/fixture.rs" "$src/main_rust" "$expected/fixture.txt"
-  writes "$root/generated/rust/src/exchange.rs" "$src/main_rust" "$expected/exchange.txt"
+  emitted rust
   refuses_as_entry rust
 }
 
 check_typescript() {
   build main_typescript
+  build main_lower
   writes "$expected/fixture.ts.txt" "$src/main_typescript" "$expected/fixture.txt"
-  writes "$root/generated/typescript/exchange.ts" "$src/main_typescript" "$expected/exchange.txt"
+  emitted typescript
+
+  "$src/main_lower" "$data/mixed.exp" >"$work/mixed.txt" || fail "main_lower refuses mixed.exp"
+  "$src/main_typescript" "$work/mixed.txt" >"$work/mixed.ts" ||
+    fail "main_typescript refuses mixed.exp"
+  sed '1s|spec/|codegen/testdata/mixed.lyr|' "$work/mixed.ts" >"$work/named.ts"
+  cmp "$data/mixed.ts" "$work/named.ts" || fail "mixed.exp does not give codegen/testdata/mixed.ts"
+  echo "emitted: mixed.exp"
   refuses_as_entry typescript
 }
 
 check_blood() {
   build main_blood
   writes "$expected/fixture.blood" "$src/main_blood" "$expected/fixture.txt"
-  writes "$root/generated/blood/exchange.blood" "$src/main_blood" "$expected/exchange.txt"
   refuses_as_entry blood
-
-  cases="$expected/blood"
-  count=0
-  while IFS="$(printf '\t')" read -r name result want; do
-    case $result in
-      ok) writes "$cases/$want" "$src/main_blood" "$cases/$name.txt" ;;
-      refused) refuses "$want" "$src/main_blood" "$cases/$name.txt" ;;
-      *) fail "unknown status $result" ;;
-    esac
-    count=$((count + 1))
-  done <"$cases/cases.tsv"
-  [ "$count" -gt 0 ] || fail "no case in $cases/cases.tsv"
-  echo "cases of Blood: $count"
+  emitted blood
 }
 
 check_json() {
   build main_json
   writes "$expected/fixture.json" "$src/main_json" "$expected/fixture.txt"
-  writes "$root/generated/program/exchange.json" "$src/main_json" "$expected/exchange.txt"
   constants 10000 >"$work/large.txt"
   json_constants 10000 >"$work/large.json"
   writes "$work/large.json" "$src/main_json" "$work/large.txt"
@@ -274,7 +287,6 @@ reads_back() {
 check_readback() {
   build main_readback
   reads_back "$expected/spec" "$expected/fixture.txt" "$expected/readback.txt"
-  reads_back "$root/spec" "$expected/exchange.txt" "$expected/exchange.readback"
   head -n 100 "$expected/fixture.txt" >"$work/broken.txt"
   refuses 'line 100: the program is truncated' "$src/main_readback" "$expected/spec" "$out" "$work/broken.txt"
   refuses 'usage: lyren-readback SPEC WORK PROGRAM' "$src/main_readback"
@@ -282,10 +294,7 @@ check_readback() {
 
 check_modules() {
   build main_modules
-  mkdir "$out" "$work/written" "$work/reserved" "$work/unnamed"
-  writes /dev/null "$src/main_modules" "$root/spec" "$out"
-  cp "$root"/spec/*.lyr "$expected"/modules/*.lyr "$work/written/"
-  diff -r "$work/written" "$out" || fail "main_modules writes another directory than codegen/main.ts"
+  mkdir "$out" "$work/reserved" "$work/unnamed"
   printf 'let {pub} a := ()\n' >"$work/reserved/readback.lyr"
   printf 'let a := ()\n' >"$work/unnamed/a.lyr"
   refuses 'module name "readback" is used by the generator' "$src/main_modules" "$work/reserved" "$out"
@@ -318,7 +327,6 @@ check_text() {
   good="$expected/fixture.txt"
   writes "$good" "$src/text_write"
   rewrites "$good"
-  rewrites "$expected/exchange.txt"
   for made in "constants 10000" "wide 10000" "broad 1000" "nested 500"; do
     $made >"$work/large.txt"
     rewrites "$work/large.txt"
@@ -392,7 +400,6 @@ check_text() {
   refuses 'cannot read none.txt: there is no such file' "$src/text_rewrite" none.txt
 }
 
-# fixture/lower_expected.mjs records these cases from the tests of the TypeScript lowering.
 lowering="$expected/lower"
 
 input_file() {
@@ -428,7 +435,7 @@ gives() {
 
 # each_row TABLE: calls $row_of with the tab separated fields of each row
 each_row() {
-  table="$lowering/$1"
+  table=$1
   count=0
   while IFS= read -r row; do
     set -f
@@ -451,54 +458,54 @@ standalone_row() {
   wanted=$5
   shift 5
   edited "$source" "$@"
+  case $source in
+    exchange.exp | standard.exp) drop=$position ;;
+  esac
   gives "$status_wanted" "$wanted" "$src/main_lower" "$work/case.exp"
+  drop=
 }
 
-# NAME EXPORT BASE STATUS EXPECTED PREFIX SUFFIX [LINE FROM TO]...
+# misplaced EXPORT ACCESSOR: the accessor reads the second position, in $work/case.exp.
+misplaced() {
+  awk -v name="$2" '
+    { held[NR] = $0 }
+    $1 == "def" && $4 == name { value = $3 }
+    END {
+      if (!value) exit 1
+      if (split(held[value + 1], lambda, " ") != 4 || lambda[1] != "lam") exit 1
+      at = lambda[4] + 1
+      if (split(held[at], node, " ") != 3 || node[1] != "proj" || node[3] != "0") exit 1
+      held[at] = "proj " node[2] " 1"
+      for (i = 1; i <= NR; i++) print held[i]
+    }
+  ' "$(input_file "$1")" >"$work/case.exp" || fail "$2 of $1 does not read the first position"
+}
+
+# NAME EXPORT BASE STATUS EXPECTED [ACCESSOR]
 represented_row() {
-  name=$1
-  source=$2
-  base=$(input_file "$3")
-  status_wanted=$4
-  wanted=$5
-  {
-    head -n "$6" "$lowering/representation.txt"
-    cat "$lowering/representation/$name.txt"
-    tail -n "$7" "$lowering/representation.txt"
-  } >"$work/representation.txt"
-  shift 7
-  writes "$work/representation.txt" "$src/lower_represented" "$name"
-  edited "$source" "$@"
-  gives "$status_wanted" "$wanted" "$src/lower_represented" "$name" "$work/case.exp" "$base"
+  if [ "$#" -gt 5 ]; then
+    misplaced "$2" "$6"
+  else
+    edited "$2"
+  fi
+  drop=$position
+  gives "$4" "$5" "$src/lower_represented" "$1" "$work/case.exp" "$(input_file "$3")"
+  drop=
 }
 
 check_lower() {
   build main_lower
-  build main_json
-  writes "$expected/exchange.txt" "$src/main_lower" "$data/exchange.exp" "$data/standard.exp"
-  echo "lowered: exchange.exp with standard.exp"
-
-  mkdir "$work/issue"
-  cp "$root"/spec/*.lyr "$work/issue/"
-  (cd "$work/issue" && lyr check --dependent --export issue.exp issue.lyr)
-  for made in "redemption $data/redemption.exp" "issue $work/issue/issue.exp"; do
-    name=${made%% *}
-    "$src/main_lower" "${made#* }" >"$work/$name.txt" || fail "main_lower refuses $name.exp"
-    writes "$root/generated/program/$name.json" "$src/main_json" "$work/$name.txt"
-    echo "lowered: $name.exp"
-  done
-
   refuses 'usage: lyren-lower EXPORT [BASE]' "$src/main_lower"
 
   row_of=standalone_row
-  each_row alone.tsv
-  each_row cases.tsv
+  each_row "$lowering/alone.tsv"
+  each_row "$lowering/cases.tsv"
 }
 
 check_lower_cases() {
   build lower_represented
   row_of=represented_row
-  each_row represented.tsv
+  each_row "$lowering/represented.tsv"
 }
 
 check_lower_unsupported() {
@@ -537,9 +544,7 @@ check_shared() {
     (cd "$src" && lyr check --dialect full "$1.lyr")
     (cd "$src" && lyr build --dialect full "$1.lyr" --out "$1")
   }
-  build_small dump
   build_small shared
-  writes "$expected/program.json" "$src/dump"
   writes "$expected/shared.txt" "$src/shared"
 }
 

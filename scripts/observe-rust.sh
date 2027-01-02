@@ -7,11 +7,6 @@ out=$(cd "$1" && pwd -P)
 target=rust
 . "$root/scripts/observe-common.sh"
 
-copy_exports() {
-  cp "$root/codegen/testdata/exchange.exp" "$1/representation_fields.exp"
-  cp "$root/codegen/testdata/standard.exp" "$1/representation_base.exp"
-}
-
 prepare() {
   mkdir -p "$1/generated/rust" "$1/observer/src"
   cp "$root/generated/rust/Cargo.toml" "$root/generated/rust/Cargo.lock" "$1/generated/rust/"
@@ -39,18 +34,10 @@ observe() {
 }
 
 claim_output
-mkdir "$out/build/base"
 cp "$root/generated/rust/rust-toolchain.toml" "$out/"
 cd "$out"
 
 echo "== generate"
-copy_exports "$out/build/base"
-node "$root/codegen/main.ts" rust "$root/spec" "$out/build/base" >"$out/build/base/exchange.rs"
-cmp "$root/generated/rust/src/exchange.rs" "$out/build/base/exchange.rs" ||
-  fail "generated/rust/src/exchange.rs differs from the generator output"
-node "$root/codegen/main.ts" program "$root/spec" "$out/build/base" >"$out/build/base/exchange.json"
-cmp "$root/generated/program/exchange.json" "$out/build/base/exchange.json" ||
-  fail "generated/program/exchange.json differs from the generator output"
 write_observer generated/rust/src/exchange.rs observer.rs
 
 echo "== observe"

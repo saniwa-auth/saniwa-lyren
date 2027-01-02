@@ -1,0 +1,16 @@
+rejects_names_that_become_keywords_1	refused	type "self" becomes "Self", which is reserved
+rejects_names_that_become_keywords_2	refused	value "match" becomes "match", which is reserved
+rejects_names_that_become_keywords_3	refused	field of "pair" "type" becomes "type", which is reserved
+rejects_names_that_become_keywords_4	refused	parameter of "pick" with type "gen" becomes "gen", which is reserved
+rejects_names_that_the_standard_prelude_already_uses_1	refused	type "option" becomes "Option", which is reserved
+rejects_names_that_the_standard_prelude_already_uses_2	refused	variant of "outcome" "some" becomes "Some", which is reserved
+rejects_names_that_the_standard_prelude_already_uses_3	refused	value "drop" becomes "drop", which is reserved
+rejects_names_that_the_standard_prelude_already_uses_4	refused	type "box" becomes "Box", which is reserved
+rejects_names_that_collide_after_conversion_1	refused	types "client_match" and "client__match" both become "ClientMatch"
+rejects_names_that_collide_after_conversion_2	refused	variant of "side"s "a_b" and "a__b" both become "AB"
+rejects_names_that_collide_after_conversion_3	refused	parameter of "pick" with types "a" and "a1" both become "a1"
+rejects_names_that_collide_after_conversion_4	refused	types "time" and "Time" both become "Time"
+rejects_names_that_collide_after_conversion_5	refused	values "next_time" and "next_time" both become "next_time"
+rejects_an_unused_parameter_1	refused	function "pick" has an unused parameter "side2"
+marks_the_functions_that_add_to_a_time_directly_or_through_a_call_1	ok	marks_the_functions_that_add_to_a_time_directly_or_through_a_call_1.rs
+omits_the_helpers_that_nothing_uses_1	ok	omits_the_helpers_that_nothing_uses_1.rs

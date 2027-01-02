@@ -12,7 +12,7 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, TypeScript, Rust and Blood can be generated. The generator in TypeScript writes TypeScript and Rust, and the generator written in Lyren in `codegen/lyren/` writes Blood. The following documents describe each language:
+Go and Java are left for later work. So far, TypeScript, Rust and Blood can be generated. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
 - [Rust code generation](code-generation-rust.md)
@@ -23,18 +23,14 @@ Go and Java are left for later work. So far, TypeScript, Rust and Blood can be g
 ```mermaid
 flowchart TD
     spec["Rules in spec/"] -->|check and export| terms["Checked terms"]
-    terms --> generator["Generator codegen/main.ts"]
-    declarations["Declarations in codegen/representation.ts"] --> generator
-    generator --> output["Generated code<br>TypeScript and Rust"]
+    terms --> generator["Generator codegen/lyren/"]
+    declarations["Declarations in codegen/lyren/representation.lyr"] --> generator
+    generator --> output["Generated code<br>TypeScript, Rust and Blood"]
     generator --> program["Declarations in JSON<br>generated/program/"]
     generator --> readback["Rules written back into Lyren"]
     readback --> reading["Reading check: prove equality with spec/"]
     spec --> reading
     output --> comparison["Output check: compare run results with spec/"]
-    terms --> lyrenGenerator["Generator in Lyren<br>codegen/lyren/main_lower.lyr and main_blood.lyr"]
-    lyrenDeclarations["Declarations in codegen/lyren/representation.lyr"] --> lyrenGenerator
-    lyrenGenerator --> blood["Generated Blood<br>generated/blood/"]
-    blood --> comparison
     program --> comparison
     spec --> comparison
 ```
@@ -43,27 +39,36 @@ The Lyren checker decides whether each of the two checks passes. `scripts/check-
 
 ## Generator input and output
 
+The generator is a program written in Lyren. It reads the export of the Lyren checker and writes TypeScript, Rust, Blood and JSON. Generation does not need Node.js.
+
 The Lyren checker exports the checked terms through `lyr check --dependent --export`. The terms are the expressions that make up the definitions of the rules. From the Lyren source, the generator reads only the names of public declarations and imports.
 
-`codegen/main.ts` has the following subcommands. `SPEC` is the directory of the rules and `WORK` is a working directory.
+Each stage of the generator is a separate executable. `main_lower.lyr` writes an intermediate representation as text, and the later stages read this text. The source of each executable is in `codegen/lyren/`. `SPEC` is the directory of the rules, `WORK` is a working directory and `PROGRAM` is a file that holds the intermediate representation.
 
-- `modules SPEC WORK`: prepares in `WORK` the modules that are passed to the checker
-- `typescript SPEC WORK`: generates TypeScript from the export and writes it to standard output
-- `rust SPEC WORK`: generates Rust from the export and writes it to standard output
-- `readback SPEC WORK`: writes the rules that it has read back into Lyren, as `readback.lyr` in `WORK`
-- `program SPEC WORK`: writes the declarations that the generator takes from the exports and `codegen/representation.ts` to standard output as JSON
-- `standalone EXPORT`: writes the declarations of one export to standard output as JSON, without `codegen/representation.ts`
+- `main_modules.lyr SPEC WORK`: prepares in `WORK` the modules that are passed to the checker
+- `main_lower.lyr EXPORT [BASE]`: writes the intermediate representation to standard output. With `BASE`, it uses the declarations in `codegen/lyren/representation.lyr`. Without `BASE`, it reads one export without these declarations
+- `main_rust.lyr PROGRAM`: writes Rust to standard output
+- `main_typescript.lyr PROGRAM`: writes TypeScript to standard output
+- `main_blood.lyr PROGRAM`: writes Blood to standard output
+- `main_json.lyr PROGRAM`: writes the declarations to standard output as JSON
+- `main_readback.lyr SPEC WORK PROGRAM`: writes the rules that the generator has read back into Lyren, as `readback.lyr` in `WORK`
 
-`modules` copies the modules of `spec/` and adds the following two modules:
+`main_modules.lyr` copies the modules of `spec/` and adds the following two modules:
 
 - `representation_fields.lyr`: functions that read record fields, used to export the terms of `spec/`
 - `representation_base.lyr`: only the standard library imports of `spec/`, used to tell standard library declarations from those of `spec/`
 
-`scripts/generate.sh` runs `modules`, the export and the code generation in this order. The argument `typescript`, `rust` or `blood` selects the language, and the default is `typescript`. For `blood`, the script does not generate the code with `codegen/main.ts`. The script uses `lyr` to build `codegen/lyren/main_lower.lyr` and `codegen/lyren/main_blood.lyr`, and runs both programs.
+`scripts/generate.sh OUT` builds the generator, creates the exports and writes the following into the directory `OUT`:
+
+- the generated code and the declarations in JSON, in `OUT/generated/`
+- three exports of the rules, in `OUT/codegen/testdata/`
+- the modules for the export, their exports and `readback.lyr`, in `OUT/work/`
+
+`scripts/generate.sh --tar` writes `generated/` and `codegen/testdata/` to standard output as a tar archive. You can use it to take the files out of a container that mounts the repository read-only. Developers usually run [`scripts/codegen.sh`](development.md#generating-and-checking-code) instead.
 
 ## Representation declarations
 
-The Lyren rules represent identifiers and times as natural numbers. A natural number alone does not show which kind of value it is, so `codegen/representation.ts` declares the kinds.
+The Lyren rules represent identifiers and times as natural numbers. A natural number alone does not show which kind of value it is, so `codegen/lyren/representation.lyr` declares the kinds.
 
 The file declares the following:
 
@@ -78,7 +83,7 @@ A numeric record field or function parameter has one of the following kinds:
 - `authorization_code`
 - `client_id`
 - `token_id`
-- `time`
+- `time_meaning`
 
 The generator treats the following functions as primitives:
 
@@ -86,7 +91,7 @@ The generator treats the following functions as primitives:
 - `timeliness_at`: compares times
 - `put`: updates a table
 
-A developer who adds a public function, constant or record to `spec/` must also declare it in this file. The generator in Lyren reads its declarations from `codegen/lyren/representation.lyr`, so the developer must make the same change in that file. The generator reports an error in the following cases:
+A developer who adds a public function, constant or record to `spec/` must also declare it in this file. The generator reports an error in the following cases:
 
 - A declaration is missing.
 - The file declares something that `spec/` does not contain.
@@ -113,11 +118,11 @@ The generator does not handle the following:
 
 If the generator cannot handle a term, it reports an error and writes no output.
 
-`codegen/unsupported/` contains examples that pass the Lyren check but must be rejected by the generator. The first line of each example states the expected error message. `scripts/check-codegen.sh` confirms that the generator rejects each example with that message and writes no output.
+`codegen/unsupported/` contains examples that pass the Lyren check but must be rejected by the generator. The first line of each example states the expected error message. The `lower-unsupported` part of `scripts/check-lyren-generator.sh` confirms that the generator rejects each example with that message and writes no output.
 
 ## Reading check
 
-The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs.
+The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs. `scripts/check-codegen.sh` also confirms that the names of these proofs match the names of the generated definitions and that there is at least one proof.
 
 The three primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
@@ -136,26 +141,18 @@ The check fails if the comparison omits any function, constant or primitive that
 
 The check also fails if a table in a result has a key that the check does not compare. For TypeScript, the check also fails if a call changes its input.
 
-The checks also confirm that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. The following scripts confirm this:
-
-- TypeScript: `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
-- Rust: `scripts/check-codegen.sh` and `scripts/observe-rust.sh`
-- Blood: `scripts/check-codegen.sh` and `scripts/check-lyren-generator.sh`
+`scripts/check-codegen.sh` also confirms that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. `scripts/check-codegen-rules.sh`, `scripts/observe-rust.sh` and `scripts/observe-blood.sh` read these committed files and do not run the generator.
 
 Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
 
 ### Declarations in JSON
 
-The programs that compare the run results do not import the generator. They read the types, the signatures of the functions and the tables from the JSON files in `generated/program/`. The programs also derive the names in the generated code on their own, in `codegen/names.ts`. The repository commits the following files:
+The programs that compare the run results are written in TypeScript and use no code of the generator. They read the types, the signatures of the functions and the tables from the JSON files in `generated/program/`. The programs also derive the names in the generated code on their own, in `codegen/names.ts`. The repository commits the following files:
 
 - `exchange.json`: the declarations of the generated code. The comparison on representative inputs and the branch coverage test read this file
 - `redemption.json` and `issue.json`: the declarations of `spec/redemption.lyr` and `spec/issue.lyr`. The comparison on all inputs reads these files
 
-The following checks detect a committed JSON file that differs from the generator output:
-
-- `scripts/check-codegen.sh`: all three files
-- `scripts/check-codegen-rules.sh` and `scripts/observe-rust.sh`: `exchange.json`
-- `pnpm test`: `exchange.json` and `redemption.json`, using the exports in `codegen/testdata/`
+`scripts/check-codegen.sh` detects a committed JSON file that differs from the generator output. It compares all three files.
 
 The generator could omit a declaration from the JSON. The programs for the comparison on representative inputs therefore also check the generated code against `exchange.json`:
 
@@ -165,6 +162,6 @@ The generator could omit a declaration from the JSON. The programs for the compa
 
 These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code. A public struct or enum that the JSON does not declare therefore does not make the Rust check fail.
 
-See [Regenerating the declarations in JSON](development.md#regenerating-the-declarations-in-json) for the commands.
+See [Generating and checking code](development.md#generating-and-checking-code) for the command that regenerates these files.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.

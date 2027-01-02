@@ -10,13 +10,6 @@ fail() {
   exit 1
 }
 
-export_representation() {
-  node "$root/codegen/main.ts" modules "$1" "$2"
-  for module in representation_fields representation_base; do
-    (cd "$2" && lyr check --dependent --export "$module.exp" "$module.lyr")
-  done
-}
-
 observe() {
   mkdir "$2/proof"
   cp "$root"/spec/*.lyr "$root"/conformance/*.lyr "$root/codegen/agrees_check_redirect.lyr" \
@@ -40,28 +33,28 @@ only_error() {
 }
 
 echo "== generate"
-mkdir "$work/base"
-sh "$root/scripts/generate.sh" "$work/base" >"$work/exchange.ts"
-cmp "$root/generated/typescript/exchange.ts" "$work/exchange.ts" ||
-  fail "generated/typescript/exchange.ts differs from the generator output"
-node "$root/codegen/main.ts" rust "$root/spec" "$work/base" >"$work/exchange.rs"
-cmp "$root/generated/rust/src/exchange.rs" "$work/exchange.rs" ||
-  fail "generated/rust/src/exchange.rs differs from the generator output"
-mkdir "$work/blood"
-sh "$root/scripts/generate.sh" blood "$work/blood" >"$work/exchange.blood"
-cmp "$root/generated/blood/exchange.blood" "$work/exchange.blood" ||
-  fail "generated/blood/exchange.blood differs from the generator output"
-cmp "$root/codegen/testdata/exchange.exp" "$work/base/representation_fields.exp" ||
-  fail "codegen/testdata/exchange.exp differs from the export"
-cmp "$root/codegen/testdata/standard.exp" "$work/base/representation_base.exp" ||
-  fail "codegen/testdata/standard.exp differs from the export"
-node "$root/codegen/main.ts" program "$root/spec" "$work/base" >"$work/exchange.json"
-cmp "$root/generated/program/exchange.json" "$work/exchange.json" ||
-  fail "generated/program/exchange.json differs from the generator output"
+sh "$root/scripts/generate.sh" "$work/base"
+written="codegen/testdata/exchange.exp
+codegen/testdata/redemption.exp
+codegen/testdata/standard.exp
+generated/blood/exchange.blood
+generated/program/exchange.json
+generated/program/issue.json
+generated/program/redemption.json
+generated/rust/src/exchange.rs
+generated/typescript/exchange.ts"
+found=$(cd "$work/base" && find generated codegen -type f | LC_ALL=C sort)
+[ "$found" = "$written" ] || fail "generate.sh wrote other files: $found"
+for file in $written; do
+  cmp "$root/$file" "$work/base/$file" || fail "$file differs from the generator output"
+done
 
 echo "== read-back proof"
-node "$root/codegen/main.ts" readback "$root/spec" "$work/base"
-(cd "$work/base" && lyr check --dependent readback.lyr)
+proved=$(sed -n 's/^let {pub} same_\([a-z_]*\).*/\1/p' "$work/base/work/readback.lyr")
+defined=$(sed -n 's/^let {pub} gen_\([a-z_]*\).*/\1/p' "$work/base/work/readback.lyr")
+[ -n "$proved" ] || fail "the read-back has no proof"
+[ "$proved" = "$defined" ] || fail "the read-back does not prove every generated definition"
+(cd "$work/base/work" && lyr check --dependent readback.lyr)
 
 for patch in "$root"/mutations/readback/*.patch; do
   name=$(basename "$patch" .patch)
@@ -75,9 +68,9 @@ for patch in "$root"/mutations/readback/*.patch; do
     *) fail "$name: no proof is expected to fail" ;;
   esac
   mkdir "$dir"
-  cp "$work"/base/*.lyr "$dir/"
+  cp "$work"/base/work/*.lyr "$dir/"
   (cd "$dir" && git apply "$patch")
-  if cmp -s "$work/base/readback.lyr" "$dir/readback.lyr"; then
+  if cmp -s "$work/base/work/readback.lyr" "$dir/readback.lyr"; then
     fail "$name changed nothing"
   fi
   status=0
@@ -93,14 +86,7 @@ for patch in "$root"/mutations/readback/*.patch; do
 done
 
 echo "== agreement"
-mkdir "$work/spec" "$work/table"
-cp "$root"/spec/*.lyr "$work/spec/"
-for module in redemption issue; do
-  (cd "$work/spec" && lyr check --dependent --export "$module.exp" "$module.lyr")
-  node "$root/codegen/main.ts" standalone "$work/spec/$module.exp" >"$work/$module.json"
-  cmp "$root/generated/program/$module.json" "$work/$module.json" ||
-    fail "generated/program/$module.json differs from the generator output"
-done
+mkdir "$work/table"
 observe "$root/generated/typescript/exchange.ts" "$work/table"
 (cd "$work/table/proof" && lyr check --dependent agrees.lyr)
 (cd "$work/table/proof" && lyr check --dependent agrees_check_redirect.lyr)
@@ -154,26 +140,6 @@ for patch in "$root"/mutations/typescript/*.patch; do
   grep -Eq "^$proof\.lyr:.*error\[E37\] .* mismatch\. Expected \($value = $value\)" "$log" ||
     fail "$name: the agreement check failed for another reason"
   only_error E37 "$log" || fail "$name: the agreement check reported another error"
-  echo "rejected: $name"
-done
-
-for source in "$root"/codegen/unsupported/*.lyr; do
-  name=$(basename "$source" .lyr)
-  dir="$work/unsupported-$name"
-  echo "== unsupported $name"
-  expected=$(sed -n '1s|^// expect: ||p' "$source")
-  [ -n "$expected" ] || fail "$name: the first line has no expectation"
-  mkdir "$dir" "$dir/spec" "$dir/work"
-  cp "$root"/spec/*.lyr "$source" "$dir/spec/"
-  export_representation "$dir/spec" "$dir/work"
-
-  status=0
-  node "$root/codegen/reject.ts" "$dir/spec" "$dir/work" "$name" \
-    >"$dir/out.ts" 2>"$dir/error.log" || status=$?
-  cat "$dir/error.log"
-  [ "$status" -eq 1 ] || fail "$name: the generator exited with $status"
-  grep -qF -- "$expected" "$dir/error.log" || fail "$name: the generator failed for another reason"
-  [ ! -s "$dir/out.ts" ] || fail "$name: the generator wrote output"
   echo "rejected: $name"
 done
 
