@@ -1,0 +1,18 @@
+saniwa-program 1
+2
+type
+unexpected
+1
+unexpected_value
+none
+function
+pick
+1
+sum
+unexpected
+sum
+unexpected
+argument
+0
+0
+end
