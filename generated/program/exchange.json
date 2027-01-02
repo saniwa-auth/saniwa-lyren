@@ -7486,6 +7486,67 @@
     },
     {
       "kind": "function",
+      "name": "check_post_logout_scheme",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_scheme"
+        },
+        {
+          "kind": "sum",
+          "name": "uri_host"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_post_logout_parts",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "record",
+          "name": "uri_parts"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_post_logout_uri",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "declared_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "uri_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
       "name": "check_pkce",
       "parameters": [
         {
@@ -7642,6 +7703,29 @@
     {
       "kind": "function",
       "name": "judge_uri",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "severity"
+        },
+        {
+          "kind": "sum",
+          "name": "application_type"
+        },
+        {
+          "kind": "sum",
+          "name": "declared_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "severity"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_post_logout_uri",
       "parameters": [
         {
           "kind": "sum",

@@ -6362,6 +6362,69 @@ export const checkUri = (
   }
 };
 
+export const checkPostLogoutScheme = (
+  applicationType: ApplicationType,
+  uriScheme: UriScheme,
+  uriHost: UriHost,
+): UriCheck => {
+  switch (uriScheme) {
+    case "https_scheme":
+      return checkHost(uriHost);
+    case "http_scheme":
+      return "http_refused";
+    case "scheme_with_period":
+      switch (applicationType) {
+        case "web_application":
+          return "private_scheme_discouraged";
+        case "native_application":
+          return "uri_accepted";
+        default:
+          return unexpected(applicationType, "ApplicationType");
+      }
+    case "scheme_without_period":
+      return "scheme_refused";
+    default:
+      return unexpected(uriScheme, "UriScheme");
+  }
+};
+
+export const checkPostLogoutParts = (
+  applicationType: ApplicationType,
+  uriParts: UriParts,
+): UriCheck => {
+  switch (uriParts.fragment) {
+    case "with_fragment":
+      return "fragment_refused";
+    case "without_fragment":
+      switch (uriParts.wildcard) {
+        case "with_wildcard":
+          return "wildcard_refused";
+        case "without_wildcard":
+          return checkPostLogoutScheme(applicationType, uriParts.scheme, uriParts.host);
+        default:
+          return unexpected(uriParts.wildcard, "WildcardPresence");
+      }
+    default:
+      return unexpected(uriParts.fragment, "FragmentPresence");
+  }
+};
+
+export const checkPostLogoutUri = (
+  applicationType: ApplicationType,
+  declaredUri: DeclaredUri,
+): UriCheck => {
+  switch (declaredUri.kind) {
+    case "relative_uri":
+      return "uri_not_absolute";
+    case "absolute_uri": {
+      const uriParts = declaredUri.value;
+      return checkPostLogoutParts(applicationType, uriParts);
+    }
+    default:
+      return unexpected(declaredUri, "DeclaredUri");
+  }
+};
+
 export const checkPkce = (
   oauthVersion: OauthVersion,
   clientKind: ClientKind,
@@ -6561,6 +6624,14 @@ export const judgeUri = (
   declaredUri: DeclaredUri,
 ): Severity => {
   return worse(severity, uriSeverity(checkUri(applicationType, declaredUri)));
+};
+
+export const judgePostLogoutUri = (
+  severity: Severity,
+  applicationType: ApplicationType,
+  declaredUri: DeclaredUri,
+): Severity => {
+  return worse(severity, uriSeverity(checkPostLogoutUri(applicationType, declaredUri)));
 };
 
 export const checkPort = (

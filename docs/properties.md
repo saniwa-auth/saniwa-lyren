@@ -356,6 +356,14 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `refused_uri_refuses_client` and `refused_client_stays_refused`: A refused URI makes the result of `judge_uri` `refused`. A later URI does not change `refused`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `relative_post_logout_uri_is_refused`, `post_logout_fragment_is_refused`, `post_logout_wildcard_is_refused`, `post_logout_http_is_refused` and `post_logout_scheme_without_period_is_refused`: For a post-logout redirect URI, the rules refuse a URI that is not absolute, a URI with a fragment, a URI with a wildcard, every `http` URI, and a URI whose scheme is neither `https` nor `http` and has no period.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `web_post_logout_private_scheme_is_warned`: For a web application, the rules warn about a post-logout redirect URI whose scheme is neither `https` nor `http` and has a period, if the URI has no fragment and no wildcard.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `refused_post_logout_uri_refuses_client` and `refused_client_stays_refused_after_post_logout_uri`: A refused post-logout redirect URI makes the result of `judge_post_logout_uri` `refused`. A later URI does not change `refused`.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `https_post_logout_uri_is_clean` and `native_private_post_logout_scheme_is_clean`: These examples get `nothing_found`.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
 - `refused_omission_never_issues`: If the registration check refuses a declaration that allows a client of a version and a client kind to omit PKCE, `check_issue` returns `challenge_missing` for a request without `code_challenge`, with or without `nonce`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: If the registration check only warns about a declaration that allows a client to omit PKCE, `check_issue` returns `issue_allowed` for a request with `nonce` and without `code_challenge`.

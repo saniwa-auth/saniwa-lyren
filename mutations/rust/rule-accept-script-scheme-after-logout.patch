@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -5705,7 +5705,7 @@
+             ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+             ApplicationType::NativeApplication => UriCheck::UriAccepted,
+         },
+-        UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
++        UriScheme::SchemeWithoutPeriod => UriCheck::UriAccepted,
+     }
+ }
+ 
