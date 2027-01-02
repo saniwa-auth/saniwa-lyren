@@ -83,6 +83,8 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=registration_refusals file=registration_refusals lemma=fragment_is_refused ;;
     register-http-outside-loopback)
       module=registration_refusals file=registration_refusals lemma=http_outside_loopback_is_refused ;;
+    register-public-client-with-credential)
+      module=registration_refusals file=registration_refusals lemma=public_client_cannot_have_secret ;;
     register-public-client-without-pkce)
       module=registration_refusals file=registration_refusals lemma=public_client_cannot_omit_pkce ;;
     register-wildcard)
