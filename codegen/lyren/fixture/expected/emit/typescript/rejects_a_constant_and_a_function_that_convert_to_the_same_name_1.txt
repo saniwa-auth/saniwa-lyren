@@ -1,0 +1,25 @@
+saniwa-program 1
+3
+type
+side
+1
+side_value
+none
+constant
+pick_1
+sum
+side
+constructed
+side
+side_value
+function
+pick1
+1
+sum
+side
+sum
+side
+argument
+0
+0
+end

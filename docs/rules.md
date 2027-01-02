@@ -218,7 +218,7 @@ The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draf
 
 ## Access tokens
 
-[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generator does not support them yet, so no generated code contains them.
+[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generated TypeScript and Rust contain them.
 
 ### State
 

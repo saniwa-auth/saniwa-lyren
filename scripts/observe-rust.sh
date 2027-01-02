@@ -10,11 +10,6 @@ fail() {
   exit 1
 }
 
-copy_exports() {
-  cp "$root/codegen/testdata/exchange.exp" "$1/representation_fields.exp"
-  cp "$root/codegen/testdata/standard.exp" "$1/representation_base.exp"
-}
-
 prepare() {
   mkdir -p "$1/generated/rust" "$1/observer/src"
   cp "$root/generated/rust/Cargo.toml" "$root/generated/rust/Cargo.lock" "$1/generated/rust/"
@@ -48,18 +43,11 @@ observe() {
   fail "$out is not empty and was not written by this script"
 : >"$out/observed-rust"
 rm -rf "$out/build" "$out/correct" "$out/mutations"
-mkdir -p "$out/build/base" "$out/build/misuse" "$out/mutations"
+mkdir -p "$out/build/misuse" "$out/mutations"
 cp "$root/generated/rust/rust-toolchain.toml" "$out/"
 cd "$out"
 
 echo "== generate"
-copy_exports "$out/build/base"
-node "$root/codegen/main.ts" rust "$root/spec" "$out/build/base" >"$out/build/base/exchange.rs"
-cmp "$root/generated/rust/src/exchange.rs" "$out/build/base/exchange.rs" ||
-  fail "generated/rust/src/exchange.rs differs from the generator output"
-node "$root/codegen/main.ts" program "$root/spec" "$out/build/base" >"$out/build/base/exchange.json"
-cmp "$root/generated/program/exchange.json" "$out/build/base/exchange.json" ||
-  fail "generated/program/exchange.json differs from the generator output"
 node "$root/codegen/observe-rust.ts" program "$root/generated/program/exchange.json" \
   "$root/generated/rust/src/exchange.rs" >"$out/build/observer.rs"
 
@@ -82,6 +70,7 @@ for source in "$root"/codegen/misuse/*.rs; do
     accepted) continue ;;
     code_as_client | client_as_code | token_as_code | code_as_token) code=E0308 ;;
     string_as_client | number_as_time) code=E0308 ;;
+    token_as_session | session_as_token | time_as_duration | duration_as_time) code=E0308 ;;
     converted_identifier) code=E0277 ;;
     read_identifier_field | read_time_field) code=E0616 ;;
     built_identifier) code=E0423 ;;

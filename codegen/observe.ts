@@ -6,6 +6,7 @@ import { casesFor, PROBES, type Case } from "./cases.ts";
 import { identifier, natural, numberOf, table, tagged, type Datum } from "./data.ts";
 import {
   isEnumeration,
+  isNumberMeaning,
   readProgram,
   type Meaning,
   type Program,
@@ -23,6 +24,7 @@ import {
   selectorsFor,
   signatureOf,
   tableOf,
+  updatedTableOf,
   writeModules,
   type Proof,
   type Selector,
@@ -58,8 +60,12 @@ const adapter = (program: Program, generated: Generated) => {
         return accept(generated.clientId(identifier(number)));
       case "token_id":
         return accept(generated.tokenId(identifier(number)));
+      case "session_id":
+        return accept(generated.sessionId(identifier(number)));
       case "time":
         return accept(generated.time(number));
+      case "duration":
+        return accept(generated.duration(number));
     }
   };
 
@@ -114,7 +120,7 @@ const adapter = (program: Program, generated: Generated) => {
   };
 
   const number = (meaning: Meaning, value: unknown): number => {
-    if (meaning === "time") {
+    if (isNumberMeaning(meaning)) {
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
     } else if (typeof value === "string") {
       return numberOf(value);
@@ -196,12 +202,12 @@ const adapter = (program: Program, generated: Generated) => {
 
   const resultType = (current: Case): Type =>
     current.kind === "update"
-      ? tableOf(program, "state", current.table).value
+      ? updatedTableOf(program, current).value
       : signatureOf(program, current.name).result;
 
   const run = (current: Case, values: readonly unknown[]): unknown => {
     if (current.kind === "update") {
-      const declared = tableOf(program, "state", current.table);
+      const declared = updatedTableOf(program, current);
       const [base, value] = values;
       if (!(base instanceof Map)) throw new Error("the updated value is not a Map");
       const updated = generated.put(base, scalar(declared.key, current.key), value);

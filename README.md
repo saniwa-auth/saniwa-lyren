@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules mainly cover one part of OAuth: the decision to issue an authorization code and the exchange of the code for a token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also define the acceptance of access tokens, sessions, and sign-in with consent, but no code is generated for these parts yet.
+The rules cover three parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, and the decision to accept an access token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions and sign-in with consent, but no code is generated for these parts yet.
 
 Available now:
 
@@ -47,9 +47,9 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in TypeScript, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
-The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+The rules in `spec/` are the source of truth. The generator in `codegen/lyren/` is a program written in Lyren. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
 
 The results are checked as follows:
 

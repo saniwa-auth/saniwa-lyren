@@ -18,16 +18,15 @@ let env.errors.(codegen_error, error_text)
 let env.export.(export_file, parse_export, parse_message)
 let env.ids.(
   declaration_name_of, field_name_of, field_view, function_name, function_name_of, function_view,
-  name_view, record_name_of, record_view, constructor_name_of, constructor_view,
+  record_name_of, record_view, constructor_name_of,
 )
 let env.ir.(program)
 let env.representation.(
-  authorization_code, client_id, declared_representation, field, field_type, function_representation,
-  identified, identifier_match, identifier_meaning, meaning, named_field, number_field, operation,
-  primitive_representation, record_representation, representation, standalone, table_field,
-  table_update, time_before, time_meaning, token_id,
+  authorization_code, client_id, declared_representation, field, field_type,
+  function_representation, identified, identifier_match, identifier_meaning, meaning, named_field,
+  number_field, operation, primitive_representation, record_representation, representation,
+  standalone, table_field, table_update, time_before, time_meaning, token_id,
 )
-let env.walk.(meaning_name)
 let env.lower_program.(lower)
 let env.program_text.(program_text)
 let env.cli.(printed, refused, source_of)
@@ -251,7 +250,7 @@ let without_initial : representation -> representation :=
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := none,
+      records := records, primitives := primitives, initial := nil,
       generated := generated, helpers := helpers,
     )
   )
@@ -312,7 +311,6 @@ let keyed : identifier_meaning -> str -> field_type / alloc, fail oom :=
   | key value -> table_field (identified key, declaration_name_of "${value}")
 
 let of_records : str -> option representation / alloc, fail oom :=
-  | "the_exchange_export_with_its_representation" -> some (declared_representation ())
   | "a_record_without_a_declaration" ->
     some (record_removed "verdict" (declared_representation ()))
   | "a_declared_record_that_the_export_does_not_have" ->
@@ -376,75 +374,6 @@ let of_others : str -> option representation / alloc, fail oom :=
   | "a_table_update_declared_on_another_function" -> some (update_moved ())
   | _ -> none
 
-let typed : ref field_type -> string / alloc, fail oom :=
-  | (number_field held)        -> "number ${meaning_name held}"
-  | (named_field name)         -> "named ${name_view name}"
-  | (table_field (key, value)) -> "table ${meaning_name key} ${name_view value}"
-
-let fields_written : list string -> ref (list field) -> list string / alloc, fail oom :=
-  | made nil -> made
-  | made (cons (head, rest)) -> (
-    let line := "field ${field_view (ref head.name)} ${typed (ref head.type)}";
-    fields_written (cons (line, made)) rest
-  )
-
-let records_written : list string -> ref (list record_representation) -> list string /
-    alloc, fail oom :=
-  | made nil -> made
-  | made (cons (head, rest)) -> (
-    let line := "record ${record_view (ref head.name)}";
-    records_written (fields_written (cons (line, made)) (ref head.fields)) rest
-  )
-
-let identifier_name : ref identifier_meaning -> str :=
-  | authorization_code -> "authorization_code"
-  | client_id          -> "client_id"
-  | token_id           -> "token_id"
-
-let operated : ref operation -> string / alloc, fail oom :=
-  | (identifier_match (identifier, same, different)) -> (
-    let pair := "${constructor_view same} ${constructor_view different}";
-    "identifier_match ${identifier_name identifier} ${pair}"
-  )
-  | (time_before (before, otherwise)) ->
-    "time_before ${constructor_view before} ${constructor_view otherwise}"
-  | table_update -> "table_update"
-
-let primitives_written : list string -> ref (list primitive_representation) -> list string /
-    alloc, fail oom :=
-  | made nil -> made
-  | made (cons (head, rest)) -> (
-    let line := "primitive ${function_view (ref head.name)} ${operated (ref head.operation)}";
-    primitives_written (cons (line, made)) rest
-  )
-
-let naturals_written : string -> ref (list meaning) -> string / alloc, fail oom :=
-  | line nil -> line
-  | line (cons (head, rest)) -> naturals_written ("${line} ${meaning_name head}") rest
-
-let functions_written : str -> list string -> ref (list function_representation) ->
-    list string / alloc, fail oom :=
-  | _ made nil -> made
-  | role made (cons (head, rest)) -> (
-    let line := naturals_written ("${role} ${function_view (ref head.name)}") (ref head.naturals);
-    functions_written role (cons (line, made)) rest
-  )
-
-let initial_line : ref (option function_name) -> string / alloc, fail oom :=
-  | none        -> "${"initial -"}"
-  | (some name) -> "initial ${function_view name}"
-
-let written : ref representation -> string / alloc, fail oom :=
-  | held -> (
-    let recorded := records_written nil (ref held.records);
-    let operations := primitives_written recorded (ref held.primitives);
-    let started := cons (initial_line (ref held.initial), operations);
-    let made := functions_written "generated" started (ref held.generated);
-    let lines := list.reverse (functions_written "helper" made (ref held.helpers));
-    let joined := text.join "\n" (ref lines);
-    "${joined}\n"
-  )
-
 let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom, state :=
   | outcome -> match outcome with
     | err cause -> refused (error_text (ref cause))
@@ -467,22 +396,11 @@ let lowered : representation -> str -> str -> exit / fs.read, io, alloc, diverge
       | err message -> refused (string.view message)
       | ok standard -> shown (lower (ref nodes) (ref standard) (ref held))
 
-let described : representation -> exit / alloc, fail oom, io :=
-  | held -> (
-    let output := written (ref held);
-    printed (ref output)
-  )
-
 let unknown : str -> exit / io, alloc, fail oom :=
   | name -> (
     let message := "no case \"${name}\"";
     refused (string.view message)
   )
-
-let listed : str -> exit / io, alloc, fail oom :=
-  | name -> match of_records name with
-    | none      -> unknown name
-    | some held -> described held
 
 let run : str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
   | name fields_path base_path -> match of_records name with
@@ -491,7 +409,6 @@ let run : str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, sta
 
 let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
   | () -> match (argument 0, argument 1, argument 2) with
-    | (some name, none, none) -> listed (string.view name)
     | (some name, some first, some second) ->
       run (string.view name) (string.view first) (string.view second)
-    | _ -> refused "usage: lower_represented CASE [EXPORT BASE]"
+    | _ -> refused "usage: lower_represented CASE EXPORT BASE"

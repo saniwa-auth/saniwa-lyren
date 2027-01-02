@@ -1,1 +1,0 @@
-field tokens table client_id token_slot
