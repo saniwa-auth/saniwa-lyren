@@ -1,0 +1,260 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  closing, match_number, number_match, numbers_match, presence, presence_at, presented_slot, session_limits,
+  session_record,
+)
+let env.prompts.(choose_step, reuse_of, step)
+let env.login.(
+  allow_consent, answer_consent, apply_login, ask_agreement, ask_user, binding_change, binding_slot,
+  bound_to, close_session, code_binding, code_bound, code_unbound, consent_decision, consent_request,
+  consent_to, consenting_user, decide_request, decided_consent, deny_consent, guarded_login,
+  issue_consented, issue_directly, login_command, login_effect, login_progress, login_record,
+  login_request, login_rule, login_slot, login_state, login_verdict, no_binding, progress_consent,
+  request_at, request_login, sign_in, sign_in_again, sign_in_mark, sign_in_request, sign_out, store_binding,
+  when_code_free, when_login_free,
+)
+let env.logout.(
+  apply_logout, logout_change, logout_command, logout_rule, logout_state, logout_verdict, store_logout,
+  close_target, stored_logout,
+)
+let env.reachable.(absurd, at_put, one_not_zero)
+let env.login_codes.(sign_in_allows_no_code, sign_out_allows_no_code)
+
+let binding_rank : binding_slot -> nat :=
+  | x -> elim (| (y : binding_slot) -> nat) 0 (| (r : code_binding) -> 1) x
+
+let spares : login_state -> binding_change -> type 0 :=
+  | b e ->
+    forall (c : nat) (k : code_binding) ->
+      b.bindings c = bound_to k -> (store_binding b e).bindings c = bound_to k
+
+let unbound_spares : forall (b : login_state) -> spares b code_unbound :=
+  opaque
+    | b -> (| (c : nat) (k : code_binding) (held : b.bindings c = bound_to k) -> held)
+
+let only_unbound_spares :
+  forall (b : login_state) (e : binding_change) -> e = code_unbound -> spares b e :=
+  opaque
+    | b e none ->
+      (| (c : nat) (k : code_binding) (held : b.bindings c = bound_to k) ->
+        trans (cong (| (x : binding_change) -> (store_binding b x).bindings c) none) held)
+
+let bound_spares :
+  forall (b : login_state) (n : nat) (r : code_binding) ->
+    b.bindings n = no_binding -> spares b (code_bound (code := n, record := r)) :=
+  opaque
+    | b n r free ->
+      (| (c : nat) (k : code_binding) (held : b.bindings c = bound_to k) ->
+        at_put b.bindings n (bound_to r) c (| (y : binding_slot) -> y = bound_to k) (
+          | (same : n = c) ->
+            absurd (bound_to r = bound_to k) (
+              one_not_zero (
+                trans (symm (cong binding_rank (trans (cong b.bindings same) held))) (
+                  cong binding_rank free
+                )
+              )
+            )
+        ) (| (other : n = c -> 1 <= 0) -> held))
+
+let login_free_spares :
+  forall (b : login_state) (x : login_slot) (v : login_verdict) ->
+    spares b v.effect.binding -> spares b (when_login_free x v).effect.binding :=
+  opaque
+    | b x v kept ->
+      elim (| (y : login_slot) -> spares b (when_login_free y v).effect.binding) kept (
+        | (held : login_record) -> unbound_spares b
+      ) x
+
+let code_free_spares :
+  forall (b : login_state) (x : binding_slot) (v : login_verdict) ->
+    (x = no_binding -> spares b v.effect.binding) -> spares b (when_code_free x v).effect.binding :=
+  opaque
+    | b x v free ->
+      elim (
+        | (y : binding_slot) ->
+          (y = no_binding -> spares b v.effect.binding) -> spares b (when_code_free y v).effect.binding
+      ) (
+        | (kept : no_binding = no_binding -> spares b v.effect.binding) -> kept refl
+      ) (
+        | (held : code_binding) ->
+          (| (kept : bound_to held = no_binding -> spares b v.effect.binding) -> unbound_spares b)
+      ) x free
+
+let guarded_spares :
+  forall (b : login_state) (m : number_match) (t : timeliness) (v : login_verdict) ->
+    spares b v.effect.binding -> spares b (guarded_login m t v).effect.binding :=
+  opaque
+    | b m t v kept ->
+      elim (| (y : number_match) -> spares b (guarded_login y t v).effect.binding) (
+        elim (| (z : timeliness) -> spares b (guarded_login numbers_match z v).effect.binding) kept (
+          unbound_spares b
+        ) t
+      ) (unbound_spares b) m
+
+let decided_spares :
+  forall (b : login_state) (d : step) (now : nat) (limits : session_limits) (q : login_request)
+    (x : login_slot) (k : binding_slot) ->
+    b.bindings q.code = k -> spares b (decide_request d now limits q x k).effect.binding :=
+  opaque
+    | b d now limits q x k found ->
+      elim (| (y : step) -> spares b (decide_request y now limits q x k).effect.binding) (
+        login_free_spares b x (ask_user now limits q) (unbound_spares b)
+      ) (
+        | (r : session_record) -> login_free_spares b x (ask_agreement now limits q r) (unbound_spares b)
+      ) (
+        | (r : session_record) ->
+          code_free_spares b k (issue_directly now limits q r) (
+            | (free : k = no_binding) ->
+              bound_spares b q.code (
+                client := q.client, user := r.user, session := q.session, signed_in_at := r.signed_in_at
+              ) (trans found free)
+          )
+      ) (unbound_spares b) (unbound_spares b) d
+
+let request_spares :
+  forall (now : nat) (b : login_state) (limits : session_limits) (q : login_request) ->
+    spares b (request_at now b limits q).effect.binding :=
+  opaque
+    | now b limits q ->
+      decided_spares b (
+        choose_step q.prompt (
+          reuse_of now (presence_at now q.proof (b.sessions q.session)) q.age q.expected
+        ) q.client
+      ) now limits q (b.logins q.login) (b.bindings q.code) refl
+
+let allowed_spares :
+  forall (b : login_state) (u : presence) (now : nat) (limits : session_limits) (q : consent_request)
+    (held : login_record) (mark : sign_in_mark) (k : binding_slot) ->
+    b.bindings q.code = k -> spares b (allow_consent u now limits q held mark k).effect.binding :=
+  opaque
+    | b u now limits q held mark k found ->
+      elim (| (y : presence) -> spares b (allow_consent y now limits q held mark k).effect.binding) (
+        unbound_spares b
+      ) (
+        | (r : session_record) ->
+          elim (
+            | (m : number_match) ->
+              spares b (
+                consenting_user m (
+                  when_code_free k (issue_consented now limits q held r)
+                ) (sign_in_again q.login held)
+              ).effect.binding
+          ) (
+            code_free_spares b k (issue_consented now limits q held r) (
+              | (free : k = no_binding) ->
+                bound_spares b q.code (
+                  client := held.client, user := r.user, session := q.session,
+                  signed_in_at := r.signed_in_at
+                ) (trans found free)
+            )
+          ) (unbound_spares b) (match_number r.user mark.user)
+      ) u
+
+let consent_spares :
+  forall (x : login_slot) (now : nat) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    spares b (consent_to x now b limits q).effect.binding :=
+  opaque
+    | x now b limits q ->
+      elim (| (y : login_slot) -> spares b (consent_to y now b limits q).effect.binding) (
+        unbound_spares b
+      ) (
+        | (held : login_record) ->
+          guarded_spares b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+            progress_consent held.progress now b limits q held
+          ) (
+            elim (
+              | (y : login_progress) -> spares b (progress_consent y now b limits q held).effect.binding
+            ) (unbound_spares b) (
+              | (mark : sign_in_mark) ->
+                elim (
+                  | (d : consent_decision) ->
+                    spares b (
+                      decided_consent d (
+                        allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                          b.bindings q.code
+                        )
+                      ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
+                    ).effect.binding
+                ) (
+                  allowed_spares b (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                    b.bindings q.code
+                  ) refl
+                ) (unbound_spares b) q.decision
+            ) (unbound_spares b) held.progress
+          )
+      ) x
+
+let rule_spares :
+  forall (w : state) (b : login_state) (limits : session_limits) (command : login_command) ->
+    spares b (login_rule w b limits command).effect.binding :=
+  opaque
+    | w b limits command ->
+      elim (| (y : login_command) -> spares b (login_rule w b limits y).effect.binding) (
+        | (q : login_request) -> request_spares w.clock b limits q
+      ) (
+        | (q : sign_in_request) ->
+          only_unbound_spares b (login_rule w b limits (sign_in q)).effect.binding (
+            sign_in_allows_no_code w b limits q
+          )
+      ) (
+        | (q : consent_request) -> consent_spares (b.logins q.login) w.clock b limits q
+      ) (
+        | (s : nat) ->
+          only_unbound_spares b (login_rule w b limits (sign_out s)).effect.binding (
+            sign_out_allows_no_code w b limits s
+          )
+      ) command
+
+let applied_spares :
+  forall (b : login_state) (e : login_effect) (c : nat) (k : code_binding) ->
+    spares b e.binding -> b.bindings c = bound_to k -> (apply_login b e).bindings c = bound_to k :=
+  opaque
+    | b e c k kept held -> kept c k held
+
+let {pub} bound_code_keeps_its_binding :
+  forall (w : state) (b : login_state) (limits : session_limits) (command : login_command) (c : nat)
+    (k : code_binding) ->
+    b.bindings c = bound_to k ->
+    (apply_login b (login_rule w b limits command).effect).bindings c = bound_to k :=
+  opaque
+    | w b limits command c k held ->
+      applied_spares b (login_rule w b limits command).effect c k (rule_spares w b limits command) held
+
+let closed_bindings :
+  forall (b : login_state) (x : closing) (c : nat) -> (close_session b x).bindings c = b.bindings c :=
+  opaque
+    | b x c ->
+      elim (| (y : closing) -> (close_session b y).bindings c = b.bindings c) refl (| (s : nat) -> refl) x
+
+let stored_logout_bindings :
+  forall (o : logout_state) (e : logout_change) (c : nat) ->
+    (store_logout o e).login.bindings c = o.login.bindings c :=
+  opaque
+    | o e c ->
+      elim (| (y : logout_change) -> (store_logout o y).login.bindings c = o.login.bindings c) refl (
+        | (s : stored_logout) -> refl
+      ) e
+
+let applied_logout_bindings :
+  forall (o : logout_state) (v : logout_verdict) (c : nat) ->
+    (apply_logout o v).login.bindings c = o.login.bindings c :=
+  opaque
+    | o v c ->
+      trans (stored_logout_bindings (close_target o v.closing) v.change c) (
+        closed_bindings o.login v.closing c
+      )
+
+let {pub} logout_keeps_code_binding :
+  forall (w : state) (o : logout_state) (lifetime : nat) (command : logout_command) (c : nat)
+    (k : code_binding) ->
+    o.login.bindings c = bound_to k ->
+    (apply_logout o (logout_rule w o lifetime command)).login.bindings c = bound_to k :=
+  opaque
+    | w o lifetime command c k held ->
+      trans (applied_logout_bindings o (logout_rule w o lifetime command) c) held
