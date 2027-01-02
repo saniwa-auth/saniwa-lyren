@@ -1,0 +1,39 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.redemption.(no_credentials, oauth_2_1, public, same_redirect_uri, verifier_matches, with_challenge)
+let env.model.(accepted, exchange_code, initial, invalid_grant, presentation, state, unused)
+let env.rules.(rule)
+let env.session.(session_finished)
+let env.login.(bound_to, initial_login, login_state)
+let env.ownership.(exchange_for_user)
+
+let issued : state := (
+  clock := 1,
+  codes := put initial.codes 4 (
+    unused (client := 1, expires_at := 9, version := oauth_2_1, challenge := with_challenge, kind := public)
+  ),
+  tokens := initial.tokens
+)
+
+let left : login_state := (
+  sessions := put initial_login.sessions 2 session_finished,
+  logins := initial_login.logins,
+  bindings := put initial_login.bindings 4 (bound_to (client := 1, user := 5, session := 2, signed_in_at := 0))
+)
+
+let present : presentation := (
+  code := 4,
+  client := 1,
+  token := 1,
+  authentication := no_credentials,
+  redirect := same_redirect_uri,
+  verifier := verifier_matches
+)
+
+// The two examples differ only in the check of the session, so the finished session is the reason for the refusal.
+let {pub} code_of_ended_session_passes_the_other_checks :
+  (rule issued (exchange_code present)).reply = accepted := opaque refl
+
+let {pub} code_of_ended_session_is_refused :
+  (exchange_for_user issued left present).reply = invalid_grant := opaque refl

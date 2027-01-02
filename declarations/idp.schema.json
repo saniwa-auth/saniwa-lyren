@@ -16,7 +16,7 @@
     },
     "issuer": {
       "type": "string",
-      "pattern": "^https://[^?#]*$"
+      "pattern": "^https://[^/?#]*$"
     },
     "allowed_oauth_versions": {
       "type": "array",

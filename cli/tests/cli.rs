@@ -656,6 +656,29 @@ fn the_schema_cannot_see_two_files_with_one_client_id() {
 }
 
 #[test]
+fn the_schema_cannot_see_two_clients_with_one_secret() {
+    let scratch = Scratch::new("shared-secret");
+    let idp_file = scratch.json("idp.json", &idp());
+    let first = scratch.json("a.json", &web());
+    let other = changed(
+        web(),
+        json!({
+            "client_id": "other-app",
+            "client_secret_refs": ["OTHER_APP_SECRET", "WEB_APP_CLIENT_SECRET"],
+        }),
+    );
+    assert!(schema("client.schema.json").is_valid(&other));
+    let second = scratch.json("b.json", &other);
+
+    let run = check_json(&idp_file, &[&first, &second]);
+    let report = run.report();
+    assert_eq!(run.code, Some(2));
+    assert_eq!(problem_fields(&report), ["client_secret_refs[1]"]);
+    assert_eq!(report["problems"][0]["file"], second.display().to_string());
+    assert!(!run.stdout.contains("WEB_APP_CLIENT_SECRET"), "{}", run.stdout);
+}
+
+#[test]
 fn the_schema_cannot_see_a_number_written_with_a_fraction() {
     let scratch = Scratch::new("fraction");
     let text = idp().to_string().replace(":60,", ":60.0,");
