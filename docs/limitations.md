@@ -71,6 +71,7 @@ The following documents describe the limitations of their own subjects:
 - [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
 - [Plugin verification](plugin-verification.md#limitations): the model of storage methods
 - [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`
+- [Client definitions](client-definitions.md#what-the-check-does-not-guarantee): the check of client definitions
 
 ## Assumptions of the checks
 

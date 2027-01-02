@@ -23,6 +23,8 @@
   - 生成した Rust
   - 生成した Blood
   - `standards/` の宣言と、そこから生成した対応表
+- `declarations/`: IdP とクライアントの宣言の JSON Schema・例・テストデータ。詳しくは [クライアントの定義](client-definitions.md) で説明します
+- `cli/`: クライアントの定義を検査する CLI `saniwa`
 - `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -188,9 +190,17 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 `scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。`scripts/check-plugins-typescript.sh` は [TypeScript の契約](plugin-verification.md#typescript-の契約) の節で説明します。デモの保存のプラグインの workerd での検証と、`demo/scripts/check-plugin-mutations.sh` の変異の検査も、同じ節で説明します。
 
+## CLI の検査
+
+`scripts/check-cli.sh` は `cli/` の CLI を検査します。このスクリプトには rustup と Cargo が必要です。Lyren は不要です。
+
+```sh
+sh scripts/check-cli.sh
+```
+
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の10個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の11個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
@@ -202,6 +212,7 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `plugins-typescript`: Node.js 24 と依存パッケージをインストールし、型チェックと `scripts/check-plugins-typescript.sh` を実行
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
 - `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
+- `cli`: Rust をインストールして `scripts/check-cli.sh` を実行
 
 `.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 
