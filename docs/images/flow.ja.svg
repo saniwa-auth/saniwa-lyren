@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 524" width="880" height="524" role="img" aria-labelledby="title desc" lang="ja">
+  <title id="title">saniwa-lyren のコード生成と検証の流れ</title>
+  <desc id="desc">人が標準仕様と命題を見比べます。Lyren の証明は、規則が命題を満たすことを示します。生成器は規則から TypeScript と Rust を生成します。読み取りの検査は、生成器が読み取った規則を元の規則と比べます。出力の検査は、生成コードの実行結果を規則と比べます。デモは生成した TypeScript を使います。</desc>
+  <defs>
+    <marker id="flow" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#7d858b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="check" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#3d7a80" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif; fill: #2b3135; }
+    .canvas { fill: #fafaf8; stroke: #e4e2dc; }
+    .node { fill: #fff; stroke: #d6d4cd; }
+    .source { fill: #e9f1f1; stroke: #8fb3b6; }
+    .name { font-size: 16px; font-weight: 600; text-anchor: middle; }
+    .path { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #697177; text-anchor: middle; }
+    .note { font-size: 12px; fill: #697177; text-anchor: middle; }
+    .label { font-size: 12.5px; fill: #5d656b; }
+    .checked { font-size: 12.5px; fill: #2f686e; }
+    .flow, .check, .person { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .flow { stroke: #7d858b; }
+    .check { stroke: #3d7a80; stroke-dasharray: 6 5; }
+    .person { stroke: #7d858b; stroke-dasharray: 0.1 5; stroke-width: 2.2; }
+  </style>
+  <rect class="canvas" x="0.5" y="0.5" width="879" height="523" rx="14"/>
+  <path class="person" d="M248 94H332" marker-end="url(#flow)"/>
+  <text class="label" x="290" y="84" text-anchor="middle">比較</text>
+  <path class="flow" d="M548 94H632" marker-end="url(#flow)"/>
+  <text class="label" x="590" y="84" text-anchor="middle">一覧</text>
+  <path class="check" d="M440 204V140" marker-end="url(#check)"/>
+  <text class="checked" x="452" y="176" text-anchor="start">証明</text>
+  <path class="check" d="M332 250H248" marker-end="url(#check)"/>
+  <text class="checked" x="290" y="240" text-anchor="middle">定理</text>
+  <path class="flow" d="M80 296V384" marker-end="url(#flow)"/>
+  <path class="check" d="M128 384V296" marker-end="url(#check)"/>
+  <text class="checked" x="138" y="364" text-anchor="start">読み取りの検査</text>
+  <path class="check" d="M440 384V330Q440 320 430 320H218Q208 320 208 310V296" marker-end="url(#check)"/>
+  <text class="checked" x="324" y="312" text-anchor="middle">出力の検査</text>
+  <path class="flow" d="M248 430H332" marker-end="url(#flow)"/>
+  <text class="label" x="290" y="420" text-anchor="middle">生成</text>
+  <path class="flow" d="M548 430H632" marker-end="url(#flow)"/>
+  <text class="label" x="590" y="420" text-anchor="middle">利用</text>
+  <g>
+    <rect class="node" x="40" y="56" width="200" height="76" rx="10"/>
+    <text class="name" x="140" y="89">標準仕様</text>
+    <text class="note" x="140" y="111">RFC 6749, RFC 7636, OAuth 2.1</text>
+  </g>
+  <g>
+    <rect class="node" x="340" y="56" width="200" height="76" rx="10"/>
+    <text class="name" x="440" y="89">命題</text>
+    <text class="path" x="440" y="111">standards/claims/</text>
+  </g>
+  <g>
+    <rect class="node" x="640" y="56" width="200" height="76" rx="10"/>
+    <text class="name" x="740" y="89">対応表</text>
+    <text class="path" x="740" y="111">generated/standards/</text>
+  </g>
+  <g>
+    <rect class="source" x="40" y="212" width="200" height="76" rx="10"/>
+    <text class="name" x="140" y="245">Lyren の規則</text>
+    <text class="path" x="140" y="267">spec/</text>
+  </g>
+  <g>
+    <rect class="node" x="340" y="212" width="200" height="76" rx="10"/>
+    <text class="name" x="440" y="245">証明</text>
+    <text class="path" x="440" y="267">proofs/</text>
+  </g>
+  <g>
+    <rect class="node" x="40" y="392" width="200" height="76" rx="10"/>
+    <text class="name" x="140" y="425">生成器</text>
+    <text class="path" x="140" y="447">codegen/</text>
+  </g>
+  <g>
+    <rect class="node" x="340" y="392" width="200" height="76" rx="10"/>
+    <text class="name" x="440" y="425">TypeScript と Rust</text>
+    <text class="path" x="440" y="447">generated/</text>
+  </g>
+  <g>
+    <rect class="node" x="640" y="392" width="200" height="76" rx="10"/>
+    <text class="name" x="740" y="425">デモ</text>
+    <text class="path" x="740" y="447">demo/ (TypeScript)</text>
+  </g>
+  <path class="flow" d="M640 220H678" marker-end="url(#flow)"/>
+  <text class="label" x="692" y="224" text-anchor="start">生成と利用</text>
+  <path class="check" d="M640 246H678" marker-end="url(#check)"/>
+  <text class="label" x="692" y="250" text-anchor="start">Lyren が検査</text>
+  <path class="person" d="M640 272H678" marker-end="url(#flow)"/>
+  <text class="label" x="692" y="276" text-anchor="start">人が比較</text>
+  <rect class="source" x="646" y="290" width="26" height="15" rx="4"/>
+  <text class="label" x="692" y="302" text-anchor="start">正本</text>
+</svg>

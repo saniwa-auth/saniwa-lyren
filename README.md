@@ -40,16 +40,13 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-```mermaid
-flowchart LR
-  spec["Rules in Lyren<br>spec/"]
-  proofs["Proofs<br>proofs/"]
-  generator["Generator<br>codegen/"]
-  code["TypeScript and Rust<br>generated/"]
-  proofs -->|prove properties of| spec
-  spec --> generator --> code
-  code -.->|compared with| spec
-```
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+
+The rules in `spec/` are the source of truth. Code is generated from them, and the results are checked against them:
+
+- **Conformance:** propositions state what the standards require, and proofs show that the rules satisfy them. So far, each of them covers only a part of its requirement. A person compares the propositions with the standards. See [Standards](docs/standards.md).
+- **Reading check:** Lyren proves that the rules read by the generator equal the rules in `spec/`.
+- **Output check:** Lyren compares the results of the generated code with the rules. See [Code generation](docs/code-generation.md).
 
 ## Check the proofs
 
@@ -77,6 +74,7 @@ The mutation tests print errors on purpose. The check passes if the last line is
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
 - [Verification](docs/verification.md): the checks of the rules and the mutation tests
 - [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
+- [Standards](docs/standards.md): the requirements of the standards, their propositions and the conformance tables
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
