@@ -1,6 +1,6 @@
 --- a/plugins/rust/postgres/src/codec.rs
 +++ b/plugins/rust/postgres/src/codec.rs
-@@ -36,9 +36,9 @@
+@@ -37,9 +37,9 @@
                  CodeChallenge::WithChallenge => true,
                  CodeChallenge::WithoutChallenge => false,
              },

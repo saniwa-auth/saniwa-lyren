@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use sha2::{Digest as _, Sha256};
 
@@ -10,7 +11,6 @@ use crate::verified::VerificationError;
 
 pub const RECORD_FILE: &str = "verification.record";
 const HEADER: &str = "saniwa-lyren-plugin-record 1";
-const CONTRACT_DIR: &str = env!("CARGO_MANIFEST_DIR");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Class {
@@ -33,6 +33,9 @@ enum Source {
     Script(&'static str),
     Kani {
         harness: &'static str,
+        bounds: &'static str,
+    },
+    CodecKani {
         bounds: &'static str,
     },
     Conformance,
@@ -71,11 +74,13 @@ const REQUIRED: &[Required] = &[
         class: Class::Tested,
         source: Source::Script("unit, integration and doc tests, none failed, ignored or filtered"),
     },
-    kani(
-        "kani.codec_round_trip",
-        "codec_round_trip",
-        "client identifiers of 1 to 4 bytes of UTF-8, every expiry time, version, code challenge value and client kind",
-    ),
+    Required {
+        name: "kani.codec_round_trip",
+        class: Class::CheckedWithinBounds,
+        source: Source::CodecKani {
+            bounds: "client identifiers of 1 to 4 bytes of UTF-8, every expiry time, version, code challenge value and client kind",
+        },
+    },
     kani(
         "kani.host_success_needs_exchange",
         "host_success_needs_exchange",
@@ -96,6 +101,7 @@ const REQUIRED: &[Required] = &[
     conformance("conformance.concurrent_exchange"),
     conformance("conformance.replay_during_exchange"),
     conformance("conformance.expiry_and_reread"),
+    conformance("conformance.identifiers"),
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -119,31 +125,77 @@ struct Inputs {
     directories: Vec<PathBuf>,
 }
 
+fn cargo(arguments: &[&str], manifest: &Path) -> io::Result<String> {
+    let program = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = Command::new(program)
+        .args(arguments)
+        .arg("--manifest-path")
+        .arg(manifest)
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ));
+    }
+    String::from_utf8(output.stdout).map_err(io::Error::other)
+}
+
+/// The packages that the build of the crate takes from local directories, by name and version.
+fn local_packages(manifest: &Path) -> io::Result<BTreeSet<(String, PathBuf)>> {
+    let tree = cargo(
+        &["tree", "--locked", "--prefix", "none", "--format", "{p}"],
+        manifest,
+    )?;
+    Ok(tree
+        .lines()
+        .filter_map(|line| {
+            let line = line.strip_suffix(" (*)").unwrap_or(line);
+            let (before, source) = line.strip_suffix(')')?.split_once(" (/")?;
+            let name = before.strip_suffix(" (proc-macro)").unwrap_or(before);
+            Some((name.to_owned(), PathBuf::from(format!("/{source}"))))
+        })
+        .collect())
+}
+
+fn workspace_manifest(manifest: &Path) -> io::Result<PathBuf> {
+    let found = cargo(
+        &["locate-project", "--workspace", "--message-format", "plain"],
+        manifest,
+    )?;
+    Ok(PathBuf::from(found.trim_end()))
+}
+
 impl Inputs {
     fn of(crate_dir: &Path) -> io::Result<Self> {
-        let contract = fs::canonicalize(CONTRACT_DIR)?;
-        let rules = fs::canonicalize(contract.join("../../../generated/rust"))?;
         let crate_dir = fs::canonicalize(crate_dir)?;
+        let manifest = crate_dir.join("Cargo.toml");
         let mut inputs = Self {
             files: Vec::new(),
             directories: Vec::new(),
         };
-        inputs.walk("plugin", &crate_dir, true)?;
-        inputs.walk("contract", &contract, true)?;
-        inputs.walk("rules", &rules, true)?;
-        for name in ["Cargo.lock", "rust-toolchain.toml"] {
-            let found = crate_dir
-                .ancestors()
-                .map(|directory| directory.join(name))
-                .find(|path| path.is_file())
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        format!("no {name} above the crate"),
-                    )
-                })?;
-            inputs.files.push((name.to_owned(), found));
+        for (package, directory) in local_packages(&manifest)? {
+            inputs.walk(&format!("package/{package}"), &directory, true)?;
+            let workspace = workspace_manifest(&directory.join("Cargo.toml"))?;
+            inputs
+                .files
+                .push((format!("workspace/{package}/Cargo.toml"), workspace));
         }
+        let mut lock = workspace_manifest(&manifest)?;
+        lock.set_file_name("Cargo.lock");
+        inputs.files.push(("Cargo.lock".to_owned(), lock));
+        let toolchain = crate_dir
+            .ancestors()
+            .map(|directory| directory.join("rust-toolchain.toml"))
+            .find(|path| path.is_file())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "no rust-toolchain.toml above the crate",
+                )
+            })?;
+        inputs
+            .files
+            .push(("rust-toolchain.toml".to_owned(), toolchain));
         inputs.files.sort();
         Ok(inputs)
     }
@@ -227,6 +279,8 @@ pub(crate) fn check(
     record: Option<&str>,
     plugin: &str,
     digest: &Digest,
+    storage: &str,
+    codec: &str,
 ) -> Result<(), VerificationError> {
     let mut lines = record.ok_or(VerificationError::NoRecord)?.lines();
     if lines.next() != Some(HEADER) {
@@ -245,6 +299,15 @@ pub(crate) fn check(
         .ok_or(VerificationError::UnreadableRecord)?;
     if recorded != digest.0 {
         return Err(VerificationError::StaleRecord);
+    }
+    for (prefix, expected) in [("storage ", storage), ("codec ", codec)] {
+        let checked = lines
+            .next()
+            .and_then(|line| line.strip_prefix(prefix))
+            .ok_or(VerificationError::UnreadableRecord)?;
+        if checked != expected {
+            return Err(VerificationError::OtherType);
+        }
     }
     let passed: BTreeSet<&str> = lines
         .filter_map(|line| line.split_once(" | ").map(|(head, _)| head))
@@ -317,10 +380,41 @@ fn passed_harnesses(log: &str) -> Result<BTreeSet<&str>, String> {
     Ok(passed)
 }
 
+/// The one type that the conformance tests reported under this label.
+fn tested<'a>(conformance: &'a str, label: &str) -> Result<&'a str, String> {
+    let prefix = format!("{label} | ");
+    let types: BTreeSet<&str> = conformance
+        .lines()
+        .filter_map(|line| line.strip_prefix(&prefix))
+        .collect();
+    match (types.len(), types.first()) {
+        (1, Some(name)) => Ok(name),
+        _ => Err(format!(
+            "the conformance tests must run on exactly one {label} type, not {types:?}"
+        )),
+    }
+}
+
 pub fn compose(plugin: &str, digest: &Digest, seen: &Observations) -> Result<String, String> {
     check_tests(&seen.test_log)?;
     let harnesses = passed_harnesses(&seen.kani_log)?;
-    let mut record = format!("{HEADER}\nplugin {plugin}\ndigest {digest}\n");
+    let storage = tested(&seen.conformance, "storage")?;
+    let codec = tested(&seen.conformance, "codec")?;
+    let codec_name = codec.rsplit("::").next().unwrap_or(codec);
+    let ran = |harness: &str| {
+        let suffix = format!("::{harness}");
+        if harnesses
+            .iter()
+            .any(|path| *path == harness || path.ends_with(&suffix))
+        {
+            Ok(())
+        } else {
+            Err(format!("the Kani harness {harness} did not run"))
+        }
+    };
+    let mut record = format!(
+        "{HEADER}\nplugin {plugin}\ndigest {digest}\nstorage {storage}\ncodec {codec}\n"
+    );
     for tool in seen.tools.lines() {
         let _ = writeln!(record, "tool {tool}");
     }
@@ -331,16 +425,14 @@ pub fn compose(plugin: &str, digest: &Digest, seen: &Observations) -> Result<Str
     }
     for required in REQUIRED {
         let detail = match required.source {
-            Source::Script(detail) => detail,
+            Source::Script(detail) => detail.to_owned(),
             Source::Kani { harness, bounds } => {
-                let suffix = format!("::{harness}");
-                if !harnesses
-                    .iter()
-                    .any(|path| *path == harness || path.ends_with(&suffix))
-                {
-                    return Err(format!("the Kani harness {harness} did not run"));
-                }
-                bounds
+                ran(harness)?;
+                bounds.to_owned()
+            }
+            Source::CodecKani { bounds } => {
+                ran(&format!("{codec_name}::codec_round_trip"))?;
+                format!("{codec}: {bounds}")
             }
             Source::Conformance => {
                 let head = format!("{} passed | ", required.name);
@@ -348,6 +440,7 @@ pub fn compose(plugin: &str, digest: &Digest, seen: &Observations) -> Result<Str
                     .lines()
                     .find_map(|line| line.strip_prefix(&head))
                     .ok_or_else(|| format!("{} did not run", required.name))?
+                    .to_owned()
             }
         };
         let _ = writeln!(
@@ -369,7 +462,7 @@ mod tests {
 
     fn observations() -> Observations {
         let mut kani_log = String::new();
-        let mut conformance = String::from("engine | Memory 1\n");
+        let mut conformance = String::from("engine | Memory 1\nstorage | m::S\ncodec | m::C\n");
         for required in REQUIRED {
             match required.source {
                 Source::Script(_) => {}
@@ -377,6 +470,11 @@ mod tests {
                     let _ = write!(
                         kani_log,
                         "Checking harness m::{harness}...\nVERIFICATION:- SUCCESSFUL\n"
+                    );
+                }
+                Source::CodecKani { .. } => {
+                    kani_log.push_str(
+                        "Checking harness m::saniwa_lyren_kani::C::codec_round_trip...\nVERIFICATION:- SUCCESSFUL\n",
                     );
                 }
                 Source::Conformance => {
@@ -399,27 +497,44 @@ mod tests {
         }
     }
 
+    fn checked(
+        record: Option<&str>,
+        plugin: &str,
+        digest: &Digest,
+    ) -> Result<(), VerificationError> {
+        check(record, plugin, digest, "m::S", "m::C")
+    }
+
     #[test]
     fn only_a_complete_current_record_of_the_plugin_is_accepted() {
         let record = composed();
         let digest = Digest::new("d");
-        assert_eq!(check(Some(&record), "p", &digest), Ok(()));
-        assert_eq!(check(None, "p", &digest), Err(VerificationError::NoRecord));
+        assert_eq!(checked(Some(&record), "p", &digest), Ok(()));
         assert_eq!(
-            check(Some(&record), "q", &digest),
+            checked(None, "p", &digest),
+            Err(VerificationError::NoRecord)
+        );
+        assert_eq!(
+            checked(Some(&record), "q", &digest),
             Err(VerificationError::OtherPlugin)
         );
         assert_eq!(
-            check(Some(&record), "p", &Digest::new("e")),
+            checked(Some(&record), "p", &Digest::new("e")),
             Err(VerificationError::StaleRecord)
         );
+        for (storage, codec) in [("m::Other", "m::C"), ("m::S", "m::Other")] {
+            assert_eq!(
+                check(Some(&record), "p", &digest, storage, codec),
+                Err(VerificationError::OtherType)
+            );
+        }
         for required in REQUIRED {
             let missing: Vec<_> = record
                 .lines()
                 .filter(|line| !line.starts_with(&format!("item {} ", required.name)))
                 .collect();
             assert_eq!(
-                check(Some(&missing.join("\n")), "p", &digest),
+                checked(Some(&missing.join("\n")), "p", &digest),
                 Err(VerificationError::MissingItem(required.name))
             );
         }
@@ -437,11 +552,66 @@ mod tests {
         rejected(|seen| seen.test_log = seen.test_log.replace("0 ignored", "1 ignored"));
         rejected(|seen| seen.test_log = seen.test_log.replace("0 filtered", "1 filtered"));
         rejected(|seen| seen.kani_log.clear());
+        rejected(|seen| seen.kani_log = seen.kani_log.replace("::C::", "::Other::"));
+        rejected(|seen| seen.conformance = seen.conformance.replace("storage | ", "unnamed | "));
+        rejected(|seen| seen.conformance.push_str("storage | m::Other\n"));
+        rejected(|seen| seen.conformance.push_str("codec | m::Other\n"));
         rejected(|seen| seen.kani_log = seen.kani_log.replacen("SUCCESSFUL", "FAILED", 1));
         rejected(|seen| {
             seen.kani_log
                 .push_str(" ** 0 of 1 cover properties satisfied\n")
         });
         rejected(|seen| seen.conformance.clear());
+    }
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn write(&self, file: &str, content: &str) {
+            let path = self.0.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_digest_covers_the_workspace_manifest_and_local_dependencies() {
+        let root = Scratch(
+            std::env::temp_dir().join(format!("saniwa-lyren-digest-{}", std::process::id())),
+        );
+        let workspace = "[workspace]\nresolver = \"3\"\nmembers = [\"plugin\"]\n";
+        let package = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
+        };
+        root.write("Cargo.toml", workspace);
+        root.write(
+            "Cargo.lock",
+            "# This file is automatically @generated by Cargo.\n# It is not intended for manual editing.\n\
+             version = 4\n\n[[package]]\nname = \"helper\"\nversion = \"0.0.0\"\n\n\
+             [[package]]\nname = \"plugin\"\nversion = \"0.0.0\"\ndependencies = [\n \"helper\",\n]\n",
+        );
+        root.write("rust-toolchain.toml", "");
+        let dependency = "\n[dependencies]\nhelper = { path = \"../helper\" }\n";
+        root.write("plugin/Cargo.toml", &(package("plugin") + dependency));
+        root.write("plugin/src/lib.rs", "");
+        root.write("helper/Cargo.toml", &package("helper"));
+        root.write("helper/src/lib.rs", "");
+        let current = || digest(&root.0.join("plugin")).unwrap();
+
+        let verified = current();
+        assert_eq!(current(), verified);
+        root.write("helper/src/lib.rs", "// changed\n");
+        assert_ne!(current(), verified);
+        root.write("helper/src/lib.rs", "");
+        assert_eq!(current(), verified);
+        let profile = "\n[profile.release]\nopt-level = 1\n";
+        root.write("Cargo.toml", &format!("{workspace}{profile}"));
+        assert_ne!(current(), verified);
     }
 }

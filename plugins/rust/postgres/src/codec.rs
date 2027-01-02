@@ -4,7 +4,8 @@ use saniwa_lyren_plugin::rules::{
 use saniwa_lyren_plugin::{CorruptValue, GrantCodec};
 
 pub struct GrantColumns {
-    pub(crate) client_id: String,
+    // Identifiers are bytes, because TEXT cannot hold NUL.
+    pub(crate) client_id: Vec<u8>,
     pub(crate) expires_at: i64,
     pub(crate) version: i16,
     pub(crate) with_challenge: bool,
@@ -25,7 +26,7 @@ impl GrantCodec for PostgresCodec {
             kind,
         } = grant;
         GrantColumns {
-            client_id: client.as_str().to_owned(),
+            client_id: client.as_str().as_bytes().to_vec(),
             // BIGINT keeps all 64 bits; SQL never compares this column.
             expires_at: expires_at.get().cast_signed(),
             version: match version {
@@ -52,7 +53,7 @@ impl GrantCodec for PostgresCodec {
             public_client,
         } = stored;
         Ok(Grant {
-            client: ClientId::new(client_id.clone()).map_err(|_| CorruptValue)?,
+            client: ClientId::new(text(client_id.clone())?).map_err(|_| CorruptValue)?,
             expires_at: Time::new(expires_at.cast_unsigned()),
             version: match version {
                 20 => OauthVersion::Oauth20,
@@ -73,16 +74,20 @@ impl GrantCodec for PostgresCodec {
     }
 }
 
+pub(crate) fn text(bytes: Vec<u8>) -> Result<String, CorruptValue> {
+    String::from_utf8(bytes).map_err(|_| CorruptValue)
+}
+
 pub(crate) fn decode_code(
     stored: &GrantColumns,
-    used_by: Option<String>,
+    used_by: Option<Vec<u8>>,
 ) -> Result<CodeState, CorruptValue> {
     let granted = PostgresCodec::decode(stored)?;
     Ok(match used_by {
         None => CodeState::Unused(granted),
         Some(token) => CodeState::Used(Spent {
             granted,
-            token: TokenId::new(token).map_err(|_| CorruptValue)?,
+            token: TokenId::new(text(token)?).map_err(|_| CorruptValue)?,
         }),
     })
 }

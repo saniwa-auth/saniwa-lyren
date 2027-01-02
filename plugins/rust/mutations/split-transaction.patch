@@ -1,11 +1,11 @@
 --- a/plugins/rust/postgres/src/storage.rs
 +++ b/plugins/rust/postgres/src/storage.rs
-@@ -121,6 +121,8 @@
-         if claimed != 1 {
-             return Ok(Exchanged::CodeNotUnused);
-         }
-+        transaction.commit().map_err(failure)?;
-+        let mut transaction = self.client.transaction().map_err(failure)?;
-         let recorded = transaction
-             .execute(
-                 "INSERT INTO saniwa_lyren_tokens (token, code, client_id, status) \
+@@ -180,6 +180,8 @@
+             if claimed != 1 {
+                 return Ok(Exchanged::CodeNotUnused);
+             }
++            transaction.commit().map_err(failure)?;
++            let mut transaction = client.transaction().map_err(failure)?;
+             let recorded = transaction
+                 .execute(
+                     "INSERT INTO saniwa_lyren_tokens (token, code, client_id, status) \

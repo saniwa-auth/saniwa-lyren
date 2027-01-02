@@ -1,8 +1,8 @@
 --- a/plugins/rust/postgres/src/codec.rs
 +++ b/plugins/rust/postgres/src/codec.rs
-@@ -27,7 +27,10 @@
+@@ -28,7 +28,10 @@
          GrantColumns {
-             client_id: client.as_str().to_owned(),
+             client_id: client.as_str().as_bytes().to_vec(),
              // BIGINT keeps all 64 bits; SQL never compares this column.
 -            expires_at: expires_at.get().cast_signed(),
 +            expires_at: {

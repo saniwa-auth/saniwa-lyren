@@ -149,6 +149,24 @@ fn an_exchange_that_keeps_failing_is_an_error() {
 }
 
 #[test]
+fn a_write_on_a_lost_connection_is_not_repeated() {
+    let mut storage = issued();
+    storage.exchanges = [
+        Err(StorageError::ConnectionLost),
+        Ok(Exchanged::Exchanged),
+    ]
+    .into();
+    assert_eq!(
+        present(&mut storage),
+        Err(HostError::Storage {
+            stage: Stage::Write,
+            error: StorageError::ConnectionLost,
+        })
+    );
+    assert_eq!(storage.exchanges.len(), 1);
+}
+
+#[test]
 fn the_rule_answers_a_taken_token_number() {
     let mut storage = issued();
     storage.exchanges = [Ok(Exchanged::TokenTaken)].into();

@@ -13,6 +13,7 @@ use saniwa_lyren_exchange::{
     state_codes_at, state_tokens_at,
 };
 
+use crate::codec::GrantCodec;
 use crate::flow::{HostError, Refusal};
 use crate::host::{Exchange, exchange, issue};
 use crate::storage::{Exchanged, Issued, Revocation, Storage, StorageError};
@@ -37,6 +38,9 @@ impl Engine {
 
 /// Reads that only the tests need. The host flow never calls them.
 pub trait Inspect: Storage {
+    /// The codec that the storage uses, which `verify_codec!` must name.
+    type Codec: GrantCodec;
+
     fn token(&mut self, token: &TokenId) -> Result<TokenSlot, StorageError>;
 
     fn engine(&mut self) -> Result<Engine, StorageError>;
@@ -708,19 +712,102 @@ fn expiry_and_reread<C: Inspect>(connect: &impl Fn() -> C) -> Tally {
     tally
 }
 
+fn identifiers<C: Inspect>(connect: &impl Fn() -> C) -> Tally {
+    let mut tally = Tally::new(
+        "conformance.identifiers",
+        "expectations",
+        "codes, clients and tokens with NUL, with non-ASCII text and with 5000 bytes".to_owned(),
+    );
+    let mut storage = connect();
+    let mut random = Random(SEED);
+    let long: String = (0..5000)
+        .map(|_| char::from(b'a' + random.below(26) as u8))
+        .collect();
+    let now = Time::new(0);
+    for (number, text) in ["\0", "a\0b", "é-日本-🔑", long.as_str()]
+        .into_iter()
+        .enumerate()
+    {
+        let key = code(format!("identifiers-{number}-code-{text}"));
+        let neighbor = code(format!("identifiers-{number}-code-{text}-other"));
+        let owner = client(&format!("identifiers-client-{text}"));
+        let held = token(format!("identifiers-{number}-token-{text}"));
+        let granted = Grant {
+            client: owner.clone(),
+            ..grant(100, OauthVersion::Oauth20)
+        };
+        let presented = Presentation {
+            client: owner.clone(),
+            ..presentation(&key, held.clone())
+        };
+        let issued = |status| {
+            TokenSlot::TokenOf(IssuedToken {
+                code: key.clone(),
+                client: owner.clone(),
+                status,
+            })
+        };
+        let refused = Ok(Exchange::Refused(Refusal::InvalidGrant));
+        tally.expect("unknown code", storage.find(&key), Ok(CodeState::Absent));
+        tally.expect(
+            "exchange of an unknown code",
+            exchange(&mut storage, now, &presented),
+            refused.clone(),
+        );
+        tally.expect("issue", storage.issue(&key, &granted), Ok(Issued::Saved));
+        tally.expect(
+            "issued code",
+            storage.find(&key),
+            Ok(CodeState::Unused(granted.clone())),
+        );
+        tally.expect(
+            "code with a longer name",
+            storage.find(&neighbor),
+            Ok(CodeState::Absent),
+        );
+        tally.expect(
+            "exchange",
+            exchange(&mut storage, now, &presented),
+            Ok(Exchange::Granted(ExchangeRecord {
+                code: key.clone(),
+                granted,
+                token: held.clone(),
+            })),
+        );
+        tally.expect(
+            "exchanged token",
+            storage.token(&held),
+            Ok(issued(TokenStatus::Active)),
+        );
+        tally.expect("replay", exchange(&mut storage, now, &presented), refused);
+        tally.expect(
+            "revoked token",
+            storage.token(&held),
+            Ok(issued(TokenStatus::Revoked)),
+        );
+    }
+    tally
+}
+
 /// `connect` must open connections to one empty storage area. Panics if a check is violated.
 pub fn assert_conforms<C: Inspect + Send>(connect: impl Fn() -> C) {
-    let checks: [&dyn Fn() -> Tally; 5] = [
+    let checks: [&dyn Fn() -> Tally; 6] = [
         &|| operations(&connect),
         &|| sequential(&connect),
         &|| concurrent_exchange(&connect),
         &|| replay_during_exchange(&connect),
         &|| expiry_and_reread(&connect),
+        &|| identifiers(&connect),
     ];
     let mut results = match connect().engine() {
         Ok(Engine(engine)) => format!("engine | {engine}\n"),
         Err(error) => panic!("the database cannot be identified: {error:?}"),
     };
+    results.push_str(&format!(
+        "storage | {}\ncodec | {}\n",
+        std::any::type_name::<C>(),
+        std::any::type_name::<C::Codec>()
+    ));
     let mut violated = Vec::new();
     for check in checks {
         let tally = check();

@@ -65,10 +65,10 @@ fn any_judgement() -> Judgement<bool, bool> {
 }
 
 fn any_error() -> StorageError {
-    if kani::any() {
-        StorageError::Serialization
-    } else {
-        StorageError::Failed(Cause::new(String::new()))
+    match kani::any::<u8>() {
+        0 => StorageError::Serialization,
+        1 => StorageError::ConnectionLost,
+        _ => StorageError::Failed(Cause::new(String::new())),
     }
 }
 

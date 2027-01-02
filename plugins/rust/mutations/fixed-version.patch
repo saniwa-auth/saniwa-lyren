@@ -1,7 +1,7 @@
 --- a/plugins/rust/postgres/src/codec.rs
 +++ b/plugins/rust/postgres/src/codec.rs
-@@ -28,9 +28,9 @@
-             client_id: client.as_str().to_owned(),
+@@ -29,9 +29,9 @@
+             client_id: client.as_str().as_bytes().to_vec(),
              // BIGINT keeps all 64 bits; SQL never compares this column.
              expires_at: expires_at.get().cast_signed(),
 -            version: match version {

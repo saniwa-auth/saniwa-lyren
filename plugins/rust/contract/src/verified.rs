@@ -1,3 +1,6 @@
+use std::any::type_name;
+
+use crate::conformance::Inspect;
 use crate::record::{self, Digest};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -6,6 +9,7 @@ pub enum VerificationError {
     UnreadableRecord,
     OtherPlugin,
     StaleRecord,
+    OtherType,
     MissingItem(&'static str),
 }
 
@@ -20,6 +24,9 @@ impl std::fmt::Display for VerificationError {
             Self::StaleRecord => formatter.write_str(
                 "the verification record is stale: the inputs changed since it was written",
             ),
+            Self::OtherType => formatter.write_str(
+                "the verification record was written for another storage or codec type",
+            ),
             Self::MissingItem(item) => {
                 write!(
                     formatter,
@@ -32,6 +39,8 @@ impl std::fmt::Display for VerificationError {
 
 impl std::error::Error for VerificationError {}
 
+/// A record applies only to builds in the workspace of the plugin. A build from another workspace
+/// can resolve other dependency versions than the verified lock file, and the check does not see them.
 pub struct Verified<S> {
     storage: S,
 }
@@ -43,8 +52,18 @@ impl<S> Verified<S> {
         plugin: &str,
         record: Option<&str>,
         digest: &str,
-    ) -> Result<Self, VerificationError> {
-        record::check(record, plugin, &Digest::new(digest)).map(|()| Self { storage })
+    ) -> Result<Self, VerificationError>
+    where
+        S: Inspect,
+    {
+        record::check(
+            record,
+            plugin,
+            &Digest::new(digest),
+            type_name::<S>(),
+            type_name::<S::Codec>(),
+        )
+        .map(|()| Self { storage })
     }
 
     pub(crate) fn into_storage(self) -> S {

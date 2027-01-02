@@ -1,11 +1,11 @@
 --- a/plugins/rust/postgres/src/storage.rs
 +++ b/plugins/rust/postgres/src/storage.rs
-@@ -114,7 +114,7 @@
-             .map_err(failure)?;
-         let claimed = transaction
-             .execute(
--                "UPDATE saniwa_lyren_codes SET used_by = $2 WHERE code = $1 AND used_by IS NULL",
-+                "UPDATE saniwa_lyren_codes SET used_by = $2 WHERE code = $1",
-                 &[&code, &token],
-             )
-             .map_err(failure)?;
+@@ -173,7 +173,7 @@
+             let claimed = transaction
+                 .execute(
+                     "UPDATE saniwa_lyren_codes SET used_by = $2 \
+-                     WHERE code_hash = sha256($1) AND code = $1 AND used_by IS NULL",
++                     WHERE code_hash = sha256($1) AND code = $1",
+                     &[&code, &token],
+                 )
+                 .map_err(failure)?;

@@ -146,6 +146,14 @@ grep -v '^item conformance.sequential ' "$work/record" >"$record"
 expect_failure 'not connected: the verification record does not contain a pass of conformance.sequential' \
   connect
 cp "$work/record" "$record"
+printf '\n[profile.release]\nopt-level = 1\n' >>"$copy/Cargo.toml"
+expect_failure 'not connected: the verification record is stale' connect
+cp "$rust/Cargo.toml" "$copy/Cargo.toml"
+connects "with the verified workspace"
+sed 's/^storage .*/storage other::Storage/' "$work/record" >"$record"
+expect_failure 'not connected: the verification record was written for another storage or codec type' \
+  connect
+cp "$work/record" "$record"
 
 restore() {
   cp "$rust"/postgres/src/*.rs "$copy/postgres/src/"
@@ -163,7 +171,10 @@ expect_failure 'not connected: there is no verification record' connect
 
 for patch in "$rust"/mutations/*.patch; do
   name=$(basename "$patch" .patch)
+  target=conformance failing=
   case $name in
+    unlocked-create-tables) checks= codec=passes target=operation failing=concurrent_create_tables ;;
+    truncate-at-nul) checks="identifiers" codec=passes ;;
     # Called one at a time, reading and then updating behaves like a conditional update.
     read-then-update) checks="concurrent_exchange replay_during_exchange" codec=passes ;;
     drop-unused-condition)
@@ -178,15 +189,22 @@ for patch in "$rust"/mutations/*.patch; do
   echo "== violation $name"
   mutate "$name"
   log="$work/$name.log"
-  if (cd "$copy" && cargo test --locked -p saniwa-lyren-plugin-postgres --test conformance \
+  if (cd "$copy" && cargo test --locked -p saniwa-lyren-plugin-postgres --test "$target" \
     -- --nocapture) >"$log" 2>&1; then
     cat "$log"
-    fail "$name: the conformance tests passed"
+    fail "$name: the $target tests passed"
   fi
-  grep -E 'conformance\.[a-z_]+: ' "$log" || {
-    cat "$log"
-    fail "$name: the conformance tests did not run"
-  }
+  if [ -n "$failing" ]; then
+    grep -qx "    $failing" "$log" || {
+      cat "$log"
+      fail "$name: $failing did not fail"
+    }
+  else
+    grep -E 'conformance\.[a-z_]+: ' "$log" || {
+      cat "$log"
+      fail "$name: the conformance tests did not run"
+    }
+  fi
   for check in $checks; do
     grep -Eq "conformance\.$check: [1-9][0-9]* of " "$log" || fail "$name: $check accepted it"
   done

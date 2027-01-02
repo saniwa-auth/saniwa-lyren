@@ -29,6 +29,7 @@ pub use verified::{VerificationError, Verified};
 pub use verification::codec_round_trips;
 
 /// The crate's build script must call `record::build_script`.
+/// The record applies only to builds in the workspace of the crate.
 #[macro_export]
 macro_rules! attested {
     ($storage:ty) => {
@@ -43,15 +44,19 @@ macro_rules! attested {
 
 #[macro_export]
 macro_rules! verify_codec {
-    ($codec:ty) => {
+    ($codec:ident) => {
         #[cfg(kani)]
         mod saniwa_lyren_kani {
-            use super::*;
+            // The record identifies the checked codec by this module name in the harness path.
+            #[allow(non_snake_case)]
+            mod $codec {
+                use super::super::*;
 
-            #[kani::proof]
-            #[kani::unwind(6)]
-            fn codec_round_trip() {
-                $crate::codec_round_trips::<$codec>();
+                #[kani::proof]
+                #[kani::unwind(6)]
+                fn codec_round_trip() {
+                    $crate::codec_round_trips::<$codec>();
+                }
             }
         }
     };

@@ -22,6 +22,8 @@ pub enum StorageError {
     /// The database aborted the operation without any effect; running it again is safe.
     Serialization,
     Failed(Cause),
+    /// The connection was lost, so the result of a write is unknown. The next operation connects again.
+    ConnectionLost,
 }
 
 #[must_use]

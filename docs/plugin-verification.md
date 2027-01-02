@@ -177,12 +177,26 @@ A plugin implements the four operations `issue`, `find`, `exchange` and `revoke`
 
 The host calls `rule` for every request, so the generated rules make every decision. `rule` also calls `check_issue`, and the host refuses an issue without a required `code_challenge` with `invalid_request`.
 
-The provider accepts a plugin only with a verification record for the current sources. `scripts/verify-plugin.sh` writes the record only if the build, the tests, the Kani harnesses and the conformance tests all pass. The conformance tests run against a real database and include the following:
+The provider accepts a plugin only with a verification record for the current sources and for the same storage type and codec type. `scripts/verify-plugin.sh` writes the record only if the build, the tests, the Kani harnesses and the conformance tests all pass. The conformance tests run against a real database and include the following:
 
 - the results of the four operations
 - a comparison with the generated rules on pseudo-random operations
 - concurrent exchanges of one code
 - every version, value of `code_challenge` and client kind, read back through a second connection
+- codes, clients and tokens with NUL, with non-ASCII text and with 5000 bytes
+
+The digest in the record covers the following inputs:
+
+- the sources of the plugin and of every local package that the build of the plugin uses, as `cargo tree` reports them
+- the `Cargo.toml` of the workspace of each of these packages
+- `Cargo.lock` of the workspace of the plugin
+- `rust-toolchain.toml`
+
+A record applies only to builds in the workspace of the plugin. For the PostgreSQL plugin, the workspace is `plugins/rust/`. A build from another workspace can resolve other dependency versions than the verified `Cargo.lock`, and the check does not see them.
+
+The PostgreSQL plugin stores each identifier as bytes. The key of a row is the SHA-256 hash of the identifier, and every lookup also compares the identifier itself. `create_tables` takes an advisory lock, so several processes can call it at the same time.
+
+If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin does not run the operation again. The next operation opens a new connection.
 
 `scripts/check-plugins-rust.sh` runs the verification of the PostgreSQL plugin. The script also applies each patch in `plugins/rust/mutations/` and confirms that the checks detect the violation. The script needs Cargo, Clippy, `cargo-kani` and `git`. The script also needs a PostgreSQL server in `SANIWA_LYREN_POSTGRES` or Docker:
 
@@ -195,8 +209,10 @@ The Rust contract has the following limitations:
 - The checks find mistakes. The checks do not stop a malicious plugin or a forged record.
 - The concurrent tests do not cover every order of operations.
 - Kani checks client identifiers of up to four bytes.
+- The digest does not cover `.cargo/config.toml`, environment variables such as `RUSTFLAGS` or the Cargo features that a build enables.
 - The PostgreSQL plugin does not support TLS.
-- The PostgreSQL plugin stores identifiers as the plugin receives them.
+- The PostgreSQL plugin stores identifiers without encryption.
+- The PostgreSQL plugin needs PostgreSQL 12 or later. The checks run only on PostgreSQL 16.
 - The PostgreSQL plugin does not migrate existing tables.
 
 ## Limitations

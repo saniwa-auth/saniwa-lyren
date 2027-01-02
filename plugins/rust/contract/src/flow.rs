@@ -118,7 +118,7 @@ fn retried(budget: Budget, error: &StorageError) -> Option<Budget> {
             rounds: budget.rounds,
             retries,
         }),
-        StorageError::Failed(_) => None,
+        StorageError::Failed(_) | StorageError::ConnectionLost => None,
     }
 }
 
