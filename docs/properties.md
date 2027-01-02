@@ -14,7 +14,7 @@ The model starts from an empty state and runs one command at a time. There are t
 
 Apart from the state, the proofs keep a history of the exchanges and replays of each code. [`proofs/history.lyr`](../proofs/history.lyr) defines this history. The rules cannot read it.
 
-Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. One exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. The theorems in [Requests after the end of a session](#requests-after-the-end-of-a-session) are about sequences that can start in any state. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
+Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. One exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. `answer_ends_only_a_session_shown_to_its_browser` is about the same kind of sequence. The theorems in [Requests after the end of a session](#requests-after-the-end-of-a-session) are about sequences that can start in any state. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
 
 ## Terms
 
@@ -277,6 +277,8 @@ No theorem covers a hint without `sub` or with `unusable_audience`.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `session_that_was_never_shown_is_not_closed`: In any sequence of logout commands, the rules never end a session that they have not shown on a confirmation page. The sequence starts with an empty `logouts` and uses one lifetime of a confirmation. The time and the state of sign-in may change in any way between the steps. The theorem assumes that `shown` of every answer is a session of a confirmation page that the rules returned in an earlier step. This assumption is about the browser of the user, and the rules do not check it.
   - Proof: [`proofs/logout_history.lyr`](../proofs/logout_history.lyr)
+- `answer_ends_only_a_session_shown_to_its_browser`: After any sequence of logout commands, an answer can only end a session that the rules have shown on a confirmation page to the browser of the answer. The sequence starts with an empty `logouts`. The time, the lifetime and the state of sign-in may change in any way between the steps. The theorem assumes nothing about the page of the answer, so it also covers forged answers.
+  - Proof: [`proofs/browser_confirmations.lyr`](../proofs/browser_confirmations.lyr)
 - `confirmed_logout_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The session number in the answer is the session of the record.
   - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
 - `confirmed_logout_without_user_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The answer has no valid session.
@@ -305,6 +307,17 @@ The following examples show that these refusals occur. In both, the session of t
   - Proof: [`proofs/browser_ended_examples.lyr`](../proofs/browser_ended_examples.lyr)
 - `code_of_ended_session_is_refused`: `exchange_for_user` returns `invalid_grant` for the same request.
   - Proof: [`proofs/browser_ended_examples.lyr`](../proofs/browser_ended_examples.lyr)
+
+### Examples of confirmation pages
+
+These examples show one request and one answer for specific values. They show that a browser can meet the conditions of `answer_ends_only_a_session_shown_to_its_browser`.
+
+- `request_shows_the_session`: A logout request of browser 7 gets the confirmation page for session 2.
+  - Proof: [`proofs/browser_confirmation_examples.lyr`](../proofs/browser_confirmation_examples.lyr)
+- `page_is_seen_by_its_browser` and `page_is_not_seen_by_another_browser`: The model records this page for browser 7 and not for browser 8.
+  - Proof: [`proofs/browser_confirmation_examples.lyr`](../proofs/browser_confirmation_examples.lyr)
+- `answer_ends_the_shown_session`: The answer of browser 7 ends session 2.
+  - Proof: [`proofs/browser_confirmation_examples.lyr`](../proofs/browser_confirmation_examples.lyr)
 
 ### Examples of sign-in
 

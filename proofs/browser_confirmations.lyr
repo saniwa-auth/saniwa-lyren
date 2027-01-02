@@ -1,0 +1,77 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(state)
+let env.session.(closes_nothing, closes_session, closing)
+let env.login.(login_state)
+let env.logout.(
+  answer_logout, logout_answer, logout_of, logout_record, logout_rule, logout_state, logout_verdict,
+)
+let env.logout_answers.(only_the_target_is_closed)
+let env.logout_history.(shown_before)
+let env.reachable.(absurd, one_not_zero)
+let env.sequences.(folded, reached_keeps)
+let env.browser_pages.(first_view, first_view_is_good, good_names, good_view, joined, view)
+let env.browser_answer_origins.(inner, matched_answer_has)
+let env.browser_page_steps.(turn, watch, watch_keeps_good)
+
+let closing_rank : closing -> nat :=
+  | c -> elim (| (y : closing) -> nat) 0 (| (k : nat) -> 1) c
+
+let {pub} closing_answer : logout_state -> logout_answer -> type 0 :=
+  | o q -> (held : logout_record, found : o.logouts q.logout = logout_of held, owner : held.browser = q.browser)
+
+let closing_needs_a_record :
+  forall (w : state) (o : logout_state) (lifetime : nat) (q : logout_answer) (s : nat) ->
+    (logout_rule w o lifetime (answer_logout q)).closing = closes_session s -> closing_answer o q :=
+  opaque
+    | w o lifetime q s ->
+      matched_answer_has (| (v : logout_verdict) -> v.closing = closes_session s -> closing_answer o q) w o lifetime q (
+        | (closed : closes_nothing = closes_session s) ->
+          absurd (closing_answer o q) (one_not_zero (symm (cong closing_rank closed)))
+      ) (
+        | (held : logout_record) (found : o.logouts q.logout = logout_of held) (owner : held.browser = q.browser)
+          (closed : (inner w o q held).closing = closes_session s) -> (held := held, found := found, owner := owner)
+      )
+
+let good_answer_ends_a_shown_session :
+  forall (v : view) (w : state) (b : login_state) (lifetime : nat) (q : logout_answer) (s : nat) -> good_view v ->
+    (logout_rule w (joined b v) lifetime (answer_logout q)).closing = closes_session s ->
+    v.seen q.browser s = shown_before :=
+  opaque
+    | v w b lifetime q s good closed ->
+      trans (
+        cong (v.seen q.browser) (
+          only_the_target_is_closed w (joined b v) lifetime q (
+            closing_needs_a_record w (joined b v) lifetime q s closed
+          ).held s (closing_needs_a_record w (joined b v) lifetime q s closed).found closed
+        )
+      ) (
+        trans (
+          cong (
+            | (k : nat) -> v.seen k (closing_needs_a_record w (joined b v) lifetime q s closed).held.target
+          ) (symm (closing_needs_a_record w (joined b v) lifetime q s closed).owner)
+        ) (
+          good_names v good q.logout (closing_needs_a_record w (joined b v) lifetime q s closed).held (
+            closing_needs_a_record w (joined b v) lifetime q s closed
+          ).found
+        )
+      )
+
+let every_view_is_good :
+  forall (last : view) (turns : nat -> turn) (n : nat) -> folded view turn watch first_view turns n = last ->
+    good_view last :=
+  opaque
+    | last turns n reached ->
+      reached_keeps view turn watch good_view watch_keeps_good first_view last turns n reached first_view_is_good
+
+let {pub} answer_ends_only_a_session_shown_to_its_browser :
+  forall (last : view) (turns : nat -> turn) (n : nat) (w : state) (b : login_state) (lifetime : nat)
+    (q : logout_answer) (s : nat) ->
+    folded view turn watch first_view turns n = last ->
+    (logout_rule w (joined b last) lifetime (answer_logout q)).closing = closes_session s ->
+    last.seen q.browser s = shown_before :=
+  opaque
+    | last turns n w b lifetime q s reached closed ->
+      good_answer_ends_a_shown_session last w b lifetime q s (every_view_is_good last turns n reached) closed

@@ -1,0 +1,21 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.departure.(client_omitted, no_hint, return_uri_absent, stays)
+let env.session.(session_proven)
+let env.logout.(ask_logout, awaiting_answer, confirmation_page, logout_request, logout_stored)
+
+let asked : logout_request := (
+  departure := (hint := no_hint, asked := client_omitted, registered := 1, uri := return_uri_absent),
+  session := 2,
+  proof := session_proven,
+  logout := 1,
+  browser := 7
+)
+
+let {pub} page_shows_session_two : (ask_logout 0 10 asked stays).reply = confirmation_page 2 := opaque refl
+
+let {pub} record_names_session_one :
+  (ask_logout 0 10 asked stays).change = logout_stored (
+    logout := 1,
+    record := (browser := 7, target := 1, leaving := stays, expires_at := 10, progress := awaiting_answer)
+  ) := opaque refl

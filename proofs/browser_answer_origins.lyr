@@ -1,0 +1,149 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  closes_nothing, closes_session, closing, match_number, number_match, numbers_differ, numbers_match, presence, presence_at,
+  session_record, session_slot,
+)
+let env.departure.(departure, stays)
+let env.numbers.(matched_is_same)
+let env.logout.(
+  answer_logout, answer_to, answered, ask_again, ask_unshown, cancel_logout, cancel_page, confirm_checked, confirm_logout, confirm_shown,
+  decide_done, decide_kept, decide_waiting, finish_matching, finish_target, guarded_logout, kept_signed_in, logout_answer, logout_complete,
+  logout_decision, logout_done, logout_of, logout_progress, logout_record, logout_reply, logout_rule, logout_slot, logout_state,
+  logout_verdict, moved_logout, no_logout, progress_logout, repeat_logout, reply_only, stale_logout,
+)
+let env.browser_pages.(kept_from, newly_asked, nothing_stored)
+let env.browser_page_origins.(traced)
+
+let {pub} inner : state -> logout_state -> logout_answer -> logout_record -> logout_verdict :=
+  | w o q held ->
+    progress_logout held.progress (presence_at w.clock q.proof (o.login.sessions q.session)) (
+      o.login.sessions held.target
+    ) q held
+
+let {pub} matched_answer_has :
+  forall (p : logout_verdict -> type 0) (w : state) (o : logout_state) (lifetime : nat) (q : logout_answer) ->
+    p (reply_only stale_logout) ->
+    (forall (held : logout_record) -> o.logouts q.logout = logout_of held -> held.browser = q.browser ->
+      p (inner w o q held)) ->
+    p (logout_rule w o lifetime (answer_logout q)) :=
+  opaque
+    | p w o lifetime q stale passed ->
+      elim (
+        | (x : logout_slot) ->
+          (forall (held : logout_record) -> x = logout_of held -> held.browser = q.browser -> p (inner w o q held)) ->
+            p (answer_to x w.clock o.login q)
+      ) (
+        | (f : forall (held : logout_record) -> no_logout = logout_of held -> held.browser = q.browser ->
+            p (inner w o q held)) -> stale
+      ) (
+        | (r : logout_record)
+          (f : forall (held : logout_record) -> logout_of r = logout_of held -> held.browser = q.browser ->
+            p (inner w o q held)) ->
+          elim (
+            | (m : number_match) ->
+              match_number r.browser q.browser = m ->
+                p (guarded_logout m (timeliness_at w.clock r.expires_at) (inner w o q r))
+          ) (
+            | (same : match_number r.browser q.browser = numbers_match) ->
+              elim (| (t : timeliness) -> p (guarded_logout numbers_match t (inner w o q r))) (
+                f r refl (matched_is_same r.browser q.browser same)
+              ) stale (timeliness_at w.clock r.expires_at)
+          ) (| (other : match_number r.browser q.browser = numbers_differ) -> stale) (
+            match_number r.browser q.browser
+          ) refl
+      ) (o.logouts q.logout) passed
+
+let kept :
+  forall (b : nat) (o : logout_state) (r : logout_reply) (c : closing) (l : nat) (held : logout_record)
+    (d : departure) (p : logout_progress) ->
+    o.logouts l = logout_of held -> traced b o (answered r c l (moved_logout held held.target d p)) :=
+  opaque
+    | b o r c l held d p found -> kept_from (held := held, found := found, owner := refl, same := refl)
+
+let again :
+  forall (b : nat) (o : logout_state) (s l : nat) (held : logout_record) ->
+    held.browser = b -> traced b o (ask_again s l held) :=
+  opaque
+    | b o s l held owner -> newly_asked (owner := owner, page := refl)
+
+let finish_traced :
+  forall (b : nat) (o : logout_state) (x : session_slot) (l : nat) (held : logout_record) ->
+    o.logouts l = logout_of held -> traced b o (finish_target x l held) :=
+  opaque
+    | b o x l held found ->
+      elim (| (y : session_slot) -> traced b o (finish_target y l held)) (
+        kept b o (logout_complete held.leaving) closes_nothing l held held.leaving logout_done found
+      ) (
+        | (r : session_record) ->
+          kept b o (logout_complete held.leaving) (closes_session held.target) l held held.leaving logout_done found
+      ) (kept b o (logout_complete held.leaving) closes_nothing l held held.leaving logout_done found) x
+
+let cancel_traced :
+  forall (b : nat) (o : logout_state) (v : presence) (l : nat) (held : logout_record) ->
+    o.logouts l = logout_of held -> traced b o (cancel_logout v l held) :=
+  opaque
+    | b o v l held found ->
+      elim (| (y : presence) -> traced b o (cancel_logout y l held)) (
+        kept b o (logout_complete stays) closes_nothing l held stays kept_signed_in found
+      ) (
+        | (r : session_record) -> kept b o cancel_page closes_nothing l held held.leaving kept_signed_in found
+      ) v
+
+let confirm_traced :
+  forall (b : nat) (o : logout_state) (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->
+    o.logouts q.logout = logout_of held -> held.browser = b -> traced b o (confirm_logout v x q held) :=
+  opaque
+    | b o v x q held found owner ->
+      elim (| (m : number_match) -> traced b o (confirm_checked m v x q held)) (
+        elim (| (y : presence) -> traced b o (confirm_shown y x q held)) (
+          finish_traced b o x q.logout held found
+        ) (
+          | (r : session_record) ->
+            elim (| (n : number_match) -> traced b o (finish_matching n x q held)) (
+              finish_traced b o x q.logout held found
+            ) (again b o q.session q.logout held owner) (match_number q.session held.target)
+        ) v
+      ) (
+        elim (| (y : presence) -> traced b o (ask_unshown y q held)) (
+          again b o held.target q.logout held owner
+        ) (| (r : session_record) -> again b o q.session q.logout held owner) v
+      ) (match_number q.shown held.target)
+
+let progress_traced :
+  forall (b : nat) (o : logout_state) (p : logout_progress) (v : presence) (x : session_slot) (q : logout_answer)
+    (held : logout_record) ->
+    o.logouts q.logout = logout_of held -> held.browser = b -> traced b o (progress_logout p v x q held) :=
+  opaque
+    | b o p v x q held found owner ->
+      elim (| (y : logout_progress) -> traced b o (progress_logout y v x q held)) (
+        elim (| (d : logout_decision) -> traced b o (decide_waiting d v x q held)) (
+          confirm_traced b o v x q held found owner
+        ) (cancel_traced b o v q.logout held found) q.decision
+      ) (
+        elim (| (d : logout_decision) -> traced b o (decide_done d v q.logout held)) (
+          elim (| (y : presence) -> traced b o (repeat_logout y q.logout held)) (
+            kept b o (logout_complete held.leaving) closes_nothing q.logout held held.leaving logout_done found
+          ) (| (r : session_record) -> nothing_stored) v
+        ) nothing_stored q.decision
+      ) (
+        elim (| (d : logout_decision) -> traced b o (decide_kept d v q.logout held)) nothing_stored (
+          cancel_traced b o v q.logout held found
+        ) q.decision
+      ) p
+
+let {pub} answer_is_traced :
+  forall (w : state) (o : logout_state) (lifetime : nat) (q : logout_answer) ->
+    traced q.browser o (logout_rule w o lifetime (answer_logout q)) :=
+  opaque
+    | w o lifetime q ->
+      matched_answer_has (traced q.browser o) w o lifetime q nothing_stored (
+        | (held : logout_record) (found : o.logouts q.logout = logout_of held) (owner : held.browser = q.browser) ->
+          progress_traced q.browser o held.progress (presence_at w.clock q.proof (o.login.sessions q.session)) (
+            o.login.sessions held.target
+          ) q held found owner
+      )
