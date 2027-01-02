@@ -1,0 +1,102 @@
+namespace saniwa_lyren_exchange
+
+fn sample_code() -> AuthorizationCode fails { EmptyIdentifier } {
+    AuthorizationCode.new("do-not-print-code")?
+}
+
+fn sample_client() -> ClientId fails { EmptyIdentifier } {
+    ClientId.new("do-not-print-client")?
+}
+
+fn sample_token() -> TokenId fails { EmptyIdentifier } {
+    TokenId.new("do-not-print-token")?
+}
+
+fn sample_issuance() -> Issuance fails { EmptyIdentifier } {
+    Issuance {
+        code: sample_code()?,
+        client: sample_client()?,
+        expires_at: Time.new(1),
+        version: OauthVersion.Oauth21,
+        challenge: CodeChallenge.WithChallenge,
+        kind: ClientKind.Confidential,
+        nonce: NoncePresence.WithoutNonce,
+    }
+}
+
+fn sample_exchange() -> Event fails { EmptyIdentifier } {
+    Event.CodeExchanged(ExchangeRecord {
+        code: sample_code()?,
+        granted: Grant {
+            client: sample_client()?,
+            expires_at: Time.new(1),
+            version: OauthVersion.Oauth21,
+            challenge: CodeChallenge.WithChallenge,
+            kind: ClientKind.Confidential,
+        },
+        token: sample_token()?,
+    })
+}
+
+fn state_at(clock: u64) -> State {
+    State { clock: Time.new(clock), codes: Map.new(), tokens: Map.new() }
+}
+
+test "empty identifiers are rejected" {
+    assert (try AuthorizationCode.new("")) is .Err(_)
+    assert (try ClientId.new("")) is .Err(_)
+    assert (try TokenId.new("")) is .Err(_)
+    assert sample_code()?.as_str() == "do-not-print-code"
+    assert sample_client()?.as_str() == "do-not-print-client"
+    assert sample_token()?.as_str() == "do-not-print-token"
+}
+
+test "time overflow is a failure" {
+    assert (try apply(state_at(std.u64.MAX), Event.TimePassed)) is .Err(_)
+    let advanced = apply(state_at(std.u64.MAX - 1), Event.TimePassed)?
+    assert advanced.clock == Time.new(std.u64.MAX)
+}
+
+test "shown values and errors hide identifiers" {
+    assert "${sample_code()?}" == "AuthorizationCode(..)"
+    assert "${sample_client()?}" == "ClientId(..)"
+    assert "${sample_token()?}" == "TokenId(..)"
+    assert "${EmptyIdentifier {}}" == "EmptyIdentifier {}"
+    assert "${TimeOverflow {}}" == "TimeOverflow {}"
+
+    let state = apply(initial(), sample_exchange()?)?
+    let command = Command.IssueCode(sample_issuance()?)
+    let verdict = rule(initial(), command)
+    let printed = "$state $command $verdict ${sample_exchange()?}"
+    assert printed.contains("AuthorizationCode(..)")
+    assert printed.contains("ClientId(..)")
+    assert printed.contains("TokenId(..)")
+    assert !printed.contains("do-not-print")
+}
+
+test "apply leaves the given state unchanged" {
+    let empty = initial()
+    let issued = apply(empty, Event.CodeIssued(sample_issuance()?))?
+    assert empty == initial()
+    assert issued != empty
+
+    let before = issued.clone()
+    let spent = apply(issued, sample_exchange()?)?
+    assert issued == before
+    assert spent != before
+
+    let replay = Event.ReplayDetected(
+        ReplayRecord { code: sample_code()?, token: sample_token()? },
+    )
+    let kept = spent.clone()
+    let revoked = apply(spent, replay)?
+    assert spent == kept
+    assert revoked != kept
+}
+
+test "put leaves the given table unchanged" {
+    let table = Map.new<TokenId, TokenSlot>()
+    let updated = put(table, sample_token()?, TokenSlot.NoToken)
+    assert table.len() == 0
+    assert updated.len() == 1
+}

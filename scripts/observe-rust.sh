@@ -4,11 +4,8 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "${1:?usage: sh scripts/observe-rust.sh OUT}"
 out=$(cd "$1" && pwd -P)
-
-fail() {
-  echo "FAIL: $*" >&2
-  exit 1
-}
+target=rust
+. "$root/scripts/observe-common.sh"
 
 copy_exports() {
   cp "$root/codegen/testdata/exchange.exp" "$1/representation_fields.exp"
@@ -37,18 +34,12 @@ TOML
 observe() {
   CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo run --quiet -j 2 --offline --manifest-path "$1/observer/Cargo.toml" \
     --target-dir "$1/target" >"$1/observed.txt" || fail "the observer of $1 failed"
-  mkdir -p "$2"
-  cp "$root"/spec/*.lyr "$2/"
-  node "$root/codegen/observe-rust.ts" proofs "$root/spec" "$root/generated/program/exchange.json" \
-    "$2" "$1/observed.txt" >"$2/cases.list"
+  prove "$1/observed.txt" "$2"
   rm -rf "$1/target"
 }
 
-[ -z "$(ls -A "$out")" ] || [ -f "$out/observed-rust" ] ||
-  fail "$out is not empty and was not written by this script"
-: >"$out/observed-rust"
-rm -rf "$out/build" "$out/correct" "$out/mutations"
-mkdir -p "$out/build/base" "$out/build/misuse" "$out/mutations"
+claim_output
+mkdir "$out/build/base"
 cp "$root/generated/rust/rust-toolchain.toml" "$out/"
 cd "$out"
 
@@ -60,8 +51,7 @@ cmp "$root/generated/rust/src/exchange.rs" "$out/build/base/exchange.rs" ||
 node "$root/codegen/main.ts" program "$root/spec" "$out/build/base" >"$out/build/base/exchange.json"
 cmp "$root/generated/program/exchange.json" "$out/build/base/exchange.json" ||
   fail "generated/program/exchange.json differs from the generator output"
-node "$root/codegen/observe-rust.ts" program "$root/generated/program/exchange.json" \
-  "$root/generated/rust/src/exchange.rs" >"$out/build/observer.rs"
+write_observer generated/rust/src/exchange.rs observer.rs
 
 echo "== observe"
 prepare "$out/build/correct"
@@ -98,16 +88,6 @@ for source in "$root"/codegen/misuse/*.rs; do
   echo "rejected: $name ($code)"
 done
 
-for patch in "$root"/mutations/rust/*.patch; do
-  name=$(basename "$patch" .patch)
-  dir="$out/build/$name"
-  echo "== mutation $name"
-  prepare "$dir"
-  (cd "$dir" && GIT_CEILING_DIRECTORIES="$out/build" git apply "$patch")
-  if cmp -s "$root/generated/rust/src/exchange.rs" "$dir/generated/rust/src/exchange.rs"; then
-    fail "$name changed nothing"
-  fi
-  observe "$dir" "$out/mutations/$name"
-done
+observe_mutations generated/rust/src/exchange.rs
 
 echo "OK"
