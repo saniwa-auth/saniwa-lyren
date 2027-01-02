@@ -243,14 +243,20 @@ The theorems do not cover a code that the host issues without checking its bindi
   - Proof: [`proofs/userinfo_answers.lyr`](../proofs/userinfo_answers.lyr)
 - `issuance_binds_token`: Right after an exchange for which `respond` issues an ID Token, the code of the access token is bound to the user in `sub` of the ID Token.
   - Proof: [`proofs/userinfo_subjects.lyr`](../proofs/userinfo_subjects.lyr)
+- `bound_code_keeps_its_binding` and `logout_keeps_code_binding`: Applying the result of any command of `login_rule` or `logout_rule` does not change the user to whom a code is already bound.
+  - Proof: [`proofs/login_bindings.lyr`](../proofs/login_bindings.lyr)
 - `step_keeps_token_bound`: One operation keeps this binding from any state. The operation is a command of `rule`, an exchange with `respond`, a command of `login_rule` or a command of `logout_rule`. These operations include issuance, exchange, revocation by a replay, the passing of time, sign-in, consent and sign-out.
   - Proof: [`proofs/userinfo_steps.lyr`](../proofs/userinfo_steps.lyr)
 - `bound_token_claims_name_bound_user`: In a state with this binding, if `answer_userinfo` returns claims for the token, the claims name the bound user.
   - Proof: [`proofs/userinfo_subjects.lyr`](../proofs/userinfo_subjects.lyr)
-- `example_is_issued`, `example_exchange_reaches`, `example_pass_reaches`, `example_join_reaches` and `example_is_answered`: These theorems are about specific states and values. An exchange issues an ID Token, the clock advances and another user signs in without the Cookie secret of the first session. UserInfo then returns the same user as the ID Token.
-  - Proof: [`proofs/userinfo_example_exchange.lyr`](../proofs/userinfo_example_exchange.lyr), [`proofs/userinfo_example_join.lyr`](../proofs/userinfo_example_join.lyr) and [`proofs/userinfo_examples.lyr`](../proofs/userinfo_examples.lyr)
+- `userinfo_subject_matches_id_token`: Suppose that `respond` issues an ID Token for an exchange, and any number of the operations of `step_keeps_token_bound` follow in any order. If `answer_userinfo` then returns claims for the access token of the exchange, the user of the claims is the user in `sub` of the ID Token. The sequence starts from any state. The theorem shows nothing when `answer_userinfo` refuses the token.
+  - Proof: [`proofs/userinfo_history.lyr`](../proofs/userinfo_history.lyr)
+- `example_is_issued`, `example_exchange_reaches`, `example_pass_reaches`, `example_join_reaches`, `example_is_answered` and `example_history_reaches`: These theorems are about specific states and values. `example_is_issued` shows that an exchange issues an ID Token. `example_exchange_reaches` gives the state after the exchange. `example_pass_reaches` gives the state after the clock advances. `example_join_reaches` gives the state after another user signs in without the Cookie secret of the first session. `example_is_answered` shows that UserInfo returns the same user as the ID Token in the last state. The last state of each step is the same definition as the first state of the next step, and [`proofs/userinfo_example_states.lyr`](../proofs/userinfo_example_states.lyr) defines these states. `example_history_reaches` shows that the sequence of the two operations reaches the last state from the state right after the exchange.
+  - Proof: [`proofs/userinfo_example_exchange.lyr`](../proofs/userinfo_example_exchange.lyr), [`proofs/userinfo_example_join.lyr`](../proofs/userinfo_example_join.lyr), [`proofs/userinfo_examples.lyr`](../proofs/userinfo_examples.lyr) and [`proofs/userinfo_history_examples.lyr`](../proofs/userinfo_history_examples.lyr)
 
-Section 5.3.2 of OpenID Connect Core requires the client to compare `sub` of the UserInfo response with `sub` of the ID Token. In a state where the code of the token is bound to the user of the ID Token, this check does not fail for claims that the rules return. The theorems compare the numbers of users, so the host must convert both numbers to `sub` in the same way.
+No proof applies `userinfo_subject_matches_id_token` directly to the example, because the check of such a proof exceeds the capacity of the Lyren checker. The first state of the example is a value written by hand. No theorem shows that the rules can reach this state from an empty state.
+
+Section 5.3.2 of OpenID Connect Core requires the client to compare `sub` of the UserInfo response with `sub` of the ID Token. By `userinfo_subject_matches_id_token`, this check does not fail for claims that the rules return after any sequence of operations that follows the exchange. The theorems compare the numbers of users, so the host must convert both numbers to `sub` in the same way.
 
 ### Destination after sign-out
 

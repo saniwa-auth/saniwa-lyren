@@ -243,14 +243,20 @@
   - 証明: [`proofs/userinfo_answers.lyr`](../../proofs/userinfo_answers.lyr)
 - `issuance_binds_token`: `respond` が ID トークンを発行した交換の直後、アクセストークンのコードは ID トークンの `sub` の利用者に対応します。
   - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
+- `bound_code_keeps_its_binding` と `logout_keeps_code_binding`: `login_rule` と `logout_rule` のどのコマンドの結果を適用しても、既にあるコードと利用者の対応は変わりません。
+  - 証明: [`proofs/login_bindings.lyr`](../../proofs/login_bindings.lyr)
 - `step_keeps_token_bound`: 1つの操作は、どの状態からでもこの対応を保ちます。操作は、`rule` のコマンド・`respond` による交換・`login_rule` のコマンド・`logout_rule` のコマンドのどれかです。これらの操作は、発行・交換・再提示による失効・時間の経過・サインイン・同意・サインアウトを含みます。
   - 証明: [`proofs/userinfo_steps.lyr`](../../proofs/userinfo_steps.lyr)
 - `bound_token_claims_name_bound_user`: この対応がある状態で `answer_userinfo` がトークンについてクレームを返す場合、クレームの利用者は対応の利用者です。
   - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
-- `example_is_issued`・`example_exchange_reaches`・`example_pass_reaches`・`example_join_reaches`・`example_is_answered`: これらは特定の状態と値についての定理です。交換が ID トークンを発行し、時刻が進んだ後、別の利用者が最初のセッションの Cookie の秘密を持たずにサインインします。その後も UserInfo は ID トークンと同じ利用者を返します。
-  - 証明: [`proofs/userinfo_example_exchange.lyr`](../../proofs/userinfo_example_exchange.lyr)・[`proofs/userinfo_example_join.lyr`](../../proofs/userinfo_example_join.lyr)・[`proofs/userinfo_examples.lyr`](../../proofs/userinfo_examples.lyr)
+- `userinfo_subject_matches_id_token`: 対象は、`respond` が ID トークンを発行した交換の後に、`step_keeps_token_bound` の操作が任意の順序で任意の回数続く場合です。その後に `answer_userinfo` がその交換のアクセストークンについてクレームを返せば、クレームの利用者は ID トークンの `sub` の利用者と同じです。列は任意の状態から始まります。`answer_userinfo` がトークンを拒否する場合、この定理は何も示しません。
+  - 証明: [`proofs/userinfo_history.lyr`](../../proofs/userinfo_history.lyr)
+- `example_is_issued`・`example_exchange_reaches`・`example_pass_reaches`・`example_join_reaches`・`example_is_answered`・`example_history_reaches`: これらは特定の状態と値についての定理です。`example_is_issued` は、交換が ID トークンを発行することを示します。`example_exchange_reaches` は、交換の後の状態を示します。`example_pass_reaches` は、時刻が進んだ後の状態を示します。`example_join_reaches` は、別の利用者が最初のセッションの Cookie の秘密を持たずにサインインした後の状態を示します。`example_is_answered` は、最後の状態で UserInfo が ID トークンと同じ利用者を返すことを示します。各段階の最後の状態は、次の段階の最初の状態と同じ定義です。これらの状態は [`proofs/userinfo_example_states.lyr`](../../proofs/userinfo_example_states.lyr) で定義しています。`example_history_reaches` は、交換の直後の状態から2つの操作の列が最後の状態に達することを示します。
+  - 証明: [`proofs/userinfo_example_exchange.lyr`](../../proofs/userinfo_example_exchange.lyr)・[`proofs/userinfo_example_join.lyr`](../../proofs/userinfo_example_join.lyr)・[`proofs/userinfo_examples.lyr`](../../proofs/userinfo_examples.lyr)・[`proofs/userinfo_history_examples.lyr`](../../proofs/userinfo_history_examples.lyr)
 
-OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トークンの `sub` の照合をクライアントに要求しています。トークンのコードが ID トークンの利用者に対応する状態では、規則が返すクレームについてこの照合は失敗しません。定理は利用者の番号を比較します。そのためホストは、2つの番号を同じ方法で `sub` に変換する必要があります。
+`userinfo_subject_matches_id_token` をこの例に直接当てはめた証明はありません。このような証明では、Lyren の検査が容量の上限を超えるためです。例の最初の状態は手で書いた値です。規則が空の状態からこの状態に到達できることは示していません。
+
+OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トークンの `sub` の照合をクライアントに要求しています。`userinfo_subject_matches_id_token` により、交換の後の任意の操作の列の後で、規則が返すクレームについてこの照合は失敗しません。定理は利用者の番号を比較します。そのためホストは、2つの番号を同じ方法で `sub` に変換する必要があります。
 
 ### ログアウト後の戻り先
 

@@ -1,0 +1,49 @@
+let env.core.num.(nat)
+let env.std.proof.path.(symm, trans)
+let env.access.(access_state)
+let env.login.(code_binding)
+let env.identity.(identity_request, issued_response, respond, response_issued)
+let env.sequences.(folded, reached_keeps)
+let env.userinfo.(answer_userinfo, userinfo_claims)
+let env.userinfo_operations.(exchange_by_user, userinfo_operation, userinfo_state, userinfo_step)
+let env.userinfo_bound.(token_bound)
+let env.userinfo_steps.(step_keeps_token_bound)
+let env.userinfo_subjects.(bound_token_claims_name_bound_user, issuance_binds_token)
+
+// The step is a variable, because the checker exceeds its capacity when it evaluates the rules here.
+let any_history :
+  forall (next : userinfo_state -> userinfo_operation -> userinfo_state) ->
+    (forall (t c : nat) (k : code_binding) (s : userinfo_state) (m : userinfo_operation) ->
+      token_bound t c k s -> token_bound t c k (next s m)) ->
+    forall (issued last : userinfo_state) (operations : nat -> userinfo_operation) (n t c : nat)
+      (k : code_binding) (a : access_state) (u : nat) ->
+      folded userinfo_state userinfo_operation next issued operations n = last ->
+      token_bound t c k issued ->
+      answer_userinfo last.identity.current a last.logout.login t = userinfo_claims u ->
+      u = k.user :=
+  opaque
+    | next keeps issued last operations n t c k a u reached held answered ->
+      bound_token_claims_name_bound_user t c k last a u (
+        reached_keeps userinfo_state userinfo_operation next (token_bound t c k) (keeps t c k) issued
+          last operations n reached held
+      ) answered
+
+let {pub} userinfo_subject_matches_id_token :
+  forall (first last : userinfo_state) (q : identity_request) (x : issued_response)
+    (operations : nat -> userinfo_operation) (n : nat) (a : access_state) (u : nat) ->
+    respond first.identity first.logout.login q = response_issued x ->
+    folded userinfo_state userinfo_operation userinfo_step (
+      userinfo_step first (exchange_by_user q)
+    ) operations n = last ->
+    answer_userinfo last.identity.current a last.logout.login q.presentation.token =
+      userinfo_claims u ->
+    u = x.claims.subject :=
+  opaque
+    | first last q x operations n a u issued reached answered ->
+      trans (
+        any_history userinfo_step step_keeps_token_bound (
+          userinfo_step first (exchange_by_user q)
+        ) last operations n q.presentation.token q.presentation.code (
+          issuance_binds_token first q x issued
+        ).binding a u reached (issuance_binds_token first q x issued).holds answered
+      ) (symm (issuance_binds_token first q x issued).subject)

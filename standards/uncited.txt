@@ -136,3 +136,5 @@ userinfo_subjects.*: Part of the UserInfo design of this project. The requiremen
 userinfo_example_exchange.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
 userinfo_example_join.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
 userinfo_examples.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_history.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
+userinfo_history_examples.*: Part of the UserInfo design of this project. The requirements of OpenID Connect for it are not declared yet.
