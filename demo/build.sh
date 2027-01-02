@@ -35,3 +35,6 @@ node -e '
 
 mkdir -p "$out"
 cp "$work/idp.wasm" "$work/idp.abi.json" "$out/"
+
+# The Worker does not bundle without the record that this writes.
+node "$root/demo/scripts/verify-plugin.ts"

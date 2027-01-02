@@ -24,6 +24,9 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
   duration: [0, 1, 2],
 };
 
+// The sample entries of a table end at the first time, so these are before, at and after their end.
+const TIMES_AROUND_THE_END = [2, 3, 4];
+
 export const FULL_PRODUCT_LIMIT = 64;
 
 export const product = <Value>(
@@ -96,14 +99,21 @@ export const pairwise = <Value>(
 const sizeOf = <Value>(sets: readonly (readonly Value[])[]): number =>
   sets.reduce((size, set) => size * set.length, 1);
 
-export const combine = <Value>(
+const pairwiseWithin = <Value>(
   sets: readonly (readonly Value[])[],
-  exhaustive: readonly number[] = [],
+  exhaustive: readonly number[],
 ): readonly (readonly Value[])[] => {
-  if (sizeOf(sets) <= FULL_PRODUCT_LIMIT) return product(sets);
   const marked = exhaustive.map((position) => sets[position] ?? []);
   return pairwise(sets, sizeOf(marked) <= FULL_PRODUCT_LIMIT ? exhaustive : []);
 };
+
+export const combine = <Value>(
+  sets: readonly (readonly Value[])[],
+  exhaustive: readonly number[] = [],
+): readonly (readonly Value[])[] =>
+  sizeOf(sets) <= FULL_PRODUCT_LIMIT ? product(sets) : pairwiseWithin(sets, exhaustive);
+
+const isTime = (type: Type): boolean => type.kind === "number" && type.meaning === "time";
 
 const named = (name: string, values: readonly Datum[]) =>
   values.map((value) => [name, value] as const);
@@ -154,11 +164,39 @@ export const sampler = (program: Program) => {
     );
   };
 
+  // A check of one field is visible only in a value that differs from an accepted one in that field.
+  const variantsOf = (
+    name: string,
+    enclosing: readonly string[],
+  ): readonly (readonly Datum[])[] => {
+    const within = enter(name, enclosing);
+    const { constructors } = declarationOf(program, "type", name);
+    return constructorsOf(name, enclosing).map((values, index) => {
+      const argument = constructors[index]?.argument;
+      const [first] = values;
+      if (argument?.kind !== "record" || first?.kind !== "constructor") return cycle(values, 0);
+      const base = first.argument;
+      if (base?.kind !== "record") return cycle(values, 0);
+      const changed = declarationOf(program, "record", argument.name).fields.flatMap((field) =>
+        field.type.kind === "sum"
+          ? constructorsOf(field.type.name, within)
+              .slice(1)
+              .flatMap((held) => cycle(held, 0))
+              .map((value) =>
+                tagged(first.name, record({ ...Object.fromEntries(base.fields), [field.name]: value })),
+              )
+          : [],
+      );
+      return [first, ...changed];
+    });
+  };
+
   const tables = (declared: Table, enclosing: readonly string[]) => {
     if (declared.value.kind !== "sum") {
       throw new Error(`table "${declared.field}" does not hold a sum type`);
     }
     const choices = constructorsOf(declared.value.name, enclosing);
+    const variants = variantsOf(declared.value.name, enclosing).flat();
     const filled = (valuesAt: (position: number) => readonly Datum[]): Datum =>
       table(
         PROBES.flatMap((key, position) =>
@@ -167,7 +205,7 @@ export const sampler = (program: Program) => {
       );
     return {
       // A branch that needs an entry is reached whichever identifier looks it up.
-      uniform: choices.map((choice) => filled(() => cycle(choice, 0))),
+      uniform: variants.map((variant) => filled(() => [variant])),
       // Keys hold different constructors or none, so that a wrong key is visible.
       mixed: [0, 1].map((shift) =>
         filled((position) =>
@@ -178,13 +216,15 @@ export const sampler = (program: Program) => {
     };
   };
 
-  // Tables of one constructor are combined in full, because a branch can need one from each table.
+  // Tables of one value are combined in full, because a branch can need one from each table.
   const rowsWithTables = (fields: RecordType["fields"], within: readonly string[]) => {
     const columns = fields.map((field) => {
       if (field.type.kind !== "table") {
         const values = named(field.name, samples(field.type, within));
         return {
-          uniform: cycle(values, 1),
+          uniform: isTime(field.type)
+            ? named(field.name, TIMES_AROUND_THE_END.map(natural))
+            : cycle(values, 1),
           mixed: [...cycle(values, 2), ...cycle(values, 3)],
           empty: cycle(values, 0),
         };
@@ -200,17 +240,21 @@ export const sampler = (program: Program) => {
       };
     });
     return [
-      ...combine(columns.map((column) => column.uniform)),
+      ...pairwiseWithin(
+        columns.map((column) => column.uniform),
+        fields.flatMap((field, position) => (field.type.kind === "table" ? [position] : [])),
+      ),
       ...[0, 1].map((row) => columns.flatMap((column) => cycle(column.mixed, row))),
       columns.flatMap((column) => column.empty),
     ];
   };
 
-  // A parameter of a sum type gets one or two arguments per constructor, or the rows multiply.
+  // A parameter of a sum type gets a few arguments per constructor, or the rows multiply.
   const choicesFor = (type: Type): readonly Datum[] =>
     type.kind === "sum"
-      ? constructorsOf(type.name, []).flatMap((values) => [
-          ...new Set([...cycle(values, 0), ...values.slice(-1)]),
+      ? constructorsOf(type.name, []).flatMap((values, index) => [
+          ...(variantsOf(type.name, [])[index] ?? []),
+          ...values.slice(1).slice(-1),
         ])
       : samples(type);
 

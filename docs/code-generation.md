@@ -175,6 +175,8 @@ The automatic inputs of a function combine the chosen values of its parameters a
 - All combinations, if there are 64 or fewer, or if every parameter is a sum type whose constructors take no argument
 - Otherwise, combinations that contain every pair of values of two parameters at least once
 
+A record with tables, such as `state`, gets values in which every key of a table holds the same entry. The entries of such tables cover every constructor. They also include entries that differ from the first one in a single field of a sum type, such as a revoked token. Their times end at 3, and the time of the record is 2, 3 or 4. The inputs therefore include a token that is refused only because it has expired or only because it is revoked.
+
 `codegen/cases.ts` can give hand-written inputs for a function or a table. They replace the automatic inputs of that function or table. Write them only when the automatic inputs do not reach a branch, or to detect more errors. To keep the automatic inputs too, include the result of `automaticCases(program)(name)` in the entry.
 
 ### Declarations in JSON

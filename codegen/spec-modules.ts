@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const DECLARATION = /^let \{pub\} ([a-z][a-z0-9_]*)(\s*:\s*type\s+\d+\s*:=)?/gm;
+const GAP = String.raw`(?:\s|//.*)*`;
+const TYPE = [":", "type", String.raw`\d+`, ":="].join(GAP);
+const DECLARATION = new RegExp(
+  String.raw`^let${GAP}\{pub\}${GAP}([a-z][a-z0-9_]*)(${GAP}${TYPE})?`,
+  "gm",
+);
 
 export type SpecModule = {
   readonly name: string;

@@ -13,6 +13,11 @@ declare module "*.wasm" {
   export default module;
 }
 
+declare module "*.verification.json" {
+  const record: unknown;
+  export default record;
+}
+
 declare module "*.abi.json" {
   const map: { readonly buildId: string };
   export default map;
