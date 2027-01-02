@@ -14,8 +14,8 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use hyper_util::server::graceful::GracefulShutdown;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::domain::route::{
@@ -28,6 +28,8 @@ const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub struct Limits {
     pub header_read_timeout: Duration,
     pub max_header_bytes: usize,
+    pub max_connections: usize,
+    pub connection_lifetime: Duration,
     pub shutdown_timeout: Duration,
 }
 
@@ -36,6 +38,8 @@ impl Default for Limits {
         Self {
             header_read_timeout: Duration::from_secs(10),
             max_header_bytes: 16 * 1024,
+            max_connections: 512,
+            connection_lifetime: Duration::from_secs(60),
             shutdown_timeout: Duration::from_secs(10),
         }
     }
@@ -52,7 +56,7 @@ pub async fn serve(
         .timer(TokioTimer::new())
         .header_read_timeout(limits.header_read_timeout)
         .max_header_size(limits.max_header_bytes);
-    let graceful = GracefulShutdown::new();
+    let (stop, stopped) = watch::channel(());
     let mut connections: JoinSet<()> = JoinSet::new();
     let mut shutdown = pin!(shutdown);
 
@@ -60,17 +64,25 @@ pub async fn serve(
         tokio::select! {
             () = &mut shutdown => break,
             Some(_) = connections.join_next() => {}
-            accepted = listener.accept() => match accepted {
+            accepted = listener.accept(), if connections.len() < limits.max_connections => match accepted {
                 Ok((stream, _)) => {
                     let jwks = jwks.clone();
                     let service = service_fn(move |request: Request<Incoming>| {
                         let response = respond(&request, &jwks);
                         async move { Ok::<_, Infallible>(response) }
                     });
-                    let connection =
-                        graceful.watch(builder.serve_connection(TokioIo::new(stream), service));
+                    let connection = builder.serve_connection(TokioIo::new(stream), service);
+                    let mut stopped = stopped.clone();
                     connections.spawn(async move {
-                        let _ = connection.await;
+                        let mut connection = pin!(connection);
+                        // The header timeout does not run while a client leaves a response unread.
+                        tokio::select! {
+                            _ = connection.as_mut() => return,
+                            () = tokio::time::sleep(limits.connection_lifetime) => {}
+                            _ = stopped.changed() => {}
+                        }
+                        connection.as_mut().graceful_shutdown();
+                        let _ = tokio::time::timeout(limits.shutdown_timeout, connection).await;
                     });
                 }
                 Err(_) => tokio::time::sleep(ACCEPT_RETRY_DELAY).await,
@@ -79,7 +91,9 @@ pub async fn serve(
     }
 
     drop(listener);
-    let _ = tokio::time::timeout(limits.shutdown_timeout, graceful.shutdown()).await;
+    drop(stop);
+    let drained = async { while connections.join_next().await.is_some() {} };
+    let _ = tokio::time::timeout(limits.shutdown_timeout, drained).await;
     connections.shutdown().await;
 }
 

@@ -65,7 +65,8 @@ pub enum SettingsError {
     EmptyPath,
     NoClients,
     ListenAddress,
-    SameSecretDirectories,
+    ParentDirectory,
+    OverlappingSecretDirectories,
     InvalidFileName,
     RepeatedKey,
 }
@@ -104,10 +105,12 @@ pub fn parse(bytes: &[u8], directory: &Path) -> Result<Settings, SettingsError> 
         Some(text) => text.parse().map_err(|_| SettingsError::ListenAddress)?,
         None => SocketAddr::from(([127, 0, 0, 1], 8080)),
     };
-    let client_secrets_directory = resolve(directory, &members.client_secrets_directory)?;
-    let server_secrets_directory = resolve(directory, &members.server_secrets_directory)?;
-    if lexical(&client_secrets_directory) == lexical(&server_secrets_directory) {
-        return Err(SettingsError::SameSecretDirectories);
+    let client_secrets_directory =
+        resolve_without_parent(directory, &members.client_secrets_directory)?;
+    let server_secrets_directory =
+        resolve_without_parent(directory, &members.server_secrets_directory)?;
+    if overlap(&client_secrets_directory, &server_secrets_directory) {
+        return Err(SettingsError::OverlappingSecretDirectories);
     }
     let signing_key = FileName::parse(members.signing_key)?;
     let published_keys = members
@@ -139,6 +142,18 @@ fn resolve(directory: &Path, text: &str) -> Result<PathBuf, SettingsError> {
         return Err(SettingsError::EmptyPath);
     }
     Ok(directory.join(text))
+}
+
+fn resolve_without_parent(directory: &Path, text: &str) -> Result<PathBuf, SettingsError> {
+    if Path::new(text).components().any(|part| part == Component::ParentDir) {
+        return Err(SettingsError::ParentDirectory);
+    }
+    resolve(directory, text)
+}
+
+fn overlap(one: &Path, other: &Path) -> bool {
+    let (one, other) = (lexical(one), lexical(other));
+    one.starts_with(&other) || other.starts_with(&one)
 }
 
 fn lexical(path: &Path) -> PathBuf {
@@ -241,14 +256,29 @@ mod tests {
     }
 
     #[test]
-    fn rejects_one_directory_for_both_kinds() {
-        let value = with("server_secrets_directory", json!("./client-values/"));
-        for directory in ["", "/etc/saniwa"] {
-            assert_eq!(
-                parse_in(directory, &value).err(),
-                Some(SettingsError::SameSecretDirectories),
-                "{directory:?}"
-            );
+    fn rejects_directories_that_overlap() {
+        for path in ["./client-values/", "client-values/server", ".", "client-values/./a"] {
+            let value = with("server_secrets_directory", json!(path));
+            for directory in ["", "/etc/saniwa"] {
+                assert_eq!(
+                    parse_in(directory, &value).err(),
+                    Some(SettingsError::OverlappingSecretDirectories),
+                    "{directory:?} {path:?}"
+                );
+            }
+        }
+        let value = with("client_secrets_directory", json!("server-values/clients"));
+        assert_eq!(failure(&value), Some(SettingsError::OverlappingSecretDirectories));
+        assert!(parse_in("", &with("server_secrets_directory", json!("client-values-2"))).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_parent_directory_in_either_directory() {
+        for name in ["client_secrets_directory", "server_secrets_directory"] {
+            for path in ["..", "../values", "keys/../client-values"] {
+                let value = with(name, json!(path));
+                assert_eq!(failure(&value), Some(SettingsError::ParentDirectory), "{value}");
+            }
         }
     }
 
