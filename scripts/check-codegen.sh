@@ -67,8 +67,8 @@ diff "$work/declared" "$work/proved" ||
 echo "proved: $(wc -l <"$work/proved") functions and constants"
 (cd "$work/base/work" && lyr check --dependent readback.lyr)
 
-for patch in "$root"/mutations/readback/*.patch; do
-  name=$(basename "$patch" .patch)
+for mutation in "$root"/mutations/readback/*.json; do
+  name=$(basename "$mutation" .json)
   dir="$work/readback-$name"
   log="$dir/proof.log"
   echo "== read-back mutation $name"
@@ -82,7 +82,8 @@ for patch in "$root"/mutations/readback/*.patch; do
   esac
   mkdir "$dir"
   cp "$work"/base/work/*.lyr "$dir/"
-  (cd "$dir" && git apply "$patch")
+  node "$root/codegen/mutate-readback.ts" "$mutation" "$dir/readback.lyr" ||
+    fail "$name: the mutation does not apply"
   if cmp -s "$work/base/work/readback.lyr" "$dir/readback.lyr"; then
     fail "$name changed nothing"
   fi

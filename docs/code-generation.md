@@ -178,7 +178,9 @@ The six primitives are outside this proof. Only the comparison of the generated 
 
 The proofs do not confirm that the declared kinds of numbers are correct. See [Limitations](limitations.md#what-the-checks-do-not-guarantee).
 
-Each patch in `mutations/readback/` breaks the rules that were written back. `scripts/check-codegen.sh` confirms that the proof chosen for each patch fails. For the patch that leaves out a constant and its proof, it confirms that the comparison of the names reports that constant.
+Each file in `mutations/readback/` describes a mutation that breaks the rules that were written back. `codegen/mutate-readback.ts` finds the declaration by its name and changes one expression in it, or removes the named declarations. The numbers of the bound variables and the position of a declaration can therefore change without an update of the file. In the expression, a name in braces such as `{b}` stands for any bound variable. The mutation fails unless the file has each declaration exactly once and the declaration contains the expression exactly once.
+
+`scripts/check-codegen.sh` confirms that the proof chosen for each mutation fails. For the mutation that leaves out a constant and its proof, it confirms that the comparison of the names reports that constant.
 
 ## Output check
 

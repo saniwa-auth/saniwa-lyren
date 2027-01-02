@@ -1,0 +1,6 @@
+{
+  "kind": "replace",
+  "declaration": "gen_reply_for",
+  "from": "invalid_client",
+  "to": "accepted"
+}
