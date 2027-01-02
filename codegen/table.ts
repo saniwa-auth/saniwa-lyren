@@ -1,13 +1,15 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseExport } from "./export.ts";
-import type { Declaration, SumType, Type } from "./ir.ts";
-import { lowerStandalone } from "./lower.ts";
-import { valueName } from "./typescript.ts";
-import { isEnumeration } from "./walk.ts";
+import {
+  isEnumeration,
+  readProgram,
+  type Declaration,
+  type SumType,
+  type Type,
+} from "./declarations.ts";
+import { typescriptName } from "./names.ts";
 
-const USAGE = "usage: node codegen/table.ts MODULE [--spec NAME=EXPORT]... [FUNCTION=OBSERVED]...";
+const USAGE = "usage: node codegen/table.ts MODULE [--spec NAME=PROGRAM]... [FUNCTION=OBSERVED]...";
 const NAME = /^[a-z][a-z0-9_]*$/;
 
 type Spec = { readonly module: string; readonly program: readonly Declaration[] };
@@ -29,8 +31,7 @@ const parseArguments = (args: readonly string[]) => {
   for (const token of tokens) {
     if (token === "--spec") {
       const [module, path] = parsePair(tokens.next().value ?? "");
-      const nodes = parseExport(readFileSync(path, "utf8"));
-      specs.push({ module, program: lowerStandalone(nodes).declarations });
+      specs.push({ module, program: readProgram(path).declarations });
     } else {
       const [name, observed] = parsePair(token);
       targets.push({ name, observed });
@@ -160,7 +161,7 @@ const renderTable = (
   ): string => {
     const implementation = implementationOf(definition);
     if (typeof implementation !== "function") {
-      throw new Error(`function "${valueName(definition.name)}" is not exported by the module`);
+      throw new Error(`function "${typescriptName(definition.name)}" is not exported by the module`);
     }
     const types = definition.parameters.map(sumName);
     const result = sumName(definition.result);
@@ -224,7 +225,7 @@ const table = async (args: readonly string[]): Promise<string> => {
   const observations = definitionsToObserve(program, targets);
   const loaded: object = await import(pathToFileURL(resolve(modulePath)).href);
   return renderTable(program, specs, observations, (definition) =>
-    Reflect.get(loaded, valueName(definition.name)),
+    Reflect.get(loaded, typescriptName(definition.name)),
   );
 };
 

@@ -39,8 +39,8 @@ observe() {
     --target-dir "$1/target" >"$1/observed.txt" || fail "the observer of $1 failed"
   mkdir -p "$2"
   cp "$root"/spec/*.lyr "$2/"
-  copy_exports "$2"
-  node "$root/codegen/observe-rust.ts" proofs "$root/spec" "$2" "$1/observed.txt" >"$2/cases.list"
+  node "$root/codegen/observe-rust.ts" proofs "$root/spec" "$root/generated/program/exchange.json" \
+    "$2" "$1/observed.txt" >"$2/cases.list"
   rm -rf "$1/target"
 }
 
@@ -57,7 +57,11 @@ copy_exports "$out/build/base"
 node "$root/codegen/main.ts" rust "$root/spec" "$out/build/base" >"$out/build/base/exchange.rs"
 cmp "$root/generated/rust/src/exchange.rs" "$out/build/base/exchange.rs" ||
   fail "generated/rust/src/exchange.rs differs from the generator output"
-node "$root/codegen/observe-rust.ts" program "$root/spec" "$out/build/base" >"$out/build/observer.rs"
+node "$root/codegen/main.ts" program "$root/spec" "$out/build/base" >"$out/build/base/exchange.json"
+cmp "$root/generated/program/exchange.json" "$out/build/base/exchange.json" ||
+  fail "generated/program/exchange.json differs from the generator output"
+node "$root/codegen/observe-rust.ts" program "$root/generated/program/exchange.json" \
+  "$root/generated/rust/src/exchange.rs" >"$out/build/observer.rs"
 
 echo "== observe"
 prepare "$out/build/correct"

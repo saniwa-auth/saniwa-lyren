@@ -1,0 +1,70 @@
+import { IDENTIFIER_MEANINGS, type Program } from "./declarations.ts";
+import { rustReadName, rustTypeName, typescriptName, typescriptReadName } from "./names.ts";
+
+const TYPESCRIPT_HELPERS = ["authorizationCode", "clientId", "tokenId", "time"];
+
+const RUST_METHODS: ReadonlySet<string> = new Set([
+  ...IDENTIFIER_MEANINGS.flatMap((meaning) => [
+    `${rustTypeName(meaning)}::new`,
+    `${rustTypeName(meaning)}::as_str`,
+  ]),
+  "Time::new",
+  "Time::get",
+]);
+
+const RUST_ITEM = /^pub (fn|struct|enum) ([A-Za-z0-9_]+)/;
+const RUST_METHOD =
+  /^\s+pub(?:\([^)]*\))?\s+(?:(?:const|async|unsafe|extern(?:\s+"[^"]*")?)\s+)*fn\s+(\w+)/;
+const RUST_IMPL = /^impl(?:<[^>]*>)?\s+(?:.*\sfor\s+)?(\w+)/;
+
+const values = (program: Program) =>
+  program.declarations.filter(
+    (declaration) => declaration.kind !== "type" && declaration.kind !== "record",
+  );
+
+export const assertTypeScriptDeclared = (
+  exported: readonly string[],
+  program: Program,
+): void => {
+  const declared = new Set([
+    ...TYPESCRIPT_HELPERS,
+    ...program.tables.map(typescriptReadName),
+    ...values(program).map(({ name }) => typescriptName(name)),
+  ]);
+  const unknown = exported.find((name) => !declared.has(name));
+  if (unknown !== undefined) {
+    throw new Error(`the generated TypeScript exports "${unknown}", which is not declared`);
+  }
+};
+
+export const assertRustDeclared = (source: string, program: Program): void => {
+  const fallible = new Map<string, boolean>([
+    ...program.tables.map((table) => [rustReadName(table), false] as const),
+    ...values(program).map(
+      (found) => [found.name, found.kind === "function" && found.fallible] as const,
+    ),
+  ]);
+  const lines = source.split("\n");
+  let implemented = "";
+  for (const [index, line] of lines.entries()) {
+    implemented = RUST_IMPL.exec(line)?.[1] ?? implemented;
+    const method = RUST_METHOD.exec(line)?.[1];
+    if (method !== undefined && !RUST_METHODS.has(`${implemented}::${method}`)) {
+      throw new Error(`the generated Rust has an unknown method "${implemented}::${method}"`);
+    }
+    if (!line.startsWith("pub")) continue;
+    const [, kind, name = ""] = RUST_ITEM.exec(line) ?? [];
+    if (kind === undefined) throw new Error(`the generated Rust has an unknown item "${line}"`);
+    if (kind !== "fn") continue;
+    const expected = fallible.get(name);
+    if (expected === undefined) {
+      throw new Error(`the generated Rust has "${name}", which is not declared`);
+    }
+    const end = lines.findIndex((other, at) => at >= index && other.endsWith("{"));
+    if (end < 0) throw new Error(`the signature of "${name}" in the generated Rust has no body`);
+    const signature = lines.slice(index, end + 1).join(" ");
+    if (signature.includes("-> Result<") !== expected) {
+      throw new Error(`"${name}" is declared with another fallibility than the generated Rust`);
+    }
+  }
+};

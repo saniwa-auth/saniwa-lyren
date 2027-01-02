@@ -1,24 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BASE, FIELDS } from "./modules.ts";
 
 const root = mkdtempSync(join(tmpdir(), "codegen-coverage-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 const file = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const generated = file("../generated/typescript/exchange.ts");
+const declared = file("../generated/program/exchange.json");
 
 type Range = { readonly startOffset: number; readonly endOffset: number; readonly count: number };
 
@@ -52,12 +45,10 @@ test("the cases run every branch of the generated functions", () => {
   const coverage = join(root, "coverage");
   mkdirSync(work);
   mkdirSync(coverage);
-  copyFileSync(file("testdata/exchange.exp"), join(work, `${FIELDS}.exp`));
-  copyFileSync(file("testdata/standard.exp"), join(work, `${BASE}.exp`));
 
   const result = spawnSync(
     process.execPath,
-    [file("observe.ts"), file("../spec"), work, generated],
+    [file("observe.ts"), file("../spec"), declared, work, generated],
     { encoding: "utf8", env: { ...process.env, NODE_V8_COVERAGE: coverage } },
   );
   assert.equal(result.status, 0, result.stderr);
