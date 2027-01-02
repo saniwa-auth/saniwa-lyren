@@ -2,7 +2,9 @@ import { err, ok, type Result } from "../../result.ts";
 import { clientOf, codeOf, sessionOf, timeOf, type Scope, type SessionKey, type Subject } from "./brand.ts";
 import type { UsedCode } from "./code.ts";
 import {
+  initialAccess,
   put,
+  type AccessState,
   type AuthorizationCode,
   type ClientId,
   type IssuedToken,
@@ -37,7 +39,7 @@ export type RevokedToken = Readonly<{ status: "revoked"; key: TokenId; expiresAt
 
 export type Token = ActiveToken | RevokedToken;
 
-export type TokenRow =
+type TokenRow =
   | Readonly<{
       status: "active";
       client: ClientId;
@@ -74,6 +76,11 @@ export const Token = {
     if (client === undefined || code === undefined || session === undefined || expiresAt === undefined) return null;
     return { status, client, code, session, expiresAt };
   },
+
+  terms: (key: TokenId, { session, expiresAt }: Recorded): AccessState => ({
+    terms: put(initialAccess.terms, key, { kind: "terms_of", value: { token: key, session, expiresAt } }),
+    sessions: initialAccess.sessions,
+  }),
 
   held: (
     tokens: State["tokens"],

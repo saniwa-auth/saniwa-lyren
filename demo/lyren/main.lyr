@@ -18,12 +18,10 @@ let env.clock
 let env.form
 let env.locale
 let env.locale.(language)
-let env.login.(authorization, consent_allowed, consent_decision, consent_denied)
 let env.logout
 let env.logout.(signout_form)
 let env.signout.(signout_canceled, signout_confirmed, signout_decision)
 let env.ids.(
-  username,
   instant,
   length,
 )
@@ -33,16 +31,16 @@ let env.rows
 let env.wire
 let env.wire.(flag, items, json, members, null, text)
 let env.words
-let env.shared
 let env.shared.(
   error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup, linked,
   wanted, word, member_at, digest_at, fresh_part, env_part,
-  unchanged, broken, named, cookie_digests,
+  unchanged, broken, cookie_digests,
 )
 let env.hint
-let env.signin
-let env.signin.(sign_in_form, after_request, sign_in_plan, sign_in, answered)
-let env.authorize
+let env.signin.(
+  after_request, answered, consent_allowed, consent_decision, consent_denied,
+  sign_in, sign_in_form, sign_in_plan,
+)
 let env.authorize.(authorize)
 
 let request := (
@@ -384,12 +382,12 @@ let verification :
     | false -> nil
 
 let authorization_plan :
-  list (string, json) -> option string -> json / alloc, fail oom :=
-  | more held ->
+  list (string, json) -> list json -> option string -> json / alloc, fail oom :=
+  | more lookups held ->
     members (
       cons (
         ("digests", items (cookie_digests (ref held))),
-        cons (("lookups", items (cons (lookup "session" 0, nil))), more)
+        cons (("lookups", items lookups), more)
       )
     )
 
@@ -430,10 +428,11 @@ let planned : intent -> json / alloc, fail oom :=
         ("authorization", requested_facts (ref pairs)),
         verification (form.value_of "id_token_hint" (ref pairs))
       )
-    ) held
+    ) nil held
   | (choose given) -> sign_in_plan (ref given)
   | (answer (id, _, browser, _, held)) -> after_request id browser held
-  | (leave (pairs, held, _)) -> authorization_plan (hint_in (ref pairs)) held
+  | (leave (pairs, held, _)) ->
+    authorization_plan (hint_in (ref pairs)) (cons (lookup "session" 0, nil)) held
   | confirm_leave (
     signout_form (
       request  := id,
@@ -473,14 +472,12 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | (settled response) _ _ _ -> unchanged response
   | discover issuer _ _      -> unchanged (reply.public_data (discovery issuer))
   | publish_keys _ _ input   -> keys input
-  | (start_request (pairs, cookie)) issuer now input ->
-    authorize (ref pairs) (ref cookie) issuer now input
+  | (start_request (pairs, cookie)) issuer _ input ->
+    authorize (ref pairs) (ref cookie) issuer input
   | (choose submitted_form) issuer now input ->
     sign_in (ref submitted_form) issuer now input
-  | (answer (id, binding, _, decision, cookie)) issuer now input ->
-    answered (string.view id) (string.view binding) (
-      ref cookie
-    ) decision issuer now input
+  | (answer (id, binding, _, decision, cookie)) issuer _ input ->
+    answered (string.view id) (string.view binding) (ref cookie) decision issuer input
   | (leave (pairs, cookie, posted)) issuer now input ->
     logout.requested_leave (ref pairs) (ref cookie) posted issuer now input
   | (confirm_leave given) _ now input -> logout.answered_leave (ref given) now input

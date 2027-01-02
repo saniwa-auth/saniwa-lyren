@@ -5,9 +5,9 @@ import { readToken, STORE_FULL, type Context } from "../../plugins/authorization
 import { readRow, StoreFull } from "../../plugins/store.ts";
 import { codeOf, timeOf, tokenOf } from "./domain/brand.ts";
 import { Code, type UnusedCode, type UsedCode } from "./domain/code.ts";
-import { issueCode, IssueRequest, type IssueFailure } from "./domain/issuance.ts";
+import { issueCode, type IssueFailure, type IssueRequest } from "./domain/issuance.ts";
 import { Presented, redeemCode, type RedeemFailure, type Refusal } from "./domain/redemption.ts";
-import type { Reply, Time } from "./domain/rules.ts";
+import type { AuthorizationCode, Reply, Time } from "./domain/rules.ts";
 
 export type CodeOperations = Operations<Context, UnusedCode, UsedCode>;
 
@@ -17,7 +17,7 @@ type Unanswered =
 
 type Ruled = Readonly<{ reply: Reply; token_expires_at: Time }>;
 
-export type Exchange =
+type Exchange =
   | Readonly<{ kind: "without_revocation"; ruled: Ruled }>
   | Readonly<{ kind: "revocation_to_commit"; ruled: Ruled }>;
 
@@ -41,16 +41,14 @@ const abandon = (action: "issued" | "exchanged", error: HostError): never => {
 export const issueAuthorizationCode = (
   codes: CodeOperations,
   context: Context,
-  issue: unknown,
-  digest: unknown,
+  request: IssueRequest,
+  key: AuthorizationCode,
 ): void => {
-  const request = IssueRequest.parse(issue);
-  const key = codeOf(digest);
   const at = timeOf(context.now);
-  if (request.kind === "err" || key === undefined || at === undefined) throw new Error("the issue cannot be read");
+  if (at === undefined) throw new Error("the issue cannot be read");
   const issued = codes.issue<{ code: typeof key }, IssueFailure>(context, { code: key }, (_, found) => {
     const row = found.kind === "absent" ? null : Code.row(found.value);
-    const code = issueCode(request.value, key, at, row);
+    const code = issueCode(request, key, at, row);
     return code.kind === "ok" ? Judgement.write(code.value) : Judgement.refuse(code.error);
   });
   if (issued.kind === "err") abandon("issued", issued.error);

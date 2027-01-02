@@ -1,15 +1,5 @@
 import { err, ok, type Result } from "../../result.ts";
-import {
-  Challenge,
-  clientOf,
-  Nonce,
-  RedirectUri,
-  Scope,
-  SessionKey,
-  Subject,
-  timeAfter,
-  timeOf,
-} from "./brand.ts";
+import { Scope, SessionKey, Subject, timeAfter } from "./brand.ts";
 import { Code, type Attributes, type UnusedCode } from "./code.ts";
 import { demoClient } from "./registration.ts";
 import {
@@ -19,6 +9,7 @@ import {
   stateCodesAt,
   type AuthorizationCode,
   type ClientId,
+  type CodeBinding,
   type Issuance,
   type Reply,
   type Time,
@@ -26,31 +17,17 @@ import {
 
 export type IssueRequest = Attributes & Readonly<{ client: ClientId; session: SessionKey }>;
 
-type Asked = Readonly<
-  Record<
-    "client" | "redirect_uri" | "challenge" | "subject" | "nonce" | "scope" | "auth_time" | "session",
-    unknown
-  >
->;
-
 export const IssueRequest = {
-  parse: (value: unknown): Result<IssueRequest, "malformed_request"> => {
-    if (typeof value !== "object" || value === null) return err("malformed_request");
-    const fields = value as Asked;
-    const client = clientOf(fields.client);
-    const redirectUri = RedirectUri(fields.redirect_uri);
-    const challenge = fields.challenge === null ? null : Challenge(fields.challenge);
-    const subject = Subject(fields.subject);
-    const nonce = fields.nonce === null ? null : Nonce(fields.nonce);
-    const scope = Scope(fields.scope);
-    const authTime = timeOf(fields.auth_time);
-    const session = SessionKey(fields.session);
-    if (client === undefined || redirectUri === undefined || challenge === undefined || subject === undefined) {
-      return err("malformed_request");
-    }
-    if (nonce === undefined || scope === undefined || authTime === undefined || session === undefined) {
-      return err("malformed_request");
-    }
+  of: (
+    binding: CodeBinding,
+    asked: Pick<Attributes, "redirectUri" | "challenge" | "nonce">,
+  ): Result<IssueRequest, "malformed_request"> => {
+    const subject = Subject(binding.user);
+    const session = SessionKey(binding.session);
+    const scope = Scope("openid");
+    if (subject === undefined || session === undefined || scope === undefined) return err("malformed_request");
+    const { redirectUri, challenge, nonce } = asked;
+    const { client, signedInAt: authTime } = binding;
     return ok({ client, redirectUri, challenge, subject, nonce, scope, authTime, session });
   },
 } as const;

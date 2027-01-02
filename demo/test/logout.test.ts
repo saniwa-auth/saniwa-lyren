@@ -718,6 +718,59 @@ describe("a sign-in that was sent twice", () => {
     await assertOne(first, repeated, started);
   });
 
+  test("the first of two tabs sent again ends the session that the second opened", async () => {
+    const one = await client.start(send, { prompt: "login" });
+    const two = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, one));
+    const second = client.sessionCookie(await client.login(send, two));
+    const repeated = client.sessionCookie(await client.login(send, one, "hanako", jar(one.cookie, second)));
+    assert.equal(rowOf(second)?.["status"], "ended");
+    assert.equal(await answered(second), "Sign in");
+    assert.equal(ongoing().length, 1);
+    assert.equal(parts(repeated).id, parts(first).id);
+    assert.equal(await answered(repeated), "Allow access");
+  });
+
+  test("a tab sent back from its consent screen ends the session that it had opened", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, started));
+    const back = await client.consent(send, started, "allow", started.cookie);
+    assert.equal(await title(back), "Sign in");
+    const again = client.sessionCookie(await client.login(send, started));
+    assert.equal(rowOf(first)?.["status"], "ended");
+    assert.equal(await answered(first), "Sign in");
+    assert.equal(ongoing().length, 1);
+    assert.equal(await answered(again), "Allow access");
+  });
+
+  test("a sign-in with the cookie of an expired session opens another and ends it", async () => {
+    const before = await establish("hanako");
+    now += 86_410_000;
+    const { session } = await signIn("hanako", before.session);
+    assert.notEqual(parts(session).id, parts(before.session).id);
+    assert.equal(rowOf(before.session)?.["status"], "ended");
+    assert.equal(ongoing().length, 1);
+    assert.equal(await answered(session), "Allow access");
+  });
+
+  test("sent again, it keeps when the session was last used and what it consented to", async () => {
+    const started = await client.start(send, { prompt: "login" });
+    const first = client.sessionCookie(await client.login(send, started));
+    const { verifier, challenge } = client.pkce();
+    const path = client.authorizePath({ ...client.authorizationRequest(challenge), prompt: "consent" });
+    const other = await client.startedBy(await send(path, { headers: { cookie: first } }), verifier);
+    assert.equal((await client.consent(send, other, "allow", jar(other.cookie, first))).status, 303);
+    const { secret: before, ...kept } = rowOf(first) ?? {};
+    now += 60_000;
+    const repeated = client.sessionCookie(await client.login(send, started, "hanako", jar(started.cookie, first)));
+    const { secret: after, ...still } = rowOf(repeated) ?? {};
+    assert.deepEqual(still, kept);
+    assert.deepEqual(kept["clients"], [client.clientId]);
+    assert.notEqual(after, before);
+    assert.equal(await answered(first), "Sign in");
+    assert.equal(await answered(repeated), "code");
+  });
+
   test("needs the same user and the right password, and is counted", async () => {
     const started = await client.start(send, { prompt: "login" });
     await client.login(send, started);

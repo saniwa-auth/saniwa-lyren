@@ -28,16 +28,8 @@ let {pub} redirect_uri := (
   | redirect_uri_of string
 )
 
-let {pub} code_challenge := (
-  | code_challenge_of string
-)
-
 let {pub} nonce := (
   | nonce_of string
-)
-
-let {pub} scope := (
-  | scope_of string
 )
 
 let {pub} client_state := (
@@ -108,11 +100,6 @@ let {pub} standing := (
   | lapsed
 )
 
-let {pub} recency := (
-  | recent
-  | outdated
-)
-
 let {pub} client_text : ref client_id -> str :=
   | (client_id_of value) -> string.view value
 
@@ -128,14 +115,8 @@ let {pub} request_text : ref request_key -> str :=
 let {pub} redirect_text : ref redirect_uri -> str :=
   | (redirect_uri_of value) -> string.view value
 
-let {pub} challenge_text : ref code_challenge -> str :=
-  | (code_challenge_of value) -> string.view value
-
 let {pub} nonce_text : ref nonce -> str :=
   | (nonce_of value) -> string.view value
-
-let {pub} scope_text : ref scope -> str :=
-  | (scope_of value) -> string.view value
 
 let {pub} state_text : ref client_state -> str :=
   | (client_state_of value) -> string.view value
@@ -148,9 +129,6 @@ let {pub} secret_text : ref secret_digest -> str :=
 
 let {pub} username_text : ref username -> str :=
   | (username_of value) -> string.view value
-
-let {pub} password_text : ref password -> str :=
-  | (password_of value) -> string.view value
 
 // In bytes, which bounds what is handed to the hash.
 let {pub} longest_password : u32 := 256
@@ -215,9 +193,6 @@ let {pub} seconds : ref instant -> i64 :=
 let {pub} length : ref duration -> i64 :=
   | (duration_of value) -> value
 
-let {pub} openid : () -> scope / alloc, fail oom :=
-  | () -> scope_of "openid"
-
 let {pub} rs256 : () -> signing_algorithm / alloc, fail oom :=
   | () -> signing_algorithm_of "RS256"
 
@@ -233,29 +208,15 @@ let {pub} copy_browser : ref browser_key -> browser_key / alloc, fail oom :=
 let {pub} copy_redirect : ref redirect_uri -> redirect_uri / alloc, fail oom :=
   | value -> redirect_uri_of "${redirect_text value}"
 
-let {pub} copy_challenge : ref code_challenge -> code_challenge / alloc, fail oom :=
-  | value -> code_challenge_of "${challenge_text value}"
-
-let {pub} copy_nonce : ref (option nonce) -> option nonce / alloc, fail oom :=
-  | none         -> none
-  | (some value) -> some (nonce_of "${nonce_text value}")
-
 let {pub} copy_state : ref (option client_state) -> option client_state / alloc, fail oom :=
   | none         -> none
   | (some value) -> some (client_state_of "${state_text value}")
-
-let {pub} copy_hinted : ref (option subject) -> option subject / alloc, fail oom :=
-  | none         -> none
-  | (some value) -> some (subject_of "${subject_text value}")
 
 let {pub} copy_instant : ref instant -> instant :=
   | value -> instant_of (seconds value)
 
 let {pub} copy_session : ref session_key -> session_key / alloc, fail oom :=
   | value -> session_key_of "${session_text value}"
-
-let {pub} copy_secret : ref secret_digest -> secret_digest / alloc, fail oom :=
-  | value -> secret_digest_of "${secret_text value}"
 
 let {pub} compare_session : ref session_key -> ref session_key -> comparison :=
   | one other -> compared (session_text one) (session_text other)
@@ -271,9 +232,6 @@ let {pub} compare_browser : ref browser_key -> ref browser_key -> comparison :=
 
 let {pub} compare_redirect : ref redirect_uri -> ref redirect_uri -> comparison :=
   | one other -> compared (redirect_text one) (redirect_text other)
-
-let {pub} compare_subject : ref subject -> ref subject -> comparison :=
-  | one other -> compared (subject_text one) (subject_text other)
 
 let {pub} compare_issuer : ref issuer -> ref issuer -> comparison :=
   | one other -> compared (issuer_text one) (issuer_text other)

@@ -1,14 +1,9 @@
 let env.core.(
-  arith.(checked),
-  array.(slice),
-  bool.(bool, false, true),
-  mem.(ref),
-  num.(i64, u8, u32),
-  option.(none, option, some),
-  text.(bytes, str),
+  arith.(checked), array.(slice), bool.(false, true), mem.(ref), num.(i64, u32),
+  option.(none, option, some), text.(bytes, str),
 )
 let env.ids.(
-  duration, duration_of, instant, instant_of, length, outdated, recency, recent, seconds,
+  duration, duration_of, instant, instant_of, length, seconds,
 )
 
 // Bounded far below the i64 range, so a lifetime added to a valid time cannot wrap.
@@ -29,9 +24,6 @@ let {pub} request_lifetime : () -> duration :=
 // A code lives 60 seconds, and the token it is exchanged for at its last moment 600 more.
 let {pub} grant_lifetime : () -> duration :=
   | () -> duration_of 660
-
-let {pub} session_lifetime : () -> duration :=
-  | () -> duration_of 604800
 
 let {pub} session_idle_lifetime : () -> duration :=
   | () -> duration_of 86400
@@ -59,13 +51,3 @@ let counted : u32 -> i64 -> bytes -> option duration :=
 let capped : i64 -> i64 :=
   | value when value < latest -> value
   | _                         -> latest
-
-// max_age=0 always asks for a new sign-in (OpenID Connect Core, section 3.1.2.1).
-let {pub} recency_of : ref instant -> ref instant -> ref (option duration) -> recency :=
-  | _ _ none -> recent
-  | since now (some limit) -> aged (seconds now - seconds since) (length limit)
-
-let aged : i64 -> i64 -> recency :=
-  | _ 0 -> outdated
-  | elapsed limit when limit < elapsed -> outdated
-  | _ _ -> recent

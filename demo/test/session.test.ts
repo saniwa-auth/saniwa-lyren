@@ -3,7 +3,9 @@ import { createHash, createPrivateKey, generateKeyPairSync, sign as rsaSign, typ
 import { beforeEach, describe, test } from "node:test";
 import { handleClient, type Context } from "../worker/app/client/app.ts";
 import { sessionCookiePrefix } from "../worker/app/cookies.ts";
-import { SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
+import { browserOf, codeOf, loginOf, SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
+import { Login } from "../worker/app/provider/domain/login.ts";
+import { decideLogin, writesOf } from "../worker/app/provider/domain/login-rule.ts";
 import {
   Session,
   type EndedSession,
@@ -475,6 +477,57 @@ describe("consent after the session has changed", () => {
     }
   });
 
+  const earlierAndLater = async () => {
+    const earlier = await signIn("hanako");
+    const later = await signIn("hanako");
+    return { earlier, later };
+  };
+
+  const sessionRows = (): { value: unknown; expires_at: unknown }[] =>
+    sql
+      .all("SELECT value, expires_at FROM rows WHERE tbl = 'session' ORDER BY rowid")
+      .map((row) => ({ value: JSON.parse(String(row["value"])), expires_at: row["expires_at"] }));
+
+  for (const [decision, answer] of [["allow", "code"], ["deny", "access_denied"]] as const) {
+    const answerWith = (started: client.Started, session: string): Promise<Response> =>
+      client.consent(send, started, decision, jar(started.cookie, session));
+
+    test(`${decision} ends the session that the login opened before, if it is still running`, async () => {
+      const { earlier, later } = await earlierAndLater();
+      assert.equal(await outcome(await answerWith(earlier.started, later.session)), answer);
+      assert.deepEqual(statuses(), ["ended", "ongoing"]);
+      assert.deepEqual(stored("session")[0]?.value, { status: "ended", expires_at: second() + 660 });
+      assert.equal(await answered({}, earlier.session), "sign-in");
+    });
+
+    test(`${decision} leaves an earlier session that has ended as it was`, async () => {
+      const { earlier, later } = await earlierAndLater();
+      const key = stored("session")[0]?.key ?? "";
+      const ended = JSON.stringify({ status: "ended", expires_at: second() + 100 });
+      sql.all("UPDATE rows SET value = ?, expires_at = ? WHERE tbl = 'session' AND key = ?", ended, second() + 100, key);
+      const before = sessionRows()[0];
+      now += 10_000;
+      assert.equal(await outcome(await answerWith(earlier.started, later.session)), answer);
+      assert.deepEqual(sessionRows()[0], before);
+    });
+
+    test(`${decision} makes no row for an earlier session that has none`, async () => {
+      const { earlier, later } = await earlierAndLater();
+      const key = stored("session")[0]?.key ?? "";
+      sql.all("DELETE FROM rows WHERE tbl = 'session' AND key = ?", key);
+      assert.equal(await outcome(await answerWith(earlier.started, later.session)), answer);
+      assert.equal(rows("session"), 1);
+      assert.ok(stored("session").every((row) => row.key !== key));
+    });
+  }
+
+  test("a refusal without the session cookie ends no session", async () => {
+    const { earlier } = await earlierAndLater();
+    const denied = await client.consent(send, earlier.started, "deny", earlier.started.cookie);
+    assert.equal(await outcome(denied), "access_denied");
+    assert.deepEqual(statuses(), ["ongoing", "ongoing"]);
+  });
+
   test("a refusal needs no session", async () => {
     const { started } = await signIn();
     const denied = await client.consent(send, started, "deny", started.cookie);
@@ -567,6 +620,17 @@ describe("prompt", () => {
     for (const [prompt, expected] of cases) assert.equal(await answered({ prompt }), expected, prompt);
     const started = await opened({ prompt: "consent" });
     assert.equal(await outcome(await client.login(send, started)), "consent");
+  });
+
+  test("none beside another value is refused to the redirect URI and writes no row", async () => {
+    const { session } = await establish();
+    const everyRow = (): unknown[] => sql.all("SELECT tbl, key, value, expires_at FROM rows ORDER BY tbl, key");
+    for (const cookies of [undefined, session]) {
+      const before = everyRow();
+      now += 10_000;
+      assert.equal(await answered({ prompt: "none login" }, cookies), "invalid_request");
+      assert.deepEqual(everyRow(), before);
+    }
   });
 
   test("a POST from another site carries no session cookie", async () => {
@@ -913,6 +977,87 @@ describe("the row of a session in the domain", () => {
     for (const row of broken) {
       assert.deepEqual(restored(row), { kind: "unreadable", id });
       assert.equal(Session.slot(restored(row)).kind, "session_finished");
+    }
+  });
+});
+
+describe("the rows of a login in the domain", () => {
+  const consenting = {
+    browser: "browser",
+    client: client.clientId,
+    redirect_uri: `${issuer}/client/callback`,
+    state: null,
+    nonce: null,
+    challenge: "c".repeat(43),
+    expires_at: 3000,
+    language: "en",
+    expected: null,
+    session: "session-2",
+    progress: "awaiting_consent",
+    subject: "hanako",
+    auth_time: 1000,
+  };
+  const running = {
+    status: "ongoing",
+    subject: "hanako",
+    auth_time: 1000,
+    used_at: 1000,
+    expires_at: 605_800,
+    clients: [],
+  };
+
+  test("a login row is written back as it was read", () => {
+    const id = loginOf("login-1");
+    assert.ok(id !== undefined);
+    const { subject, auth_time, ...other } = consenting;
+    const rows = [
+      consenting,
+      { ...other, progress: "awaiting_user", session: null },
+      { ...other, progress: "finished", expected: subject, state: "state-1", nonce: "nonce-1" },
+    ];
+    for (const row of rows) {
+      const read = Login.restore(row);
+      assert.ok(read.kind === "ok" && read.value !== null);
+      assert.deepEqual(Login.row(id, read.value), { table: "login", key: id, value: row, expires_at: 3000 });
+    }
+    assert.deepEqual(Login.restore({ ...consenting, language: undefined }), { kind: "err", error: "unreadable_row" });
+  });
+
+  test("an answer to a consent ends an earlier session only while it is running", () => {
+    const login = loginOf("login-1");
+    const browser = browserOf("browser");
+    const code = codeOf("code-1");
+    const cookie = sessionOf("session-1");
+    const earlier = sessionOf("session-2");
+    const secret = SecretDigest("s".repeat(43));
+    const now = timeOf(2000);
+    assert.ok(login !== undefined && browser !== undefined && code !== undefined && cookie !== undefined);
+    assert.ok(earlier !== undefined && secret !== undefined && now !== undefined);
+    const read = Login.restore(consenting);
+    assert.ok(read.kind === "ok" && read.value !== null);
+    const held = read.value;
+
+    const written = (decision: "consent_allowed" | "consent_denied", before: readonly (readonly [typeof cookie, unknown])[]) => {
+      const snapshot = {
+        sessions: new Map([[cookie, running] as const, ...before].map(([id, row]) => [id, Session.restore(id, row)])),
+        logins: new Map([[login, held]]),
+        codes: new Map([[code, null]]),
+      };
+      const value = { login, browser, decision, session: cookie, proof: "session_proven" as const, code };
+      const decided = decideLogin({ kind: "answer_consent", value }, snapshot, now);
+      const writes = writesOf(decided, snapshot, { screen: held, secret, rekeyed: null }, now);
+      return writes.kind === "ok"
+        ? writes.value.map((write) => [write.table, write.key, "status" in write.value ? write.value.status : write.value.progress])
+        : writes.error;
+    };
+
+    const ended = { status: "ended", expires_at: 2500 };
+    for (const [decision, kept] of [["consent_denied", []], ["consent_allowed", [["session", cookie, "ongoing"]]]] as const) {
+      const done: readonly unknown[] = ["login", login, "finished"];
+      assert.deepEqual(written(decision, [[earlier, running]]), [done, ["session", earlier, "ended"], ...kept]);
+      assert.deepEqual(written(decision, [[earlier, ended]]), [done, ...kept]);
+      assert.deepEqual(written(decision, [[earlier, null]]), [done, ...kept]);
+      assert.equal(written(decision, []), "row_not_read");
     }
   });
 });
