@@ -589,7 +589,7 @@ What the host must do: The rules do not receive the redirection URI and do not h
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host should check the scheme when it registers a client. Another app that registers the same scheme can receive the authorization code.
+What the host must do: The rules do not receive the redirection URI. The host should require a scheme that is based on a domain name under the control of the app, in reverse order. Another app that registers the same scheme can receive the authorization code.
 
 ### Section 8.4, SHOULD: `private_use_scheme_without_period_is_rejected`
 
@@ -598,7 +598,7 @@ What the host must do: The rules do not receive the redirection URI. The host sh
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host should refuse to register a private-use URI scheme without a period.
+What the host must do: The rules do not receive the redirection URI. The host should reject a private-use URI scheme without a period, both at registration and in an authorization request.
 
 ### Section 8.5, SHOULD NOT: `shared_secret_is_not_required`
 
@@ -847,7 +847,7 @@ What the host must do: The rules do not receive the redirection URI of the autho
 - OAuth versions: OAuth 2.0 only
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host decides which schemes it allows. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception for the loopback interface.
+What the host must do: The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception for the loopback interface.
 
 ### Section 3.1.2.2, MUST: `authentication_request_error_is_returned`
 
@@ -885,7 +885,7 @@ Theorems:
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The host must also verify the authentication with the registered method and pass the result to the rules.
+What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal for a confidential client and an OAuth 2.1 code. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The host must also verify the authentication with the registered method and pass the result to the rules.
 
 ### Section 3.1.3.2, MUST: `openid_code_belongs_to_client`
 
@@ -902,7 +902,7 @@ Theorems:
 - [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
-What remains: The theorems show that a request from another client than the recorded one changes nothing and is not accepted. No theorem shows for every code that the code records the client of the issuance. One example shows this record for one issued code. The host must identify the client of the request and pass it to the rules. The host identifies a confidential client from the authentication and a public client from `client_id`.
+What remains: The theorems show that a request from another client than the recorded one changes nothing and is not accepted. No theorem shows for every code that the code records the client of the issuance. One example shows this record for an OAuth 2.1 code of a confidential client. The host must identify the client of the request and pass it to the rules. The host identifies a confidential client from the authentication and a public client from `client_id`.
 
 ### Section 3.1.3.2, MUST: `openid_code_is_valid`
 
@@ -920,7 +920,7 @@ Theorems:
 - [`expired_unused_changes_nothing`](../../proofs/expired.lyr)
 - [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules do not accept a code without a record or a code whose recorded expiry time has passed. One example, and no theorem for every code, shows that the code records the expiry time that the host supplies. `openid_code_is_not_reused` covers a used code. The host must find the record of the code that the client sent and supply the current time.
+What remains: The theorems show that the rules do not accept a code without a record or a code whose recorded expiry time has passed. No theorem shows for every code that the code records the expiry time that the host supplies. One example shows this record for an OAuth 2.1 code of a confidential client. `openid_code_is_not_reused` covers a used code. The host must find the record of the code that the client sent and supply the current time.
 
 ### Section 3.1.3.2, MUST: `openid_code_is_not_reused`
 
@@ -937,8 +937,9 @@ Theorems:
 - [`accepted_only_on_exchange`](../../proofs/replies.lyr)
 - [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
 - [`at_most_once`](../../proofs/properties.lyr)
+- [`owner_replay_is_invalid_grant`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules do not accept a used code and that each code is exchanged at most once. The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.
+What remains: The theorems show that the rules do not accept a used code and that each code is exchanged at most once. One example shows the path from the issuance and the exchange to the refusal of the second request, for an OAuth 2.1 code of a confidential client. The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.
 
 ### Section 3.1.3.2, MUST: `openid_redirect_uri_is_identical`
 
@@ -959,7 +960,7 @@ Theorems:
 - [`oauth_2_0_requires_redirect`](../../proofs/examples.lyr)
 - [`oauth_2_1_checks_a_sent_redirect`](../../proofs/examples.lyr)
 
-What remains: The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. Two examples show the path from the issuance to the refusal, one for each OAuth version. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.
+What remains: The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. Two examples show the path from the issuance to the refusal, both for a confidential client. The OAuth 2.0 example omits `redirect_uri`, and the OAuth 2.1 example sends a different one. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.
 
 ### Section 3.1.3.2, MAY: `omitted_redirect_uri_may_be_accepted`
 
@@ -977,7 +978,7 @@ Reason: This sentence permits two behaviors and requires neither. The rules do n
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive `scope` and do not record whether the authorization request was an OpenID Connect request. The host must store this fact with the code and check it before it returns an ID token.
+What the host must do: The rules do not receive `scope` and do not record whether the authorization request was an OpenID Connect request. The host must store this fact with the code and check it when it validates the token request.
 
 ### Section 9, No keyword: `default_authentication_method_is_basic`
 

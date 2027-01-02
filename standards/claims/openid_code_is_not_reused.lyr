@@ -1,12 +1,17 @@
 let env.core.num.(nat)
 let env.core.universe.(type)
-let env.model.(accepted, command, exchange_code, presentation, spent)
+let env.model.(
+  accepted, command, exchange_code, happened, invalid_grant, presentation, replay_detected, spent,
+)
 let env.rules.(rule)
-let env.history.(reach, run, world)
+let env.history.(reach, run, start, world)
+let env.examples.(owner_replay_is_invalid_grant)
 let env.counts.(accepted_exchange_is_counted)
 let env.replies.(accepted_only_on_exchange, used_is_not_unused)
 let env.properties.(at_most_once)
-let env.vocabulary.(already_used, not_accepted)
+let env.vocabulary.(
+  already_used, example_confidential_issue, example_matching_exchange, not_accepted,
+)
 
 let {pub} openid_code_is_not_reused_claim : type 0 := (
   used_code_is_not_accepted :
@@ -15,7 +20,11 @@ let {pub} openid_code_is_not_reused_claim : type 0 := (
     forall (w : world) (p : presentation) -> (rule w.current (exchange_code p)).reply = accepted ->
       (run w (exchange_code p)).past.exchanges p.code = w.past.exchanges p.code + 1,
   each_code_is_exchanged_at_most_once :
-    forall (commands : nat -> command) (n c : nat) -> (reach commands n).past.exchanges c <= 1
+    forall (commands : nat -> command) (n c : nat) -> (reach commands n).past.exchanges c <= 1,
+  second_request_example :
+    rule (run (run start example_confidential_issue) example_matching_exchange).current
+      example_matching_exchange =
+      (reply := invalid_grant, outcome := happened (replay_detected (code := 0, token := 1)))
 )
 
 let {pub} openid_code_is_not_reused_evidence : openid_code_is_not_reused_claim := (
@@ -24,5 +33,6 @@ let {pub} openid_code_is_not_reused_evidence : openid_code_is_not_reused_claim :
       accepted_only_on_exchange w.current p ok
     ).code_open,
   each_accepted_exchange_is_counted := accepted_exchange_is_counted,
-  each_code_is_exchanged_at_most_once := at_most_once
+  each_code_is_exchanged_at_most_once := at_most_once,
+  second_request_example := owner_replay_is_invalid_grant
 )

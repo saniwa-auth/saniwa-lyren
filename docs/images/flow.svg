@@ -40,8 +40,10 @@
   <text class="label" x="590" y="430" text-anchor="middle">use</text>
   <g>
     <rect class="node" x="40" y="56" width="200" height="76" rx="10"/>
-    <text class="name" x="140" y="89">Standards</text>
-    <text class="note" x="140" y="111">RFC 6749, RFC 7636, OAuth 2.1</text>
+    <text class="name" x="140" y="77">Standards</text>
+    <text class="note" x="140" y="94">RFC 6749, RFC 7636, RFC 8252</text>
+    <text class="note" x="140" y="109">RFC 8414, RFC 9700, OAuth 2.1</text>
+    <text class="note" x="140" y="124">OpenID Connect Core 1.0</text>
   </g>
   <g>
     <rect class="node" x="340" y="56" width="200" height="76" rx="10"/>

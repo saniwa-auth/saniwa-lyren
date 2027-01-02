@@ -720,8 +720,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "For private-use URI scheme-based redirects, authorization servers SHOULD enforce the requirement in Section 7.1 that clients use schemes that are reverse domain name based.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host should check the scheme when it registers a client. Another app that registers the same scheme can receive the authorization code.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、クライアントの登録時にスキームを検査してください。同じスキームを登録した別のアプリは、認可コードを受け取る可能性があります。",
+      en := "The rules do not receive the redirection URI. The host should require a scheme that is based on a domain name under the control of the app, in reverse order. Another app that registers the same scheme can receive the authorization code.",
+      ja := "規則はリダイレクト URI を受け取りません。ホストは、アプリが管理するドメイン名を逆順にしたスキームを要求してください。同じスキームを登録した別のアプリは、認可コードを受け取る可能性があります。",
     ),
   )
   | ids.private_use_scheme_without_period_is_rejected -> (
@@ -732,8 +732,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "At a minimum, any private-use URI scheme that doesn't contain a period character (\".\") SHOULD be rejected.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host should refuse to register a private-use URI scheme without a period.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、ピリオドを含まないプライベート用途の URI スキームの登録を拒否してください。",
+      en := "The rules do not receive the redirection URI. The host should reject a private-use URI scheme without a period, both at registration and in an authorization request.",
+      ja := "規則はリダイレクト URI を受け取りません。ホストは、ピリオドを含まないプライベート用途の URI スキームを、クライアントの登録時と認可リクエストの処理時に拒否してください。",
     ),
   )
   | ids.shared_secret_is_not_required -> (
@@ -972,8 +972,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "When using this flow, the Redirection URI SHOULD use the \"https\" scheme; however, it MAY use the \"http\" scheme, provided that the Client Type is \"confidential\", as defined in Section 2.1 of OAuth 2.0, and provided the OP allows the use of \"http\" Redirection URIs in this case.",
     versions := only_2_0,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host decides which schemes it allows. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception for the loopback interface.",
-      ja := "規則はリダイレクト URI を受け取りません。どのスキームを許可するかはホストが決めます。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書も、ループバックインターフェースを例外にしています。",
+      en := "The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception for the loopback interface.",
+      ja := "規則はリダイレクト URI を受け取りません。ホストは `https` を要求してください。`http` を許可する場合は、機密クライアントに限る必要があります。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書も、ループバックインターフェースを例外にしています。",
     ),
   )
   | ids.authentication_request_error_is_returned -> (
@@ -1008,8 +1008,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: Authenticate the Client if it was issued Client Credentials or if it uses another Client Authentication method, per Section 9.",
     versions := both_versions,
     treatment := partly (
-      en := "The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The host must also verify the authentication with the registered method and pass the result to the rules.",
-      ja := "定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、1つの例で示しています。規則が区別するのは、機密クライアントと公開クライアントだけです。ホストは、認証情報を持つクライアントと別の認証方式を使うクライアントのすべてに `confidential` を指定する必要があります。ホストは、登録された方式で認証を検証し、結果を規則に渡す必要もあります。",
+      en := "The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal for a confidential client and an OAuth 2.1 code. The rules distinguish only confidential clients and public clients. The host must supply `confidential` for every client that has credentials or uses another authentication method. The host must also verify the authentication with the registered method and pass the result to the rules.",
+      ja := "定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、機密クライアントと OAuth 2.1 の区分のコードの1つの例で示しています。規則が区別するのは、機密クライアントと公開クライアントだけです。ホストは、認証情報を持つクライアントと別の認証方式を使うクライアントのすべてに `confidential` を指定する必要があります。ホストは、登録された方式で認証を検証し、結果を規則に渡す必要もあります。",
     ),
   )
   | ids.openid_code_belongs_to_client -> (
@@ -1020,8 +1020,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: Ensure the Authorization Code was issued to the authenticated Client.",
     versions := both_versions,
     treatment := partly (
-      en := "The theorems show that a request from another client than the recorded one changes nothing and is not accepted. No theorem shows for every code that the code records the client of the issuance. One example shows this record for one issued code. The host must identify the client of the request and pass it to the rules. The host identifies a confidential client from the authentication and a public client from `client_id`.",
-      ja := "定理は、コードに記録されたクライアントとは別のクライアントのリクエストが何も変えず、受理されないことを示します。発行先のクライアントをコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、発行した1つのコードの例で示しています。リクエストを送ったクライアントは、ホストが特定して規則に渡す必要があります。ホストは、機密クライアントを認証の結果から特定し、公開クライアントを `client_id` から特定します。",
+      en := "The theorems show that a request from another client than the recorded one changes nothing and is not accepted. No theorem shows for every code that the code records the client of the issuance. One example shows this record for an OAuth 2.1 code of a confidential client. The host must identify the client of the request and pass it to the rules. The host identifies a confidential client from the authentication and a public client from `client_id`.",
+      ja := "定理は、コードに記録されたクライアントとは別のクライアントのリクエストが何も変えず、受理されないことを示します。発行先のクライアントをコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。リクエストを送ったクライアントは、ホストが特定して規則に渡す必要があります。ホストは、機密クライアントを認証の結果から特定し、公開クライアントを `client_id` から特定します。",
     ),
   )
   | ids.openid_code_is_valid -> (
@@ -1032,8 +1032,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: Verify that the Authorization Code is valid.",
     versions := both_versions,
     treatment := partly (
-      en := "The theorems show that the rules do not accept a code without a record or a code whose recorded expiry time has passed. One example, and no theorem for every code, shows that the code records the expiry time that the host supplies. `openid_code_is_not_reused` covers a used code. The host must find the record of the code that the client sent and supply the current time.",
-      ja := "定理は、記録のないコードと、記録された有効期限を過ぎたコードを規則が受理しないことを示します。ホストが渡した有効期限をコードが記録することは、1つの例で示しています。すべてのコードについての定理はありません。使用済みのコードは `openid_code_is_not_reused` で扱います。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。",
+      en := "The theorems show that the rules do not accept a code without a record or a code whose recorded expiry time has passed. No theorem shows for every code that the code records the expiry time that the host supplies. One example shows this record for an OAuth 2.1 code of a confidential client. `openid_code_is_not_reused` covers a used code. The host must find the record of the code that the client sent and supply the current time.",
+      ja := "定理は、記録のないコードと、記録された有効期限を過ぎたコードを規則が受理しないことを示します。ホストが渡した有効期限をコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。使用済みのコードは `openid_code_is_not_reused` で扱います。ホストは、クライアントが送ったコードの記録を検索し、現在の時刻を規則に渡す必要があります。",
     ),
   )
   | ids.openid_code_is_not_reused -> (
@@ -1044,8 +1044,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: If possible, verify that the Authorization Code has not been previously used.",
     versions := both_versions,
     treatment := partly (
-      en := "The theorems show that the rules do not accept a used code and that each code is exchanged at most once. The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.",
-      ja := "定理は、規則が使用済みのコードを受理しないことと、どのコードも交換が1回以下であることを示します。`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。",
+      en := "The theorems show that the rules do not accept a used code and that each code is exchanged at most once. One example shows the path from the issuance and the exchange to the refusal of the second request, for an OAuth 2.1 code of a confidential client. The model in `spec/` runs one command at a time, so these theorems do not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.",
+      ja := "定理は、規則が使用済みのコードを受理しないことと、どのコードも交換が1回以下であることを示します。発行と交換から2回目のリクエストの拒否までは、機密クライアントに発行した OAuth 2.1 の区分のコードの例で示しています。`spec/` のモデルはコマンドを1つずつ実行します。そのため、これらの定理は同時に届くリクエストを対象にしません。ホストは、2つのリクエストが同じコードを交換できない方法で状態を保存する必要があります。",
     ),
   )
   | ids.openid_redirect_uri_is_identical -> (
@@ -1056,8 +1056,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: Ensure that the \"redirect_uri\" parameter value is identical to the \"redirect_uri\" parameter value that was included in the initial Authorization Request.",
     versions := only_2_0,
     treatment := partly (
-      en := "The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. Two examples show the path from the issuance to the refusal, one for each OAuth version. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.",
-      ja := "定理は、`redirect_uri` が異なるトークンリクエストが受理されないことを示します。OAuth 2.0 の区分と記録されたコードでは、`redirect_uri` を省略した場合も同じです。発行から拒否までは、OAuth の区分ごとに1つの例で示しています。OAuth 2.1 の区分のコードでは、規則は省略を許可します。OAuth 2.1 の草案の 10.2 節が、このパラメーターをトークンリクエストから削除しているためです。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは、値をコードとともに保存し、2つの値を比較した結果を規則に渡す必要があります。",
+      en := "The theorems show that a token request with a different `redirect_uri` is not accepted. They show the same for a code that is recorded as OAuth 2.0 if the request omits `redirect_uri`. Two examples show the path from the issuance to the refusal, both for a confidential client. The OAuth 2.0 example omits `redirect_uri`, and the OAuth 2.1 example sends a different one. For an OAuth 2.1 code, the rules allow the omission, because section 10.2 of the OAuth 2.1 draft removes the parameter from the token request. The model assumes that every authorization request contains `redirect_uri`. The host must store the value with the code, compare the two values and pass the result to the rules.",
+      ja := "定理は、`redirect_uri` が異なるトークンリクエストが受理されないことを示します。OAuth 2.0 の区分と記録されたコードでは、`redirect_uri` を省略した場合も同じです。発行から拒否までは、機密クライアントの2つの例で示しています。OAuth 2.0 の例は `redirect_uri` を省略し、OAuth 2.1 の例は異なる値を送ります。OAuth 2.1 の区分のコードでは、規則は省略を許可します。OAuth 2.1 の草案の 10.2 節が、このパラメーターをトークンリクエストから削除しているためです。モデルは、すべての認可リクエストが `redirect_uri` を含むと仮定します。ホストは、値をコードとともに保存し、2つの値を比較した結果を規則に渡す必要があります。",
     ),
   )
   | ids.omitted_redirect_uri_may_be_accepted -> (
@@ -1080,8 +1080,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "The Authorization Server MUST validate the Token Request as follows: Verify that the Authorization Code used was issued in response to an OpenID Connect Authentication Request (so that an ID Token will be returned from the Token Endpoint).",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive `scope` and do not record whether the authorization request was an OpenID Connect request. The host must store this fact with the code and check it before it returns an ID token.",
-      ja := "規則は `scope` を受け取らず、認可リクエストが OpenID Connect のリクエストだったかを記録しません。ホストは、この事実をコードとともに保存し、ID トークンを返す前に確認する必要があります。",
+      en := "The rules do not receive `scope` and do not record whether the authorization request was an OpenID Connect request. The host must store this fact with the code and check it when it validates the token request.",
+      ja := "規則は `scope` を受け取らず、認可リクエストが OpenID Connect のリクエストだったかを記録しません。ホストは、この事実をコードとともに保存し、トークンリクエストの検証時に確認する必要があります。",
     ),
   )
   | ids.default_authentication_method_is_basic -> (
