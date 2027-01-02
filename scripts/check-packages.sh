@@ -59,6 +59,7 @@ if [ "$part" != typescript ]; then
 
   echo "== Rust: dry run"
   (cd "$out/rust/package" && cargo publish --dry-run --target-dir "$work/rust/target")
+  (cd "$out/rust/package" && cargo package --no-verify --target-dir "$work/rust/target")
   cmp "$out/rust/saniwa-oauth-$version.crate" \
     "$work/rust/target/package/saniwa-oauth-$version.crate" ||
     fail "a second packaging gives another crate"
