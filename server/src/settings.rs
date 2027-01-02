@@ -10,7 +10,7 @@ pub struct FileName(String);
 impl FileName {
     fn parse(text: String) -> Result<Self, SettingsError> {
         let valid = !matches!(text.as_str(), "" | "." | "..") && !text.contains(['/', '\\']);
-        valid.then(|| Self(text)).ok_or(SettingsError::InvalidFileName)
+        valid.then_some(Self(text)).ok_or(SettingsError::InvalidFileName)
     }
 
     pub fn as_str(&self) -> &str {

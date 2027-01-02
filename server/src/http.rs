@@ -129,7 +129,7 @@ fn response(
     *response.status_mut() = status;
     let common = [(X_CONTENT_TYPE_OPTIONS, "nosniff"), (REFERRER_POLICY, "no-referrer")];
     for (name, value) in common.iter().chain(headers) {
-        response.headers_mut().insert(name.clone(), HeaderValue::from_static(*value));
+        response.headers_mut().insert(name.clone(), HeaderValue::from_static(value));
     }
     response
 }
