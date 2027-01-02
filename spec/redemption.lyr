@@ -76,15 +76,15 @@ let {pub} redemption : type 0 := (
   | reject_request
 )
 
-// The model assumes OpenID Connect, where every authorization request contains redirect_uri.
+// standards: openid_request_contains_redirect_uri. The model assumes OpenID Connect.
 let {pub} check_redirect : oauth_version -> redirect_match -> redirect_check :=
   | o u ->
     elim (| (u0 : redirect_match) -> redirect_check) redirect_allowed redirect_mismatch (
       elim (| (o0 : oauth_version) -> redirect_check) (
-        // RFC 6749 section 4.1.3: redirect_uri is required if the authorization request contained it.
+        // standards: redirect_uri_enforced
         redirect_missing
       ) (
-        // draft-ietf-oauth-v2-1-18 section 10.2, an Internet-Draft: an OAuth 2.1 client does not send redirect_uri.
+        // standards: redirect_uri_compatibility, redirect_uri_omission
         redirect_allowed
       ) o
     ) u
@@ -94,10 +94,10 @@ let {pub} check_client : client_match -> client_kind -> client_authentication ->
     elim (| (a0 : client_authentication) -> client_check) client_accepted (
       elim (| (m0 : client_match) -> client_check) (
         elim (| (k0 : client_kind) -> client_check) (
-          // RFC 6749 section 3.2.1: a confidential client must authenticate.
+          // standards: clients_with_credentials_authenticate, client_authentication_is_required
           client_rejected
         ) (
-          // RFC 6749 section 3.2.1: a public client identifies itself with client_id.
+          // standards: unauthenticated_client_sends_client_id
           client_accepted
         ) k
       ) (
@@ -110,14 +110,14 @@ let {pub} check_absent_pair : oauth_version -> client_kind -> verifier_check :=
   | o k ->
     elim (| (o0 : oauth_version) -> verifier_check) (
       elim (| (k0 : client_kind) -> verifier_check) (
-        // RFC 9700 section 2.1.1: a confidential client may use the OpenID Connect nonce instead of PKCE, with the precautions in section 4.5.3.2.
+        // standards: confidential_client_uses_pkce
         verifier_allowed
       ) (
-        // RFC 9700 section 2.1.1: a public client must use PKCE.
+        // standards: public_client_uses_pkce
         verifier_unpaired
       ) k
     ) (
-      // The OAuth 2.1 setting requires PKCE for every client. The draft permits an exception that this setting does not use.
+      // standards: challenge_use_is_enforced
       verifier_unpaired
     ) o
 
@@ -126,15 +126,15 @@ let {pub} check_verifier :
   | o k c v ->
     elim (| (c0 : code_challenge) -> verifier_check) (
       elim (| (v0 : verifier_match) -> verifier_check) verifier_allowed (
-        // RFC 7636 section 4.6: code_verifier must match the code challenge.
+        // standards: verifier_mismatch_rejected
         verifier_mismatch
       ) (
-        // No standard names the error for a missing code_verifier. Treating it as a mismatch is our interpretation of RFC 7636 section 4.6.
+        // standards: omitted_verifier_is_a_mismatch
         verifier_mismatch
       ) v
     ) (
       elim (| (v0 : verifier_match) -> verifier_check) (
-        // draft-ietf-oauth-v2-1-18 section 3.2.4: a code_verifier without a code_challenge is invalid_request.
+        // standards: unexpected_verifier_error
         verifier_unpaired
       ) verifier_unpaired (check_absent_pair o k) v
     ) c
@@ -149,37 +149,37 @@ let {pub} decide :
           elim (| (v0 : verifier_check) -> redemption) (
             elim (| (s0 : code_status) -> redemption) (
               elim (| (t0 : timeliness) -> redemption) redeem (
-                // RFC 6749 section 4.1.2: an authorization code expires.
+                // standards: code_expires_shortly
                 reject_grant
               ) t
             ) (
-              // RFC 6749 section 4.1.2: a second use is denied and revokes the tokens issued from the code.
+              // standards: code_reuse_denied, code_reuse_revokes
               report_replay
             ) s
           ) (
-            // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.
+            // standards: invalid_replay_keeps_tokens, mismatched_redirect_uri_is_invalid
             reject_grant
           ) (
-            // draft-ietf-oauth-v2-1-18 section 3.2.4, an Internet-Draft: a code_verifier without a code_challenge is invalid_request.
+            // standards: unexpected_verifier_error
             reject_request
           ) v
         ) (
           elim (| (v0 : verifier_check) -> redemption) (
-            // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
+            // standards: redirect_uri_enforced
             reject_grant
           ) reject_grant (
             // A malformed request is reported before a mismatched value.
             reject_request
           ) v
         ) (
-          // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
+          // standards: invalid_request_error
           reject_request
         ) u
       ) (
-        // RFC 6749 section 4.1.3: only the client that received the code can redeem it. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.
+        // standards: code_belongs_to_client. A replay by another client revokes nothing, so a third party cannot revoke the owner's tokens.
         reject_grant
       ) m
     ) (
-      // RFC 6749 section 5.2: failed client authentication is reported as invalid_client.
+      // standards: invalid_client_error
       reject_client
     ) c
