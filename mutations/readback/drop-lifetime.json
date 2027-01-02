@@ -1,0 +1,6 @@
+{
+  "kind": "replace",
+  "declaration": "gen_check_lifetime",
+  "from": "(timeliness_at (x1 + x3) x2)",
+  "to": "(timeliness_at (x1) x2)"
+}

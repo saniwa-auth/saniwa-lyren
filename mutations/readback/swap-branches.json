@@ -1,0 +1,6 @@
+{
+  "kind": "replace",
+  "declaration": "gen_issue_at",
+  "from": "(happened (code_issued x1))\n      (| ({b} : grant) -> no_event)",
+  "to": "no_event\n      (| ({b} : grant) -> (happened (code_issued x1)))"
+}

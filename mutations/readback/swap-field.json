@@ -1,0 +1,6 @@
+{
+  "kind": "replace",
+  "declaration": "gen_exchange_with",
+  "from": "(code := x2.code, granted := x3, token := x2.token)",
+  "to": "(code := x2.token, granted := x3, token := x2.code)"
+}
