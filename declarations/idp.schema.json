@@ -8,7 +8,10 @@
     "issuer",
     "allowed_oauth_versions",
     "authorization_code_lifetime_seconds",
-    "access_token_lifetime_seconds"
+    "access_token_lifetime_seconds",
+    "id_token_lifetime_seconds",
+    "session_idle_lifetime_seconds",
+    "session_lifetime_seconds"
   ],
   "properties": {
     "$schema": {
@@ -36,6 +39,21 @@
       "maximum": 9007199254740991
     },
     "access_token_lifetime_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "id_token_lifetime_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "session_idle_lifetime_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "session_lifetime_seconds": {
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991

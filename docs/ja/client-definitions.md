@@ -36,7 +36,10 @@ IdP の設定とクライアントの定義を JSON で宣言します。CLI `sa
   "issuer": "https://idp.example.com",
   "allowed_oauth_versions": ["2.1"],
   "authorization_code_lifetime_seconds": 60,
-  "access_token_lifetime_seconds": 3600
+  "access_token_lifetime_seconds": 3600,
+  "id_token_lifetime_seconds": 300,
+  "session_idle_lifetime_seconds": 3600,
+  "session_lifetime_seconds": 43200
 }
 ```
 
@@ -46,6 +49,9 @@ IdP の設定とクライアントの定義を JSON で宣言します。CLI `sa
 - `allowed_oauth_versions`: `"2.0"` と `"2.1"` から選ぶ1つか2つの異なる値
 - `authorization_code_lifetime_seconds`: 1 から 9007199254740991 までの整数
 - `access_token_lifetime_seconds`: 1 から 9007199254740991 までの整数
+- `id_token_lifetime_seconds`: 1 から 9007199254740991 までの整数
+- `session_idle_lifetime_seconds`: 1 から 9007199254740991 までの整数。セッションは、使われないままこの時間が過ぎると終了する
+- `session_lifetime_seconds`: 1 から 9007199254740991 までの整数。セッションは、使用中でもこの時間が過ぎると終了する
 
 省略できる項目:
 
@@ -126,6 +132,20 @@ RFC 7591 と OpenID Connect は、一部の項目に既定値を定義してい�
 - `client_secret_refs` に同じ参照名を持つ2つのクライアント
 - `60.0` のように小数で書いた数値
 
+## ダイジェスト
+
+CLI は、問題がない場合に宣言のダイジェストを計算します。同じ内容の宣言は同じダイジェストになるため、ファイルを読まずに宣言を比較できます。拒否されたクライアントがあっても、CLI はダイジェストを計算します。
+
+計算方法は次のとおりです。
+
+1. CLI は各ファイルを [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) の正規形で書き出し、SHA-256 を小文字の16進数で計算します。
+2. CLI は `version`・`idp`・`clients` を持つオブジェクトを作ります。`version` の値は数値の `1`、`idp` の値は IdP のファイルのダイジェストです。`clients` の値は、`client_id` と `digest` を持つオブジェクトを `client_id` の順に並べた配列です。
+3. CLI はこのオブジェクトのダイジェストを同じ方法で計算します。この値が全体のダイジェストです。
+
+ファイル名・ファイルの順序・空白・項目の順序は、ダイジェストを変えません。`change_reason` と `$schema` を含むすべての項目は、ダイジェストを変えます。配列の要素の順序もダイジェストを変えます。
+
+テキストの出力は、全体のダイジェストだけを示します。JSON の出力は、すべてのダイジェストを示します。ダイジェストは秘密情報の値を対象にしません。
+
 ## 秘密情報
 
 宣言に秘密情報を書いてはいけません。`client_secret_refs` には参照名だけを書きます。参照名は、デプロイ環境が秘密情報を保管する場所を示します。
@@ -202,6 +222,7 @@ clients/web.json (web-app): refused
     basis: RFC 9700 section 2.6, MUST NOT, http_redirect_uri_is_not_allowed
 ...
 3 clients: 1 accepted, 1 warned, 1 refused
+digest: <64 hexadecimal digits>
 ```
 
 問題の出力は次の形式です。
@@ -241,7 +262,18 @@ error: clients/a.json: client_secret: a declaration must not contain the secret:
         }
       ]
     }
-  ]
+  ],
+  "digests": {
+    "version": 1,
+    "overall": "<64 hexadecimal digits>",
+    "idp": "<64 hexadecimal digits>",
+    "clients": [
+      {
+        "client_id": "web-app",
+        "digest": "<64 hexadecimal digits>"
+      }
+    ]
+  }
 }
 ```
 
@@ -254,6 +286,7 @@ error: clients/a.json: client_secret: a declaration must not contain the secret:
   - `file` と `client_id`
   - `result`: `accepted`・`warned`・`refused` のいずれか
   - `findings`: 指摘の一覧。各指摘は `rule`・`severity`・`field`・`message`・`basis` を持つ
+- `digests`: 宣言の[ダイジェスト](#ダイジェスト)。問題がある場合は `null`
 
 `basis` のその他の項目は、`kind` で決まります。
 
