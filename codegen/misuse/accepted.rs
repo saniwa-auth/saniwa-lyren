@@ -14,6 +14,8 @@ pub fn usage(
     user: &UserId,
     login: &LoginId,
     browser: &BrowserId,
+    identity: &IdentityState,
+    nonce: &NonceValue,
 ) {
     let _ = match_client(client, client);
     let _ = state_codes_at(&state.codes, code);
@@ -29,4 +31,5 @@ pub fn usage(
     let _ = login_state_logins_at(&login_state.logins, login);
     let _ = (match_number(user, user), match_number(login, login), match_number(browser, browser));
     let _ = (user.as_str(), login.as_str(), browser.as_str());
+    let _ = (identity_state_nonces_at(&identity.nonces, code), nonce.as_str());
 }

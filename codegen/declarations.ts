@@ -4,6 +4,7 @@ export const IDENTIFIER_MEANINGS = [
   "authorization_code",
   "client_id",
   "token_id",
+  "nonce_value",
   "session_id",
   "user_id",
   "login_id",

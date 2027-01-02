@@ -22,7 +22,7 @@
 - [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client` と `judge_uri`。`rule` はこの2つを呼び出さない
 - [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
 
-生成した TypeScript・Rust・Blood は、`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
+生成した TypeScript・Rust・Blood は、`spec/identity.lyr`・`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
 
 `apply` はイベントに応じて状態を次のように変更します。
 
@@ -262,7 +262,7 @@ RFC 6750 の 5.2 節は有効期間の制限を求め、5.3 節は1時間以内�
 
 ## ID トークン
 
-[`spec/identity.lyr`](../../spec/identity.lyr) は、交換の応答に ID トークンを含める条件を決定します。`aud`・`nonce`・`iat`・`exp` の値も決定します。この規則は `rule` を呼び出します。そのため、この規則を使うホストは、コードの発行と交換のために `rule` を別に呼び出しません。生成したコードは、この規則をまだ含みません。
+[`spec/identity.lyr`](../../spec/identity.lyr) は、交換の応答に ID トークンを含める条件を決定します。`aud`・`nonce`・`iat`・`exp` の値も決定します。この規則は `rule` を呼び出します。そのため、この規則を使うホストは、コードの発行と交換のために `rule` を別に呼び出しません。
 
 規則は `iss`・`sub`・`auth_time`・`sid` を決定しません。詳しくは[制限事項](limitations.md#モデルの対象外)で説明しています。
 
@@ -287,7 +287,7 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 ### 状態の構成
 
-型 `identity_state` は、`rule` の状態と、コードごとの nonce の表を持ちます。最初の状態は `initial_identity` です。規則は nonce を番号で表します。番号と文字列の対応はホストが管理します。
+型 `identity_state` は、`rule` の状態と、コードごとの nonce の表を持ちます。最初の状態は `initial_identity` です。規則は nonce を番号で表し、生成したコードは nonce を文字列で表します。
 
 ホストは次の関数を使用します。
 
@@ -298,7 +298,7 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 ### ID トークンについてのホストの責任
 
-- ホストは、同じ nonce の文字列に同じ番号を、異なる文字列に異なる番号を使用する必要があります。ホストは、文字列にほかの処理をせずに ID トークンへ含める必要があります。
+- ホストは、nonce の文字列にほかの処理をせずに ID トークンへ含める必要があります。生成したコードでは、`NonceValue` が文字列そのものを保持します。`spec/` の規則は文字列を番号で表すため、同じ文字列は同じ番号に、異なる文字列は異なる番号に対応する必要があります。
 - 規則が `no_nonce` を返した場合、ホストはクレーム `nonce` を省略する必要があります。
 - ホストは、有効期限と最長の有効期間を、時刻と同じ単位で渡す必要があります。`iat` と `exp` は、1970-01-01T00:00:00Z からの秒数です。
 - ID トークンの署名と鍵の管理は、ホストが行います。

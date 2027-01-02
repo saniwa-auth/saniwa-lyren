@@ -91,6 +91,7 @@ Fields with the same name have the same kind in all records. A number has one of
 - `authorization_code`
 - `client_id`
 - `token_id`
+- `nonce_value`
 - `session_id`
 - `user_id`
 - `login_id`

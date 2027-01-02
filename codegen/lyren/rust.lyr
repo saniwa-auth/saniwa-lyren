@@ -28,7 +28,7 @@ let env.ir.(
 let env.model.(copy_type, model, model_of, sum_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  identifier_meaning, login_id, meaning, same_kind_match, session_id, table_update, time_before,
+  identifier_meaning, login_id, meaning, nonce_value, same_kind_match, session_id, table_update, time_before,
   time_meaning, token_id, user_id,
 )
 let env.rust_body.(block_of, context, named, scope, variable_name_of)
@@ -422,6 +422,7 @@ let copy_identifier : ref identifier_meaning ->
   | authorization_code -> authorization_code
   | client_id          -> client_id
   | token_id           -> token_id
+  | nonce_value        -> nonce_value
   | session_id         -> session_id
   | user_id            -> user_id
   | login_id           -> login_id
@@ -443,9 +444,11 @@ let identifiers_of : ref (list meaning) -> list string / alloc, fail oom :=
     let code := authorization_code;
     let client := client_id;
     let token := token_id;
+    let nonce := nonce_value;
     let session := session_id;
     let last := used_identifier (ref session) used (people_of used);
-    let first := used_identifier (ref token) used last;
+    let noted := used_identifier (ref nonce) used last;
+    let first := used_identifier (ref token) used noted;
     let second := used_identifier (ref client) used first;
     used_identifier (ref code) used second
   )

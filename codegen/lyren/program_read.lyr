@@ -30,7 +30,7 @@ let env.ir.(
 )
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  identifier_meaning, login_id, meaning, operation, same_kind_match, session_id, table_update,
+  identifier_meaning, login_id, meaning, nonce_value, operation, same_kind_match, session_id, table_update,
   time_before, time_meaning, token_id, user_id,
 )
 let env.program_format.(text_header)
@@ -137,6 +137,7 @@ let identifier : mut {r} (vec string) -> identifier_meaning /
       | "authorization_code" -> authorization_code
       | "client_id"          -> client_id
       | "token_id"           -> token_id
+      | "nonce_value"        -> nonce_value
       | "session_id"         -> session_id
       | "user_id"            -> user_id
       | "login_id"           -> login_id
@@ -152,6 +153,7 @@ let measured : mut {r} (vec string) -> meaning / alloc, fail oom, fail codegen_e
       | "authorization_code" -> identified authorization_code
       | "client_id"          -> identified client_id
       | "token_id"           -> identified token_id
+      | "nonce_value"        -> identified nonce_value
       | "session_id"         -> identified session_id
       | "user_id"            -> identified user_id
       | "login_id"           -> identified login_id

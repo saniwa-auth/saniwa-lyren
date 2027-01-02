@@ -14,6 +14,8 @@ fn usage(
     user: saniwa_oauth.UserId,
     login: saniwa_oauth.LoginId,
     browser: saniwa_oauth.BrowserId,
+    identity: saniwa_oauth.IdentityState,
+    nonce: saniwa_oauth.NonceValue,
 ) -> str fails { saniwa_oauth.TimeOverflow } {
     let matched = saniwa_oauth.match_client(client, client)
     let code_state = saniwa_oauth.state_codes_at(state.codes, code)
@@ -28,6 +30,7 @@ fn usage(
     let users = saniwa_oauth.match_number(user, user)
     let logins = saniwa_oauth.match_number(login, login)
     let browsers = saniwa_oauth.match_number(browser, browser)
-    let numbers = "$consent $slot $held $users $logins $browsers ${user.as_str()} ${browser.as_str()}"
+    let noted = saniwa_oauth.identity_state_nonces_at(identity.nonces, code)
+    let numbers = "$noted ${nonce.as_str()} $consent $slot $held $users $logins $browsers ${user.as_str()} ${browser.as_str()}"
     "$numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }

@@ -16,6 +16,7 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
   authorization_code: [1, 2],
   client_id: [2, 1],
   token_id: [1, 2],
+  nonce_value: [2, 1],
   session_id: [2, 1],
   user_id: [1, 2],
   login_id: [2, 1],

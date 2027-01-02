@@ -23,7 +23,7 @@ let env.ir.(
 let env.model.(model, sum_of, table_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_meaning,
-  login_id, meaning, session_id, time_meaning, token_id, user_id,
+  login_id, meaning, nonce_value, session_id, time_meaning, token_id, user_id,
 )
 let env.walk.(is_enumeration, pascal_name, some_expression)
 
@@ -37,6 +37,7 @@ let {pub} identifier_type_name : ref identifier_meaning -> string / alloc, fail 
   | authorization_code -> "${"AuthorizationCode"}"
   | client_id          -> "${"ClientId"}"
   | token_id           -> "${"TokenId"}"
+  | nonce_value        -> "${"NonceValue"}"
   | session_id         -> "${"SessionId"}"
   | user_id            -> "${"UserId"}"
   | login_id           -> "${"LoginId"}"
@@ -51,6 +52,7 @@ let {pub} identifier_variable : ref identifier_meaning -> string / alloc, fail o
   | authorization_code -> "${"code"}"
   | client_id          -> "${"client"}"
   | token_id           -> "${"token"}"
+  | nonce_value        -> "${"nonce"}"
   | session_id         -> "${"session"}"
   | user_id            -> "${"user"}"
   | login_id           -> "${"login"}"

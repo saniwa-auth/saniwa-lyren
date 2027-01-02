@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1534,7 +1534,7 @@
+         ),
+       ),
+     ),
+-    nonce: notedIssuance.nonce,
++    nonce: { kind: "no_nonce" },
+   };
+ };
+ 

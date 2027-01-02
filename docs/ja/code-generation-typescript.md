@@ -23,8 +23,12 @@
 - `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
 - `loginRule` と `applyLogin` と `initialLogin`: ログインと同意の規則の判定、その結果の適用、初期状態
 - `exchangeForUser` と `judgeBearer`: 利用者がセッションと一致しないコードとトークンを拒否する関数
+- `issueNoted` と `applyNoted`: nonce を伴うコードの発行の判定と、その結果の適用
+- `respond` と `applyResponse`: 交換に対する ID トークンのクレームを決定する関数と、その結果の適用
+- `initialIdentity`: nonce がない初期状態
+- `identityStateNoncesAt`: nonce の表から1件を読み取る関数
 - `matchNumber`: 同じ種類の2つの識別子の一致を判定する関数
-- `authorizationCode` と `clientId` と `tokenId` と `sessionId` と `userId` と `loginId` と `browserId`: 識別子の作成関数
+- `authorizationCode` と `clientId` と `tokenId` と `nonceValue` と `sessionId` と `userId` と `loginId` と `browserId`: 識別子の作成関数
 - `time` と `duration`: 時刻の作成関数と期間の作成関数
 - `stateCodesAt`: 認可コードの表から1件を読み取る関数
 - `stateTokensAt`: トークンの表から1件を読み取る関数
@@ -39,7 +43,7 @@
 
 生成した TypeScript は、識別子・時刻・期間にブランド型を使用します。
 
-- `AuthorizationCode` と `ClientId` と `TokenId` と `SessionId` と `UserId` と `LoginId` と `BrowserId`: それぞれ別の文字列のブランド型
+- `AuthorizationCode` と `ClientId` と `TokenId` と `NonceValue` と `SessionId` と `UserId` と `LoginId` と `BrowserId`: それぞれ別の文字列のブランド型
 - `Time` と `Duration`: それぞれ別の整数のブランド型
 
 作成関数は値を検証して、`Parsed` 型の結果を返します。受け付けた値の結果は `{ kind: "ok", value }` で、拒否した値の結果は `{ kind: "rejected" }` です。作成関数は次の値を拒否します。

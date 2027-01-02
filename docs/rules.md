@@ -22,7 +22,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
-The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
+The generated TypeScript, Rust and Blood contain the rules of `spec/identity.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 
@@ -261,7 +261,7 @@ RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one
 
 ## ID Tokens
 
-[`spec/identity.lyr`](../spec/identity.lyr) decides when the response to an exchange contains an ID Token. It also decides the values of `aud`, `nonce`, `iat` and `exp`. These rules call `rule`, so a host that uses them does not call `rule` separately for the issuance and the exchange of a code. The generated code does not contain these rules yet.
+[`spec/identity.lyr`](../spec/identity.lyr) decides when the response to an exchange contains an ID Token. It also decides the values of `aud`, `nonce`, `iat` and `exp`. These rules call `rule`, so a host that uses them does not call `rule` separately for the issuance and the exchange of a code.
 
 The rules do not decide `iss`, `sub`, `auth_time` and `sid`. [Limitations](limitations.md#outside-the-model) describes this.
 
@@ -286,7 +286,7 @@ OpenID Connect Core section 3.1.3.3 requires an ID Token in a successful respons
 
 ### State
 
-The type `identity_state` contains the state of `rule` and a table with the nonce of each code. The first state is `initial_identity`. The rules represent each nonce as a number. The host maps the numbers to the strings.
+The type `identity_state` contains the state of `rule` and a table with the nonce of each code. The first state is `initial_identity`. The rules represent each nonce as a number, and the generated code represents it as a string.
 
 The host uses these functions:
 
@@ -297,7 +297,7 @@ The host uses these functions:
 
 ### Responsibilities of the host for ID Tokens
 
-- The host must use the same number for the same nonce string and different numbers for different strings. It must put the string into the ID Token without any other processing.
+- The host must put the nonce string into the ID Token without any other processing. In the generated code, `NonceValue` holds the string itself. The rules in `spec/` represent it as a number, so the same string must have the same number and different strings must have different numbers.
 - The host must omit the claim `nonce` if the rules return `no_nonce`.
 - The host must supply the expiry time and the longest lifetime in the unit of its clock. `iat` and `exp` are numbers of seconds since 1970-01-01T00:00:00Z.
 - The host signs the ID Token and manages the keys.

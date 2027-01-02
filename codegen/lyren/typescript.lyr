@@ -30,7 +30,7 @@ let env.ir.(
 let env.model.(constructor_in, model, model_of, record_of, sum_of, sum_of_constructor, table_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  login_id, meaning, same_kind_match, session_id, table_update, time_before, time_meaning, token_id,
+  login_id, meaning, nonce_value, same_kind_match, session_id, table_update, time_before, time_meaning, token_id,
   user_id,
 )
 let env.walk.(
@@ -81,6 +81,7 @@ let meaning_type : ref meaning -> str :=
   | (identified authorization_code) -> "AuthorizationCode"
   | (identified client_id)          -> "ClientId"
   | (identified token_id)           -> "TokenId"
+  | (identified nonce_value)        -> "NonceValue"
   | (identified session_id)         -> "SessionId"
   | (identified user_id)            -> "UserId"
   | (identified login_id)           -> "LoginId"
@@ -92,6 +93,7 @@ let meaning_create : ref meaning -> str :=
   | (identified authorization_code) -> "authorizationCode"
   | (identified client_id)          -> "clientId"
   | (identified token_id)           -> "tokenId"
+  | (identified nonce_value)        -> "nonceValue"
   | (identified session_id)         -> "sessionId"
   | (identified user_id)            -> "userId"
   | (identified login_id)           -> "loginId"
@@ -103,6 +105,7 @@ let meaning_variable : ref meaning -> str :=
   | (identified authorization_code) -> "code"
   | (identified client_id)          -> "client"
   | (identified token_id)           -> "token"
+  | (identified nonce_value)        -> "nonce"
   | (identified session_id)         -> "session"
   | (identified user_id)            -> "user"
   | (identified login_id)           -> "login"
@@ -125,7 +128,8 @@ let every_meaning : () -> list meaning / alloc, fail oom :=
     let numbers := cons (time_meaning, cons (duration_meaning, nil));
     let browsers := cons (identified browser_id, numbers);
     let people := cons (identified user_id, cons (identified login_id, browsers));
-    let later_identifiers := cons (identified token_id, cons (identified session_id, people));
+    let sessions := cons (identified nonce_value, cons (identified session_id, people));
+    let later_identifiers := cons (identified token_id, sessions);
     cons (identified authorization_code, cons (identified client_id, later_identifiers))
   )
 

@@ -48,7 +48,7 @@ This document lists what the model does not cover and what the checks do not gua
 - the session of an access token
 - the status of each session, if the host does not use `judge_bearer`. With `judge_bearer`, the status follows from the state of sign-in
 - the longest lifetime of an access token
-- the number that represents each `nonce`
+- the value of each `nonce`
 - the expiry time and the longest lifetime of an ID Token
 - the result of the password check
 - the session number in the Cookie and the result of the Cookie secret check, `session_proof`
@@ -87,7 +87,7 @@ The host must run `issue_code` only when `login_rule` allows a code. The host mu
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
 - The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
-- The generated code does not contain the rules for ID Tokens yet, and the demo does not use them. Hand-written code builds the ID Tokens of the demo.
+- The demo does not use the rules for ID Tokens yet. Hand-written code builds its ID Tokens.
 - The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
 - The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.
