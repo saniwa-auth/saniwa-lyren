@@ -102,6 +102,10 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=browser_ended_sessions file=login_endings lemma=close_keeps ;;
     record-unshown-session)
       module=browser_confirmations file=browser_page_origins lemma=request_is_traced ;;
+    change-client-of-login)
+      module=browser_login_starts file=login_sign_in_effects lemma=admitted_fits ;;
+    bind-code-to-other-session)
+      module=browser_bound_users file=login_consent_effects lemma=issued_fits ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
     consent-by-other-user)

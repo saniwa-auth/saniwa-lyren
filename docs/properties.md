@@ -16,7 +16,7 @@ Apart from the state, the proofs keep a history of the exchanges and replays of 
 
 The rules for the [limit on sign-in attempts](#limit-on-sign-in-attempts) have their own state, `attempt_state`. The proofs keep a history of the admitted and returned attempts of each source and each pair. [`proofs/attempts_counted.lyr`](../proofs/attempts_counted.lyr) defines this history, and the rules cannot read it. `source_admissions_stay_within_the_limit`, `pair_admissions_stay_within_the_limit`, `source_counts_stay_within_the_limit` and `pair_counts_stay_within_the_limit` rely on a start from `initial_attempts`.
 
-Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. One exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. `answer_ends_only_a_session_shown_to_its_browser` is about the same kind of sequence. The theorems in [Requests after the end of a session](#requests-after-the-end-of-a-session) are about sequences that can start in any state. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
+Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten`, `replayed_code_token_is_refused` and `bound_user_is_session_user` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. One exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. `answer_ends_only_a_session_shown_to_its_browser` is about the same kind of sequence. The theorems in [Requests after the end of a session](#requests-after-the-end-of-a-session) are about sequences that can start in any state. The theorems in [Users of sessions and codes](#users-of-sessions-and-codes) are also about sequences that can start in any state, but `bound_user_is_session_user` is about sequences that start from an empty state. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
 
 ## Terms
 
@@ -308,7 +308,7 @@ These theorems cover every sequence of commands of `login_rule` and `logout_rule
 - `ended_session_bearer_is_always_refused`: After every sequence, `judge_bearer` refuses an access token if the binding of its code names the session.
   - Proof: [`proofs/browser_ended_tokens.lyr`](../proofs/browser_ended_tokens.lyr)
 
-The last three theorems read the binding of the code in the state after the sequence. They do not show that a binding stays the same.
+The last three theorems read the binding of the code in the state after the sequence. `code_binding_never_changes` shows that a binding stays the same.
 
 The following examples show that these refusals occur. In both, the session of the code has finished:
 
@@ -316,6 +316,24 @@ The following examples show that these refusals occur. In both, the session of t
   - Proof: [`proofs/browser_ended_examples.lyr`](../proofs/browser_ended_examples.lyr)
 - `code_of_ended_session_is_refused`: `exchange_for_user` returns `invalid_grant` for the same request.
   - Proof: [`proofs/browser_ended_examples.lyr`](../proofs/browser_ended_examples.lyr)
+
+### Users of sessions and codes
+
+These theorems cover the same kind of sequence as [Requests after the end of a session](#requests-after-the-end-of-a-session). Such a sequence consists of commands of `login_rule` and `logout_rule`, in any order and of any length. The sequence includes requests of several users and several browsers.
+
+- `session_user_never_changes`: If a session is ongoing both before and after a sequence, its user is the same.
+  - Proof: [`proofs/browser_session_users.lyr`](../proofs/browser_session_users.lyr)
+- `login_browser_and_client_never_change`: The browser and the client in the record of a sign-in in progress are the same after every sequence.
+  - Proof: [`proofs/browser_login_starts.lyr`](../proofs/browser_login_starts.lyr)
+- `code_binding_never_changes`: The binding of a code is the same after every sequence.
+  - Proof: [`proofs/browser_code_bindings.lyr`](../proofs/browser_code_bindings.lyr)
+- `bound_user_is_session_user`: Take any sequence that starts from an empty state. If the session in the binding of a code is ongoing after the sequence, the user of the session is the user in the binding.
+  - Proof: [`proofs/browser_bound_users.lyr`](../proofs/browser_bound_users.lyr)
+
+The following examples show that the conditions of the theorems can be met. Each example starts from the resulting state of the previous example. The first example starts from an empty state. An example that puts the three requests into one sequence exceeds the capacity of the checker, so we have not proved it.
+
+- `request_starts_a_sign_in`, `sign_in_opens_a_session` and `consent_binds_a_code`: The examples show the following steps in order. A request creates the record of a sign-in. A sign-in of user 5 opens session 2. A consent binds code 4 to session 2 and user 5.
+  - Proof: [`proofs/browser_flow_examples.lyr`](../proofs/browser_flow_examples.lyr)
 
 ### Limit on sign-in attempts
 

@@ -1,0 +1,16 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.prompts.(anyone)
+let env.login.(awaiting_user, login_record, login_stored, none_opened, sign_in_again)
+
+let held : login_record := (
+  browser := 7, client := 1, expires_at := 11, expected := anyone, opened := none_opened, progress := awaiting_user
+)
+
+let {pub} sign_in_for_client_one_continues_for_client_seven :
+  (sign_in_again 1 held).effect.login = login_stored (
+    login := 1,
+    record := (
+      browser := 7, client := 7, expires_at := 11, expected := anyone, opened := none_opened, progress := awaiting_user
+    )
+  ) := opaque refl

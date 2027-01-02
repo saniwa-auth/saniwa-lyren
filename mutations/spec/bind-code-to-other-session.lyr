@@ -1,0 +1,20 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.prompts.(anyone)
+let env.session.(session_limits, session_proven, start_session)
+let env.login.(awaiting_user, code_bound, consent_allowed, consent_request, issue_consented, login_record, none_opened)
+
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
+
+let held : login_record := (
+  browser := 7, client := 1, expires_at := 11, expected := anyone, opened := none_opened, progress := awaiting_user
+)
+
+let answer : consent_request := (
+  login := 1, browser := 7, decision := consent_allowed, session := 2, proof := session_proven, code := 4
+)
+
+let {pub} code_of_session_two_names_session_one :
+  (issue_consented 1 limits answer held (start_session 1 limits 5)).effect.binding = code_bound (
+    code := 4, record := (client := 1, user := 5, session := 1, signed_in_at := 1)
+  ) := opaque refl
