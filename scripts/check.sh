@@ -83,6 +83,8 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=registration_refusals file=registration_refusals lemma=fragment_is_refused ;;
     register-http-outside-loopback)
       module=registration_refusals file=registration_refusals lemma=http_outside_loopback_is_refused ;;
+    register-public-client-with-credential)
+      module=registration_refusals file=registration_refusals lemma=public_client_cannot_have_secret ;;
     register-public-client-without-pkce)
       module=registration_refusals file=registration_refusals lemma=public_client_cannot_omit_pkce ;;
     register-wildcard)
@@ -96,6 +98,8 @@ for patch in "$root"/mutations/spec/*.patch; do
     issue-id-token-after-sign-out)
       module=identity_claims file=identity_claims lemma=refused_exchange_issues_no_id_token code=E38 ;;
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
+    forget-finished-session)
+      module=browser_ended_sessions file=login_endings lemma=close_keeps ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
     consent-by-other-user)

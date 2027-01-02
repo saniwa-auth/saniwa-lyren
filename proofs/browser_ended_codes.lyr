@@ -1,0 +1,58 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(accepted, presentation, state)
+let env.session.(session_finished, session_record, session_running, session_slot)
+let env.login.(binding_slot, bound_to, code_binding, login_state)
+let env.logout.(logout_state)
+let env.ownership.(exchange_for_user)
+let env.reachable.(one_not_zero)
+let env.user_exchanges.(accepted_user_exchange, binding_held)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_ended_sessions.(ended_session_never_resumes)
+
+let running_rank : session_slot -> nat :=
+  | x -> elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> 1) 0 x
+
+let bound_in : code_binding -> binding_slot -> code_binding :=
+  | k x -> elim (| (y : binding_slot) -> code_binding) k (| (h : code_binding) -> h) x
+
+let finished_is_not_held :
+  forall (b : login_state) (client : nat) (x : binding_slot) (k : code_binding) ->
+    binding_held b client x -> x = bound_to k -> b.sessions k.session = session_finished -> 1 <= 0 :=
+  opaque
+    | b client x k h bound over ->
+      one_not_zero (
+        trans (symm (cong running_rank h.running)) (
+          cong running_rank (
+            trans (
+              cong (| (y : code_binding) -> b.sessions y.session) (
+                cong (bound_in k) (trans (symm h.bound) bound)
+              )
+            ) over
+          )
+        )
+      )
+
+let {pub} finished_session_code_is_not_exchanged :
+  forall (w : state) (b : login_state) (p : presentation) (k : code_binding) ->
+    b.bindings p.code = bound_to k -> b.sessions k.session = session_finished ->
+    (exchange_for_user w b p).reply = accepted -> 1 <= 0 :=
+  opaque
+    | w b p k bound over ok ->
+      finished_is_not_held b (accepted_user_exchange w b p ok).held.client (b.bindings p.code) k (
+        accepted_user_exchange w b p ok
+      ).backing bound over
+
+let {pub} ended_session_code_is_never_exchanged :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (n : nat) (w : state) (p : presentation)
+    (k : code_binding) ->
+    folded logout_state arrival arrive o arrivals n = last ->
+    o.login.sessions k.session = session_finished -> last.login.bindings p.code = bound_to k ->
+    (exchange_for_user w last.login p).reply = accepted -> 1 <= 0 :=
+  opaque
+    | o last arrivals n w p k reached over bound ->
+      finished_session_code_is_not_exchanged w last.login p k bound (
+        ended_session_never_resumes o last arrivals k.session n reached over
+      )
