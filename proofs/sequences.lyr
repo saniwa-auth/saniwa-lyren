@@ -17,3 +17,15 @@ let {pub} steps_keep :
         | (i : nat) (r : goal (folded carrier item next first items i)) ->
           keeps (folded carrier item next first items i) (items i) r
       ) k
+
+// The last state is a variable, because the checker exceeds its capacity when it evaluates the rules on a sequence.
+let {pub} reached_keeps :
+  forall (carrier item : type 0) (next : carrier -> item -> carrier) (goal : carrier -> type 0) ->
+    (forall (s : carrier) (m : item) -> goal s -> goal (next s m)) ->
+    forall (first last : carrier) (items : nat -> item) (k : nat) ->
+      folded carrier item next first items k = last -> goal first -> goal last :=
+  opaque
+    | carrier item next goal keeps first last items k reached base ->
+      elim (| (s : carrier) (q : folded carrier item next first items k = s) -> goal s) (
+        steps_keep carrier item next goal keeps first items k base
+      ) reached

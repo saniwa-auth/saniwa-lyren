@@ -1,19 +1,13 @@
 let env.core.num.(nat)
-let env.core.proof.(elim)
 let env.core.universe.(type)
 let env.session.(session_finished)
 let env.logout.(logout_state)
-let env.sequences.(folded, steps_keep)
+let env.sequences.(folded, reached_keeps)
 let env.browser_requests.(arrival, arrive)
 let env.browser_ended.(ended, ended_of, ended_slot)
 let env.browser_ended_steps.(arrive_keeps)
 
-let moved :
-  forall (carrier : type 0) (goal : carrier -> type 0) (x y : carrier) -> x = y -> goal x -> goal y :=
-  opaque
-    | carrier goal x y same held -> elim (| (z : carrier) (q : x = z) -> goal z) held same
-
-// The step and the last state are variables, because the checker exceeds its capacity when it evaluates the rules here.
+// The step is a variable, because the checker exceeds its capacity when it evaluates the rules here.
 let any_step_keeps :
   forall (next : logout_state -> arrival -> logout_state) ->
     (forall (s : nat) (o : logout_state) (a : arrival) -> ended s o -> ended s (next o a)) ->
@@ -23,9 +17,7 @@ let any_step_keeps :
   opaque
     | next keeps o last arrivals s k reached held ->
       ended_slot s last (
-        moved logout_state (ended s) (folded logout_state arrival next o arrivals k) last reached (
-          steps_keep logout_state arrival next (ended s) (keeps s) o arrivals k (ended_of held)
-        )
+        reached_keeps logout_state arrival next (ended s) (keeps s) o last arrivals k reached (ended_of held)
       )
 
 let {pub} ended_session_never_resumes :
