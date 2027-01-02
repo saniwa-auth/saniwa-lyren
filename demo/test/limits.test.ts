@@ -463,6 +463,57 @@ describe("the rows of the limit", () => {
     assert.equal(client.location(response).searchParams.get("error"), "login_required");
     assert.deepEqual(stored(), [counted(2, end, 0), counted(0, end, 1)]);
   });
+
+  test("a round below zero is read as zero, and the limit still holds", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [, pair] = keys();
+    set(pair, 1, end, -3);
+    for (let attempts = 2; attempts <= 5; attempts++) {
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      assert.deepEqual(stored()[1], counted(attempts, end, 0));
+    }
+    assert.equal(await refusedFor("hanako"), "900");
+    set(pair, 1, end, -3);
+    assert.equal(await statusOf(home, "hanako"), 200);
+    assert.deepEqual(stored()[1], counted(0, end, 1));
+  });
+
+  test("a failed hash gives the attempt back while the row of the sign-in is broken", async () => {
+    const end = second() + 900;
+    during = async () => {
+      sql.all("UPDATE rows SET value = '{' WHERE tbl = 'login'");
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), [counted(1, end, 0), counted(0, end, 0)]);
+  });
+
+  test("a failed hash gives the attempt back while the row of the source is broken, and the next attempt is refused", async () => {
+    const end = second() + 900;
+    during = async () => {
+      put(keys()[0], "{", end);
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), [{ value: "{", expires_at: end }, counted(0, end, 0)]);
+    computed = [];
+    during = async () => {};
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.equal(computed.length, 0);
+  });
+
+  test("an attempt whose window would end at the bound of a time is refused before the hash", async () => {
+    now = (100_000_000_000 - 901) * 1000;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    assert.deepEqual(stored(), [counted(1, 99_999_999_999, 0), counted(1, 99_999_999_999, 0)]);
+    sql.all("DELETE FROM rows WHERE tbl = 'throttle'");
+    computed = [];
+    now += 1000;
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.equal(computed.length, 0);
+    assert.deepEqual(stored(), []);
+  });
 });
 
 describe("the rows that anyone can add", () => {
