@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use crate::declaration::{self, ClientId, FieldProblem, IdpDeclaration};
+use crate::declaration::{
+    self, ClientDeclaration, ClientId, FieldProblem, IdpDeclaration, SecretRef,
+};
 use crate::json::{self, Document};
 use crate::rules::{self, Finding, Level};
 
@@ -61,6 +63,7 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
     let idp = check_idp(idp, &mut problems);
     let mut reports = Vec::new();
     let mut first_files: BTreeMap<ClientId, &str> = BTreeMap::new();
+    let mut secret_owners: BTreeMap<SecretRef, SecretOwner> = BTreeMap::new();
 
     for source in clients {
         let Some(document) = load(source, &mut problems) else {
@@ -78,6 +81,9 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
                     slot.insert(&source.file);
                 }
             }
+        }
+        if let Ok(client) = &reading.declaration {
+            check_secret_refs(source, client, &mut secret_owners, &mut problems);
         }
         match reading.declaration {
             Err(found) => extend(&mut problems, source, found),
@@ -101,6 +107,41 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
     }
 
     Report { problems, clients: reports }
+}
+
+struct SecretOwner<'a> {
+    client_id: ClientId,
+    file: &'a str,
+}
+
+// With a shared secret, one client could authenticate as the other.
+fn check_secret_refs<'a>(
+    source: &'a Source,
+    client: &ClientDeclaration,
+    owners: &mut BTreeMap<SecretRef, SecretOwner<'a>>,
+    problems: &mut Vec<Problem>,
+) {
+    for (index, name) in client.client_secret_refs().iter().enumerate() {
+        match owners.entry(name.clone()) {
+            Entry::Occupied(owner) if owner.get().client_id != *client.client_id() => {
+                problems.push(Problem {
+                    file: source.file.clone(),
+                    field: Some(format!("client_secret_refs[{index}]")),
+                    message: format!(
+                        "another client declares the same name in {}",
+                        owner.get().file
+                    ),
+                });
+            }
+            Entry::Occupied(_) => {}
+            Entry::Vacant(slot) => {
+                slot.insert(SecretOwner {
+                    client_id: client.client_id().clone(),
+                    file: &source.file,
+                });
+            }
+        }
+    }
 }
 
 fn check_idp(source: &Source, problems: &mut Vec<Problem>) -> Option<IdpDeclaration> {
