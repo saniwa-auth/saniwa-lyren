@@ -20,7 +20,7 @@ let env.ir.(
   applied, argument_read, bound_read, branch, called, constant_declared, constructed, constructor,
   declaration, empty_table, expression, field_read, function_declared, matched, number_type,
   primitive_declared, program, record_declared, record_field, record_made, record_type, successor,
-  sum_declared, sum_type, table, table_read, table_type, time_literal, value_type,
+  sum_declared, sum_type, table, table_read, table_type, time_after, time_literal, value_type,
 )
 let env.representation.(identified, identifier_match, operation, table_update, time_before)
 let env.walk.(meaning_name)
@@ -169,6 +169,11 @@ let written : ref expression -> mut {r} builder -> () / alloc, diverge, fail oom
   | (successor argument) page -> (
     line "successor" page;
     written argument page
+  )
+  | (time_after (start, duration)) page -> (
+    line "time_after" page;
+    written start page;
+    written duration page
   )
 
 let constructors : ref (list constructor) -> mut {r} builder -> () /

@@ -340,6 +340,14 @@ let {pub} lower_number : ref entry -> ref natural -> ref (option value_type) -> 
         (time_literal (time_value_of (number + 0)), number_type time_meaning, made)
       )
 
+let {pub} is_number : ref node_id -> ref export_file -> bool / alloc, fail oom, fail codegen_error :=
+  | id file -> (
+    let step := node_at id file;
+    match ref step.content with
+      | (num_nat_node _) -> true
+      | _                -> false
+  )
+
 let {pub} adds_one : ref node_id -> ref export_file -> bool / alloc, fail oom, fail codegen_error :=
   | id file -> (
     let step := node_at id file;
@@ -621,6 +629,15 @@ let {pub} require_time : ref entry -> ref value_type -> () / alloc, fail oom, fa
       | true  -> ()
       | false -> fail (refused_successor found type)
   )
+
+let {pub} require_start : ref entry -> ref value_type -> () / alloc, fail oom, fail codegen_error :=
+  | found type -> match is_time type with
+    | true  -> ()
+    | false -> (
+      let use := describe type;
+      let message := "adding a duration to \"${use}\" is not supported";
+      fail (at_node found (string.view message))
+    )
 
 let {pub} lambda_parts : ref entry -> ref constructor_name ->
     (node_id, node_id, node_id) / alloc, fail oom, fail codegen_error :=

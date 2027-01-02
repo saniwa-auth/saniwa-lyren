@@ -21,26 +21,26 @@ let env.ids.(
   function_name, name_view, node_id, node_number, sum_name, tag_view,
 )
 let env.ir.(
-  applied, branch, called, declaration, expression, matched, number_type, record_field,
-  record_type, successor, table_type, value_type, constructor,
+  applied, branch, called, constructor, declaration, expression, matched, number_type,
+  record_field, record_type, successor, table_type, time_after, value_type,
 )
 let env.model.(constructor_in, copy_type, record_of, sum_of, table_of)
-let env.representation.(time_meaning)
+let env.representation.(duration_meaning, time_meaning)
 let env.walk.(copy_meaning)
 let env.lower_base.(at_node, expected_kind, node_at, same_node, stopped)
 let env.lower_types.(constructor_sum, definition, sum_at_node)
 let env.lower_calls.(callable, signature)
 let env.lower_parts.(
-  world, progress, variable, reach, preceding, matching_call, checked, updated_table,
-  unsupported, lower_variable, lower_constructor, takes_none, refused_application,
-  projected_from, fields_read, pair_halves, refused_pair, lower_empty, is_time, lower_number,
-  adds_one, copy_scope, bind, next_binding, refused_method, returned_type, unmatched, referred,
-  refused_primitive, copied_types, lacking, in_argument, following, same_number, term_at,
-  values_in_order, branches_in_order, sum_named, record_named, constructor_called, read_from,
-  record_of_values, refused_successor, counts_match, refused_methods, refused_taking,
-  refused_lambdas, function_of, constant_of, from_argument, from_binding, applied_argument,
-  require_readable, read_types, wanted_record, require_one, require_time, lambda_parts,
-  require_methods, motive_types,
+  world, progress, variable, reach, preceding, matching_call, checked, updated_table, unsupported,
+  lower_variable, lower_constructor, takes_none, refused_application, projected_from, fields_read,
+  pair_halves, refused_pair, lower_empty, is_time, lower_number, adds_one, copy_scope, bind,
+  next_binding, refused_method, returned_type, unmatched, referred, refused_primitive,
+  copied_types, lacking, in_argument, following, same_number, term_at, values_in_order,
+  branches_in_order, sum_named, record_named, constructor_called, read_from, record_of_values,
+  refused_successor, counts_match, refused_methods, refused_taking, refused_lambdas, function_of,
+  constant_of, from_argument, from_binding, applied_argument, require_readable, read_types,
+  wanted_record, require_one, require_time, lambda_parts, require_methods, motive_types, is_number,
+  require_start,
 )
 
 let {pub} lower_expression : ref node_id -> ref (option value_type) -> ref (list variable) -> u32 ->
@@ -230,6 +230,28 @@ let lower_successor : ref entry -> ref node_id -> ref node_id -> ref (option val
     (successor subject, result, next)
   )
 
+let lower_time_after : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->
+    ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
+    (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found left right expected scope limit held file made -> (
+    let open := none;
+    let (start, type, first) := lower_expression left (ref open) scope limit held file made;
+    require_start found (ref type);
+    let wanted := some (number_type duration_meaning);
+    let (duration, _, second) :=
+      lower_expression right (ref wanted) scope limit held file first;
+    let result := number_type time_meaning;
+    checked found expected (ref result);
+    (time_after (start, duration), result, second)
+  )
+
+let lower_sum : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->
+    ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
+    (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found left right expected scope limit held file made -> match is_number right file with
+    | true  -> lower_successor found left right expected scope limit held file made
+    | false -> lower_time_after found left right expected scope limit held file made
+
 let plain_branch : ref constructor_name -> ref node_id -> ref value_type -> ref (list variable) -> u32 ->
     ref world -> ref export_file -> progress ->
     (branch, progress) / alloc, diverge, fail oom, fail codegen_error :=
@@ -332,7 +354,7 @@ let lower_node : ref entry -> ref (option value_type) -> ref (list variable) -> 
     | (lam_node (_, _, body)) -> lower_empty found body expected held file made
     | (num_nat_node value) -> lower_number found value expected made
     | (add_node (left, right)) ->
-      lower_successor found left right expected scope limit held file made
+      lower_sum found left right expected scope limit held file made
     | (mul_node _) -> fail (at_node found "multiplication of natural numbers is not supported")
     | (elim_sum_node (target, motives, methods)) ->
       lower_match found target motives methods expected scope limit held file made

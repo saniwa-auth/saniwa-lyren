@@ -1,15 +1,17 @@
-import { IDENTIFIER_MEANINGS, type Program } from "./declarations.ts";
+import { IDENTIFIER_MEANINGS, MEANINGS, NUMBER_MEANINGS, type Program } from "./declarations.ts";
 import { rustReadName, rustTypeName, typescriptName, typescriptReadName } from "./names.ts";
 
-const TYPESCRIPT_HELPERS = ["authorizationCode", "clientId", "tokenId", "time"];
+const TYPESCRIPT_HELPERS = MEANINGS.map(typescriptName);
 
 const RUST_METHODS: ReadonlySet<string> = new Set([
   ...IDENTIFIER_MEANINGS.flatMap((meaning) => [
     `${rustTypeName(meaning)}::new`,
     `${rustTypeName(meaning)}::as_str`,
   ]),
-  "Time::new",
-  "Time::get",
+  ...NUMBER_MEANINGS.flatMap((meaning) => [
+    `${rustTypeName(meaning)}::new`,
+    `${rustTypeName(meaning)}::get`,
+  ]),
 ]);
 
 const RUST_ITEM = /^pub (fn|struct|enum) ([A-Za-z0-9_]+)/;

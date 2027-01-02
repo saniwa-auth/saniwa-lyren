@@ -18,12 +18,12 @@ let env.std.(
 let env.ir.(
   applied, branch, called, constant_declared, constructor, declaration, expression, field_read,
   function_declared, matched, number_type, primitive_declared, program, record_declared,
-  record_field, record_made, successor, sum_definition, table, table_read, time_literal,
-  value_type,
+  record_field, record_made, successor, sum_definition, table, table_read, time_after,
+  time_literal, value_type,
 )
 let env.representation.(
-  authorization_code, client_id, identified, identifier_match, meaning, operation, table_update,
-  time_before, time_meaning, token_id,
+  authorization_code, client_id, duration_meaning, identified, identifier_match, meaning, operation, table_update,
+  session_id, time_before, time_meaning, token_id,
 )
 
 let letter_a : u8 := 97
@@ -72,6 +72,10 @@ let {pub} is_enumeration : ref sum_definition -> bool :=
 let {pub} fold_children : (b -> ref expression -> b / e) -> b -> ref expression -> b / diverge, e :=
   | step so_far (applied (_, _, argument)) -> step so_far argument
   | step so_far (successor argument) -> step so_far argument
+  | step so_far (time_after (start, duration)) -> (
+    let after := step so_far start;
+    step after duration
+  )
   | step so_far (matched (target, _, _, branches)) -> (
     let after := step so_far target;
     fold_branches step after branches
@@ -115,11 +119,14 @@ let {pub} meaning_name : ref meaning -> str :=
   | (identified authorization_code) -> "authorization_code"
   | (identified client_id)          -> "client_id"
   | (identified token_id)           -> "token_id"
+  | (identified session_id)         -> "session_id"
   | time_meaning                    -> "time"
+  | duration_meaning                -> "duration"
 
 let {pub} copy_meaning : ref meaning -> meaning :=
   | (identified identifier) -> identified identifier
   | time_meaning            -> time_meaning
+  | duration_meaning        -> duration_meaning
 
 let {pub} has_meaning : ref meaning -> ref (list meaning) -> bool :=
   | _ nil -> false
@@ -152,6 +159,7 @@ let noted_operation : ref operation -> list meaning -> list meaning / alloc, fai
 let timed : ref expression -> bool :=
   | (time_literal _) -> true
   | (successor _)    -> true
+  | (time_after _)   -> true
   | _                -> false
 
 let uses_time : ref expression -> bool / diverge :=

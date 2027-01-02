@@ -1,10 +1,16 @@
 import {
+  accessStateSessionsAt,
+  accessStateTermsAt,
+  checkLifetime,
   matchClient,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
+  type AccessState,
   type AuthorizationCode,
   type ClientId,
+  type Duration,
+  type SessionId,
   type State,
   type Time,
   type TokenId,
@@ -14,8 +20,11 @@ export const mixUps = (
   code: AuthorizationCode,
   client: ClientId,
   token: TokenId,
+  session: SessionId,
   time: Time,
+  duration: Duration,
   state: State,
+  access: AccessState,
 ): void => {
   // @ts-expect-error
   matchClient(code, client);
@@ -31,4 +40,12 @@ export const mixUps = (
   matchClient("client", client);
   // @ts-expect-error
   timelinessAt(1, time);
+  // @ts-expect-error
+  accessStateSessionsAt(access.sessions, token);
+  // @ts-expect-error
+  accessStateTermsAt(access.terms, session);
+  // @ts-expect-error
+  timelinessAt(time, duration);
+  // @ts-expect-error
+  checkLifetime(time, time, time);
 };

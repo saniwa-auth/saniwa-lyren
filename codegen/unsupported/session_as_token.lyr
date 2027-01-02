@@ -1,0 +1,6 @@
+// expect: expected "token_id" but found "session_id"
+let env.core.num.(nat)
+let env.access.(token_terms)
+
+let {pub} swapped : token_terms -> token_terms :=
+  | g -> (token := g.session, session := g.session, expires_at := g.expires_at)

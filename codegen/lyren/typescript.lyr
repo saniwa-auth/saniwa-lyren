@@ -24,12 +24,13 @@ let env.ir.(
   constructor, declaration, empty_table, expression, field_read, function_declared,
   function_definition, matched, number_type, primitive, primitive_declared, program,
   record_declared, record_definition, record_field, record_made, record_type, successor,
-  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_after, time_literal,
+  value_type,
 )
 let env.model.(constructor_in, model, model_of, record_of, sum_of, sum_of_constructor, table_of)
 let env.representation.(
-  authorization_code, client_id, identified, identifier_match, meaning, table_update, time_before,
-  time_meaning, token_id,
+  authorization_code, client_id, duration_meaning, identified, identifier_match, meaning,
+  session_id, table_update, time_before, time_meaning, token_id,
 )
 let env.walk.(
   copy_meaning, has_meaning, is_enumeration, number_repeated, pascal_name, some_expression,
@@ -79,32 +80,41 @@ let meaning_type : ref meaning -> str :=
   | (identified authorization_code) -> "AuthorizationCode"
   | (identified client_id)          -> "ClientId"
   | (identified token_id)           -> "TokenId"
+  | (identified session_id)         -> "SessionId"
   | time_meaning                    -> "Time"
+  | duration_meaning                -> "Duration"
 
 let meaning_create : ref meaning -> str :=
   | (identified authorization_code) -> "authorizationCode"
   | (identified client_id)          -> "clientId"
   | (identified token_id)           -> "tokenId"
+  | (identified session_id)         -> "sessionId"
   | time_meaning                    -> "time"
+  | duration_meaning                -> "duration"
 
 let meaning_variable : ref meaning -> str :=
   | (identified authorization_code) -> "code"
   | (identified client_id)          -> "client"
   | (identified token_id)           -> "token"
+  | (identified session_id)         -> "session"
   | time_meaning                    -> "currentTime"
+  | duration_meaning                -> "duration"
 
 let meaning_base : ref meaning -> str :=
-  | time_meaning -> "number"
-  | _            -> "string"
+  | (identified _)   -> "string"
+  | time_meaning     -> "number"
+  | duration_meaning -> "number"
 
 let meaning_test : ref meaning -> str :=
-  | time_meaning -> "Number.isSafeInteger(value) && value >= 0"
-  | _            -> "value !== \"\""
+  | (identified _)   -> "value !== \"\""
+  | time_meaning     -> "Number.isSafeInteger(value) && value >= 0"
+  | duration_meaning -> "Number.isSafeInteger(value) && value >= 0"
 
 let every_meaning : () -> list meaning / alloc, fail oom :=
-  | () -> cons (
-    identified authorization_code,
-    cons (identified client_id, cons (identified token_id, cons (time_meaning, nil)))
+  | () -> (
+    let numbers := cons (time_meaning, cons (duration_meaning, nil));
+    let later_identifiers := cons (identified token_id, cons (identified session_id, numbers));
+    cons (identified authorization_code, cons (identified client_id, later_identifiers))
   )
 
 let kept_meanings : list meaning -> ref (list meaning) -> ref (list meaning) ->
@@ -171,6 +181,7 @@ let matches_twice : ref expression -> ref (list string) -> bool / alloc, diverge
   )
   | (applied (_, _, argument)) seen -> matches_twice argument seen
   | (successor argument) seen       -> matches_twice argument seen
+  | (time_after (start, duration)) seen -> matches_twice start seen || matches_twice duration seen
   | (called (_, arguments, _)) seen -> any_twice arguments seen
   | (record_made (_, fields)) seen  -> any_twice fields seen
   | (field_read (target, _, _)) seen -> matches_twice target seen
@@ -294,8 +305,19 @@ let value_source : ref expression -> ref model -> ref scope -> str -> ref sink -
     match value_source argument types held (string.view deeper) out made with
       | (inner, next) -> ("nextTime(${inner})", next)
   )
+  | (time_after (start, duration)) types held indent out made ->
+    time_sum_source start duration types held indent out made
   | (matched (target, type, result, branches)) types held indent out made ->
     match_value_source target type result branches types held indent out made
+
+let time_sum_source : ref expression -> ref expression -> ref model -> ref scope -> str -> ref sink ->
+    flow -> (string, flow) / alloc, diverge, fail oom, fail codegen_error :=
+  | start duration types held indent out made -> (
+    let deeper := "${indent}  ";
+    match value_source start types held (string.view deeper) out made with
+      | (first, next) -> match value_source duration types held (string.view deeper) out next with
+        | (second, after) -> ("timeAfter(${first}, ${second})", after)
+  )
 
 let application_source : ref constructor_name -> ref expression -> ref model -> ref scope ->
     str -> ref sink -> flow -> (string, flow) / alloc, diverge, fail oom, fail codegen_error :=
@@ -925,6 +947,9 @@ let require_time_source : () -> string / alloc, fail oom :=
 let next_time_source : () -> string / alloc, fail oom :=
   | () -> "${"const nextTime = (previous: Time): Time => requireTime(previous + 1);"}"
 
+let time_after_source : () -> string / alloc, fail oom :=
+  | () -> "${"const timeAfter = (start: Time, duration: Duration): Time =>\n  requireTime(start + duration);"}"
+
 let added : bool -> string -> list string -> list string / alloc, fail oom :=
   | false _ made     -> made
   | true source made -> cons (source, made)
@@ -941,6 +966,10 @@ let is_successor : ref expression -> bool :=
   | (successor _) -> true
   | _             -> false
 
+let is_time_after : ref expression -> bool :=
+  | (time_after _) -> true
+  | _              -> false
+
 let has_match : ref expression -> bool / diverge :=
   | body -> some_expression is_match body
 
@@ -949,6 +978,9 @@ let has_time : ref expression -> bool / diverge :=
 
 let has_successor : ref expression -> bool / diverge :=
   | body -> some_expression is_successor body
+
+let has_time_after : ref expression -> bool / diverge :=
+  | body -> some_expression is_time_after body
 
 let in_any : (ref expression -> bool / e) -> ref (list declaration) -> bool / e :=
   | _ nil -> false
@@ -1034,14 +1066,15 @@ let converted_names : list string -> ref (list (string, string)) ->
   | made nil -> made
   | made (cons ((_, converted), rest)) -> converted_names (cons ("${converted}", made)) rest
 
-let checked_values : ref program -> ref (list meaning) -> bool -> bool ->
+let checked_values : ref program -> ref (list meaning) -> bool -> bool -> bool ->
     list string / alloc, fail oom, fail codegen_error :=
-  | held meanings timed advancing -> (
+  | held meanings timed advancing lasting -> (
     let declared := value_pairs nil (ref held.declarations);
     let created := creation_pairs declared meanings;
     let read := read_pairs created (ref held.tables);
     let required := helper_pair timed "requireTime" read;
-    let pairs := list.reverse (helper_pair advancing "nextTime" required);
+    let stepped := helper_pair advancing "nextTime" required;
+    let pairs := list.reverse (helper_pair lasting "timeAfter" stepped);
     let words := reserved ();
     check_names "value" (ref pairs) (ref words);
     converted_names nil (ref pairs)
@@ -1087,12 +1120,13 @@ let value_blocks : list string -> ref (list declaration) -> ref model -> ref (li
     )
     | _ -> value_blocks made rest types taken
 
-let helper_blocks : list string -> ref (list declaration) -> bool -> bool ->
+let helper_blocks : list string -> ref (list declaration) -> bool -> bool -> bool ->
     list string / alloc, diverge, fail oom :=
-  | made declarations timed advancing -> (
+  | made declarations timed advancing lasting -> (
     let matching := added (in_any has_match declarations) (unexpected_source ()) made;
     let requiring := added timed (require_time_source ()) matching;
-    added advancing (next_time_source ()) requiring
+    let stepping := added advancing (next_time_source ()) requiring;
+    added lasting (time_after_source ()) stepping
   )
 
 let written : ref program -> str ->
@@ -1104,12 +1138,13 @@ let written : ref program -> str ->
     let meanings := kept_meanings nil (ref every) (ref used);
     checked_types (ref held.declarations) (ref meanings);
     let advancing := in_any has_successor (ref held.declarations);
-    let timed := advancing || in_any has_time (ref held.declarations);
-    let taken := checked_values held (ref meanings) timed advancing;
+    let lasting := in_any has_time_after (ref held.declarations);
+    let timed := advancing || lasting || in_any has_time (ref held.declarations);
+    let taken := checked_values held (ref meanings) timed advancing lasting;
     let header := "// Generated from ${source} by codegen/main.ts. Do not edit.";
     let branded := brand_blocks (cons (header, nil)) (ref meanings);
     let typed := type_blocks branded (ref held.declarations) (ref types);
-    let helped := helper_blocks typed (ref held.declarations) timed advancing;
+    let helped := helper_blocks typed (ref held.declarations) timed advancing lasting;
     let read := read_blocks helped (ref held.tables) (ref types);
     let all := list.reverse (value_blocks read (ref held.declarations) (ref types) (ref taken));
     let joined := text.join "\n\n" (ref all);

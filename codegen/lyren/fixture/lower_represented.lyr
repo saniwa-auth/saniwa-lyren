@@ -22,10 +22,10 @@ let env.ids.(
 )
 let env.ir.(program)
 let env.representation.(
-  authorization_code, client_id, declared_representation, field, field_type, function_representation,
-  identified, identifier_match, identifier_meaning, meaning, named_field, number_field, operation,
-  primitive_representation, record_representation, representation, standalone, table_field,
-  table_update, time_before, time_meaning, token_id,
+  authorization_code, client_id, declared_representation, field, field_type,
+  function_representation, identified, identifier_match, identifier_meaning, meaning, named_field,
+  number_field, operation, primitive_representation, record_representation, representation,
+  session_id, standalone, table_field, table_update, time_before, time_meaning, token_id,
 )
 let env.walk.(meaning_name)
 let env.lower_program.(lower)
@@ -251,7 +251,7 @@ let without_initial : representation -> representation :=
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := none,
+      records := records, primitives := primitives, initial := nil,
       generated := generated, helpers := helpers,
     )
   )
@@ -400,6 +400,7 @@ let identifier_name : ref identifier_meaning -> str :=
   | authorization_code -> "authorization_code"
   | client_id          -> "client_id"
   | token_id           -> "token_id"
+  | session_id         -> "session_id"
 
 let operated : ref operation -> string / alloc, fail oom :=
   | (identifier_match (identifier, same, different)) -> (
@@ -430,9 +431,13 @@ let functions_written : str -> list string -> ref (list function_representation)
     functions_written role (cons (line, made)) rest
   )
 
-let initial_line : ref (option function_name) -> string / alloc, fail oom :=
-  | none        -> "${"initial -"}"
-  | (some name) -> "initial ${function_view name}"
+let initial_line : ref (list function_name) -> string / alloc, fail oom :=
+  | nil -> "${"initial -"}"
+  | (cons (name, nil)) -> "initial ${function_view name}"
+  | (cons (name, rest)) -> (
+    let later := initial_line rest;
+    "initial ${function_view name}, ${later}"
+  )
 
 let written : ref representation -> string / alloc, fail oom :=
   | held -> (

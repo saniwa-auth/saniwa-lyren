@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -940,7 +940,7 @@
+             case "session_ongoing":
+               return "access_accepted";
+             case "session_ended":
+-              return "invalid_token";
++              return "access_accepted";
+             default:
+               return unexpected(sessionStatus, "SessionStatus");
+           }

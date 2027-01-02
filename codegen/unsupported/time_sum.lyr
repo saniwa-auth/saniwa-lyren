@@ -1,0 +1,6 @@
+// expect: expected "duration" but found "time"
+let env.core.num.(nat)
+let env.access.(access_grant, token_terms)
+
+let {pub} doubled : access_grant -> token_terms :=
+  | q -> (token := q.token, session := q.session, expires_at := q.expires_at + q.expires_at)
