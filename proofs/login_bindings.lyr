@@ -16,8 +16,8 @@ let env.login.(
   consent_to, consenting_user, decide_request, decided_consent, deny_consent, guarded_login,
   issue_consented, issue_directly, login_command, login_effect, login_progress, login_record,
   login_request, login_rule, login_slot, login_state, login_verdict, no_binding, progress_consent,
-  request_at, request_login, sign_in, sign_in_again, sign_in_mark, sign_in_request, sign_out, store_binding,
-  when_code_free, when_login_free,
+  request_at, request_login, sign_in, sign_in_again, sign_in_mark, sign_in_request, sign_out,
+  standing_of, store_binding, unless_over, when_code_free, when_login_free,
 )
 let env.logout.(
   apply_logout, logout_change, logout_command, logout_rule, logout_state, logout_verdict, store_logout,
@@ -25,6 +25,7 @@ let env.logout.(
 )
 let env.reachable.(absurd, at_put, one_not_zero)
 let env.login_codes.(sign_in_allows_no_code, sign_out_allows_no_code)
+let env.login_guard.(guard_holds)
 
 let binding_rank : binding_slot -> nat :=
   | x -> elim (| (y : binding_slot) -> nat) 0 (| (r : code_binding) -> 1) x
@@ -166,27 +167,31 @@ let consent_spares :
       ) (
         | (held : login_record) ->
           guarded_spares b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-            progress_consent held.progress now b limits q held
+            unless_over (standing_of held.opened b) (progress_consent held.progress now b limits q held)
           ) (
-            elim (
-              | (y : login_progress) -> spares b (progress_consent y now b limits q held).effect.binding
+            guard_holds (| (v : login_verdict) -> spares b v.effect.binding) (standing_of held.opened b) (
+              progress_consent held.progress now b limits q held
             ) (unbound_spares b) (
-              | (mark : sign_in_mark) ->
-                elim (
-                  | (d : consent_decision) ->
-                    spares b (
-                      decided_consent d (
-                        allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
-                          b.bindings q.code
-                        )
-                      ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
-                    ).effect.binding
-                ) (
-                  allowed_spares b (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
-                    b.bindings q.code
-                  ) refl
-                ) (unbound_spares b) q.decision
-            ) (unbound_spares b) held.progress
+              elim (
+                | (y : login_progress) -> spares b (progress_consent y now b limits q held).effect.binding
+              ) (unbound_spares b) (
+                | (mark : sign_in_mark) ->
+                  elim (
+                    | (d : consent_decision) ->
+                      spares b (
+                        decided_consent d (
+                          allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                            b.bindings q.code
+                          )
+                        ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
+                      ).effect.binding
+                  ) (
+                    allowed_spares b (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                      b.bindings q.code
+                    ) refl
+                  ) (unbound_spares b) q.decision
+              ) (unbound_spares b) held.progress
+            )
           )
       ) x
 
