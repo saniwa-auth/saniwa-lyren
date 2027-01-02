@@ -86,7 +86,7 @@ pub async fn serve(
                         let end = last_reuse + limits.shutdown_timeout;
                         tokio::select! {
                             _ = connection.as_mut() => return,
-                            () = tokio::time::sleep_until(end) => return,
+                            () = tokio::time::sleep_until(end) => {}
                             _ = stopped.changed() => {}
                         }
                         connection.as_mut().graceful_shutdown();

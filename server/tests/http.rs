@@ -11,6 +11,8 @@ use tokio::time::{sleep, timeout};
 
 const JWKS: &str = r#"{"keys":[]}"#;
 const DEADLINE: Duration = Duration::from_secs(30);
+// No socket buffer holds this response, so the server cannot finish writing it unread.
+const LARGE_RESPONSE: usize = 64 * 1024 * 1024;
 const HEALTH: &str = "GET /healthz HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n";
 const HALF_REQUEST: &str = "GET /healthz HTTP/1.1\r\nHost: test\r\n";
 
@@ -190,6 +192,23 @@ async fn closes_an_idle_connection_after_the_lifetime() {
 }
 
 #[tokio::test]
+async fn completes_a_response_that_is_under_way_at_the_time_limit() {
+    let limits = Limits {
+        header_read_timeout: Duration::from_secs(300),
+        connection_lifetime: Duration::from_secs(1),
+        shutdown_timeout: Duration::from_secs(8),
+        ..Limits::default()
+    };
+    let body = Bytes::from(vec![b' '; LARGE_RESPONSE]);
+    let server = Server::start_with(limits, body).await;
+    let mut stream = server.send(&get("/jwks")).await;
+    sleep(Duration::from_secs(10)).await;
+    let response = read_until_close(&mut stream).await;
+    let (_, received) = response.split_once("\r\n\r\n").unwrap();
+    assert_eq!(received.len(), LARGE_RESPONSE);
+}
+
+#[tokio::test]
 async fn closes_a_connection_that_leaves_a_response_unread() {
     let limits = Limits {
         header_read_timeout: Duration::from_secs(300),
@@ -198,8 +217,8 @@ async fn closes_a_connection_that_leaves_a_response_unread() {
         shutdown_timeout: Duration::from_secs(1),
         ..Limits::default()
     };
-    // No socket buffer holds this response, so the server cannot finish writing it.
-    let server = Server::start_with(limits, Bytes::from(vec![b' '; 64 * 1024 * 1024])).await;
+    let body = Bytes::from(vec![b' '; LARGE_RESPONSE]);
+    let server = Server::start_with(limits, body).await;
     let unread = server.send(&get("/jwks")).await;
     assert_response(&server.exchange(HEALTH).await, "200", &[], "ok");
     drop(unread);
