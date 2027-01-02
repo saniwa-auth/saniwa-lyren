@@ -25,7 +25,8 @@ only_mismatches() {
 }
 
 observe() {
-  node "$root/codegen/observe.ts" "$root/spec" "$1" "$2" >"$1/cases.list"
+  node "$root/codegen/observe.ts" "$root/spec" "$root/generated/program/exchange.json" "$1" "$2" \
+    >"$1/cases.list"
 }
 
 echo "== generate"
@@ -33,6 +34,9 @@ mkdir "$work/base"
 sh "$root/scripts/generate.sh" "$work/base" >"$work/exchange.ts"
 cmp "$root/generated/typescript/exchange.ts" "$work/exchange.ts" ||
   fail "generated/typescript/exchange.ts differs from the generator output"
+node "$root/codegen/main.ts" program "$root/spec" "$work/base" >"$work/exchange.json"
+cmp "$root/generated/program/exchange.json" "$work/exchange.json" ||
+  fail "generated/program/exchange.json differs from the generator output"
 
 echo "== observe"
 observe "$work/base" "$root/generated/typescript/exchange.ts"
@@ -57,7 +61,6 @@ if [ "$part" != correct ]; then
     if cmp -s "$root/generated/typescript/exchange.ts" "$dir/generated/typescript/exchange.ts"; then
       fail "$name changed nothing"
     fi
-    cp "$work"/base/*.exp "$dir/work/"
     cp "$root"/spec/*.lyr "$dir/work/"
     observe "$dir/work" "$dir/generated/typescript/exchange.ts"
 

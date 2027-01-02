@@ -1,0 +1,1183 @@
+{
+  "declarations": [
+    {
+      "kind": "primitive",
+      "name": "put",
+      "operation": {
+        "kind": "table_update"
+      },
+      "result": null
+    },
+    {
+      "kind": "type",
+      "name": "client_kind",
+      "constructors": [
+        {
+          "name": "confidential",
+          "argument": null
+        },
+        {
+          "name": "public",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_authentication",
+      "constructors": [
+        {
+          "name": "authenticated",
+          "argument": null
+        },
+        {
+          "name": "no_credentials",
+          "argument": null
+        },
+        {
+          "name": "unauthenticated",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_match",
+      "constructors": [
+        {
+          "name": "same_client",
+          "argument": null
+        },
+        {
+          "name": "different_client",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_check",
+      "constructors": [
+        {
+          "name": "client_accepted",
+          "argument": null
+        },
+        {
+          "name": "client_rejected",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "code_status",
+      "constructors": [
+        {
+          "name": "code_unused",
+          "argument": null
+        },
+        {
+          "name": "code_redeemed",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "oauth_version",
+      "constructors": [
+        {
+          "name": "oauth_2_0",
+          "argument": null
+        },
+        {
+          "name": "oauth_2_1",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redirect_match",
+      "constructors": [
+        {
+          "name": "same_redirect_uri",
+          "argument": null
+        },
+        {
+          "name": "different_redirect_uri",
+          "argument": null
+        },
+        {
+          "name": "no_redirect_uri",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redirect_check",
+      "constructors": [
+        {
+          "name": "redirect_allowed",
+          "argument": null
+        },
+        {
+          "name": "redirect_mismatch",
+          "argument": null
+        },
+        {
+          "name": "redirect_missing",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "code_challenge",
+      "constructors": [
+        {
+          "name": "with_challenge",
+          "argument": null
+        },
+        {
+          "name": "without_challenge",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "verifier_match",
+      "constructors": [
+        {
+          "name": "verifier_matches",
+          "argument": null
+        },
+        {
+          "name": "verifier_differs",
+          "argument": null
+        },
+        {
+          "name": "no_verifier",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "verifier_check",
+      "constructors": [
+        {
+          "name": "verifier_allowed",
+          "argument": null
+        },
+        {
+          "name": "verifier_mismatch",
+          "argument": null
+        },
+        {
+          "name": "verifier_unpaired",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "timeliness",
+      "constructors": [
+        {
+          "name": "in_time",
+          "argument": null
+        },
+        {
+          "name": "expired",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redemption",
+      "constructors": [
+        {
+          "name": "redeem",
+          "argument": null
+        },
+        {
+          "name": "report_replay",
+          "argument": null
+        },
+        {
+          "name": "reject_client",
+          "argument": null
+        },
+        {
+          "name": "reject_grant",
+          "argument": null
+        },
+        {
+          "name": "reject_request",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "check_redirect",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "redirect_match"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "redirect_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_client",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "client_authentication"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "client_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_absent_pair",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "verifier_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_verifier",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "code_challenge"
+        },
+        {
+          "kind": "sum",
+          "name": "verifier_match"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "verifier_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_check"
+        },
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "code_status"
+        },
+        {
+          "kind": "sum",
+          "name": "redirect_check"
+        },
+        {
+          "kind": "sum",
+          "name": "verifier_check"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "redemption"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "nonce_presence",
+      "constructors": [
+        {
+          "name": "with_nonce",
+          "argument": null
+        },
+        {
+          "name": "without_nonce",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "issue_check",
+      "constructors": [
+        {
+          "name": "issue_allowed",
+          "argument": null
+        },
+        {
+          "name": "challenge_missing",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "check_issue",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "code_challenge"
+        },
+        {
+          "kind": "sum",
+          "name": "nonce_presence"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "issue_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "record",
+      "name": "grant",
+      "fields": [
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "version",
+          "type": {
+            "kind": "sum",
+            "name": "oauth_version"
+          }
+        },
+        {
+          "name": "challenge",
+          "type": {
+            "kind": "sum",
+            "name": "code_challenge"
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "kind": "sum",
+            "name": "client_kind"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "spent",
+      "fields": [
+        {
+          "name": "granted",
+          "type": {
+            "kind": "record",
+            "name": "grant"
+          }
+        },
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "code_state",
+      "constructors": [
+        {
+          "name": "absent",
+          "argument": null
+        },
+        {
+          "name": "unused",
+          "argument": {
+            "kind": "record",
+            "name": "grant"
+          }
+        },
+        {
+          "name": "used",
+          "argument": {
+            "kind": "record",
+            "name": "spent"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "token_status",
+      "constructors": [
+        {
+          "name": "active",
+          "argument": null
+        },
+        {
+          "name": "revoked",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "issued_token",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "status",
+          "type": {
+            "kind": "sum",
+            "name": "token_status"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "token_slot",
+      "constructors": [
+        {
+          "name": "no_token",
+          "argument": null
+        },
+        {
+          "name": "token_of",
+          "argument": {
+            "kind": "record",
+            "name": "issued_token"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "state",
+      "fields": [
+        {
+          "name": "clock",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "codes",
+          "type": {
+            "kind": "table",
+            "record": "state",
+            "field": "codes"
+          }
+        },
+        {
+          "name": "tokens",
+          "type": {
+            "kind": "table",
+            "record": "state",
+            "field": "tokens"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial",
+      "type": {
+        "kind": "record",
+        "name": "state"
+      }
+    },
+    {
+      "kind": "record",
+      "name": "issuance",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "version",
+          "type": {
+            "kind": "sum",
+            "name": "oauth_version"
+          }
+        },
+        {
+          "name": "challenge",
+          "type": {
+            "kind": "sum",
+            "name": "code_challenge"
+          }
+        },
+        {
+          "name": "kind",
+          "type": {
+            "kind": "sum",
+            "name": "client_kind"
+          }
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "kind": "sum",
+            "name": "nonce_presence"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "presentation",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        },
+        {
+          "name": "authentication",
+          "type": {
+            "kind": "sum",
+            "name": "client_authentication"
+          }
+        },
+        {
+          "name": "redirect",
+          "type": {
+            "kind": "sum",
+            "name": "redirect_match"
+          }
+        },
+        {
+          "name": "verifier",
+          "type": {
+            "kind": "sum",
+            "name": "verifier_match"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "command",
+      "constructors": [
+        {
+          "name": "issue_code",
+          "argument": {
+            "kind": "record",
+            "name": "issuance"
+          }
+        },
+        {
+          "name": "exchange_code",
+          "argument": {
+            "kind": "record",
+            "name": "presentation"
+          }
+        },
+        {
+          "name": "pass_time",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "exchange_record",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "granted",
+          "type": {
+            "kind": "record",
+            "name": "grant"
+          }
+        },
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "replay_record",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "token",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "event",
+      "constructors": [
+        {
+          "name": "code_issued",
+          "argument": {
+            "kind": "record",
+            "name": "issuance"
+          }
+        },
+        {
+          "name": "code_exchanged",
+          "argument": {
+            "kind": "record",
+            "name": "exchange_record"
+          }
+        },
+        {
+          "name": "replay_detected",
+          "argument": {
+            "kind": "record",
+            "name": "replay_record"
+          }
+        },
+        {
+          "name": "time_passed",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "outcome",
+      "constructors": [
+        {
+          "name": "no_event",
+          "argument": null
+        },
+        {
+          "name": "happened",
+          "argument": {
+            "kind": "sum",
+            "name": "event"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "reply",
+      "constructors": [
+        {
+          "name": "accepted",
+          "argument": null
+        },
+        {
+          "name": "invalid_client",
+          "argument": null
+        },
+        {
+          "name": "invalid_grant",
+          "argument": null
+        },
+        {
+          "name": "host_reused_number",
+          "argument": null
+        },
+        {
+          "name": "invalid_request",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "verdict",
+      "fields": [
+        {
+          "name": "reply",
+          "type": {
+            "kind": "sum",
+            "name": "reply"
+          }
+        },
+        {
+          "name": "outcome",
+          "type": {
+            "kind": "sum",
+            "name": "outcome"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "revoke",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "token_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "token_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "sum",
+          "name": "event"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "state"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "primitive",
+      "name": "match_client",
+      "operation": {
+        "kind": "identifier_match",
+        "identifier": "client_id",
+        "same": "same_client",
+        "different": "different_client"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "client_match"
+      }
+    },
+    {
+      "kind": "primitive",
+      "name": "timeliness_at",
+      "operation": {
+        "kind": "time_before",
+        "before": "in_time",
+        "otherwise": "expired"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "exchange_with",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        },
+        {
+          "kind": "record",
+          "name": "grant"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "replay_of",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "presentation"
+        },
+        {
+          "kind": "sum",
+          "name": "code_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "answer",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "redemption"
+        },
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        },
+        {
+          "kind": "record",
+          "name": "grant"
+        },
+        {
+          "kind": "sum",
+          "name": "code_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "numbered_reply",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "outcome"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "numbered",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "outcome"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "reply_for",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "redemption"
+        },
+        {
+          "kind": "sum",
+          "name": "outcome"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "ruled",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "redemption"
+        },
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        },
+        {
+          "kind": "record",
+          "name": "grant"
+        },
+        {
+          "kind": "sum",
+          "name": "code_state"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "unknown_code_reply",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_authentication"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reply"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "present_at",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        },
+        {
+          "kind": "sum",
+          "name": "code_state"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "issue_at",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "issuance"
+        },
+        {
+          "kind": "sum",
+          "name": "code_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "outcome"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "issue_checked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "issue_check"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "rule",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "sum",
+          "name": "command"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    }
+  ],
+  "tables": [
+    {
+      "record": "state",
+      "field": "codes",
+      "key": "authorization_code",
+      "value": {
+        "kind": "sum",
+        "name": "code_state"
+      },
+      "empty": "absent"
+    },
+    {
+      "record": "state",
+      "field": "tokens",
+      "key": "token_id",
+      "value": {
+        "kind": "sum",
+        "name": "token_slot"
+      },
+      "empty": "no_token"
+    }
+  ]
+}
