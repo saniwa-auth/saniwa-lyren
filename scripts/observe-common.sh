@@ -24,7 +24,10 @@ prove() {
 }
 
 observe_mutations() {
+  number=0
   for patch in "$root"/mutations/"$target"/*.patch; do
+    number=$((number + 1))
+    in_shard "$number" "$2" || continue
     name=$(basename "$patch" .patch)
     dir="$out/build/$name"
     echo "== mutation $name"

@@ -132,6 +132,57 @@
       ]
     },
     {
+      "kind": "type",
+      "name": "number_match",
+      "constructors": [
+        {
+          "name": "numbers_match",
+          "argument": null
+        },
+        {
+          "name": "numbers_differ",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "holder",
+      "constructors": [
+        {
+          "name": "nobody_holds",
+          "argument": null
+        },
+        {
+          "name": "held_by",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "archive",
+      "fields": [
+        {
+          "name": "kept",
+          "type": {
+            "kind": "record",
+            "name": "store"
+          }
+        },
+        {
+          "name": "latest",
+          "type": {
+            "kind": "sum",
+            "name": "holder"
+          }
+        }
+      ]
+    },
+    {
       "kind": "primitive",
       "name": "match_owner",
       "operation": {
@@ -387,6 +438,53 @@
       "fallible": true
     },
     {
+      "kind": "primitive",
+      "name": "match_number",
+      "operation": {
+        "kind": "same_kind_match",
+        "same": "numbers_match",
+        "different": "numbers_differ"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "holds",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "holder"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "hold_for",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "holder"
+      },
+      "fallible": false
+    },
+    {
       "kind": "constant",
       "name": "initial",
       "type": {
@@ -408,6 +506,14 @@
       "type": {
         "kind": "sum",
         "name": "color"
+      }
+    },
+    {
+      "kind": "constant",
+      "name": "empty_archive",
+      "type": {
+        "kind": "record",
+        "name": "archive"
       }
     }
   ],

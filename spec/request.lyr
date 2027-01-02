@@ -1,0 +1,71 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.registration.(application_type, uri_host, uri_scheme)
+
+let {pub} uri_difference : type 0 := (
+  | same_uri
+  | only_port_differs
+  | uri_differs
+)
+
+let {pub} uri_comparison : type 0 := (
+  difference : uri_difference,
+  scheme : uri_scheme,
+  host : uri_host
+)
+
+let {pub} requested_client : type 0 := (
+  | no_client_id
+  | repeated_client_id
+  | unknown_client_id
+  | known_client_id application_type
+)
+
+let {pub} requested_redirect : type 0 := (
+  | redirect_uri_absent
+  | redirect_uri_repeated
+  | redirect_uri_sent uri_comparison
+)
+
+let {pub} authorization_request : type 0 := (
+  client : requested_client,
+  redirect : requested_redirect
+)
+
+// The host must not redirect after a refusal, not even to report an error.
+let {pub} request_check : type 0 := (
+  | may_redirect
+  | client_refused
+  | redirect_refused
+)
+
+let {pub} check_port : application_type -> uri_scheme -> uri_host -> request_check :=
+  | a s h ->
+    elim (| (a0 : application_type) -> request_check) redirect_refused (
+      elim (| (s0 : uri_scheme) -> request_check) redirect_refused (
+        elim (| (h0 : uri_host) -> request_check) (
+          // standards: loopback_redirect_port_may_vary, native_app_localhost_port_may_vary
+          may_redirect
+        ) may_redirect redirect_refused h
+      ) redirect_refused redirect_refused s
+    ) a
+
+let {pub} check_comparison : application_type -> uri_comparison -> request_check :=
+  | a c ->
+    elim (| (d0 : uri_difference) -> request_check) may_redirect (check_port a c.scheme c.host) (
+      // standards: redirect_uri_is_compared_exactly
+      redirect_refused
+    ) c.difference
+
+let {pub} check_requested_redirect : application_type -> requested_redirect -> request_check :=
+  | a r ->
+    elim (| (r0 : requested_redirect) -> request_check) (
+      // standards: openid_request_contains_redirect_uri
+      redirect_refused
+    ) redirect_refused (| (c : uri_comparison) -> check_comparison a c) r
+
+let {pub} check_request : authorization_request -> request_check :=
+  | q ->
+    elim (| (c0 : requested_client) -> request_check) client_refused client_refused client_refused (
+      | (a : application_type) -> check_requested_redirect a q.redirect
+    ) q.client

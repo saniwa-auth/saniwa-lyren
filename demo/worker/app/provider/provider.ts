@@ -1,5 +1,6 @@
 import { accessTokenReply } from "./access-token.ts";
-import { authorizationCodeExchange, authorizationCodeWrite } from "./authorization-code.ts";
+import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations } from "./authorization-code.ts";
+import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -13,6 +14,7 @@ import { rateKey, siteKey } from "../rate.ts";
 export type Host = {
   readonly core: Core;
   readonly sql: Sql;
+  readonly codes: CodeOperations;
   readonly setup: Setup;
   readonly issuer: string;
   readonly now: () => number;
@@ -31,6 +33,7 @@ type Plan = {
   readonly digests: readonly string[];
   readonly lookups: readonly Lookup[];
   readonly verify?: string;
+  readonly authorization?: unknown;
   readonly password?: {
     readonly value: string;
     readonly salt: string;
@@ -59,6 +62,22 @@ type Decision = {
     | { readonly compute: unknown }
     | { readonly released: true };
 };
+
+type Answered =
+  | Readonly<{ kind: "answered"; result: Decision["result"] }>
+  | Readonly<{ kind: "unanswered"; thrown: unknown }>;
+
+const Answered = {
+  of: (result: Decision["result"]): Answered => ({ kind: "answered", result }),
+  unanswered: (thrown: unknown): Answered => ({ kind: "unanswered", thrown }),
+  attempt: (answering: () => Decision["result"]): Answered => {
+    try {
+      return Answered.of(answering());
+    } catch (thrown) {
+      return Answered.unanswered(thrown);
+    }
+  },
+} as const;
 
 const readRows = (sql: Sql, lookups: readonly Lookup[], digests: readonly string[]): unknown[] =>
   lookups.reduce<unknown[]>((rows, lookup) => {
@@ -105,6 +124,8 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     source,
   };
   const plan = host.core("plan", asked) as Plan;
+  const requestCheck =
+    plan.authorization === undefined ? undefined : authorizationRequestCheck(plan.authorization, host.issuer);
   const digests = await Promise.all(plan.digests.map(sha256));
   const fresh = await Promise.all(
     [randomValue(), randomValue(), randomValue()].map(async (value) => ({ value, digest: await sha256(value) })),
@@ -112,8 +133,8 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   const hintSigned = plan.verify === undefined ? false : await signedBy(host.setup.verifyKey, plan.verify);
 
   // Nothing may await in here: a code has to be read and marked as used in one step.
-  const decide = (verified: { readonly password_matched?: boolean; readonly released?: unknown }): Decision["result"] =>
-    host.sql.transaction(() => {
+  const decide = (verified: { readonly password_matched?: boolean; readonly released?: unknown }): Decision["result"] => {
+    const decided = host.sql.transaction((): Answered => {
       const rows = readRows(host.sql, plan.lookups, digests);
       const now = Math.floor(host.now() / 1000);
       const judge = (ruled: { readonly ruled?: unknown }): Decision =>
@@ -124,6 +145,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           digests,
           rows,
           hint_signed: hintSigned,
+          request_check: requestCheck,
           ...verified,
           ...ruled,
           env: {
@@ -135,29 +157,33 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
           },
         }) as Decision;
       const made = judge({});
+      const context = { sql: host.sql, limits: host.maximumRows, now, source: site };
       if ("exchange" in made.result) {
-        const { ruled, writes } = authorizationCodeExchange(
-          host.sql,
-          made.result.exchange,
-          digests[1],
-          fresh[0]?.digest,
-          now,
-        );
-        const answered = judge({ ruled }).result;
-        if (ruled.reply === "accepted" && !("sign" in answered)) throw new Error("the exchange cannot be answered");
-        applyWrites(host.sql, writes, host.maximumRows, now, site);
-        return answered;
+        const exchange = exchangeAuthorizationCode(host.codes, context, made.result.exchange, digests[1], fresh[0]?.digest);
+        const { ruled } = exchange;
+        switch (exchange.kind) {
+          case "without_revocation": {
+            const answered = judge({ ruled }).result;
+            if (ruled.reply === "accepted" && !("sign" in answered)) throw new Error("the exchange cannot be answered");
+            return Answered.of(answered);
+          }
+          // A revocation must be committed even if no answer can be composed, so nothing is thrown past here.
+          case "revocation_to_commit":
+            return Answered.attempt(() => judge({ ruled }).result);
+          default:
+            return exchange satisfies never;
+        }
       }
       if ("access" in made.result) {
-        return judge({ ruled: { reply: accessTokenReply(rows, digests[0], now) } }).result;
+        return Answered.of(judge({ ruled: { reply: accessTokenReply(rows, digests[0], now) } }).result);
       }
-      const writes =
-        made.issue === undefined
-          ? made.writes
-          : [authorizationCodeWrite(host.sql, made.issue, fresh[0]?.digest, now), ...made.writes];
-      applyWrites(host.sql, writes, host.maximumRows, now, site);
-      return made.result;
+      if (made.issue !== undefined) issueAuthorizationCode(host.codes, context, made.issue, fresh[0]?.digest);
+      applyWrites(host.sql, made.writes, host.maximumRows, now, site);
+      return Answered.of(made.result);
     });
+    if (decided.kind === "unanswered") throw decided.thrown;
+    return decided.result;
+  };
 
   // The attempt is counted in one transaction and judged in another, with the hash between them.
   const checked = async (password: NonNullable<Plan["password"]>): Promise<Decision["result"]> => {

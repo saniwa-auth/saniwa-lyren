@@ -7,11 +7,10 @@ let env.core.(
 let env.std.(
   list,
   list.(cons, list, nil),
-  text,
 )
 let env.ids.(
-  constructor_name, constructor_name_of, declaration_name, declaration_name_of, field_name,
-  field_name_of, function_name, function_name_of, function_view, record_name, record_name_of,
+  constructor_name, constructor_name_of, declaration_name, field_name, field_name_of,
+  function_name, function_name_of, function_view, record_name, record_name_of,
 )
 let env.tables.(followed)
 
@@ -20,6 +19,9 @@ let {pub} identifier_meaning := (
   | client_id
   | token_id
   | session_id
+  | user_id
+  | login_id
+  | browser_id
 )
 
 let {pub} meaning := (
@@ -46,6 +48,7 @@ let {pub} record_representation := (
 
 let {pub} operation := (
   | identifier_match (identifier_meaning, constructor_name, constructor_name)
+  | same_kind_match  (constructor_name, constructor_name)
   | time_before      (constructor_name, constructor_name)
   | table_update
 )
@@ -60,43 +63,45 @@ let {pub} function_representation := (
   naturals : list meaning,
 )
 
+let {pub} constructor_meaning := (
+  name : constructor_name,
+  meaning : meaning,
+)
+
+let {pub} empty_value := (
+  record : record_name,
+  field : field_name,
+  empty : constructor_name,
+)
+
 let {pub} representation := (
   records : list record_representation,
+  constructors : list constructor_meaning,
+  empties : list empty_value,
   primitives : list primitive_representation,
   initial : list function_name,
   generated : list function_representation,
   helpers : list function_representation,
 )
 
-let code : () -> field_type :=
-  | () -> number_field (identified authorization_code)
+let {pub} field_meaning := (
+  name : field_name,
+  meaning : meaning,
+)
 
-let client : () -> field_type :=
-  | () -> number_field (identified client_id)
+let meant : str -> meaning -> field_meaning / alloc, fail oom :=
+  | name meaning -> field_meaning (name := field_name_of "${name}", meaning := meaning,)
 
-let token : () -> field_type :=
-  | () -> number_field (identified token_id)
+let carried : str -> meaning -> constructor_meaning / alloc, fail oom :=
+  | name meaning ->
+    constructor_meaning (name := constructor_name_of "${name}", meaning := meaning,)
 
-let session : () -> field_type :=
-  | () -> number_field (identified session_id)
-
-let time : () -> field_type :=
-  | () -> number_field time_meaning
-
-let duration : () -> field_type :=
-  | () -> number_field duration_meaning
-
-let named : str -> field_type / alloc, fail oom :=
-  | name -> named_field (declaration_name_of "${name}")
-
-let keyed : meaning -> str -> field_type / alloc, fail oom :=
-  | key value -> table_field (key, declaration_name_of "${value}")
-
-let member : str -> field_type -> field / alloc, fail oom :=
-  | name type -> field (name := field_name_of "${name}", type := type,)
-
-let record : str -> list field -> record_representation / alloc, fail oom :=
-  | name fields -> record_representation (name := record_name_of "${name}", fields := fields,)
+let emptied : str -> str -> str -> empty_value / alloc, fail oom :=
+  | record field empty -> empty_value (
+    record := record_name_of "${record}",
+    field := field_name_of "${field}",
+    empty := constructor_name_of "${empty}",
+  )
 
 let plain : str -> function_representation / alloc, fail oom :=
   | name -> function_representation (name := function_name_of "${name}", naturals := nil,)
@@ -105,192 +110,62 @@ let primitive : str -> operation -> primitive_representation / alloc, fail oom :
   | name operation ->
     primitive_representation (name := function_name_of "${name}", operation := operation,)
 
-let grant_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let client_field := member "client" (client ());
-    let expires_at_field := member "expires_at" (time ());
-    let version_field := member "version" (named "oauth_version");
-    let challenge_field := member "challenge" (named "code_challenge");
-    let kind_field := member "kind" (named "client_kind");
-    let listed_5 := nil;
-    let listed_4 := cons (kind_field, listed_5);
-    let listed_3 := cons (challenge_field, listed_4);
-    let listed_2 := cons (version_field, listed_3);
-    let listed_1 := cons (expires_at_field, listed_2);
-    let listed_0 := cons (client_field, listed_1);
-    record "grant" listed_0
-  )
+let measured : str -> list meaning -> function_representation / alloc, fail oom :=
+  | name naturals ->
+    function_representation (name := function_name_of "${name}", naturals := naturals,)
 
-let spent_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let granted_field := member "granted" (named "grant");
-    let token_field := member "token" (token ());
-    let listed_2 := nil;
-    let listed_1 := cons (token_field, listed_2);
-    let listed_0 := cons (granted_field, listed_1);
-    record "spent" listed_0
-  )
-
-let issued_token_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let code_field := member "code" (code ());
-    let client_field := member "client" (client ());
-    let status_field := member "status" (named "token_status");
-    let listed_3 := nil;
-    let listed_2 := cons (status_field, listed_3);
-    let listed_1 := cons (client_field, listed_2);
-    let listed_0 := cons (code_field, listed_1);
-    record "issued_token" listed_0
-  )
-
-let state_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let clock_field := member "clock" (time ());
-    let codes_field := member "codes" (keyed (identified authorization_code) "code_state");
-    let tokens_field := member "tokens" (keyed (identified token_id) "token_slot");
-    let listed_3 := nil;
-    let listed_2 := cons (tokens_field, listed_3);
-    let listed_1 := cons (codes_field, listed_2);
-    let listed_0 := cons (clock_field, listed_1);
-    record "state" listed_0
-  )
-
-let issuance_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let code_field := member "code" (code ());
-    let client_field := member "client" (client ());
-    let expires_at_field := member "expires_at" (time ());
-    let version_field := member "version" (named "oauth_version");
-    let challenge_field := member "challenge" (named "code_challenge");
-    let kind_field := member "kind" (named "client_kind");
-    let nonce_field := member "nonce" (named "nonce_presence");
-    let listed_7 := nil;
-    let listed_6 := cons (nonce_field, listed_7);
-    let listed_5 := cons (kind_field, listed_6);
-    let listed_4 := cons (challenge_field, listed_5);
-    let listed_3 := cons (version_field, listed_4);
-    let listed_2 := cons (expires_at_field, listed_3);
-    let listed_1 := cons (client_field, listed_2);
-    let listed_0 := cons (code_field, listed_1);
-    record "issuance" listed_0
-  )
-
-let presentation_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let code_field := member "code" (code ());
-    let client_field := member "client" (client ());
-    let token_field := member "token" (token ());
-    let authentication_field := member "authentication" (named "client_authentication");
-    let redirect_field := member "redirect" (named "redirect_match");
-    let verifier_field := member "verifier" (named "verifier_match");
-    let listed_6 := nil;
-    let listed_5 := cons (verifier_field, listed_6);
-    let listed_4 := cons (redirect_field, listed_5);
-    let listed_3 := cons (authentication_field, listed_4);
-    let listed_2 := cons (token_field, listed_3);
-    let listed_1 := cons (client_field, listed_2);
-    let listed_0 := cons (code_field, listed_1);
-    record "presentation" listed_0
-  )
-
-let exchange_record_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let code_field := member "code" (code ());
-    let granted_field := member "granted" (named "grant");
-    let token_field := member "token" (token ());
-    let listed_3 := nil;
-    let listed_2 := cons (token_field, listed_3);
-    let listed_1 := cons (granted_field, listed_2);
-    let listed_0 := cons (code_field, listed_1);
-    record "exchange_record" listed_0
-  )
-
-let replay_record_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let code_field := member "code" (code ());
-    let token_field := member "token" (token ());
-    let listed_2 := nil;
-    let listed_1 := cons (token_field, listed_2);
-    let listed_0 := cons (code_field, listed_1);
-    record "replay_record" listed_0
-  )
-
-let verdict_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let reply_field := member "reply" (named "reply");
-    let outcome_field := member "outcome" (named "outcome");
-    let listed_2 := nil;
-    let listed_1 := cons (outcome_field, listed_2);
-    let listed_0 := cons (reply_field, listed_1);
-    record "verdict" listed_0
-  )
-
-let access_grant_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let token_field := member "token" (token ());
-    let session_field := member "session" (session ());
-    let expires_at_field := member "expires_at" (time ());
-    let longest_field := member "longest" (duration ());
-    let listed_4 := nil;
-    let listed_3 := cons (longest_field, listed_4);
-    let listed_2 := cons (expires_at_field, listed_3);
-    let listed_1 := cons (session_field, listed_2);
-    let listed_0 := cons (token_field, listed_1);
-    record "access_grant" listed_0
-  )
-
-let token_terms_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let token_field := member "token" (token ());
-    let session_field := member "session" (session ());
-    let expires_at_field := member "expires_at" (time ());
-    let listed_3 := nil;
-    let listed_2 := cons (expires_at_field, listed_3);
-    let listed_1 := cons (session_field, listed_2);
-    let listed_0 := cons (token_field, listed_1);
-    record "token_terms" listed_0
-  )
-
-let access_state_record : () -> record_representation / alloc, fail oom :=
-  | () -> (
-    let terms_field := member "terms" (keyed (identified token_id) "terms_slot");
-    let sessions_field := member "sessions" (keyed (identified session_id) "session_status");
-    let listed_2 := nil;
-    let listed_1 := cons (sessions_field, listed_2);
-    let listed_0 := cons (terms_field, listed_1);
-    record "access_state" listed_0
-  )
-
-// One function for each record, since one for all of them exceeds the frame words of the generator.
-let records_1 : list record_representation -> list record_representation / alloc, fail oom :=
-  | made ->
-    made
-      |> followed (grant_record ())
-      |> followed (spent_record ())
-      |> followed (issued_token_record ())
-      |> followed (state_record ())
-
-let records_2 : list record_representation -> list record_representation / alloc, fail oom :=
-  | made ->
-    made
-      |> followed (issuance_record ())
-      |> followed (presentation_record ())
-      |> followed (exchange_record_record ())
-      |> followed (replay_record_record ())
-
-let records_3 : list record_representation -> list record_representation / alloc, fail oom :=
-  | made ->
-    made
-      |> followed (verdict_record ())
-      |> followed (access_grant_record ())
-      |> followed (token_terms_record ())
-      |> followed (access_state_record ())
-
-let records : () -> list record_representation / alloc, fail oom :=
+let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
   | () ->
-    nil |> records_1 |> records_2 |> records_3
+    nil
+      |> followed (meant "client" (identified client_id))
+      |> followed (meant "code" (identified authorization_code))
+      |> followed (meant "token" (identified token_id))
+      |> followed (meant "session" (identified session_id))
+      |> followed (meant "expires_at" time_meaning)
+      |> followed (meant "clock" time_meaning)
+      |> followed (meant "longest" duration_meaning)
+      |> followed (meant "idle" duration_meaning)
+      |> followed (meant "login_lifetime" duration_meaning)
+      |> followed (meant "signed_in_at" time_meaning)
+      |> followed (meant "idle_until" time_meaning)
+      |> followed (meant "at" time_meaning)
+      |> followed (meant "now" time_meaning)
+      |> followed (meant "user" (identified user_id))
+      |> followed (meant "login" (identified login_id))
+      |> followed (meant "browser" (identified browser_id))
+      |> followed (meant "cookie" (identified session_id))
+      |> followed (meant "candidate" (identified session_id))
+      |> followed (meant "spare" (identified session_id))
+      |> followed (meant "number" (identified session_id))
 
-let primitives : () -> list primitive_representation / alloc, fail oom :=
+let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (meant "codes" (identified authorization_code))
+      |> followed (meant "tokens" (identified token_id))
+      |> followed (meant "terms" (identified token_id))
+      |> followed (meant "sessions" (identified session_id))
+      |> followed (meant "consents" (identified client_id))
+      |> followed (meant "logins" (identified login_id))
+      |> followed (meant "bindings" (identified authorization_code))
+
+let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (carried "only_user" (identified user_id))
+      |> followed (carried "password_of" (identified user_id))
+      |> followed (carried "bearer_user" (identified user_id))
+      |> followed (carried "closes_session" (identified session_id))
+      |> followed (carried "opened_as" (identified session_id))
+      |> followed (carried "sign_out" (identified session_id))
+      |> followed (carried "at_most" duration_meaning)
+
+let {pub} empty_values : () -> list empty_value / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (emptied "session_record" "consents" "not_consented")
+
+let {pub} primitives : () -> list primitive_representation / alloc, fail oom :=
   | () ->
     nil
       |> followed (
@@ -306,65 +181,133 @@ let primitives : () -> list primitive_representation / alloc, fail oom :=
         )
       )
       |> followed (primitive "put" table_update)
+      |> followed (
+        primitive "match_number" (
+          same_kind_match (
+            constructor_name_of "numbers_match", constructor_name_of "numbers_differ"
+          )
+        )
+      )
 
-let plains : str -> list function_representation / alloc, fail oom :=
-  | names -> (
-    let words := text.parts " " names;
-    plain_each nil (ref words)
-  )
+let session_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "start_session" (cons (time_meaning, cons (identified user_id, nil))))
+      |> followed (measured "touch_session" (cons (time_meaning, nil)))
+      |> followed (measured "add_consent" (cons (identified client_id, nil)))
+      |> followed (measured "session_standing" (cons (time_meaning, nil)))
+      |> followed (measured "presence_of" (cons (time_meaning, nil)))
+      |> followed (measured "presence_at" (cons (time_meaning, nil)))
 
-let plain_each : list function_representation -> ref (list string) ->
-    list function_representation / alloc, fail oom :=
-  | made nil -> list.reverse made
-  | made (cons (name, rest)) -> plain_each (cons (plain (string.view name), made)) rest
+let prompt_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "match_expected" (cons (identified user_id, nil)))
+      |> followed (
+        measured "within_age" (
+          cons (time_meaning, cons (time_meaning, cons (duration_meaning, nil)))
+        )
+      )
+      |> followed (measured "recency" (cons (time_meaning, cons (time_meaning, nil))))
+      |> followed (measured "reuse_of" (cons (time_meaning, nil)))
+      |> followed (measured "silent_step" (cons (identified client_id, nil)))
+      |> followed (measured "nothing_step" (cons (identified client_id, nil)))
+      |> followed (measured "choose_step" (cons (identified client_id, nil)))
 
-let generated : () -> list function_representation / alloc, fail oom :=
+let request_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "new_login" (cons (time_meaning, nil)))
+      |> followed (measured "ask_user" (cons (time_meaning, nil)))
+      |> followed (measured "ask_agreement" (cons (time_meaning, nil)))
+      |> followed (measured "issue_directly" (cons (time_meaning, nil)))
+      |> followed (measured "decide_request" (cons (time_meaning, nil)))
+      |> followed (measured "request_at" (cons (time_meaning, nil)))
+
+let placing_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "placing_of" (cons (time_meaning, cons (identified user_id, nil))))
+      |> followed (measured "stored_at" (cons (identified session_id, nil)))
+      |> followed (measured "kept_at" (cons (identified session_id, nil)))
+      |> followed (measured "keep_number" (cons (identified session_id, nil)))
+      |> followed (measured "keep_live" (cons (identified session_id, nil)))
+      |> followed (measured "keep_matching" (cons (identified session_id, nil)))
+      |> followed (measured "keep_slot" (cons (identified session_id, nil)))
+
+let closing_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "closing_unless" (cons (identified session_id, nil)))
+      |> followed (measured "close_earlier" (cons (identified session_id, nil)))
+      |> followed (
+        measured "close_cookie" (
+          cons (identified session_id, cons (identified session_id, nil))
+        )
+      )
+      |> followed (measured "close_beside" (cons (identified session_id, nil)))
+
+let sign_in_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "admitted" (cons (identified login_id, nil)))
+      |> followed (measured "turned_away" (cons (identified login_id, nil)))
+      |> followed (
+        measured "expected_sign_in" (
+          cons (time_meaning, cons (identified user_id, cons (identified login_id, nil)))
+        )
+      )
+      |> followed (measured "first_sign_in" (cons (time_meaning, nil)))
+      |> followed (measured "same_user_sign_in" (cons (identified login_id, nil)))
+      |> followed (measured "resent_sign_in" (cons (time_meaning, nil)))
+      |> followed (measured "progress_sign_in" (cons (time_meaning, nil)))
+      |> followed (measured "sign_in_to" (cons (time_meaning, nil)))
+
+let consent_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "sign_in_again" (cons (identified login_id, nil)))
+      |> followed (measured "issue_consented" (cons (time_meaning, nil)))
+      |> followed (measured "allow_consent" (cons (time_meaning, nil)))
+      |> followed (measured "progress_consent" (cons (time_meaning, nil)))
+      |> followed (measured "consent_to" (cons (time_meaning, nil)))
+      |> followed (measured "sign_out_of" (cons (identified session_id, nil)))
+
+let ownership_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "backing_session" (cons (identified user_id, nil)))
+      |> followed (measured "backing_of" (cons (identified client_id, nil)))
+      |> followed (measured "checked_event" (cons (identified authorization_code, nil)))
+      |> followed (measured "checked_exchange" (cons (identified authorization_code, nil)))
+      |> followed (measured "checked_verdict" (cons (identified authorization_code, nil)))
+      |> followed (measured "access_view" (cons (identified session_id, nil)))
+      |> followed (measured "bearer_backed" (cons (identified user_id, nil)))
+      |> followed (measured "judge_recorded" (cons (identified token_id, nil)))
+      |> followed (measured "judge_bearer" (cons (identified token_id, nil)))
+
+let {pub} measured_functions : () -> list function_representation / alloc, fail oom :=
   | () -> (
-    let judging := measured "judge_access" (cons (identified token_id, nil));
-    let others := plains "check_redirect check_client check_verifier check_issue decide initial rule apply initial_access grant_access apply_grant";
-    others |> list.append (cons (judging, nil))
+    let first :=
+      nil
+        |> followed (measured "judge" (cons (time_meaning, nil)))
+        |> followed (
+          measured "check_lifetime" (
+            cons (time_meaning, cons (time_meaning, cons (duration_meaning, nil)))
+          )
+        )
+        |> followed (measured "judge_access" (cons (identified token_id, nil)));
+    let second := list.append (list.append first (session_functions ())) (prompt_functions ());
+    let third := list.append (list.append second (request_functions ())) (placing_functions ());
+    let fourth := list.append (list.append third (closing_functions ())) (sign_in_functions ());
+    list.append (list.append fourth (consent_functions ())) (ownership_functions ())
   )
 
-let helpers : () -> list function_representation / alloc, fail oom :=
-  | () -> (
-    let first := plains "choose check_absent_pair";
-    let naturals := cons (time_meaning, nil);
-    let judge := function_representation (
-      name := function_name_of "judge",
-      naturals := naturals,
-    );
-    let later := plains "exchange_with replay_of answer numbered_reply numbered reply_for ruled unknown_code_reply present_at issue_at issue_checked revoke";
-    first
-      |> list.append (cons (judge, later))
-      |> list.append (access_helpers ())
-  )
-
-let measured : str -> list meaning -> function_representation / alloc, fail oom :=
-  | name naturals ->
-    function_representation (name := function_name_of "${name}", naturals := naturals,)
-
-let access_helpers : () -> list function_representation / alloc, fail oom :=
-  | () -> (
-    let limits := cons (time_meaning, cons (time_meaning, cons (duration_meaning, nil)));
-    let checking := measured "check_lifetime" limits;
-    let others := plains "lifetime_within grant_checked grant_for grant_at decide_access judge_terms judge_token";
-    cons (checking, others)
-  )
-
-let initial_states : () -> list function_name / alloc, fail oom :=
-  | () -> (
-    let access := function_name_of "initial_access";
-    cons (function_name_of "initial", cons (access, nil))
-  )
-
-let {pub} declared_representation : () -> representation / alloc, fail oom :=
-  | () -> representation (
-    records := records (),
-    primitives := primitives (),
-    initial := initial_states (),
-    generated := generated (),
-    helpers := helpers (),
-  )
+let {pub} expanded_functions : () -> list function_name / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (function_name_of "${"choose"}")
+      |> followed (function_name_of "${"judge"}")
 
 let plain_of : list function_representation -> ref (list function_name) ->
     list function_representation / alloc, fail oom :=
@@ -374,6 +317,8 @@ let plain_of : list function_representation -> ref (list function_name) ->
 let {pub} standalone : ref (list function_name) -> representation / alloc, fail oom :=
   | names -> representation (
     records := nil,
+    constructors := nil,
+    empties := nil,
     primitives := nil,
     initial := nil,
     generated := plain_of nil names,

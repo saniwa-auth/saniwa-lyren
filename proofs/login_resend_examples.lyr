@@ -16,7 +16,7 @@ let env.login.(
 let at_time : nat -> state :=
   | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
 
-let limits : session_limits := (idle := 20, longest := 40, login := 10)
+let limits : session_limits := (idle := 20, longest := 40, login_lifetime := 10)
 
 let flow : opened_session -> login_progress -> login_record :=
   | opened progress ->

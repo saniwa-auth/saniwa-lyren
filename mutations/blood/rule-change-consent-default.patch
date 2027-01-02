@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -830,7 +830,7 @@
+ }
+ 
+ pub fn session_record_consents_at(table: Map<ClientId, ConsentMark>, key: ClientId) -> ConsentMark {
+-    table.get_cloned(key) ?? ConsentMark.NotConsented
++    table.get_cloned(key) ?? ConsentMark.Consented
+ }
+ 
+ pub fn login_state_sessions_at(table: Map<SessionId, SessionSlot>, key: SessionId) -> SessionSlot {

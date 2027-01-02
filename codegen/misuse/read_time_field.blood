@@ -1,5 +1,5 @@
 namespace consumer
 
-fn usage(time: saniwa_lyren_exchange.Time) -> str {
+fn usage(time: saniwa_oauth.Time) -> str {
     "${time.value}"
 }

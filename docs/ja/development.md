@@ -13,9 +13,9 @@
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレートと、生成した Blood を含むパッケージ
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
-- `packages/`: Rust と npm のパッケージの手書きの部分。詳しくは [ライブラリ](libraries.md) で説明します
+- `packages/`: Rust と npm のパッケージの手書きの部分と、Blood のパッケージの README と利用例。詳しくは [ライブラリ](libraries.md) で説明します
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
-- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある
+- `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある。`plugins/typescript/` には TypeScript の契約、その適合テスト、デモの保存のプラグインの変異パッチがある。デモはこのプラグインを workerd で検証する
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
   - 規則
   - 生成器が逆変換した規則
@@ -23,6 +23,8 @@
   - 生成した Rust
   - 生成した Blood
   - `standards/` の宣言と、そこから生成した対応表
+- `declarations/`: IdP とクライアントの宣言の JSON Schema・例・テストデータ。詳しくは [クライアントの定義](client-definitions.md) で説明します
+- `cli/`: クライアントの定義を検査する CLI `saniwa`
 - `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -137,11 +139,15 @@ macOS で Docker を使って検査します。
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
-`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため Docker では `scripts/check-codegen-rules.sh` の検査を2つに分けて実行します。
+`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。`scripts/check-codegen-rules.sh` はどちらの検査も170秒を超えるため、Linux x86_64 で実行するか、CI で実行するか、検査を分割して実行してください。第2引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/4
+```
+
+`sh scripts/codegen.sh check` は分割せずに実行するため、macOS の Docker では完走しません。
 
 ### 生成した Rust の検査
 
@@ -186,35 +192,58 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 ## プラグインの検査
 
-`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。
+`scripts/check-plugins.sh` を実行するコマンドは [プラグインの検証](plugin-verification.md#手順) で説明します。`scripts/check-plugins-rust.sh` は [Rust の契約](plugin-verification.md#rust-の契約) の節で説明します。`scripts/check-plugins-typescript.sh` は [TypeScript の契約](plugin-verification.md#typescript-の契約) の節で説明します。デモの保存のプラグインの workerd での検証と、`demo/scripts/check-plugin-mutations.sh` の変異の検査も、同じ節で説明します。
+
+## CLI の検査
+
+`scripts/check-cli.sh` は `cli/` の CLI を検査します。このスクリプトには rustup と Cargo が必要です。Lyren は不要です。
+
+```sh
+sh scripts/check-cli.sh
+```
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の9つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の14個のジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
-- `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
+- `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` を実行
+- `codegen-rules`: Node.js 24 と Lyren をインストールして `scripts/check-codegen-rules.sh` を実行。`correct` を3分割、`mutations` を3分割して実行
 - `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
-- `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
-- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
+- `codegen-rust`: Rust のクレートの Clippy とテストを実行
+- `codegen-rust-rules`: Node.js 24 で `scripts/observe-rust.sh` を実行し、その後 Lyren をインストールして `scripts/check-rust.sh` を実行。`correct` を3分割、`mutations` を6分割して実行
+- `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。ビルドは保存のプラグインを workerd で検証する。その後 `demo/scripts/check-plugin-mutations.sh` の変異の検査を実行し、最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
-- `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。Node.js 24 で `scripts/observe-blood.sh` を実行し、その後 Lyren をインストールして `scripts/check-blood.sh` を実行
+- `codegen-blood`: Blood をインストールした後、`blood check` と `blood lint` と dev・release の両プロファイルでの Blood のパッケージのテストを実行。次に、ローカルの Git のタグからパッケージを取得する `scripts/check-blood-package.sh` を実行
+- `codegen-blood-rules`: Blood をインストールし、Node.js 24 で `scripts/observe-blood.sh` を実行。その後 Lyren をインストールして `scripts/check-blood.sh` を実行。`correct` を3分割、`mutations` を6分割して実行
+- `plugins-typescript`: Node.js 24 と依存パッケージをインストールし、型チェックと `scripts/check-plugins-typescript.sh` を実行
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
 - `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
+- `cli`: Rust をインストールして `scripts/check-cli.sh` を実行
 
 `.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 
 ## `spec/` に関数を追加する場合
 
-生成対象の関数を追加する場合は、次の順にファイルを変更します。
+どの関数を追加する場合も、次の2つの手順が必要です。
 
-1. `spec/`: 関数を追加します。
-2. `codegen/lyren/representation.lyr`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。自然数の引数を持つ関数は、`judge` と同じように数の種類も宣言します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
-3. `generated/` と `codegen/testdata/`: `sh scripts/codegen.sh generate` を実行します。このコマンドは [生成されるファイル](#生成されるファイル) を出力します。
-4. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript・Rust・Blood の検査で共通です。この手順が必要なのは、生成コードに独立した関数として出力される関数だけです。`judge` のように呼び出し元に展開される関数では不要です。
-5. `mutations/`: `mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/` のすべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
+1. `spec/`: 関数を追加します。生成器は、プリミティブと展開する関数を除く `spec/` の公開する関数と定数をすべて生成します。
+2. `generated/` と `codegen/testdata/`: `sh scripts/codegen.sh generate` を実行します。このコマンドは [生成されるファイル](#生成されるファイル) を出力します。
 
-新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は、手順3の前に生成器を変更します。
+次の変更は、各項目の条件に当てはまる場合だけ必要です。`codegen/lyren/representation.lyr` は `generate` の実行前に変更します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
+
+- 数値のフィールドか表のフィールドに新しい名前を使う場合は、意味を `number_meanings` か `key_meanings` に宣言します。
+- 直和型のコンストラクターが数値を持つ場合は、意味を `constructor_meanings` に宣言します。
+- 表を持つレコードに初期状態の定数がない場合は、表の存在しないキーに対する値を `empty_values` に宣言します。
+- 関数が数値の引数を持つ場合は、引数の意味を `measured_functions` に宣言します。
+- `judge` のように呼び出し元に展開する関数を追加する場合は、生成器と検査の両方の一覧に追加します。生成器の一覧は `codegen/lyren/representation.lyr` の `expanded_functions` です。検査の一覧は `codegen/inventory.ts` の `EXPANDED` です。
+- 新しい種類の識別子や数値を追加する場合は、`codegen/samples.ts` の `NUMBERS` にも1行を追加します。`codegen/lyren/` の生成器と `codegen/` の検査のプログラムは、ほかにも複数の箇所で種類を列挙しています。識別子の場合は、`codegen/lyren/blood.lyr` の `identifiers_of` もその1つです。変更する箇所は、`session_id` などの既存の種類を検索して特定します。新しい種類の識別子を追加する場合は、`codegen/misuse/` に例を追加し、`scripts/observe-rust.sh` と `scripts/observe-blood.sh` の一覧に登録します。
+- [代表的な入力](code-generation.md#代表的な入力) が分岐に届かない場合か、誤りの検出を強めたい場合は、`codegen/cases.ts` に入力を手書きします。TypeScript の分岐のうち入力が実行しないものは、`codegen/coverage.test.ts` が報告します。
+- `codegen/cases.ts` の手書きの入力が型に合わなくなる場合は、入力を更新します。手書きの入力が作るレコードにフィールドを追加する場合が該当します。ただし、引数を持たないコンストラクターだけの直和型のフィールドは除きます。手書きの入力が列挙する直和型にコンストラクターを追加する場合も該当します。
+- `generated/blood/exchange_tests.blood` が作るレコードにフィールドを追加する場合は、このファイルのレコードのリテラルを更新します。このファイルは手書きであり、照合の検査はこのファイルをコンパイルしません。
+- `mutations/` のパッチが適用できなくなる場合は、パッチを作り直します。検査スクリプトは、`mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/` のパッチを `git apply` で新しい生成コードに適用します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることを確認します。適用できないと `scripts/check.sh` が停止します。
+
+新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は生成器を変更してから、`generate` を再び実行します。
 
 - `codegen/lyren/lower_*.lyr` と `restore.lyr`: エクスポートから中間表現への変換を拡張
 - `codegen/lyren/ir.lyr` と `program_text.lyr` と `program_read.lyr`: 中間表現に新しい形が必要な場合に変更
@@ -235,4 +264,4 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - 生成器は公開する名前を宣言しないモジュールを拒否
 - `generate` が個別の JSON ファイルを出力するのは `spec/redemption.lyr` と `spec/issue.lyr` だけ
 
-変更後は、`sh scripts/codegen.sh check` と [`scripts/check.sh`](../../README.ja.md#証明の検査) と `pnpm typecheck` と Blood の [照合の実行](code-generation-blood.md#照合の実行) を実行してください。Cargo がない場合は、Rust の [照合の実行](code-generation-rust.md#照合の実行) を CI が実行します。
+変更後は、`sh scripts/codegen.sh check` と [`scripts/check.sh`](../../README.ja.md#証明の検査) と `pnpm typecheck` と Blood の [照合の実行](code-generation-blood.md#照合の実行) と Blood の [パッケージの検査](code-generation-blood.md#パッケージの検査) を実行してください。Cargo がない場合は、Rust の [照合の実行](code-generation-rust.md#照合の実行) を CI が実行します。

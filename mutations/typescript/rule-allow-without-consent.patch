@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1691,7 +1691,7 @@
+ ): Step => {
+   switch (consentMark) {
+     case "not_consented":
+-      return { kind: "consent_required" };
++      return { kind: "proceed", value: sessionRecord };
+     case "consented":
+       return { kind: "proceed", value: sessionRecord };
+     default:

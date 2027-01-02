@@ -19,12 +19,19 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `judgeAccess`: the function that decides whether to accept an access token
 - `grantAccess` and `applyGrant`: the functions that limit the lifetime of an access token and record its terms
 - `initialAccess`: the initial state of the terms and the sessions
-- `authorizationCode`, `clientId`, `tokenId` and `sessionId`: the functions that create identifiers
+- `judgeClient` and `judgeUri`: the functions that judge a client registration. The rules name these functions `judge_client` and `judge_uri`
+- `checkRequest`: the function that decides whether the host may redirect to the requested `redirect_uri`. The rules name this function `check_request`
+- `loginRule`, `applyLogin` and `initialLogin`: the decision of the rules for sign-in and consent, the application of its effect and the initial state
+- `exchangeForUser` and `judgeBearer`: the functions that refuse a code or a token whose user does not match its session
+- `matchNumber`: the function that tests whether two identifiers of one kind match
+- `authorizationCode`, `clientId`, `tokenId`, `sessionId`, `userId`, `loginId` and `browserId`: the functions that create identifiers
 - `time` and `duration`: the functions that create a time and a duration
 - `stateCodesAt`: the function that reads one entry from the table of authorization codes
 - `stateTokensAt`: the function that reads one entry from the table of tokens
 - `accessStateTermsAt`: the function that reads one entry from the table of token terms
 - `accessStateSessionsAt`: the function that reads one entry from the table of sessions
+- `loginStateSessionsAt`, `loginStateLoginsAt` and `loginStateBindingsAt`: the functions that read one entry from the tables of the sign-in state
+- `sessionRecordConsentsAt`: the function that reads one consent of a session
 
 The file also exports the functions that these functions use and the implementations of the primitives.
 
@@ -32,7 +39,7 @@ The file also exports the functions that these functions use and the implementat
 
 The generated TypeScript uses branded types for identifiers, times and durations:
 
-- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId`: separate branded string types
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId`: separate branded string types
 - `Time` and `Duration`: separate branded integer types
 
 A creation function validates a value and returns a result of type `Parsed`. The result is `{ kind: "ok", value }` for an accepted value and `{ kind: "rejected" }` for a rejected one. The functions reject the following values:
@@ -40,7 +47,7 @@ A creation function validates a value and returns a result of type `Parsed`. The
 - an empty string as an identifier
 - a time or a duration that is not a safe integer of 0 or more
 
-`pnpm typecheck` also checks that mixing up identifiers, or a time and a duration, is a type error. `codegen/identifiers.types.ts` contains this check.
+`matchNumber` has one overload for each kind of identifier, so a call with two kinds, with a time or with a duration is a type error. `pnpm typecheck` also checks that mixing up identifiers, or a time and a duration, is a type error. `codegen/identifiers.types.ts` contains this check.
 
 ## Output check
 
@@ -53,7 +60,7 @@ Both scripts take the types and signatures from the [declarations in JSON](code-
 
 The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
 
-`scripts/check-codegen-rules.sh` takes an optional argument. The argument `correct` checks the generated TypeScript, and the argument `mutations` checks the broken versions. Without an argument, the script runs both checks.
+`scripts/check-codegen-rules.sh` takes an optional argument. The argument `correct` checks the generated TypeScript, and the argument `mutations` checks the broken versions. Without an argument, the script runs both checks. The second argument `I/N` checks every Nth module or patch from the Ith one.
 
 See [Limitations](limitations.md) for what the checks do not guarantee.
 

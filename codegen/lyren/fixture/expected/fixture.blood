@@ -1,6 +1,6 @@
 // Generated from spec/ by codegen/lyren/main_blood.lyr. Do not edit.
 
-namespace saniwa_lyren_exchange
+namespace saniwa_oauth
 
 @derive(Eq, Hash)
 pub struct AuthorizationCode {
@@ -68,6 +68,28 @@ impl std.Show for TokenId {
     }
 }
 
+@derive(Eq, Hash)
+pub struct UserId {
+    priv text: str,
+}
+
+pub fn UserId.new(text: str) -> UserId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    UserId { text: text.clone() }
+}
+
+pub fn UserId.as_str(identifier: UserId) -> view str {
+    identifier.text
+}
+
+impl std.Show for UserId {
+    fn show(identifier: UserId, mut out: str) {
+        out.push("UserId(..)")
+    }
+}
+
 @derive(Copy, Eq, Ord, Show)
 pub struct Time {
     priv value: u64,
@@ -86,6 +108,13 @@ pub struct EmptyIdentifier {}
 
 @derive(Copy, Eq, Show)
 pub struct TimeOverflow {}
+
+pub trait Identifier {}
+
+impl Identifier for AuthorizationCode {}
+impl Identifier for ClientId {}
+impl Identifier for TokenId {}
+impl Identifier for UserId {}
 
 @derive(Copy, Eq, Show)
 pub enum Color {
@@ -129,6 +158,24 @@ pub struct Slot {
 pub struct Store {
     pub clock: Time,
     pub slots: Map<AuthorizationCode, Held>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum NumberMatch {
+    NumbersMatch,
+    NumbersDiffer,
+}
+
+@derive(Eq, Show)
+pub enum Holder {
+    NobodyHolds,
+    HeldBy(UserId),
+}
+
+@derive(Eq, Show)
+pub struct Archive {
+    pub kept: Store,
+    pub latest: Holder,
 }
 
 priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
@@ -258,6 +305,25 @@ pub fn occupy_twice(
     occupy(occupy(store, code, slot)?, code, slot)?
 }
 
+pub fn match_number<Id: Identifier + std.Eq>(identifier1: Id, identifier2: Id) -> NumberMatch {
+    if identifier1 == identifier2 {
+        NumberMatch.NumbersMatch
+    } else {
+        NumberMatch.NumbersDiffer
+    }
+}
+
+pub fn holds(holder: Holder, user: UserId) -> NumberMatch {
+    match holder {
+        .NobodyHolds => NumberMatch.NumbersDiffer,
+        .HeldBy(user2) => match_number(user2, user),
+    }
+}
+
+pub fn hold_for(user: UserId) -> Holder {
+    Holder.HeldBy(user.clone())
+}
+
 pub fn initial() -> Store {
     Store { clock: Time.new(0), slots: Map.new() }
 }
@@ -272,4 +338,8 @@ pub fn second_color() -> Color {
         .Green => Color.Red,
         .Blue => Color.Green,
     }
+}
+
+pub fn empty_archive() -> Archive {
+    Archive { kept: Store { clock: Time.new(0), slots: Map.new() }, latest: Holder.NobodyHolds }
 }

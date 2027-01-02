@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1154,7 +1154,7 @@
+         .NativeApplication => match uri_host {
+             .LoopbackAddress => UriCheck.UriAccepted,
+             .LocalhostName => UriCheck.LocalhostDiscouraged,
+-            .OtherHost => UriCheck.HttpRefused,
++            .OtherHost => UriCheck.UriAccepted,
+         },
+     }
+ }

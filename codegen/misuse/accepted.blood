@@ -1,21 +1,33 @@
 namespace consumer
 
 fn usage(
-    state: saniwa_lyren_exchange.State,
-    access: saniwa_lyren_exchange.AccessState,
-    code: saniwa_lyren_exchange.AuthorizationCode,
-    client: saniwa_lyren_exchange.ClientId,
-    token: saniwa_lyren_exchange.TokenId,
-    session: saniwa_lyren_exchange.SessionId,
-    time: saniwa_lyren_exchange.Time,
-    duration: saniwa_lyren_exchange.Duration,
-) -> str fails { saniwa_lyren_exchange.TimeOverflow } {
-    let matched = saniwa_lyren_exchange.match_client(client, client)
-    let code_state = saniwa_lyren_exchange.state_codes_at(state.codes, code)
-    let token_slot = saniwa_lyren_exchange.state_tokens_at(state.tokens, token)
-    let timeliness = saniwa_lyren_exchange.timeliness_at(time, time)
-    let terms = saniwa_lyren_exchange.access_state_terms_at(access.terms, token)
-    let status = saniwa_lyren_exchange.access_state_sessions_at(access.sessions, session)
-    let lifetime = saniwa_lyren_exchange.check_lifetime(time, time, duration)?
-    "$matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
+    state: saniwa_oauth.State,
+    access: saniwa_oauth.AccessState,
+    code: saniwa_oauth.AuthorizationCode,
+    client: saniwa_oauth.ClientId,
+    token: saniwa_oauth.TokenId,
+    session: saniwa_oauth.SessionId,
+    time: saniwa_oauth.Time,
+    duration: saniwa_oauth.Duration,
+    record: saniwa_oauth.SessionRecord,
+    login_state: saniwa_oauth.LoginState,
+    user: saniwa_oauth.UserId,
+    login: saniwa_oauth.LoginId,
+    browser: saniwa_oauth.BrowserId,
+) -> str fails { saniwa_oauth.TimeOverflow } {
+    let matched = saniwa_oauth.match_client(client, client)
+    let code_state = saniwa_oauth.state_codes_at(state.codes, code)
+    let token_slot = saniwa_oauth.state_tokens_at(state.tokens, token)
+    let timeliness = saniwa_oauth.timeliness_at(time, time)
+    let terms = saniwa_oauth.access_state_terms_at(access.terms, token)
+    let status = saniwa_oauth.access_state_sessions_at(access.sessions, session)
+    let lifetime = saniwa_oauth.check_lifetime(time, time, duration)?
+    let consent = saniwa_oauth.session_record_consents_at(record.consents, client)
+    let slot = saniwa_oauth.login_state_sessions_at(login_state.sessions, session)
+    let held = saniwa_oauth.login_state_logins_at(login_state.logins, login)
+    let users = saniwa_oauth.match_number(user, user)
+    let logins = saniwa_oauth.match_number(login, login)
+    let browsers = saniwa_oauth.match_number(browser, browser)
+    let numbers = "$consent $slot $held $users $logins $browsers ${user.as_str()} ${browser.as_str()}"
+    "$numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }

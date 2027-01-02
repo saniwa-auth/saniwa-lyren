@@ -9,7 +9,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
-- The model does not handle an authorization request without `redirect_uri`.
+- The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
+- The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
+- `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
@@ -59,6 +61,15 @@ This document lists what the model does not cover and what the checks do not gua
 - the answer of the user on the sign-out confirmation page
 - the number of the session that the answered sign-out confirmation page showed, `shown`
 
+The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
+
+- the application type, the PKCE policy and the authentication method of a client
+- whether a client has a redirect URI to register
+- whether a URI is absolute, the kinds of its scheme and host, and whether it contains a fragment or a wildcard
+- whether `client_id` is missing, repeated, unknown or registered
+- whether `redirect_uri` is missing, repeated or sent once
+- the result of the comparison of `redirect_uri` with the registered URIs
+
 The project also does not verify the string comparisons of the host.
 
 The rules for sign-in and sign-out also assume that the host does the following:
@@ -83,8 +94,15 @@ The host must run `issue_code` only when `login_rule` allows a code. The host mu
 
 - The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
-- The checks cannot confirm that `codegen/lyren/representation.lyr` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
+- The checks cannot confirm that `codegen/lyren/representation.lyr` declares the correct kind for each numeric field, table key and numeric parameter. A person must review every new entry and the differences in `generated/program/exchange.json`.
+- The generator rejects a single wrong kind only where the rules combine that value with a value of another kind.
+- A mistake can be consistent between a field and the keys of a table, for example when both the field `session` and the table `sessions` are declared as `token_id`. Neither the proofs of the reading check nor the comparison of the run results detects such a mistake.
+- The programs that compare the run results read the types and signatures from `generated/program/exchange.json` and create the inputs from them. These programs are therefore not independent of the generator as to the declared kinds.
+- A kind is declared once for each field name. A field of a new record that has an existing name therefore gets that kind automatically. A number with another meaning needs another name.
+- The automatic representative inputs contain every pair of the chosen argument values. They do not guarantee finding an error that appears only when three or more conditions hold together. If an entry of a table has two or more times, the inputs do not guarantee an entry for which only one of them has passed.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
+- The demo uses `check_request` to check `client_id` and `redirect_uri` of an authorization request. The code that extracts the facts from the request and the code that compares the URIs are hand-written. No check compares this code with `spec/`.
+- The demo does not use `judge_client` or `judge_uri`, so it does not judge the registration of its client with the rules. The rules refuse an `http` redirect URI of a web application. Such a judgement would therefore make the development environment at `http://localhost` unusable.
 
 The following documents describe the limitations of their own subjects:
 
@@ -93,6 +111,7 @@ The following documents describe the limitations of their own subjects:
 - [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
 - [Plugin verification](plugin-verification.md#limitations): the model of storage methods
 - [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`
+- [Client definitions](client-definitions.md#what-the-check-does-not-guarantee): the check of client definitions
 
 ## Assumptions of the checks
 
@@ -109,9 +128,10 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
-- The generator does not support `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr` and `spec/logout.lyr`.
+- The generator restores a read of a table that the same expression has updated only when the expression has updated the table once. It rejects every other such read.
+- The generated `within_age` adds the age limit to the sign-in time before it looks at its first argument, so it can report a time overflow in a case where the rules do not compute the sum.
 - The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
-- The Lyren export identifies a record field by its position. The generator takes field names from `codegen/lyren/representation.lyr`. To find each position, the generator has the Lyren checker export a function that reads the field.
+- The Lyren export identifies a record field by its position. The generator takes the names, order and types of the fields from the record definitions in the sources in `spec/`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.
-- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function.
+- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function. For example, the generator cannot restore a call whose argument is a record that the caller builds in place, and `resent_sign_in` therefore repeats the case analysis of several functions.

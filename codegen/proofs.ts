@@ -1,38 +1,30 @@
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROBES, type Case } from "./cases.ts";
-import type { Datum } from "./data.ts";
-import type { Declaration, Program, Table, Type } from "./declarations.ts";
+import type { Case } from "./cases.ts";
+import { natural, PROBES, type Datum } from "./data.ts";
+import type { Declaration, IdentifierMeaning, Program, Table, Type } from "./declarations.ts";
 import { specModules } from "./spec-modules.ts";
 
-const MODULE_CAPACITY = 100;
-const WEIGHTS: ReadonlyMap<string, number> = new Map([
-  ["rule", 7],
-  ["present_at", 7],
-  ["ruled", 7],
-  ["apply", 7],
-  ["judge_access", 4],
-  ["grant_access", 4],
-  ["apply_grant", 4],
-]);
+const MODULE_CAPACITY = 600;
+const TABLE_WEIGHT = 5;
 const UPDATE_WEIGHT = 4;
 
+// The weight ignores the observed value, so that a mutated observation splits at the same places.
+export type Slot = { readonly index: number; readonly weight: number };
+
 export type Proof = {
+  readonly label: string;
   readonly statement: string;
   readonly names: ReadonlySet<string>;
   readonly inputs: ReadonlySet<string>;
-  readonly weight: number;
+  readonly slot: Slot;
 };
 
 export type Selector = {
   readonly field: string | null;
   readonly probe: number | null;
   readonly type: Type;
-};
-
-export type Lyren = {
-  readonly term: (type: Type, datum: Datum) => string;
-  readonly use: (name: string) => string;
 };
 
 export type Signature = { readonly parameters: readonly Type[]; readonly result: Type };
@@ -67,6 +59,53 @@ export const holdsTable = (program: Program, type: Type): boolean =>
   type.kind === "record" &&
   declarationOf(program, "record", type.name).fields.some((field) => field.type.kind === "table");
 
+export const tableDepth = (program: Program, type: Type, enclosing: readonly string[] = []): number => {
+  if (type.kind === "number") return 0;
+  if (type.kind === "table") {
+    return 1 + tableDepth(program, tableOf(program, type.record, type.field).value, enclosing);
+  }
+  if (enclosing.includes(type.name)) {
+    throw new Error(`"${type.name}" is recursive, which is not supported`);
+  }
+  const parts =
+    type.kind === "record"
+      ? declarationOf(program, "record", type.name).fields.map((field) => field.type)
+      : declarationOf(program, "type", type.name).constructors.flatMap(
+          ({ argument }) => argument ?? [],
+        );
+  return Math.max(0, ...parts.map((part) => tableDepth(program, part, [...enclosing, type.name])));
+};
+
+const outermostTables = (datum: Datum): readonly Extract<Datum, { readonly kind: "table" }>[] => {
+  switch (datum.kind) {
+    case "natural":
+      return [];
+    case "table":
+      return [datum];
+    case "record":
+      return [...datum.fields.values()].flatMap(outermostTables);
+    case "constructor":
+      return datum.argument === null ? [] : outermostTables(datum.argument);
+    case "constant":
+      throw new Error(`the observed value names the constant "${datum.name}"`);
+  }
+};
+
+// An entry without a table is compared as a whole, so it needs no further key.
+export const keyTuples = (datum: Datum): readonly (readonly number[])[] => {
+  const tables = outermostTables(datum);
+  if (tables.length === 0) return [[]];
+  return PROBES.flatMap((key) => {
+    const inner = new Map(
+      tables
+        .flatMap(({ entries }) => keyTuples(entries.find(([at]) => at === key)?.[1] ?? natural(0)))
+        .filter((rest) => rest.length > 0)
+        .map((rest) => [rest.join(" "), rest]),
+    );
+    return inner.size === 0 ? [[key]] : [...inner.values()].map((rest) => [key, ...rest]);
+  });
+};
+
 export const selectorsOf = (program: Program, type: Type): readonly Selector[] => {
   if (type.kind !== "record" || !holdsTable(program, type)) {
     return [{ field: null, probe: null, type }];
@@ -82,7 +121,11 @@ export const selectorsOf = (program: Program, type: Type): readonly Selector[] =
   );
 };
 
-export const signatureOf = (program: Program, name: string): Signature => {
+export const signatureOf = (
+  program: Program,
+  name: string,
+  identifier?: IdentifierMeaning,
+): Signature => {
   for (const declaration of program.declarations) {
     if (declaration.kind === "constant" && declaration.name === name) {
       return { parameters: [], result: declaration.type };
@@ -91,7 +134,21 @@ export const signatureOf = (program: Program, name: string): Signature => {
     if (declaration.kind !== "primitive" || declaration.name !== name) continue;
     const { operation, result } = declaration;
     if (operation.kind === "table_update" || result === null) break;
-    const meaning = operation.kind === "identifier_match" ? operation.identifier : "time";
+    let meaning: IdentifierMeaning | "time";
+    switch (operation.kind) {
+      case "identifier_match":
+        meaning = operation.identifier;
+        break;
+      case "time_before":
+        meaning = "time";
+        break;
+      case "same_kind_match":
+        if (identifier === undefined) {
+          throw new Error(`"${name}" takes any kind of identifier, so a case has to name the kind`);
+        }
+        meaning = identifier;
+        break;
+    }
     const operand = { kind: "number", meaning } as const;
     return { parameters: [operand, operand], result };
   }
@@ -99,7 +156,9 @@ export const signatureOf = (program: Program, name: string): Signature => {
 };
 
 export const parameterTypesOf = (program: Program, current: Case): readonly Type[] => {
-  if (current.kind === "call") return signatureOf(program, current.name).parameters;
+  if (current.kind === "call") {
+    return signatureOf(program, current.name, current.identifier).parameters;
+  }
   const { record, field, value } = updatedTableOf(program, current);
   return [{ kind: "table", record, field }, value];
 };
@@ -112,7 +171,7 @@ export const selectorsFor = (program: Program, current: Case): readonly Selector
     const { value } = updatedTableOf(program, current);
     return [{ field: null, probe: null, type: value }];
   }
-  return selectorsOf(program, signatureOf(program, current.name).result);
+  return selectorsOf(program, signatureOf(program, current.name, current.identifier).result);
 };
 
 export const assertAllObserved = (program: Program, selected: readonly Case[]): void => {
@@ -130,12 +189,12 @@ export const assertAllObserved = (program: Program, selected: readonly Case[]): 
 export const prover = (program: Program) => {
   let names = new Set<string>();
   let inputs = new Set<string>();
-  const shared = new Map<string, string>();
+  let slots = 0;
 
+  // Named by content, so that another observed value leaves the other modules as they were.
   const share = (type: string, value: string): string => {
     const definition = `${type} := ${value}`;
-    const name = shared.get(definition) ?? `input_${shared.size + 1}`;
-    shared.set(definition, name);
+    const name = `input_${createHash("sha256").update(definition).digest("hex").slice(0, 16)}`;
     inputs.add(`let {pub} ${name} : ${definition}`);
     return name;
   };
@@ -198,12 +257,62 @@ export const prover = (program: Program) => {
     }
   };
 
-  const lyren: Lyren = { term, use };
+  // refl cannot compare tables built in different ways, so each is replaced by its entry at one key.
+  const probeOf = (type: Type): string => {
+    if (type.kind !== "sum" && type.kind !== "record") {
+      throw new Error(`a value of kind "${type.kind}" cannot be compared as a whole`);
+    }
+    const name = `probe_${type.name}`;
+    const keys = Array.from({ length: tableDepth(program, type) }, (_, index) => `k${index + 1}`);
+    const probed = (part: Type, chosen: readonly string[], value: string): string => {
+      const depth = tableDepth(program, part);
+      return depth === 0 ? value : `(${probeOf(part)} ${chosen.slice(0, depth).join(" ")} ${value})`;
+    };
+    let body: string;
+    if (type.kind === "record") {
+      const fields = declarationOf(program, "record", type.name).fields.map((field) => {
+        if (field.type.kind !== "table") {
+          return `${field.name} := ${probed(field.type, keys, `x.${field.name}`)}`;
+        }
+        const { value } = tableOf(program, field.type.record, field.type.field);
+        const entry = probed(value, keys.slice(1), `(x.${field.name} k1)`);
+        return `${field.name} := (| (i : nat) -> ${entry})`;
+      });
+      body = `(${fields.join(", ")})`;
+    } else {
+      const { constructors } = declarationOf(program, "type", type.name);
+      const methods = constructors.map(({ name: constructor, argument }) => {
+        if (argument === null) return use(constructor);
+        if (argument.kind === "table") {
+          throw new Error(`constructor "${constructor}" holds a table, which is not supported`);
+        }
+        const taken = argument.kind === "number" ? "nat" : use(argument.name);
+        return `(| (v : ${taken}) -> ${use(constructor)} ${probed(argument, keys, "v")})`;
+      });
+      body = `elim (| (y : ${type.name}) -> ${type.name}) ${methods.join(" ")} x`;
+    }
+    const signature = [...keys.map(() => "nat"), use(type.name), type.name].join(" -> ");
+    inputs.add(`let {pub} ${name} : ${signature} :=\n  | ${keys.join(" ")} x -> ${body}`);
+    return name;
+  };
+
+  const compared = (left: string, type: Type, datum: Datum): readonly string[] => {
+    const right = term(type, datum);
+    const tuples = keyTuples(datum);
+    if (tuples.every((tuple) => tuple.length === 0)) return [`${left} = ${right}`];
+    const depth = tableDepth(program, type);
+    const probe = probeOf(type);
+    return tuples.map((tuple) => {
+      const keys = Array.from({ length: depth }, (_, index) => tuple[index] ?? PROBES[0]);
+      const applied = `${probe} ${keys.join(" ")}`;
+      return `${applied} (${left}) = ${applied} ${atom(right)}`;
+    });
+  };
 
   return (
     current: Case,
     given: readonly Datum[],
-    results: (lyren: Lyren) => readonly string[],
+    results: () => readonly Datum[],
   ): readonly Proof[] => {
     names = new Set<string>();
     inputs = new Set<string>();
@@ -221,14 +330,29 @@ export const prover = (program: Program) => {
       applied = [use(current.name), ...written].join(" ");
     }
     const selectors = selectorsFor(program, current);
-    const rights = results(lyren);
-    if (rights.length !== selectors.length) throw new Error("a case has missing results");
+    const observed = results();
+    if (observed.length !== selectors.length) throw new Error("a case has missing results");
     const used = { names, inputs };
-    const weight = current.kind === "update" ? UPDATE_WEIGHT : (WEIGHTS.get(current.name) ?? 1);
-    return selectors.map(({ field, probe }, index) => {
+    const weight =
+      current.kind === "update"
+        ? UPDATE_WEIGHT
+        : types.some((type) => tableDepth(program, type) > 0)
+          ? TABLE_WEIGHT
+          : 1;
+    return selectors.flatMap(({ field, probe, type }, index) => {
       const selected = field === null ? applied : `(${applied}).${field}`;
       const left = probe === null ? selected : `${selected} ${probe}`;
-      return { statement: `${left} = ${rights[index]}`, weight, ...used };
+      const datum = observed[index];
+      if (datum === undefined) throw new Error("a case has missing results");
+      const fanout = tableDepth(program, type) > 0 ? PROBES.length : 1;
+      const slot = { index: slots, weight: weight * fanout };
+      slots += 1;
+      return compared(left, type, datum).map((statement, at) => ({
+        label: `case_${slot.index}_${at}`,
+        statement,
+        slot,
+        ...used,
+      }));
     });
   };
 };
@@ -249,37 +373,42 @@ export const writeModules = (
     for (const { name } of declaration.constructors) moduleOf.set(name, module);
   }
 
-  const chunks: (readonly [number, Proof[]])[] = [];
+  const chunks: Proof[][] = [];
   let filled = MODULE_CAPACITY;
-  for (const [index, proof] of proofs.entries()) {
-    if (filled + proof.weight > MODULE_CAPACITY) {
-      chunks.push([index, []]);
-      filled = 0;
+  let slot: Slot | null = null;
+  for (const proof of proofs) {
+    if (proof.slot !== slot) {
+      slot = proof.slot;
+      if (filled + slot.weight > MODULE_CAPACITY) {
+        chunks.push([]);
+        filled = 0;
+      }
+      filled += slot.weight;
     }
-    filled += proof.weight;
-    chunks.at(-1)?.[1].push(proof);
+    chunks.at(-1)?.push(proof);
   }
 
   const written: string[] = [];
-  for (const [start, chunk] of chunks) {
+  for (const chunk of chunks) {
     const imports = new Map<string, Set<string>>();
     for (const name of chunk.flatMap((proof) => [...proof.names])) {
       const module = moduleOf.get(name);
       if (module === undefined) throw new Error(`no module declares "${name}"`);
       imports.set(module, (imports.get(module) ?? new Set()).add(name));
     }
+    const definitions = [...new Set(chunk.flatMap((proof) => [...proof.inputs]))];
+    const eliminates = definitions.some((definition) => definition.includes("elim ("));
     const header = [
       "let env.core.num.(nat)",
-      "let env.core.proof.(refl)",
+      `let env.core.proof.(${eliminates ? "elim, refl" : "refl"})`,
       ...[...imports]
         .sort(([left], [right]) => left.localeCompare(right))
         .map(([module, names]) => `let env.${module}.(\n  ${[...names].sort().join(", ")},\n)`),
     ].join("\n");
     const blocks = chunk.map(
-      (proof, index) => `let {pub} case_${start + index} : ${proof.statement} := opaque refl`,
+      (proof) => `let {pub} ${proof.label} : ${proof.statement} := opaque refl`,
     );
     const module = `cases_${written.length + 1}`;
-    const definitions = [...new Set(chunk.flatMap((proof) => [...proof.inputs]))];
     const text = [header, ...definitions, ...blocks].join("\n\n");
     writeFileSync(join(work, `${module}.lyr`), `${text}\n`);
     written.push(module);

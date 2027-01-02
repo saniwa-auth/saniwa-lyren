@@ -215,7 +215,7 @@
 - [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 
-残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。例外は、配布物に共有シークレットを含むネイティブアプリです。`shared_secret_does_not_identify_app` で宣言しているとおり、ホストはこのアプリに `public` を指定する必要があります。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
+残る部分: 定理の対象は、認証の失敗と、機密クライアントが自分のコードを認証情報なしで提示する場合です。未知のコードや別のクライアントのコードを提示した場合、応答は `invalid_grant` で、何も変わりません。規則が区別するのは、機密クライアントと公開クライアントだけです。種別は、ホストがコードの発行時に渡した値です。ホストは、認証情報を持つすべてのクライアントに `confidential` を指定する必要があります。例外は、配布物に共有シークレットを含むネイティブアプリです。ホストはこのアプリを `public` かつ `no_client_authentication` で登録し、`public` を指定する必要があります。`shared_secret_does_not_identify_app` で宣言しているとおり、ホストはシークレットをアプリの本人確認に使ってはいけません。`check_method` は、クライアントシークレットか鍵を宣言した公開クライアントの登録を拒否します。ホストは、この拒否を理由に種別を `confidential` に変えてはいけません。ネイティブアプリを `confidential` にできるのは、インスタンスごとに認証情報を発行する場合だけです。認証情報を検証して結果を規則に渡すことも、ホストの責任です。
 
 ### 4.1.3 節 MUST: `included_authentication_is_checked`
 
@@ -560,7 +560,7 @@
 - [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 - [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
 
-残る部分: 前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。
+残る部分: 前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。コードの発行と交換の規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。
 
 ### 8.1 節 SHOULD: `native_app_without_pkce_is_rejected`
 
@@ -576,16 +576,22 @@
 - [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 - [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
 
-残る部分: 定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。
+残る部分: 定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。コードの発行と交換の規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。
 
 ### 7.3 節 MUST: `loopback_redirect_port_may_vary`
 
 > The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
-- 扱い: ホストの責任
+- 扱い: 一部を満たす
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ループバック IP の URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。ポート番号以外の部分は、完全に一致する必要があります。localhost の URI についての RFC 9700 の要求は `native_app_localhost_port_may_vary` で宣言しています。
+命題と証明: [`loopback_redirect_port_may_vary.lyr`](../../standards/claims/loopback_redirect_port_may_vary.lyr)
+
+引用した定理:
+
+- [`native_loopback_port_may_vary`](../../proofs/request_refusals.lyr)
+
+残る部分: 命題の対象は、`http` の URI を使うネイティブアプリです。ホストは、登録済みの URI とポート番号だけが異なるループバック IP の URI を、`only_port_differs` として規則に渡す必要があります。ポート番号以外の部分は、完全に一致する必要があります。localhost の URI についての RFC 9700 の要求は `native_app_localhost_port_may_vary` で宣言しています。
 
 ### 8.4 節 MUST: `native_app_is_public_client`
 
@@ -594,7 +600,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: クライアントの登録はホストが行い、ホストはコードの発行時にクライアントの種別を渡します。ホストは、アプリのインスタンスごとに個別のシークレットがある場合を除き、ネイティブアプリに `public` を指定する必要があります。`public` を受け取った規則は、`code_challenge` がなければコードを発行しません。
+ホストがすること: クライアントの登録はホストが行います。ホストは、コードの発行時にクライアントの種別を渡します。ネイティブアプリを `confidential` にできるのは、インスタンスごとに認証情報を発行する場合だけです。それ以外の場合、ホストはアプリを `public` かつ `no_client_authentication` で登録し、`public` を指定する必要があります。`public` を受け取った規則は、`code_challenge` がなければコードを発行しません。ホストは、全インスタンスに共通のシークレットをアプリの本人確認に使ってはいけません。`check_method` は、クライアントシークレットか鍵を宣言した公開クライアントの登録を拒否します。ホストは、この拒否を理由に種別を `confidential` に変えてはいけません。登録時の `check_method` は、クライアントシークレットか鍵を使う機密のネイティブアプリに警告を出します。規則は、認証情報がインスタンスごとに発行されるかどうかを判別できません。その確認はホストの責任です。
 
 ### 8.4 節 MUST: `client_type_is_recorded`
 
@@ -612,7 +618,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則は、リダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、登録時に完全な URI を必須にする必要があります。ホストは、ループバックの URI のポート番号を除いて、登録済みの URI と完全に一致しない認可リクエストを拒否する必要があります。エラー応答を含めて、一致しない URI にリダイレクトしてはいけません。ポート番号の例外は `loopback_redirect_port_may_vary` で宣言しています。
+ホストがすること: 規則は、リダイレクト URI を受け取らず、登録済みの URI も保持しません。`check_request` は、ホストが行う比較の結果を受け取って判定します。ホストは、登録時に完全な URI を必須にする必要があります。ホストは、ループバックの URI のポート番号を除いて、登録済みの URI と完全に一致しない認可リクエストを拒否する必要があります。エラー応答を含めて、一致しない URI にリダイレクトしてはいけません。ポート番号の例外は `loopback_redirect_port_may_vary` で宣言しています。
 
 ### 8.4 節 SHOULD: `private_use_scheme_is_domain_based`
 
@@ -630,7 +636,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ピリオドを含まないプライベート用途の URI スキームを、クライアントの登録時と認可リクエストの処理時に拒否してください。
+ホストがすること: 規則が受け取るのは scheme の種類で、URI ではありません。`check_uri` は、ピリオドを含まないプライベート用途の URI スキームを登録時に拒否します。規則は、認可リクエストの処理時には scheme を改めて確認しません。ホストは scheme の種類を規則に渡し、クライアントを登録する前にすべての URI に `check_uri` を適用してください。登録を拒否されなかったクライアントだけを、ホストが既知のクライアントとして扱うことを前提とします。
 
 ### 8.5 節 SHOULD NOT: `shared_secret_is_not_required`
 
@@ -654,7 +660,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則はシークレットを受け取りません。ホストは、コードの発行時に、このようなアプリに `public` を指定する必要があります。ホストは、シークレットをアプリの特定に使ってはいけません。公開クライアントについて、規則は `authenticated` と `no_credentials` を同じ扱いにします。
+ホストがすること: 規則はシークレットを受け取りません。ホストは、全インスタンスに共通のシークレットを組み込んだアプリを `public` かつ `no_client_authentication` で登録する必要があります。コードの発行時にも、このアプリに `public` を指定する必要があります。ホストは、シークレットをアプリの本人確認に使ってはいけません。`check_method` は、クライアントシークレットか鍵を宣言した公開クライアントの登録を拒否します。ホストは、この拒否を理由に種別を `confidential` に変えてはいけません。ネイティブアプリを `confidential` にできるのは、インスタンスごとに認証情報を発行する場合だけです。公開クライアントについて、規則は `authenticated` と `no_credentials` を同じ扱いにします。
 
 ## RFC 8414
 
@@ -684,9 +690,18 @@
 > When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
-- 扱い: ホストの責任
+- 扱い: 一部を満たす
 
-ホストがすること: 規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前だけでなく、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。
+命題と証明: [`redirect_uri_is_compared_exactly.lyr`](../../standards/claims/redirect_uri_is_compared_exactly.lyr)
+
+引用した定理:
+
+- [`differing_uri_is_refused`](../../proofs/request_refusals.lyr)
+- [`web_application_needs_same_port`](../../proofs/request_refusals.lyr)
+- [`port_outside_loopback_is_refused`](../../proofs/request_refusals.lyr)
+- [`native_port_needs_http_loopback`](../../proofs/request_refusals.lyr)
+
+残る部分: 規則が受け取るのは比較の結果で、URI ではありません。ホストは、URI を登録済みの URI と文字列として比較する必要があります。ホストは、登録済みの URI とポート番号だけが異なる場合に、URI の種類によらず `only_port_differs` を渡す必要があります。許可するかどうかは `check_port` が判定します。規則が拒否した場合、ホストは、エラー応答を含めてその URI にリダイレクトしてはいけません。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。
 
 ### 2.1.1 節 MUST: `public_client_uses_pkce`
 
@@ -807,18 +822,32 @@
 > To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
-- 扱い: ホストの責任
+- 扱い: 一部を満たす
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、クライアントの登録時と認可リクエストの処理時に、`http` の URI を拒否する必要があります。ループバックインターフェースを使うネイティブアプリは例外です。
+命題と証明: [`http_redirect_uri_is_not_allowed.lyr`](../../standards/claims/http_redirect_uri_is_not_allowed.lyr)
+
+引用した定理:
+
+- [`web_http_is_refused`](../../proofs/registration_refusals.lyr)
+- [`http_outside_loopback_is_refused`](../../proofs/registration_refusals.lyr)
+
+残る部分: 規則は、登録時に `http` の URI を拒否します。ループバックインターフェースを使うネイティブアプリは例外です。ホストは、各 URI を解析し、scheme とホスト名の種類を規則に渡し、クライアントを登録する前にすべての URI に `check_uri` を適用する必要があります。規則は、認可リクエストの処理時には scheme を改めて確認しません。登録を拒否されなかったクライアントだけを、ホストが既知のクライアントとして扱うことを前提とします。
 
 ### 4.1.3 節 MUST: `native_app_localhost_port_may_vary`
 
 > The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].
 
 - 対象の区分: OAuth 2.0 と OAuth 2.1
-- 扱い: ホストの責任
+- 扱い: 一部を満たす
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリのループバックの URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ポート番号以外の部分は、完全に一致する必要があります。
+命題と証明: [`native_app_localhost_port_may_vary.lyr`](../../standards/claims/native_app_localhost_port_may_vary.lyr)
+
+引用した定理:
+
+- [`native_localhost_port_may_vary`](../../proofs/request_refusals.lyr)
+- [`native_loopback_port_may_vary`](../../proofs/request_refusals.lyr)
+
+残る部分: 命題の対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ホストは、ホスト名の種類を規則に渡す必要があります。`only_port_differs` を渡してよいのは、ポート番号以外の部分が完全に一致する場合だけです。命題の対象は `http` の URI だけです。規則は、`https` の localhost の URI で、登録済みの URI とポート番号だけが異なるリクエストを拒否します。
 
 ## OpenID Connect Core 1.0
 
@@ -861,7 +890,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 引用した文は `redirect_uri` パラメーターの定義です。規則は、すべての認可リクエストが `redirect_uri` を含むと仮定し、その有無を検査しません。3.1.2.2 節は、必須のパラメーターがあることの確認を認可サーバーに求めています。ホストは、`redirect_uri` のない認証リクエストを拒否する必要があります。このようなリクエストにコードを発行してはいけません。
+ホストがすること: 引用した文は `redirect_uri` パラメーターの定義です。コードを発行する規則の `rule` は、認可リクエストに `redirect_uri` があるかを検査しません。`check_request` は、既知のクライアントの `redirect_uri` がないリクエストに `redirect_refused` を返します。3.1.2.2 節は、必須のパラメーターがあることの確認を認可サーバーに求めています。ホストはパラメーターの有無を `check_request` に渡す必要があります。`check_request` が拒否したリクエストにコードを発行してはいけません。
 
 ### 3.1.2.1 節 MUST: `openid_redirect_uri_matches_registration`
 
@@ -870,7 +899,7 @@
 - 対象の区分: OAuth 2.0 だけ
 - 扱い: ホストの責任
 
-ホストがすること: 引用した文の「This URI」は、`redirect_uri` パラメーターの値です。規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。この文にはネイティブアプリの例外がありません。ネイティブアプリのループバックの URI では、ホストは、この文ではなく RFC 8252 と RFC 9700 に従い、任意のポート番号を許可する必要があります。この2つの要求は `loopback_redirect_port_may_vary` と `native_app_localhost_port_may_vary` で宣言しています。OAuth 2.1 の草案も文字列の単純な比較を求めています。ただし、草案の 4.1.1 節と 8.4.2 節は、ネイティブアプリのループバックの URI で任意のポート番号を許可することを認可サーバーに求めています。
+ホストがすること: 引用した文の「This URI」は、`redirect_uri` パラメーターの値です。規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。`check_request` は、ホストが行う比較の結果を受け取って判定します。ホストは、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。この文にはネイティブアプリの例外がありません。ネイティブアプリのループバックの URI では、ホストは、この文ではなく RFC 8252 と RFC 9700 に従い、任意のポート番号を許可する必要があります。この2つの要求は `loopback_redirect_port_may_vary` と `native_app_localhost_port_may_vary` で宣言しています。OAuth 2.1 の草案も文字列の単純な比較を求めています。ただし、草案の 4.1.1 節と 8.4.2 節は、ネイティブアプリのループバックの URI で任意のポート番号を許可することを認可サーバーに求めています。
 
 ### 3.1.2.1 節 SHOULD: `openid_redirect_uri_uses_https`
 
@@ -879,7 +908,7 @@
 - 対象の区分: OAuth 2.0 だけ
 - 扱い: ホストの責任
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは `https` を要求してください。`http` を許可する場合は、機密クライアントとネイティブアプリに限る必要があります。この節の次の文は、ホスト名が `localhost`、`127.0.0.1`、`[::1]` のいずれかである場合に、ネイティブアプリの `http` を許可しています。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書でも、例外はループバックインターフェースを使うネイティブアプリだけです。
+ホストがすること: 規則が受け取るのは scheme とホストの種類で、URI ではありません。`check_uri` は、登録時に `http` の URI を拒否します。ループバックインターフェースを使うネイティブアプリは例外です。規則は、認可リクエストの処理時には scheme を改めて確認しません。ホストは `https` を要求し、クライアントを登録する前にすべての URI に `check_uri` を適用してください。この節の次の文は、ホスト名が `localhost`、`127.0.0.1`、`[::1]` のいずれかである場合に、ネイティブアプリの `http` を許可しています。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書でも、例外はループバックインターフェースを使うネイティブアプリだけです。
 
 ### 3.1.2.2 節 MUST: `authentication_request_error_is_returned`
 
@@ -888,7 +917,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則が検出する認可リクエストの誤りは、PKCE が必須の場合に `code_challenge` がないことだけです。このエラーは `missing_challenge_error` で宣言しています。ほかのパラメーターと利用者の認証は、ホストが確認する必要があります。ホストは、自身が見つけた誤りと規則が報告した誤りの両方について、エラーを返す必要があります。登録済みの URI と一致しない `redirect_uri` にはリダイレクトしてはいけません。
+ホストがすること: 規則が検出する認可リクエストの誤りは2種類です。1つは、PKCE が必須の場合に `code_challenge` がないことです。このエラーは `missing_challenge_error` で宣言しています。もう1つは `client_id` と `redirect_uri` の誤りで、`check_request` が `client_refused` か `redirect_refused` を返します。ほかのパラメーターと利用者の認証は、ホストが確認する必要があります。ホストは、自身が見つけた誤りと規則が報告した誤りの両方について、エラーを返す必要があります。`check_request` が拒否した場合はリダイレクトしてはいけません。登録済みの URI と一致しない `redirect_uri` にもリダイレクトしてはいけません。
 
 ### 3.1.3.1 節 MUST: `openid_confidential_client_authenticates`
 
@@ -1019,7 +1048,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則は、クライアントの認証方式を受け取りません。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。
+ホストがすること: 規則は、認証方式の既定値を適用しません。登録時の `check_method` は方式の種類を受け取り、コードを交換する規則は認証の結果だけを受け取ります。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。
 
 ## OAuth 2.1 の草案
 

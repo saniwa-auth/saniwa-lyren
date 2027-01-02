@@ -20,7 +20,9 @@ let env.ir.(
   program, record_declared, record_field, record_type, sum_declared, sum_type, table, table_type,
   value_type,
 )
-let env.representation.(identified, identifier_match, operation, table_update, time_before)
+let env.representation.(
+  identified, identifier_match, operation, same_kind_match, table_update, time_before,
+)
 let env.rust_names.(fallible_names, listed_function)
 let env.walk.(meaning_name)
 
@@ -124,6 +126,12 @@ let operation_value : str -> ref operation -> string / alloc, fail oom :=
       (word "kind" "time_before")
       (word "before" (constructor_view before))
       (word "otherwise" (constructor_view otherwise))
+  )
+  | pad (same_kind_match (same, different)) -> object_of pad (
+    three
+      (word "kind" "same_kind_match")
+      (word "same" (constructor_view same))
+      (word "different" (constructor_view different))
   )
   | pad table_update -> object_of pad (cons (word "kind" "table_update", nil))
 

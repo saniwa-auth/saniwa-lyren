@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(record: saniwa_oauth.SessionRecord, user: saniwa_oauth.UserId) -> str {
+    "${saniwa_oauth.session_record_consents_at(record.consents, user)}"
+}

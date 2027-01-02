@@ -2,10 +2,10 @@ a_record_without_a_declaration	exchange.exp	standard.exp	refused	record "verdict
 a_declared_record_that_the_export_does_not_have	exchange.exp	standard.exp	refused	record "ledger" is declared but is not in the export
 a_record_with_a_missing_field	exchange.exp	standard.exp	refused	field "authentication" of record "presentation" does not have the declared type
 a_field_that_the_representation_adds	exchange.exp	standard.exp	refused	field "owner" of record "grant" is not at the declared position
-an_accessor_that_reads_another_position	exchange.exp	standard.exp	refused	field "client" of record "grant" is not at the declared position	representation_field_0_0
+an_accessor_that_reads_another_position	exchange.exp	standard.exp	refused	field "client" of record "grant" is not at the declared position	representation_field_17_0
 a_field_declared_with_another_type	exchange.exp	standard.exp	refused	field "codes" of record "state" does not have the declared type
 a_time_declared_as_an_identifier	exchange.exp	standard.exp	refused	in "apply": expected "token_id" but found "time"
-a_table_keyed_by_another_identifier	exchange.exp	standard.exp	refused	in "apply": expected "client_id" but found "token_id"
+a_table_keyed_by_another_identifier	exchange.exp	standard.exp	refused	in "judge_access": argument 4 of "judge_token": expected "client_id" but found "token_id"
 a_function_without_a_declaration	exchange.exp	standard.exp	refused	"numbered" is not declared as generated, primitive or helper
 a_declaration_of_a_function_that_does_not_exist	exchange.exp	standard.exp	refused	"refresh" is declared but is not a function or constant in the export
 a_function_declared_twice	exchange.exp	standard.exp	refused	"rule" is declared more than once
@@ -13,8 +13,16 @@ a_natural_number_parameter_without_a_meaning	exchange.exp	standard.exp	refused	"
 a_meaning_without_a_natural_number_parameter	exchange.exp	standard.exp	refused	"revoke" has fewer natural numbers than declared
 a_comparison_of_another_kind_of_identifier	exchange.exp	standard.exp	refused	in "present_at": argument 1 of "ruled": argument 1 of "check_client": argument 1 of "match_client": expected "token_id" but found "client_id"
 a_primitive_with_constructors_of_another_type	exchange.exp	standard.exp	refused	primitive "timeliness_at" does not have the declared operation
-a_table_update_that_is_left_expanded	exchange.exp	standard.exp	refused	in "apply": a constant table of "state.codes" must give "absent" for every key
+a_table_update_that_is_left_expanded	exchange.exp	standard.exp	refused	in "apply_grant": a constant table of "access_state.terms" must give "no_terms" for every key
 a_time_comparison_that_is_not_a_primitive	exchange.exp	standard.exp	refused	in "timeliness_at": function "timeliness_at" does not have one lambda per parameter
 tables_without_an_initial_constant	exchange.exp	standard.exp	refused	the table "state" field 1 has no value for missing keys, there is no initial constant
 a_constant_declared_as_a_helper	mixed.exp	empty.exp	refused	"fallback" is declared as helper but is a constant
 a_table_update_declared_on_another_function	exchange.exp	standard.exp	refused	primitive "revoke" does not have the declared operation
+a_constructor_number_without_a_meaning	exchange.exp	standard.exp	refused	constructor "only_user" takes a natural number without a declared meaning
+a_meaning_for_a_constructor_that_takes_no_number	exchange.exp	standard.exp	refused	a meaning is declared for the number of the constructor "anyone", which takes no number
+a_meaning_for_a_constructor_that_does_not_exist	exchange.exp	standard.exp	refused	a meaning is declared for the number of the constructor "at_least", which no sum has
+a_table_without_a_declared_value_for_missing_keys	exchange.exp	standard.exp	refused	the table "session_record" field 4 has no value for missing keys, none is declared and no initial constant has its record
+a_value_for_missing_keys_that_is_not_a_constructor	exchange.exp	standard.exp	refused	"in_time" is declared as the value for missing keys of "session_record.consents", but is not a constructor of "consent_mark" without an argument
+a_value_for_missing_keys_of_a_table_that_does_not_exist	exchange.exp	standard.exp	refused	a value for missing keys is declared for the table "session_record.grants", which no record has
+a_value_for_missing_keys_beside_an_initial_constant	exchange.exp	standard.exp	refused	the table "login_state" field 0 has a declared value for missing keys, but its record has an initial constant
+a_table_that_declares_another_value_than_its_constant_tables	exchange.exp	standard.exp	refused	in "start_session": a constant table of "session_record.consents" must give "consented" for every key

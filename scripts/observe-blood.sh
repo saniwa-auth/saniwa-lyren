@@ -2,7 +2,22 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "${1:?usage: sh scripts/observe-blood.sh OUT}"
+usage="usage: sh scripts/observe-blood.sh OUT [correct|mutations] [I/N]"
+part=${2:-all}
+shard=${3:-1/1}
+. "$root/scripts/check-cases.sh"
+case $part in
+  all | correct | mutations) ;;
+  *)
+    echo "$usage" >&2
+    exit 2
+    ;;
+esac
+valid_shard "$shard" || {
+  echo "$usage" >&2
+  exit 2
+}
+mkdir -p "${1:?$usage}"
 out=$(cd "$1" && pwd -P)
 target=blood
 . "$root/scripts/observe-common.sh"
@@ -26,7 +41,7 @@ prepare() {
 Package {
     name: "observer"
     entry: "observer.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 BLOOD
 }
@@ -60,54 +75,59 @@ echo "== observe"
 prepare "$out/build/correct"
 observe "$out/build/correct" "$out/correct"
 
-echo "== release"
-run_observer "$out/build/correct" release
-cmp "$out/build/correct/observed-dev.txt" "$out/build/correct/observed-release.txt" ||
-  fail "the dev and release observers disagree"
+# A part for mutations only observes, and the correct part makes the other checks.
+if [ "$part" != mutations ]; then
+  echo "== release"
+  run_observer "$out/build/correct" release
+  cmp "$out/build/correct/observed-dev.txt" "$out/build/correct/observed-release.txt" ||
+    fail "the dev and release observers disagree"
 
-echo "== misuse"
-compile() {
-  dir="$out/build/misuse/$1"
-  workspace "$dir" consumer
-  cp "$root/codegen/misuse/$1.blood" "$dir/consumer/usage.blood"
-  cat >"$dir/consumer/package.blood" <<'BLOOD'
+  echo "== misuse"
+  compile() {
+    dir="$out/build/misuse/$1"
+    workspace "$dir" consumer
+    cp "$root/codegen/misuse/$1.blood" "$dir/consumer/usage.blood"
+    cat >"$dir/consumer/package.blood" <<'BLOOD'
 Package {
     name: "consumer"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 BLOOD
-  (cd "$dir" && run_blood check)
-}
-compile accepted >"$out/build/misuse/accepted.log" 2>&1 || {
-  cat "$out/build/misuse/accepted.log"
-  fail "the correct use does not compile"
-}
-for source in "$root"/codegen/misuse/*.blood; do
-  name=$(basename "$source" .blood)
-  case $name in
-    accepted) continue ;;
-    code_as_client | client_as_code | token_as_code | tokens_read_by_code) code=type_mismatch ;;
-    string_as_client | number_as_time | converted_identifier) code=type_mismatch ;;
-    token_as_session | session_as_token | time_as_duration | duration_as_time) code=type_mismatch ;;
-    read_identifier_field | read_time_field) code=sealed_field_read ;;
-    built_identifier | forged_namespace) code=privacy_violation ;;
-    *) fail "$name: no error is expected" ;;
-  esac
-  log="$out/build/misuse/$name.log"
-  status=0
-  compile "$name" >"$log" 2>&1 || status=$?
-  [ "$status" -eq 1 ] || {
-    cat "$log"
-    fail "$name: blood exited with $status"
+    (cd "$dir" && run_blood check)
   }
-  [ "$(grep -c '^\[[a-z]*\] rejected ' "$log")" -eq 1 ] &&
-    grep -q "^\[check\] rejected $code:" "$log" || {
-    cat "$log"
-    fail "$name: blood did not report only $code"
+  compile accepted >"$out/build/misuse/accepted.log" 2>&1 || {
+    cat "$out/build/misuse/accepted.log"
+    fail "the correct use does not compile"
   }
-  echo "rejected: $name ($code)"
-done
+  for source in "$root"/codegen/misuse/*.blood; do
+    name=$(basename "$source" .blood)
+    case $name in
+      accepted) continue ;;
+      code_as_client | client_as_code | token_as_code | tokens_read_by_code) code=type_mismatch ;;
+      string_as_client | number_as_time | converted_identifier) code=type_mismatch ;;
+      token_as_session | session_as_token | time_as_duration | duration_as_time) code=type_mismatch ;;
+      user_as_client | login_as_session | browser_as_login | mixed_numbers) code=type_mismatch ;;
+      matched_times) code=trait_impl ;;
+      read_identifier_field | read_time_field) code=sealed_field_read ;;
+      built_identifier | forged_namespace) code=privacy_violation ;;
+      *) fail "$name: no error is expected" ;;
+    esac
+    log="$out/build/misuse/$name.log"
+    status=0
+    compile "$name" >"$log" 2>&1 || status=$?
+    [ "$status" -eq 1 ] || {
+      cat "$log"
+      fail "$name: blood exited with $status"
+    }
+    [ "$(grep -c '^\[[a-z]*\] rejected ' "$log")" -eq 1 ] &&
+      grep -q "^\[check\] rejected $code:" "$log" || {
+      cat "$log"
+      fail "$name: blood did not report only $code"
+    }
+    echo "rejected: $name ($code)"
+  done
+fi
 
-observe_mutations generated/blood/exchange.blood
+[ "$part" = correct ] || observe_mutations generated/blood/exchange.blood "$shard"
 
 echo "OK"

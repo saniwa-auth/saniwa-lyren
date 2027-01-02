@@ -2,18 +2,27 @@ import {
   accessStateSessionsAt,
   accessStateTermsAt,
   checkLifetime,
+  loginStateLoginsAt,
+  loginStateSessionsAt,
   matchClient,
+  matchNumber,
+  sessionRecordConsentsAt,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
   type AccessState,
   type AuthorizationCode,
+  type BrowserId,
   type ClientId,
   type Duration,
+  type LoginId,
+  type LoginState,
+  type SessionRecord,
   type SessionId,
   type State,
   type Time,
   type TokenId,
+  type UserId,
 } from "../generated/typescript/exchange.ts";
 
 export const mixUps = (
@@ -48,4 +57,36 @@ export const mixUps = (
   timelinessAt(time, duration);
   // @ts-expect-error
   checkLifetime(time, time, time);
+};
+
+export const numberMixUps = (
+  user: UserId,
+  login: LoginId,
+  browser: BrowserId,
+  session: SessionId,
+  time: Time,
+  duration: Duration,
+  either: UserId | SessionId,
+  record: SessionRecord,
+  state: LoginState,
+): void => {
+  matchNumber(user, user);
+  matchNumber(login, login);
+  matchNumber(browser, browser);
+  // @ts-expect-error
+  matchNumber(user, session);
+  // @ts-expect-error
+  matchNumber(login, browser);
+  // @ts-expect-error
+  matchNumber(time, time);
+  // @ts-expect-error
+  matchNumber(duration, duration);
+  // @ts-expect-error
+  matchNumber(either, either);
+  // @ts-expect-error
+  sessionRecordConsentsAt(record.consents, user);
+  // @ts-expect-error
+  loginStateSessionsAt(state.sessions, login);
+  // @ts-expect-error
+  loginStateLoginsAt(state.logins, browser);
 };

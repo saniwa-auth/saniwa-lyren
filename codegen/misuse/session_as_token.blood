@@ -1,5 +1,5 @@
 namespace consumer
 
-fn usage(access: saniwa_lyren_exchange.AccessState, session: saniwa_lyren_exchange.SessionId) -> str {
-    "${saniwa_lyren_exchange.access_state_terms_at(access.terms, session)}"
+fn usage(access: saniwa_oauth.AccessState, session: saniwa_oauth.SessionId) -> str {
+    "${saniwa_oauth.access_state_terms_at(access.terms, session)}"
 }

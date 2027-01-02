@@ -10,6 +10,12 @@ export type TokenId = string & { readonly [brand]: "TokenId" };
 
 export type SessionId = string & { readonly [brand]: "SessionId" };
 
+export type UserId = string & { readonly [brand]: "UserId" };
+
+export type LoginId = string & { readonly [brand]: "LoginId" };
+
+export type BrowserId = string & { readonly [brand]: "BrowserId" };
+
 export type Time = number & { readonly [brand]: "Time" };
 
 export type Duration = number & { readonly [brand]: "Duration" };
@@ -41,6 +47,24 @@ const isSessionId = (value: string): value is SessionId =>
 
 export const sessionId = (value: string): Parsed<SessionId> =>
   isSessionId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isUserId = (value: string): value is UserId =>
+  value !== "";
+
+export const userId = (value: string): Parsed<UserId> =>
+  isUserId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isLoginId = (value: string): value is LoginId =>
+  value !== "";
+
+export const loginId = (value: string): Parsed<LoginId> =>
+  isLoginId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isBrowserId = (value: string): value is BrowserId =>
+  value !== "";
+
+export const browserId = (value: string): Parsed<BrowserId> =>
+  isBrowserId(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 const isTime = (value: number): value is Time =>
   Number.isSafeInteger(value) && value >= 0;
@@ -204,6 +228,302 @@ export type GrantOutcome =
 
 export type AccessReply = "access_accepted" | "invalid_token";
 
+export type NumberMatch = "numbers_match" | "numbers_differ";
+
+export type SessionProof = "session_proven" | "session_unproven";
+
+export type ConsentMark = "not_consented" | "consented";
+
+export type SessionLimits = {
+  readonly idle: Duration;
+  readonly longest: Duration;
+  readonly loginLifetime: Duration;
+};
+
+export type SessionRecord = {
+  readonly user: UserId;
+  readonly signedInAt: Time;
+  readonly idleUntil: Time;
+  readonly expiresAt: Time;
+  readonly consents: ReadonlyMap<ClientId, ConsentMark>;
+};
+
+export type SessionSlot =
+  | { readonly kind: "no_session" }
+  | { readonly kind: "session_running"; readonly value: SessionRecord }
+  | { readonly kind: "session_finished" };
+
+export type Presence =
+  | { readonly kind: "nobody" }
+  | { readonly kind: "signed_in"; readonly value: SessionRecord };
+
+export type StoredSession = {
+  readonly session: SessionId;
+  readonly record: SessionRecord;
+};
+
+export type SessionChange =
+  | { readonly kind: "session_unchanged" }
+  | { readonly kind: "session_stored"; readonly value: StoredSession };
+
+export type Closing =
+  | { readonly kind: "closes_nothing" }
+  | { readonly kind: "closes_session"; readonly value: SessionId };
+
+export type Demand = "demanded" | "undemanded";
+
+export type Prompt = "silent" | "ask_sign_in" | "ask_consent" | "ask_nothing";
+
+export type PromptReading =
+  | { readonly kind: "prompt_conflict" }
+  | { readonly kind: "prompt_read"; readonly value: Prompt };
+
+export type ExpectedUser =
+  | { readonly kind: "anyone" }
+  | { readonly kind: "only_user"; readonly value: UserId };
+
+export type AgeLimit =
+  | { readonly kind: "any_age" }
+  | { readonly kind: "at_most"; readonly value: Duration };
+
+export type Reuse =
+  | { readonly kind: "not_reusable" }
+  | { readonly kind: "reusable"; readonly value: SessionRecord };
+
+export type Step =
+  | { readonly kind: "demand_sign_in" }
+  | { readonly kind: "demand_consent"; readonly value: SessionRecord }
+  | { readonly kind: "proceed"; readonly value: SessionRecord }
+  | { readonly kind: "sign_in_required" }
+  | { readonly kind: "consent_required" };
+
+export type SignInMark = {
+  readonly user: UserId;
+  readonly at: Time;
+};
+
+export type LoginProgress =
+  | { readonly kind: "awaiting_user" }
+  | { readonly kind: "awaiting_consent"; readonly value: SignInMark }
+  | { readonly kind: "login_done" };
+
+export type OpenedSession =
+  | { readonly kind: "none_opened" }
+  | { readonly kind: "opened_as"; readonly value: SessionId };
+
+export type LoginRecord = {
+  readonly browser: BrowserId;
+  readonly client: ClientId;
+  readonly expiresAt: Time;
+  readonly expected: ExpectedUser;
+  readonly opened: OpenedSession;
+  readonly progress: LoginProgress;
+};
+
+export type LoginSlot =
+  | { readonly kind: "no_login" }
+  | { readonly kind: "login_of"; readonly value: LoginRecord };
+
+export type CodeBinding = {
+  readonly client: ClientId;
+  readonly user: UserId;
+  readonly session: SessionId;
+  readonly signedInAt: Time;
+};
+
+export type BindingSlot =
+  | { readonly kind: "no_binding" }
+  | { readonly kind: "bound_to"; readonly value: CodeBinding };
+
+export type LoginState = {
+  readonly sessions: ReadonlyMap<SessionId, SessionSlot>;
+  readonly logins: ReadonlyMap<LoginId, LoginSlot>;
+  readonly bindings: ReadonlyMap<AuthorizationCode, BindingSlot>;
+};
+
+export type PasswordResult =
+  | { readonly kind: "password_wrong" }
+  | { readonly kind: "password_of"; readonly value: UserId };
+
+export type ConsentDecision = "consent_allowed" | "consent_denied";
+
+export type LoginRequest = {
+  readonly session: SessionId;
+  readonly proof: SessionProof;
+  readonly client: ClientId;
+  readonly prompt: Prompt;
+  readonly age: AgeLimit;
+  readonly expected: ExpectedUser;
+  readonly login: LoginId;
+  readonly browser: BrowserId;
+  readonly code: AuthorizationCode;
+};
+
+export type SignInRequest = {
+  readonly login: LoginId;
+  readonly browser: BrowserId;
+  readonly password: PasswordResult;
+  readonly session: SessionId;
+  readonly proof: SessionProof;
+  readonly candidate: SessionId;
+  readonly spare: SessionId;
+};
+
+export type ConsentRequest = {
+  readonly login: LoginId;
+  readonly browser: BrowserId;
+  readonly decision: ConsentDecision;
+  readonly session: SessionId;
+  readonly proof: SessionProof;
+  readonly code: AuthorizationCode;
+};
+
+export type LoginCommand =
+  | { readonly kind: "request_login"; readonly value: LoginRequest }
+  | { readonly kind: "sign_in"; readonly value: SignInRequest }
+  | { readonly kind: "answer_consent"; readonly value: ConsentRequest }
+  | { readonly kind: "sign_out"; readonly value: SessionId };
+
+export type StoredLogin = {
+  readonly login: LoginId;
+  readonly record: LoginRecord;
+};
+
+export type LoginChange =
+  | { readonly kind: "login_unchanged" }
+  | { readonly kind: "login_stored"; readonly value: StoredLogin };
+
+export type StoredBinding = {
+  readonly code: AuthorizationCode;
+  readonly record: CodeBinding;
+};
+
+export type BindingChange =
+  | { readonly kind: "code_unbound" }
+  | { readonly kind: "code_bound"; readonly value: StoredBinding };
+
+export type LoginEffect = {
+  readonly session: SessionChange;
+  readonly first: Closing;
+  readonly second: Closing;
+  readonly login: LoginChange;
+  readonly binding: BindingChange;
+};
+
+export type LoginReply = "sign_in_page" | "consent_page" | "code_allowed" | "login_required" | "consent_needed" | "access_denied" | "wrong_password" | "stale_login" | "number_in_use" | "signed_out" | "not_signed_in";
+
+export type LoginVerdict = {
+  readonly reply: LoginReply;
+  readonly effect: LoginEffect;
+};
+
+export type Placing = {
+  readonly before: LoginState;
+  readonly current: SessionSlot;
+  readonly cookie: SessionId;
+  readonly candidate: SessionId;
+  readonly spare: SessionId;
+  readonly opening: SessionRecord;
+  readonly earlier: OpenedSession;
+  readonly now: Time;
+};
+
+export type Targeted = {
+  readonly number: SessionId;
+  readonly session: SessionChange;
+};
+
+export type Target =
+  | { readonly kind: "no_target" }
+  | { readonly kind: "target_at"; readonly value: Targeted };
+
+export type PlacedSession = {
+  readonly number: SessionId;
+  readonly session: SessionChange;
+  readonly first: Closing;
+  readonly second: Closing;
+};
+
+export type Placement =
+  | { readonly kind: "not_placed" }
+  | { readonly kind: "placed"; readonly value: PlacedSession };
+
+export type Backing = "backed" | "unbacked";
+
+export type Bearer =
+  | { readonly kind: "bearer_refused" }
+  | { readonly kind: "bearer_user"; readonly value: UserId };
+
+export type ApplicationType = "web_application" | "native_application";
+
+export type UriScheme = "https_scheme" | "http_scheme" | "scheme_with_period" | "scheme_without_period";
+
+export type UriHost = "loopback_address" | "localhost_name" | "other_host";
+
+export type FragmentPresence = "with_fragment" | "without_fragment";
+
+export type WildcardPresence = "with_wildcard" | "without_wildcard";
+
+export type UriParts = {
+  readonly scheme: UriScheme;
+  readonly host: UriHost;
+  readonly fragment: FragmentPresence;
+  readonly wildcard: WildcardPresence;
+};
+
+export type DeclaredUri =
+  | { readonly kind: "relative_uri" }
+  | { readonly kind: "absolute_uri"; readonly value: UriParts };
+
+export type UriCheck = "uri_accepted" | "localhost_discouraged" | "private_scheme_discouraged" | "uri_not_absolute" | "fragment_refused" | "wildcard_refused" | "http_refused" | "scheme_refused";
+
+export type PkcePolicy = "pkce_required" | "pkce_optional";
+
+export type PkceCheck = "pkce_accepted" | "omission_discouraged" | "omission_refused";
+
+export type AuthenticationMethod = "client_secret" | "client_key" | "no_client_authentication";
+
+export type MethodCheck = "method_accepted" | "native_credentials_discouraged" | "secret_of_public_client" | "key_of_public_client" | "method_missing";
+
+export type RedirectCount = "no_redirect_uris" | "some_redirect_uris";
+
+export type Severity = "nothing_found" | "warned" | "refused";
+
+export type ClientDeclaration = {
+  readonly kind: ClientKind;
+  readonly application: ApplicationType;
+  readonly version: OauthVersion;
+  readonly pkce: PkcePolicy;
+  readonly method: AuthenticationMethod;
+  readonly redirects: RedirectCount;
+};
+
+export type UriDifference = "same_uri" | "only_port_differs" | "uri_differs";
+
+export type UriComparison = {
+  readonly difference: UriDifference;
+  readonly scheme: UriScheme;
+  readonly host: UriHost;
+};
+
+export type RequestedClient =
+  | { readonly kind: "no_client_id" }
+  | { readonly kind: "repeated_client_id" }
+  | { readonly kind: "unknown_client_id" }
+  | { readonly kind: "known_client_id"; readonly value: ApplicationType };
+
+export type RequestedRedirect =
+  | { readonly kind: "redirect_uri_absent" }
+  | { readonly kind: "redirect_uri_repeated" }
+  | { readonly kind: "redirect_uri_sent"; readonly value: UriComparison };
+
+export type AuthorizationRequest = {
+  readonly client: RequestedClient;
+  readonly redirect: RequestedRedirect;
+};
+
+export type RequestCheck = "may_redirect" | "client_refused" | "redirect_refused";
+
 const unexpected = (_value: never, type: string): never => {
   throw new TypeError(`unexpected ${type}`);
 };
@@ -237,6 +557,26 @@ export const accessStateSessionsAt = (
   table: ReadonlyMap<SessionId, SessionStatus>,
   key: SessionId,
 ): SessionStatus => table.get(key) ?? "unknown_session";
+
+export const sessionRecordConsentsAt = (
+  table: ReadonlyMap<ClientId, ConsentMark>,
+  key: ClientId,
+): ConsentMark => table.get(key) ?? "not_consented";
+
+export const loginStateSessionsAt = (
+  table: ReadonlyMap<SessionId, SessionSlot>,
+  key: SessionId,
+): SessionSlot => table.get(key) ?? { kind: "no_session" };
+
+export const loginStateLoginsAt = (
+  table: ReadonlyMap<LoginId, LoginSlot>,
+  key: LoginId,
+): LoginSlot => table.get(key) ?? { kind: "no_login" };
+
+export const loginStateBindingsAt = (
+  table: ReadonlyMap<AuthorizationCode, BindingSlot>,
+  key: AuthorizationCode,
+): BindingSlot => table.get(key) ?? { kind: "no_binding" };
 
 export const checkRedirect = (
   oauthVersion: OauthVersion,
@@ -1088,5 +1428,3997 @@ export const apply = (
       return { clock: nextTime(state.clock), codes: state.codes, tokens: state.tokens };
     default:
       return unexpected(event, "Event");
+  }
+};
+
+export const matchNumber: {
+  (identifier1: AuthorizationCode, identifier2: AuthorizationCode): NumberMatch;
+  (identifier1: ClientId, identifier2: ClientId): NumberMatch;
+  (identifier1: TokenId, identifier2: TokenId): NumberMatch;
+  (identifier1: SessionId, identifier2: SessionId): NumberMatch;
+  (identifier1: UserId, identifier2: UserId): NumberMatch;
+  (identifier1: LoginId, identifier2: LoginId): NumberMatch;
+  (identifier1: BrowserId, identifier2: BrowserId): NumberMatch;
+} = (identifier1: string, identifier2: string): NumberMatch =>
+  identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
+
+export const statusOf = (
+  sessionSlot: SessionSlot,
+): SessionStatus => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return "unknown_session";
+    case "session_running":
+      return "session_ongoing";
+    case "session_finished":
+      return "session_ended";
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const startSession = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  user: UserId,
+): SessionRecord => {
+  return {
+    user,
+    signedInAt: currentTime,
+    idleUntil: timeAfter(currentTime, sessionLimits.idle),
+    expiresAt: timeAfter(currentTime, sessionLimits.longest),
+    consents: new Map(),
+  };
+};
+
+export const touchSession = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  sessionRecord: SessionRecord,
+): SessionRecord => {
+  return {
+    user: sessionRecord.user,
+    signedInAt: sessionRecord.signedInAt,
+    idleUntil: timeAfter(currentTime, sessionLimits.idle),
+    expiresAt: sessionRecord.expiresAt,
+    consents: sessionRecord.consents,
+  };
+};
+
+export const addConsent = (
+  sessionRecord: SessionRecord,
+  client: ClientId,
+): SessionRecord => {
+  return {
+    user: sessionRecord.user,
+    signedInAt: sessionRecord.signedInAt,
+    idleUntil: sessionRecord.idleUntil,
+    expiresAt: sessionRecord.expiresAt,
+    consents: put(sessionRecord.consents, client, "consented"),
+  };
+};
+
+export const bothInTime = (
+  timeliness1: Timeliness,
+  timeliness2: Timeliness,
+): Timeliness => {
+  switch (timeliness1) {
+    case "in_time":
+      return timeliness2;
+    case "expired":
+      return "expired";
+    default:
+      return unexpected(timeliness1, "Timeliness");
+  }
+};
+
+export const sessionStanding = (
+  currentTime: Time,
+  sessionRecord: SessionRecord,
+): Timeliness => {
+  return bothInTime(
+    timelinessAt(currentTime, sessionRecord.idleUntil),
+    timelinessAt(currentTime, sessionRecord.expiresAt),
+  );
+};
+
+export const presentedSlot = (
+  sessionProof: SessionProof,
+  sessionSlot: SessionSlot,
+): SessionSlot => {
+  switch (sessionProof) {
+    case "session_proven":
+      return sessionSlot;
+    case "session_unproven":
+      return { kind: "no_session" };
+    default:
+      return unexpected(sessionProof, "SessionProof");
+  }
+};
+
+export const presenceWithin = (
+  timeliness: Timeliness,
+  sessionRecord: SessionRecord,
+): Presence => {
+  switch (timeliness) {
+    case "in_time":
+      return { kind: "signed_in", value: sessionRecord };
+    case "expired":
+      return { kind: "nobody" };
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const presenceOf = (
+  currentTime: Time,
+  sessionSlot: SessionSlot,
+): Presence => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "nobody" };
+    case "session_running": {
+      const sessionRecord = sessionSlot.value;
+      return presenceWithin(sessionStanding(currentTime, sessionRecord), sessionRecord);
+    }
+    case "session_finished":
+      return { kind: "nobody" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const presenceAt = (
+  currentTime: Time,
+  sessionProof: SessionProof,
+  sessionSlot: SessionSlot,
+): Presence => {
+  return presenceOf(currentTime, presentedSlot(sessionProof, sessionSlot));
+};
+
+export const finishedSlot = (
+  sessionSlot: SessionSlot,
+): SessionSlot => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "no_session" };
+    case "session_running":
+      return { kind: "session_finished" };
+    case "session_finished":
+      return { kind: "session_finished" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const promptAsked = (
+  demand1: Demand,
+  demand2: Demand,
+): Prompt => {
+  switch (demand1) {
+    case "demanded":
+      return "ask_sign_in";
+    case "undemanded":
+      switch (demand2) {
+        case "demanded":
+          return "ask_consent";
+        case "undemanded":
+          return "ask_nothing";
+        default:
+          return unexpected(demand2, "Demand");
+      }
+    default:
+      return unexpected(demand1, "Demand");
+  }
+};
+
+export const readAlone = (
+  demand1: Demand,
+  demand2: Demand,
+  demand3: Demand,
+): PromptReading => {
+  switch (demand1) {
+    case "demanded":
+      return { kind: "prompt_conflict" };
+    case "undemanded":
+      switch (demand2) {
+        case "demanded":
+          return { kind: "prompt_conflict" };
+        case "undemanded":
+          switch (demand3) {
+            case "demanded":
+              return { kind: "prompt_conflict" };
+            case "undemanded":
+              return { kind: "prompt_read", value: "silent" };
+            default:
+              return unexpected(demand3, "Demand");
+          }
+        default:
+          return unexpected(demand2, "Demand");
+      }
+    default:
+      return unexpected(demand1, "Demand");
+  }
+};
+
+export const readPrompt = (
+  demand1: Demand,
+  demand2: Demand,
+  demand3: Demand,
+  demand4: Demand,
+): PromptReading => {
+  switch (demand1) {
+    case "demanded":
+      return readAlone(demand2, demand3, demand4);
+    case "undemanded":
+      return { kind: "prompt_read", value: promptAsked(demand3, demand4) };
+    default:
+      return unexpected(demand1, "Demand");
+  }
+};
+
+export const matchExpected = (
+  expectedUser: ExpectedUser,
+  user: UserId,
+): NumberMatch => {
+  switch (expectedUser.kind) {
+    case "anyone":
+      return "numbers_match";
+    case "only_user": {
+      const user2 = expectedUser.value;
+      return matchNumber(user2, user);
+    }
+    default:
+      return unexpected(expectedUser, "ExpectedUser");
+  }
+};
+
+export const withinAge = (
+  timeliness: Timeliness,
+  currentTime1: Time,
+  currentTime2: Time,
+  duration2: Duration,
+): Timeliness => {
+  return bothInTime(timeliness, timelinessAt(currentTime1, nextTime(timeAfter(currentTime2, duration2))));
+};
+
+export const recency = (
+  currentTime1: Time,
+  currentTime2: Time,
+  ageLimit: AgeLimit,
+): Timeliness => {
+  switch (ageLimit.kind) {
+    case "any_age":
+      return "in_time";
+    case "at_most": {
+      const duration2 = ageLimit.value;
+      return withinAge(
+        timelinessAt(currentTime2, timeAfter(currentTime2, duration2)),
+        currentTime1,
+        currentTime2,
+        duration2,
+      );
+    }
+    default:
+      return unexpected(ageLimit, "AgeLimit");
+  }
+};
+
+export const reuseMatching = (
+  numberMatch: NumberMatch,
+  sessionRecord: SessionRecord,
+): Reuse => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return { kind: "reusable", value: sessionRecord };
+    case "numbers_differ":
+      return { kind: "not_reusable" };
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const reuseRecent = (
+  timeliness: Timeliness,
+  expectedUser: ExpectedUser,
+  sessionRecord: SessionRecord,
+): Reuse => {
+  switch (timeliness) {
+    case "in_time":
+      return reuseMatching(matchExpected(expectedUser, sessionRecord.user), sessionRecord);
+    case "expired":
+      return { kind: "not_reusable" };
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const reuseOf = (
+  currentTime: Time,
+  presence: Presence,
+  ageLimit: AgeLimit,
+  expectedUser: ExpectedUser,
+): Reuse => {
+  switch (presence.kind) {
+    case "nobody":
+      return { kind: "not_reusable" };
+    case "signed_in": {
+      const sessionRecord = presence.value;
+      return reuseRecent(
+        recency(currentTime, sessionRecord.signedInAt, ageLimit),
+        expectedUser,
+        sessionRecord,
+      );
+    }
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const silentConsented = (
+  consentMark: ConsentMark,
+  sessionRecord: SessionRecord,
+): Step => {
+  switch (consentMark) {
+    case "not_consented":
+      return { kind: "consent_required" };
+    case "consented":
+      return { kind: "proceed", value: sessionRecord };
+    default:
+      return unexpected(consentMark, "ConsentMark");
+  }
+};
+
+export const silentStep = (
+  reuse: Reuse,
+  client: ClientId,
+): Step => {
+  switch (reuse.kind) {
+    case "not_reusable":
+      return { kind: "sign_in_required" };
+    case "reusable": {
+      const sessionRecord = reuse.value;
+      return silentConsented(sessionRecordConsentsAt(sessionRecord.consents, client), sessionRecord);
+    }
+    default:
+      return unexpected(reuse, "Reuse");
+  }
+};
+
+export const consentStep = (
+  reuse: Reuse,
+): Step => {
+  switch (reuse.kind) {
+    case "not_reusable":
+      return { kind: "demand_sign_in" };
+    case "reusable": {
+      const sessionRecord = reuse.value;
+      return { kind: "demand_consent", value: sessionRecord };
+    }
+    default:
+      return unexpected(reuse, "Reuse");
+  }
+};
+
+export const nothingConsented = (
+  consentMark: ConsentMark,
+  sessionRecord: SessionRecord,
+): Step => {
+  switch (consentMark) {
+    case "not_consented":
+      return { kind: "demand_consent", value: sessionRecord };
+    case "consented":
+      return { kind: "proceed", value: sessionRecord };
+    default:
+      return unexpected(consentMark, "ConsentMark");
+  }
+};
+
+export const nothingStep = (
+  reuse: Reuse,
+  client: ClientId,
+): Step => {
+  switch (reuse.kind) {
+    case "not_reusable":
+      return { kind: "demand_sign_in" };
+    case "reusable": {
+      const sessionRecord = reuse.value;
+      return nothingConsented(sessionRecordConsentsAt(sessionRecord.consents, client), sessionRecord);
+    }
+    default:
+      return unexpected(reuse, "Reuse");
+  }
+};
+
+export const chooseStep = (
+  prompt: Prompt,
+  reuse: Reuse,
+  client: ClientId,
+): Step => {
+  switch (prompt) {
+    case "silent":
+      return silentStep(reuse, client);
+    case "ask_sign_in":
+      return { kind: "demand_sign_in" };
+    case "ask_consent":
+      return consentStep(reuse);
+    case "ask_nothing":
+      return nothingStep(reuse, client);
+    default:
+      return unexpected(prompt, "Prompt");
+  }
+};
+
+export const initialLogin: LoginState = { sessions: new Map(), logins: new Map(), bindings: new Map() };
+
+export const noEffect: LoginEffect = {
+  session: { kind: "session_unchanged" },
+  first: { kind: "closes_nothing" },
+  second: { kind: "closes_nothing" },
+  login: { kind: "login_unchanged" },
+  binding: { kind: "code_unbound" },
+};
+
+export const unchangedWith = (
+  loginReply: LoginReply,
+): LoginVerdict => {
+  return {
+    reply: loginReply,
+    effect: {
+      session: { kind: "session_unchanged" },
+      first: { kind: "closes_nothing" },
+      second: { kind: "closes_nothing" },
+      login: { kind: "login_unchanged" },
+      binding: { kind: "code_unbound" },
+    },
+  };
+};
+
+export const whenLoginFree = (
+  loginSlot: LoginSlot,
+  loginVerdict: LoginVerdict,
+): LoginVerdict => {
+  switch (loginSlot.kind) {
+    case "no_login":
+      return loginVerdict;
+    case "login_of":
+      return unchangedWith("number_in_use");
+    default:
+      return unexpected(loginSlot, "LoginSlot");
+  }
+};
+
+export const whenCodeFree = (
+  bindingSlot: BindingSlot,
+  loginVerdict: LoginVerdict,
+): LoginVerdict => {
+  switch (bindingSlot.kind) {
+    case "no_binding":
+      return loginVerdict;
+    case "bound_to":
+      return unchangedWith("number_in_use");
+    default:
+      return unexpected(bindingSlot, "BindingSlot");
+  }
+};
+
+export const newLogin = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+  loginProgress: LoginProgress,
+): LoginRecord => {
+  return {
+    browser: loginRequest.browser,
+    client: loginRequest.client,
+    expiresAt: timeAfter(currentTime, sessionLimits.loginLifetime),
+    expected: loginRequest.expected,
+    opened: { kind: "none_opened" },
+    progress: loginProgress,
+  };
+};
+
+export const askUser = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+): LoginVerdict => {
+  return {
+    reply: "sign_in_page",
+    effect: {
+      session: { kind: "session_unchanged" },
+      first: { kind: "closes_nothing" },
+      second: { kind: "closes_nothing" },
+      login: {
+        kind: "login_stored",
+        value: {
+          login: loginRequest.login,
+          record: newLogin(currentTime, sessionLimits, loginRequest, { kind: "awaiting_user" }),
+        },
+      },
+      binding: { kind: "code_unbound" },
+    },
+  };
+};
+
+export const askAgreement = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+  sessionRecord: SessionRecord,
+): LoginVerdict => {
+  return {
+    reply: "consent_page",
+    effect: {
+      session: {
+        kind: "session_stored",
+        value: {
+          session: loginRequest.session,
+          record: touchSession(currentTime, sessionLimits, sessionRecord),
+        },
+      },
+      first: { kind: "closes_nothing" },
+      second: { kind: "closes_nothing" },
+      login: {
+        kind: "login_stored",
+        value: {
+          login: loginRequest.login,
+          record: newLogin(
+            currentTime,
+            sessionLimits,
+            loginRequest,
+            {
+              kind: "awaiting_consent",
+              value: { user: sessionRecord.user, at: sessionRecord.signedInAt },
+            },
+          ),
+        },
+      },
+      binding: { kind: "code_unbound" },
+    },
+  };
+};
+
+export const issueDirectly = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+  sessionRecord: SessionRecord,
+): LoginVerdict => {
+  return {
+    reply: "code_allowed",
+    effect: {
+      session: {
+        kind: "session_stored",
+        value: {
+          session: loginRequest.session,
+          record: touchSession(currentTime, sessionLimits, sessionRecord),
+        },
+      },
+      first: { kind: "closes_nothing" },
+      second: { kind: "closes_nothing" },
+      login: { kind: "login_unchanged" },
+      binding: {
+        kind: "code_bound",
+        value: {
+          code: loginRequest.code,
+          record: {
+            client: loginRequest.client,
+            user: sessionRecord.user,
+            session: loginRequest.session,
+            signedInAt: sessionRecord.signedInAt,
+          },
+        },
+      },
+    },
+  };
+};
+
+export const decideRequest = (
+  step: Step,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+  loginSlot: LoginSlot,
+  bindingSlot: BindingSlot,
+): LoginVerdict => {
+  switch (step.kind) {
+    case "demand_sign_in":
+      return whenLoginFree(loginSlot, askUser(currentTime, sessionLimits, loginRequest));
+    case "demand_consent": {
+      const sessionRecord = step.value;
+      return whenLoginFree(
+        loginSlot,
+        askAgreement(currentTime, sessionLimits, loginRequest, sessionRecord),
+      );
+    }
+    case "proceed": {
+      const sessionRecord2 = step.value;
+      return whenCodeFree(
+        bindingSlot,
+        issueDirectly(currentTime, sessionLimits, loginRequest, sessionRecord2),
+      );
+    }
+    case "sign_in_required":
+      return unchangedWith("login_required");
+    case "consent_required":
+      return unchangedWith("consent_needed");
+    default:
+      return unexpected(step, "Step");
+  }
+};
+
+export const requestAt = (
+  currentTime: Time,
+  loginState: LoginState,
+  sessionLimits: SessionLimits,
+  loginRequest: LoginRequest,
+): LoginVerdict => {
+  return decideRequest(
+    chooseStep(
+      loginRequest.prompt,
+      reuseOf(
+        currentTime,
+        presenceAt(
+          currentTime,
+          loginRequest.proof,
+          loginStateSessionsAt(loginState.sessions, loginRequest.session),
+        ),
+        loginRequest.age,
+        loginRequest.expected,
+      ),
+      loginRequest.client,
+    ),
+    currentTime,
+    sessionLimits,
+    loginRequest,
+    loginStateLoginsAt(loginState.logins, loginRequest.login),
+    loginStateBindingsAt(loginState.bindings, loginRequest.code),
+  );
+};
+
+export const movedLogin = (
+  loginRecord: LoginRecord,
+  openedSession: OpenedSession,
+  loginProgress: LoginProgress,
+): LoginRecord => {
+  return {
+    browser: loginRecord.browser,
+    client: loginRecord.client,
+    expiresAt: loginRecord.expiresAt,
+    expected: loginRecord.expected,
+    opened: openedSession,
+    progress: loginProgress,
+  };
+};
+
+export const guardedLogin = (
+  numberMatch: NumberMatch,
+  timeliness: Timeliness,
+  loginVerdict: LoginVerdict,
+): LoginVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      switch (timeliness) {
+        case "in_time":
+          return loginVerdict;
+        case "expired":
+          return unchangedWith("stale_login");
+        default:
+          return unexpected(timeliness, "Timeliness");
+      }
+    case "numbers_differ":
+      return unchangedWith("stale_login");
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const placingOf = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  user: UserId,
+  loginState: LoginState,
+  openedSession: OpenedSession,
+  signInRequest: SignInRequest,
+): Placing => {
+  return {
+    before: loginState,
+    current: presentedSlot(
+      signInRequest.proof,
+      loginStateSessionsAt(loginState.sessions, signInRequest.session),
+    ),
+    cookie: signInRequest.session,
+    candidate: signInRequest.candidate,
+    spare: signInRequest.spare,
+    opening: startSession(currentTime, sessionLimits, user),
+    earlier: openedSession,
+    now: currentTime,
+  };
+};
+
+export const storedAt = (
+  session: SessionId,
+  sessionRecord: SessionRecord,
+): Target => {
+  return {
+    kind: "target_at",
+    value: {
+      number: session,
+      session: { kind: "session_stored", value: { session, record: sessionRecord } },
+    },
+  };
+};
+
+export const openSpare = (
+  sessionSlot: SessionSlot,
+  placing: Placing,
+): Target => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return storedAt(placing.spare, placing.opening);
+    case "session_running":
+      return { kind: "no_target" };
+    case "session_finished":
+      return { kind: "no_target" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const openCandidate = (
+  sessionSlot: SessionSlot,
+  placing: Placing,
+): Target => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return storedAt(placing.candidate, placing.opening);
+    case "session_running":
+      return openSpare(loginStateSessionsAt(placing.before.sessions, placing.spare), placing);
+    case "session_finished":
+      return openSpare(loginStateSessionsAt(placing.before.sessions, placing.spare), placing);
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const openNew = (
+  placing: Placing,
+): Target => {
+  return openCandidate(loginStateSessionsAt(placing.before.sessions, placing.candidate), placing);
+};
+
+export const enterLive = (
+  timeliness: Timeliness,
+  placing: Placing,
+): Target => {
+  switch (timeliness) {
+    case "in_time":
+      return storedAt(placing.cookie, placing.opening);
+    case "expired":
+      return openNew(placing);
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const enterMatching = (
+  numberMatch: NumberMatch,
+  sessionRecord: SessionRecord,
+  placing: Placing,
+): Target => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return enterLive(sessionStanding(placing.now, sessionRecord), placing);
+    case "numbers_differ":
+      return openNew(placing);
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const enterCurrent = (
+  sessionSlot: SessionSlot,
+  placing: Placing,
+): Target => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return openNew(placing);
+    case "session_running": {
+      const sessionRecord = sessionSlot.value;
+      return enterMatching(matchNumber(sessionRecord.user, placing.opening.user), sessionRecord, placing);
+    }
+    case "session_finished":
+      return openNew(placing);
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const enterSession = (
+  placing: Placing,
+): Target => {
+  return enterCurrent(placing.current, placing);
+};
+
+export const keptAt = (
+  session: SessionId,
+): Target => {
+  return { kind: "target_at", value: { number: session, session: { kind: "session_unchanged" } } };
+};
+
+export const keepNumber = (
+  numberMatch1: NumberMatch,
+  numberMatch2: NumberMatch,
+  numberMatch3: NumberMatch,
+  session: SessionId,
+  placing: Placing,
+): Target => {
+  switch (numberMatch1) {
+    case "numbers_match":
+      return keptAt(session);
+    case "numbers_differ":
+      switch (numberMatch2) {
+        case "numbers_match":
+          return keptAt(session);
+        case "numbers_differ":
+          switch (numberMatch3) {
+            case "numbers_match":
+              return keptAt(session);
+            case "numbers_differ":
+              return enterSession(placing);
+            default:
+              return unexpected(numberMatch3, "NumberMatch");
+          }
+        default:
+          return unexpected(numberMatch2, "NumberMatch");
+      }
+    default:
+      return unexpected(numberMatch1, "NumberMatch");
+  }
+};
+
+export const keepLive = (
+  timeliness: Timeliness,
+  session: SessionId,
+  placing: Placing,
+): Target => {
+  switch (timeliness) {
+    case "in_time":
+      return keepNumber(
+        matchNumber(session, placing.cookie),
+        matchNumber(session, placing.candidate),
+        matchNumber(session, placing.spare),
+        session,
+        placing,
+      );
+    case "expired":
+      return enterSession(placing);
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const keepMatching = (
+  numberMatch: NumberMatch,
+  sessionRecord: SessionRecord,
+  session: SessionId,
+  placing: Placing,
+): Target => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return keepLive(sessionStanding(placing.now, sessionRecord), session, placing);
+    case "numbers_differ":
+      return enterSession(placing);
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const keepSlot = (
+  sessionSlot: SessionSlot,
+  session: SessionId,
+  placing: Placing,
+): Target => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return enterSession(placing);
+    case "session_running": {
+      const sessionRecord = sessionSlot.value;
+      return keepMatching(
+        matchNumber(sessionRecord.user, placing.opening.user),
+        sessionRecord,
+        session,
+        placing,
+      );
+    }
+    case "session_finished":
+      return enterSession(placing);
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const keepOpened = (
+  openedSession: OpenedSession,
+  placing: Placing,
+): Target => {
+  switch (openedSession.kind) {
+    case "none_opened":
+      return enterSession(placing);
+    case "opened_as": {
+      const session = openedSession.value;
+      return keepSlot(loginStateSessionsAt(placing.before.sessions, session), session, placing);
+    }
+    default:
+      return unexpected(openedSession, "OpenedSession");
+  }
+};
+
+export const keepSession = (
+  placing: Placing,
+): Target => {
+  return keepOpened(placing.earlier, placing);
+};
+
+export const closingUnless = (
+  numberMatch: NumberMatch,
+  session: SessionId,
+): Closing => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return { kind: "closes_nothing" };
+    case "numbers_differ":
+      return { kind: "closes_session", value: session };
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const closeEarlier = (
+  openedSession: OpenedSession,
+  session: SessionId,
+): Closing => {
+  switch (openedSession.kind) {
+    case "none_opened":
+      return { kind: "closes_nothing" };
+    case "opened_as": {
+      const session2 = openedSession.value;
+      return closingUnless(matchNumber(session2, session), session2);
+    }
+    default:
+      return unexpected(openedSession, "OpenedSession");
+  }
+};
+
+export const closeCookie = (
+  sessionSlot: SessionSlot,
+  session1: SessionId,
+  session2: SessionId,
+): Closing => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "closes_nothing" };
+    case "session_running":
+      return closingUnless(matchNumber(session1, session2), session1);
+    case "session_finished":
+      return { kind: "closes_nothing" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const settle = (
+  target: Target,
+  placing: Placing,
+): Placement => {
+  switch (target.kind) {
+    case "no_target":
+      return { kind: "not_placed" };
+    case "target_at": {
+      const targeted = target.value;
+      return {
+        kind: "placed",
+        value: {
+          number: targeted.number,
+          session: targeted.session,
+          first: closeEarlier(placing.earlier, targeted.number),
+          second: closeCookie(placing.current, placing.cookie, targeted.number),
+        },
+      };
+    }
+    default:
+      return unexpected(target, "Target");
+  }
+};
+
+export const admitted = (
+  placement: Placement,
+  login: LoginId,
+  loginRecord: LoginRecord,
+  loginProgress: LoginProgress,
+): LoginVerdict => {
+  switch (placement.kind) {
+    case "not_placed":
+      return unchangedWith("number_in_use");
+    case "placed": {
+      const placedSession = placement.value;
+      return {
+        reply: "consent_page",
+        effect: {
+          session: placedSession.session,
+          first: placedSession.first,
+          second: placedSession.second,
+          login: {
+            kind: "login_stored",
+            value: {
+              login,
+              record: movedLogin(
+                loginRecord,
+                { kind: "opened_as", value: placedSession.number },
+                loginProgress,
+              ),
+            },
+          },
+          binding: { kind: "code_unbound" },
+        },
+      };
+    }
+    default:
+      return unexpected(placement, "Placement");
+  }
+};
+
+export const turnedAway = (
+  placement: Placement,
+  login: LoginId,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  switch (placement.kind) {
+    case "not_placed":
+      return unchangedWith("number_in_use");
+    case "placed": {
+      const placedSession = placement.value;
+      return {
+        reply: "login_required",
+        effect: {
+          session: placedSession.session,
+          first: placedSession.first,
+          second: placedSession.second,
+          login: {
+            kind: "login_stored",
+            value: {
+              login,
+              record: movedLogin(
+                loginRecord,
+                { kind: "opened_as", value: placedSession.number },
+                { kind: "login_done" },
+              ),
+            },
+          },
+          binding: { kind: "code_unbound" },
+        },
+      };
+    }
+    default:
+      return unexpected(placement, "Placement");
+  }
+};
+
+export const expectedSignIn = (
+  numberMatch: NumberMatch,
+  placement: Placement,
+  currentTime: Time,
+  user: UserId,
+  login: LoginId,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return admitted(
+        placement,
+        login,
+        loginRecord,
+        { kind: "awaiting_consent", value: { user, at: currentTime } },
+      );
+    case "numbers_differ":
+      return turnedAway(placement, login, loginRecord);
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const firstSignIn = (
+  passwordResult: PasswordResult,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginState: LoginState,
+  signInRequest: SignInRequest,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  switch (passwordResult.kind) {
+    case "password_wrong":
+      return unchangedWith("wrong_password");
+    case "password_of": {
+      const user = passwordResult.value;
+      const placement = ((): Placement => {
+        const target = ((): Target => {
+          const sessionSlot = presentedSlot(
+            signInRequest.proof,
+            loginStateSessionsAt(loginState.sessions, signInRequest.session),
+          );
+          switch (sessionSlot.kind) {
+            case "no_session": {
+              const sessionSlot2 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+              switch (sessionSlot2.kind) {
+                case "no_session":
+                  return storedAt(signInRequest.candidate, startSession(currentTime, sessionLimits, user));
+                case "session_running": {
+                  const sessionSlot3 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                  switch (sessionSlot3.kind) {
+                    case "no_session":
+                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+                    case "session_running":
+                      return { kind: "no_target" };
+                    case "session_finished":
+                      return { kind: "no_target" };
+                    default:
+                      return unexpected(sessionSlot3, "SessionSlot");
+                  }
+                }
+                case "session_finished": {
+                  const sessionSlot4 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                  switch (sessionSlot4.kind) {
+                    case "no_session":
+                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+                    case "session_running":
+                      return { kind: "no_target" };
+                    case "session_finished":
+                      return { kind: "no_target" };
+                    default:
+                      return unexpected(sessionSlot4, "SessionSlot");
+                  }
+                }
+                default:
+                  return unexpected(sessionSlot2, "SessionSlot");
+              }
+            }
+            case "session_running": {
+              const sessionRecord = sessionSlot.value;
+              const numberMatch = matchNumber(sessionRecord.user, user);
+              switch (numberMatch) {
+                case "numbers_match": {
+                  const timeliness = sessionStanding(currentTime, sessionRecord);
+                  switch (timeliness) {
+                    case "in_time":
+                      return storedAt(
+                        signInRequest.session,
+                        startSession(currentTime, sessionLimits, user),
+                      );
+                    case "expired": {
+                      const sessionSlot5 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot5.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot6 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot6.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot6, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot7 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot7.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot7, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot5, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(timeliness, "Timeliness");
+                  }
+                }
+                case "numbers_differ": {
+                  const sessionSlot8 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                  switch (sessionSlot8.kind) {
+                    case "no_session":
+                      return storedAt(
+                        signInRequest.candidate,
+                        startSession(currentTime, sessionLimits, user),
+                      );
+                    case "session_running": {
+                      const sessionSlot9 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot9.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot9, "SessionSlot");
+                      }
+                    }
+                    case "session_finished": {
+                      const sessionSlot10 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot10.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot10, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(sessionSlot8, "SessionSlot");
+                  }
+                }
+                default:
+                  return unexpected(numberMatch, "NumberMatch");
+              }
+            }
+            case "session_finished": {
+              const sessionSlot11 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+              switch (sessionSlot11.kind) {
+                case "no_session":
+                  return storedAt(signInRequest.candidate, startSession(currentTime, sessionLimits, user));
+                case "session_running": {
+                  const sessionSlot12 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                  switch (sessionSlot12.kind) {
+                    case "no_session":
+                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+                    case "session_running":
+                      return { kind: "no_target" };
+                    case "session_finished":
+                      return { kind: "no_target" };
+                    default:
+                      return unexpected(sessionSlot12, "SessionSlot");
+                  }
+                }
+                case "session_finished": {
+                  const sessionSlot13 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                  switch (sessionSlot13.kind) {
+                    case "no_session":
+                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+                    case "session_running":
+                      return { kind: "no_target" };
+                    case "session_finished":
+                      return { kind: "no_target" };
+                    default:
+                      return unexpected(sessionSlot13, "SessionSlot");
+                  }
+                }
+                default:
+                  return unexpected(sessionSlot11, "SessionSlot");
+              }
+            }
+            default:
+              return unexpected(sessionSlot, "SessionSlot");
+          }
+        })();
+        switch (target.kind) {
+          case "no_target":
+            return { kind: "not_placed" };
+          case "target_at": {
+            const targeted = target.value;
+            return {
+              kind: "placed",
+              value: {
+                number: targeted.number,
+                session: targeted.session,
+                first: closeEarlier(loginRecord.opened, targeted.number),
+                second: closeCookie(
+                  presentedSlot(
+                    signInRequest.proof,
+                    loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                  ),
+                  signInRequest.session,
+                  targeted.number,
+                ),
+              },
+            };
+          }
+          default:
+            return unexpected(target, "Target");
+        }
+      })();
+      return expectedSignIn(
+        matchExpected(loginRecord.expected, user),
+        placement,
+        currentTime,
+        user,
+        signInRequest.login,
+        loginRecord,
+      );
+    }
+    default:
+      return unexpected(passwordResult, "PasswordResult");
+  }
+};
+
+export const sameUserSignIn = (
+  numberMatch: NumberMatch,
+  placement: Placement,
+  login: LoginId,
+  loginRecord: LoginRecord,
+  signInMark: SignInMark,
+): LoginVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return admitted(placement, login, loginRecord, { kind: "awaiting_consent", value: signInMark });
+    case "numbers_differ":
+      return unchangedWith("stale_login");
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const resentSignIn = (
+  passwordResult: PasswordResult,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginState: LoginState,
+  signInRequest: SignInRequest,
+  loginRecord: LoginRecord,
+  signInMark: SignInMark,
+): LoginVerdict => {
+  switch (passwordResult.kind) {
+    case "password_wrong":
+      return unchangedWith("stale_login");
+    case "password_of": {
+      const user = passwordResult.value;
+      const placement = ((): Placement => {
+        const target = ((): Target => {
+          switch (loginRecord.opened.kind) {
+            case "none_opened": {
+              const sessionSlot = presentedSlot(
+                signInRequest.proof,
+                loginStateSessionsAt(loginState.sessions, signInRequest.session),
+              );
+              switch (sessionSlot.kind) {
+                case "no_session": {
+                  const sessionSlot2 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                  switch (sessionSlot2.kind) {
+                    case "no_session":
+                      return storedAt(
+                        signInRequest.candidate,
+                        startSession(currentTime, sessionLimits, user),
+                      );
+                    case "session_running": {
+                      const sessionSlot3 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot3.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot3, "SessionSlot");
+                      }
+                    }
+                    case "session_finished": {
+                      const sessionSlot4 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot4.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot4, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(sessionSlot2, "SessionSlot");
+                  }
+                }
+                case "session_running": {
+                  const sessionRecord = sessionSlot.value;
+                  const numberMatch = matchNumber(sessionRecord.user, user);
+                  switch (numberMatch) {
+                    case "numbers_match": {
+                      const timeliness = sessionStanding(currentTime, sessionRecord);
+                      switch (timeliness) {
+                        case "in_time":
+                          return storedAt(
+                            signInRequest.session,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "expired": {
+                          const sessionSlot5 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                          switch (sessionSlot5.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.candidate,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running": {
+                              const sessionSlot6 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot6.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot6, "SessionSlot");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot7 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot7.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot7, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot5, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(timeliness, "Timeliness");
+                      }
+                    }
+                    case "numbers_differ": {
+                      const sessionSlot8 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot8.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot9 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot9.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot9, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot10 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot10.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot10, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot8, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(numberMatch, "NumberMatch");
+                  }
+                }
+                case "session_finished": {
+                  const sessionSlot11 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                  switch (sessionSlot11.kind) {
+                    case "no_session":
+                      return storedAt(
+                        signInRequest.candidate,
+                        startSession(currentTime, sessionLimits, user),
+                      );
+                    case "session_running": {
+                      const sessionSlot12 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot12.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot12, "SessionSlot");
+                      }
+                    }
+                    case "session_finished": {
+                      const sessionSlot13 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                      switch (sessionSlot13.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.spare,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running":
+                          return { kind: "no_target" };
+                        case "session_finished":
+                          return { kind: "no_target" };
+                        default:
+                          return unexpected(sessionSlot13, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(sessionSlot11, "SessionSlot");
+                  }
+                }
+                default:
+                  return unexpected(sessionSlot, "SessionSlot");
+              }
+            }
+            case "opened_as": {
+              const session = loginRecord.opened.value;
+              const sessionSlot14 = loginStateSessionsAt(loginState.sessions, session);
+              switch (sessionSlot14.kind) {
+                case "no_session": {
+                  const sessionSlot15 = presentedSlot(
+                    signInRequest.proof,
+                    loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                  );
+                  switch (sessionSlot15.kind) {
+                    case "no_session": {
+                      const sessionSlot16 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot16.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot17 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot17.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot17, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot18 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot18.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot18, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot16, "SessionSlot");
+                      }
+                    }
+                    case "session_running": {
+                      const sessionRecord2 = sessionSlot15.value;
+                      const numberMatch2 = matchNumber(sessionRecord2.user, user);
+                      switch (numberMatch2) {
+                        case "numbers_match": {
+                          const timeliness2 = sessionStanding(currentTime, sessionRecord2);
+                          switch (timeliness2) {
+                            case "in_time":
+                              return storedAt(
+                                signInRequest.session,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "expired": {
+                              const sessionSlot19 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                              switch (sessionSlot19.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.candidate,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running": {
+                                  const sessionSlot20 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot20.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot20, "SessionSlot");
+                                  }
+                                }
+                                case "session_finished": {
+                                  const sessionSlot21 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot21.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot21, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(sessionSlot19, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(timeliness2, "Timeliness");
+                          }
+                        }
+                        case "numbers_differ": {
+                          const sessionSlot22 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                          switch (sessionSlot22.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.candidate,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running": {
+                              const sessionSlot23 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot23.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot23, "SessionSlot");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot24 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot24.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot24, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot22, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(numberMatch2, "NumberMatch");
+                      }
+                    }
+                    case "session_finished": {
+                      const sessionSlot25 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot25.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot26 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot26.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot26, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot27 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot27.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot27, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot25, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(sessionSlot15, "SessionSlot");
+                  }
+                }
+                case "session_running": {
+                  const sessionRecord3 = sessionSlot14.value;
+                  const numberMatch3 = matchNumber(sessionRecord3.user, user);
+                  switch (numberMatch3) {
+                    case "numbers_match": {
+                      const timeliness3 = sessionStanding(currentTime, sessionRecord3);
+                      switch (timeliness3) {
+                        case "in_time": {
+                          const numberMatch4 = matchNumber(session, signInRequest.session);
+                          switch (numberMatch4) {
+                            case "numbers_match":
+                              return keptAt(session);
+                            case "numbers_differ": {
+                              const numberMatch5 = matchNumber(session, signInRequest.candidate);
+                              switch (numberMatch5) {
+                                case "numbers_match":
+                                  return keptAt(session);
+                                case "numbers_differ": {
+                                  const numberMatch6 = matchNumber(session, signInRequest.spare);
+                                  switch (numberMatch6) {
+                                    case "numbers_match":
+                                      return keptAt(session);
+                                    case "numbers_differ": {
+                                      const sessionSlot28 = presentedSlot(
+                                        signInRequest.proof,
+                                        loginStateSessionsAt(
+                                          loginState.sessions,
+                                          signInRequest.session,
+                                        ),
+                                      );
+                                      switch (sessionSlot28.kind) {
+                                        case "no_session": {
+                                          const sessionSlot29 = loginStateSessionsAt(
+                                            loginState.sessions,
+                                            signInRequest.candidate,
+                                          );
+                                          switch (sessionSlot29.kind) {
+                                            case "no_session":
+                                              return storedAt(
+                                                signInRequest.candidate,
+                                                startSession(currentTime, sessionLimits, user),
+                                              );
+                                            case "session_running": {
+                                              const sessionSlot30 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot30.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot30, "SessionSlot");
+                                              }
+                                            }
+                                            case "session_finished": {
+                                              const sessionSlot31 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot31.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot31, "SessionSlot");
+                                              }
+                                            }
+                                            default:
+                                              return unexpected(sessionSlot29, "SessionSlot");
+                                          }
+                                        }
+                                        case "session_running": {
+                                          const sessionRecord4 = sessionSlot28.value;
+                                          const numberMatch7 = matchNumber(sessionRecord4.user, user);
+                                          switch (numberMatch7) {
+                                            case "numbers_match": {
+                                              const timeliness4 = sessionStanding(currentTime, sessionRecord4);
+                                              switch (timeliness4) {
+                                                case "in_time":
+                                                  return storedAt(
+                                                    signInRequest.session,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "expired": {
+                                                  const sessionSlot32 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.candidate,
+                                                  );
+                                                  switch (sessionSlot32.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.candidate,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running": {
+                                                      const sessionSlot33 = loginStateSessionsAt(
+                                                        loginState.sessions,
+                                                        signInRequest.spare,
+                                                      );
+                                                      switch (sessionSlot33.kind) {
+                                                        case "no_session":
+                                                          return storedAt(
+                                                            signInRequest.spare,
+                                                            startSession(
+                                                              currentTime,
+                                                              sessionLimits,
+                                                              user,
+                                                            ),
+                                                          );
+                                                        case "session_running":
+                                                          return { kind: "no_target" };
+                                                        case "session_finished":
+                                                          return { kind: "no_target" };
+                                                        default:
+                                                          return unexpected(sessionSlot33, "SessionSlot");
+                                                      }
+                                                    }
+                                                    case "session_finished": {
+                                                      const sessionSlot34 = loginStateSessionsAt(
+                                                        loginState.sessions,
+                                                        signInRequest.spare,
+                                                      );
+                                                      switch (sessionSlot34.kind) {
+                                                        case "no_session":
+                                                          return storedAt(
+                                                            signInRequest.spare,
+                                                            startSession(
+                                                              currentTime,
+                                                              sessionLimits,
+                                                              user,
+                                                            ),
+                                                          );
+                                                        case "session_running":
+                                                          return { kind: "no_target" };
+                                                        case "session_finished":
+                                                          return { kind: "no_target" };
+                                                        default:
+                                                          return unexpected(sessionSlot34, "SessionSlot");
+                                                      }
+                                                    }
+                                                    default:
+                                                      return unexpected(sessionSlot32, "SessionSlot");
+                                                  }
+                                                }
+                                                default:
+                                                  return unexpected(timeliness4, "Timeliness");
+                                              }
+                                            }
+                                            case "numbers_differ": {
+                                              const sessionSlot35 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.candidate,
+                                              );
+                                              switch (sessionSlot35.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.candidate,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running": {
+                                                  const sessionSlot36 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.spare,
+                                                  );
+                                                  switch (sessionSlot36.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.spare,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running":
+                                                      return { kind: "no_target" };
+                                                    case "session_finished":
+                                                      return { kind: "no_target" };
+                                                    default:
+                                                      return unexpected(sessionSlot36, "SessionSlot");
+                                                  }
+                                                }
+                                                case "session_finished": {
+                                                  const sessionSlot37 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.spare,
+                                                  );
+                                                  switch (sessionSlot37.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.spare,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running":
+                                                      return { kind: "no_target" };
+                                                    case "session_finished":
+                                                      return { kind: "no_target" };
+                                                    default:
+                                                      return unexpected(sessionSlot37, "SessionSlot");
+                                                  }
+                                                }
+                                                default:
+                                                  return unexpected(sessionSlot35, "SessionSlot");
+                                              }
+                                            }
+                                            default:
+                                              return unexpected(numberMatch7, "NumberMatch");
+                                          }
+                                        }
+                                        case "session_finished": {
+                                          const sessionSlot38 = loginStateSessionsAt(
+                                            loginState.sessions,
+                                            signInRequest.candidate,
+                                          );
+                                          switch (sessionSlot38.kind) {
+                                            case "no_session":
+                                              return storedAt(
+                                                signInRequest.candidate,
+                                                startSession(currentTime, sessionLimits, user),
+                                              );
+                                            case "session_running": {
+                                              const sessionSlot39 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot39.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot39, "SessionSlot");
+                                              }
+                                            }
+                                            case "session_finished": {
+                                              const sessionSlot40 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot40.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot40, "SessionSlot");
+                                              }
+                                            }
+                                            default:
+                                              return unexpected(sessionSlot38, "SessionSlot");
+                                          }
+                                        }
+                                        default:
+                                          return unexpected(sessionSlot28, "SessionSlot");
+                                      }
+                                    }
+                                    default:
+                                      return unexpected(numberMatch6, "NumberMatch");
+                                  }
+                                }
+                                default:
+                                  return unexpected(numberMatch5, "NumberMatch");
+                              }
+                            }
+                            default:
+                              return unexpected(numberMatch4, "NumberMatch");
+                          }
+                        }
+                        case "expired": {
+                          const sessionSlot41 = presentedSlot(
+                            signInRequest.proof,
+                            loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                          );
+                          switch (sessionSlot41.kind) {
+                            case "no_session": {
+                              const sessionSlot42 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                              switch (sessionSlot42.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.candidate,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running": {
+                                  const sessionSlot43 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot43.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot43, "SessionSlot");
+                                  }
+                                }
+                                case "session_finished": {
+                                  const sessionSlot44 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot44.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot44, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(sessionSlot42, "SessionSlot");
+                              }
+                            }
+                            case "session_running": {
+                              const sessionRecord5 = sessionSlot41.value;
+                              const numberMatch8 = matchNumber(sessionRecord5.user, user);
+                              switch (numberMatch8) {
+                                case "numbers_match": {
+                                  const timeliness5 = sessionStanding(currentTime, sessionRecord5);
+                                  switch (timeliness5) {
+                                    case "in_time":
+                                      return storedAt(
+                                        signInRequest.session,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "expired": {
+                                      const sessionSlot45 = loginStateSessionsAt(
+                                        loginState.sessions,
+                                        signInRequest.candidate,
+                                      );
+                                      switch (sessionSlot45.kind) {
+                                        case "no_session":
+                                          return storedAt(
+                                            signInRequest.candidate,
+                                            startSession(currentTime, sessionLimits, user),
+                                          );
+                                        case "session_running": {
+                                          const sessionSlot46 = loginStateSessionsAt(
+                                            loginState.sessions,
+                                            signInRequest.spare,
+                                          );
+                                          switch (sessionSlot46.kind) {
+                                            case "no_session":
+                                              return storedAt(
+                                                signInRequest.spare,
+                                                startSession(currentTime, sessionLimits, user),
+                                              );
+                                            case "session_running":
+                                              return { kind: "no_target" };
+                                            case "session_finished":
+                                              return { kind: "no_target" };
+                                            default:
+                                              return unexpected(sessionSlot46, "SessionSlot");
+                                          }
+                                        }
+                                        case "session_finished": {
+                                          const sessionSlot47 = loginStateSessionsAt(
+                                            loginState.sessions,
+                                            signInRequest.spare,
+                                          );
+                                          switch (sessionSlot47.kind) {
+                                            case "no_session":
+                                              return storedAt(
+                                                signInRequest.spare,
+                                                startSession(currentTime, sessionLimits, user),
+                                              );
+                                            case "session_running":
+                                              return { kind: "no_target" };
+                                            case "session_finished":
+                                              return { kind: "no_target" };
+                                            default:
+                                              return unexpected(sessionSlot47, "SessionSlot");
+                                          }
+                                        }
+                                        default:
+                                          return unexpected(sessionSlot45, "SessionSlot");
+                                      }
+                                    }
+                                    default:
+                                      return unexpected(timeliness5, "Timeliness");
+                                  }
+                                }
+                                case "numbers_differ": {
+                                  const sessionSlot48 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                                  switch (sessionSlot48.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.candidate,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running": {
+                                      const sessionSlot49 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                      switch (sessionSlot49.kind) {
+                                        case "no_session":
+                                          return storedAt(
+                                            signInRequest.spare,
+                                            startSession(currentTime, sessionLimits, user),
+                                          );
+                                        case "session_running":
+                                          return { kind: "no_target" };
+                                        case "session_finished":
+                                          return { kind: "no_target" };
+                                        default:
+                                          return unexpected(sessionSlot49, "SessionSlot");
+                                      }
+                                    }
+                                    case "session_finished": {
+                                      const sessionSlot50 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                      switch (sessionSlot50.kind) {
+                                        case "no_session":
+                                          return storedAt(
+                                            signInRequest.spare,
+                                            startSession(currentTime, sessionLimits, user),
+                                          );
+                                        case "session_running":
+                                          return { kind: "no_target" };
+                                        case "session_finished":
+                                          return { kind: "no_target" };
+                                        default:
+                                          return unexpected(sessionSlot50, "SessionSlot");
+                                      }
+                                    }
+                                    default:
+                                      return unexpected(sessionSlot48, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(numberMatch8, "NumberMatch");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot51 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                              switch (sessionSlot51.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.candidate,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running": {
+                                  const sessionSlot52 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot52.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot52, "SessionSlot");
+                                  }
+                                }
+                                case "session_finished": {
+                                  const sessionSlot53 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot53.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot53, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(sessionSlot51, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot41, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(timeliness3, "Timeliness");
+                      }
+                    }
+                    case "numbers_differ": {
+                      const sessionSlot54 = presentedSlot(
+                        signInRequest.proof,
+                        loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                      );
+                      switch (sessionSlot54.kind) {
+                        case "no_session": {
+                          const sessionSlot55 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                          switch (sessionSlot55.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.candidate,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running": {
+                              const sessionSlot56 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot56.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot56, "SessionSlot");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot57 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot57.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot57, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot55, "SessionSlot");
+                          }
+                        }
+                        case "session_running": {
+                          const sessionRecord6 = sessionSlot54.value;
+                          const numberMatch9 = matchNumber(sessionRecord6.user, user);
+                          switch (numberMatch9) {
+                            case "numbers_match": {
+                              const timeliness6 = sessionStanding(currentTime, sessionRecord6);
+                              switch (timeliness6) {
+                                case "in_time":
+                                  return storedAt(
+                                    signInRequest.session,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "expired": {
+                                  const sessionSlot58 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                                  switch (sessionSlot58.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.candidate,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running": {
+                                      const sessionSlot59 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                      switch (sessionSlot59.kind) {
+                                        case "no_session":
+                                          return storedAt(
+                                            signInRequest.spare,
+                                            startSession(currentTime, sessionLimits, user),
+                                          );
+                                        case "session_running":
+                                          return { kind: "no_target" };
+                                        case "session_finished":
+                                          return { kind: "no_target" };
+                                        default:
+                                          return unexpected(sessionSlot59, "SessionSlot");
+                                      }
+                                    }
+                                    case "session_finished": {
+                                      const sessionSlot60 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                      switch (sessionSlot60.kind) {
+                                        case "no_session":
+                                          return storedAt(
+                                            signInRequest.spare,
+                                            startSession(currentTime, sessionLimits, user),
+                                          );
+                                        case "session_running":
+                                          return { kind: "no_target" };
+                                        case "session_finished":
+                                          return { kind: "no_target" };
+                                        default:
+                                          return unexpected(sessionSlot60, "SessionSlot");
+                                      }
+                                    }
+                                    default:
+                                      return unexpected(sessionSlot58, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(timeliness6, "Timeliness");
+                              }
+                            }
+                            case "numbers_differ": {
+                              const sessionSlot61 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                              switch (sessionSlot61.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.candidate,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running": {
+                                  const sessionSlot62 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot62.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot62, "SessionSlot");
+                                  }
+                                }
+                                case "session_finished": {
+                                  const sessionSlot63 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot63.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot63, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(sessionSlot61, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(numberMatch9, "NumberMatch");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot64 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                          switch (sessionSlot64.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.candidate,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running": {
+                              const sessionSlot65 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot65.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot65, "SessionSlot");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot66 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot66.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot66, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot64, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot54, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(numberMatch3, "NumberMatch");
+                  }
+                }
+                case "session_finished": {
+                  const sessionSlot67 = presentedSlot(
+                    signInRequest.proof,
+                    loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                  );
+                  switch (sessionSlot67.kind) {
+                    case "no_session": {
+                      const sessionSlot68 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot68.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot69 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot69.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot69, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot70 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot70.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot70, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot68, "SessionSlot");
+                      }
+                    }
+                    case "session_running": {
+                      const sessionRecord7 = sessionSlot67.value;
+                      const numberMatch10 = matchNumber(sessionRecord7.user, user);
+                      switch (numberMatch10) {
+                        case "numbers_match": {
+                          const timeliness7 = sessionStanding(currentTime, sessionRecord7);
+                          switch (timeliness7) {
+                            case "in_time":
+                              return storedAt(
+                                signInRequest.session,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "expired": {
+                              const sessionSlot71 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                              switch (sessionSlot71.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.candidate,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running": {
+                                  const sessionSlot72 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot72.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot72, "SessionSlot");
+                                  }
+                                }
+                                case "session_finished": {
+                                  const sessionSlot73 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                                  switch (sessionSlot73.kind) {
+                                    case "no_session":
+                                      return storedAt(
+                                        signInRequest.spare,
+                                        startSession(currentTime, sessionLimits, user),
+                                      );
+                                    case "session_running":
+                                      return { kind: "no_target" };
+                                    case "session_finished":
+                                      return { kind: "no_target" };
+                                    default:
+                                      return unexpected(sessionSlot73, "SessionSlot");
+                                  }
+                                }
+                                default:
+                                  return unexpected(sessionSlot71, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(timeliness7, "Timeliness");
+                          }
+                        }
+                        case "numbers_differ": {
+                          const sessionSlot74 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                          switch (sessionSlot74.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.candidate,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running": {
+                              const sessionSlot75 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot75.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot75, "SessionSlot");
+                              }
+                            }
+                            case "session_finished": {
+                              const sessionSlot76 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                              switch (sessionSlot76.kind) {
+                                case "no_session":
+                                  return storedAt(
+                                    signInRequest.spare,
+                                    startSession(currentTime, sessionLimits, user),
+                                  );
+                                case "session_running":
+                                  return { kind: "no_target" };
+                                case "session_finished":
+                                  return { kind: "no_target" };
+                                default:
+                                  return unexpected(sessionSlot76, "SessionSlot");
+                              }
+                            }
+                            default:
+                              return unexpected(sessionSlot74, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(numberMatch10, "NumberMatch");
+                      }
+                    }
+                    case "session_finished": {
+                      const sessionSlot77 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                      switch (sessionSlot77.kind) {
+                        case "no_session":
+                          return storedAt(
+                            signInRequest.candidate,
+                            startSession(currentTime, sessionLimits, user),
+                          );
+                        case "session_running": {
+                          const sessionSlot78 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot78.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot78, "SessionSlot");
+                          }
+                        }
+                        case "session_finished": {
+                          const sessionSlot79 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+                          switch (sessionSlot79.kind) {
+                            case "no_session":
+                              return storedAt(
+                                signInRequest.spare,
+                                startSession(currentTime, sessionLimits, user),
+                              );
+                            case "session_running":
+                              return { kind: "no_target" };
+                            case "session_finished":
+                              return { kind: "no_target" };
+                            default:
+                              return unexpected(sessionSlot79, "SessionSlot");
+                          }
+                        }
+                        default:
+                          return unexpected(sessionSlot77, "SessionSlot");
+                      }
+                    }
+                    default:
+                      return unexpected(sessionSlot67, "SessionSlot");
+                  }
+                }
+                default:
+                  return unexpected(sessionSlot14, "SessionSlot");
+              }
+            }
+            default:
+              return unexpected(loginRecord.opened, "OpenedSession");
+          }
+        })();
+        switch (target.kind) {
+          case "no_target":
+            return { kind: "not_placed" };
+          case "target_at": {
+            const targeted = target.value;
+            return {
+              kind: "placed",
+              value: {
+                number: targeted.number,
+                session: targeted.session,
+                first: closeEarlier(loginRecord.opened, targeted.number),
+                second: closeCookie(
+                  presentedSlot(
+                    signInRequest.proof,
+                    loginStateSessionsAt(loginState.sessions, signInRequest.session),
+                  ),
+                  signInRequest.session,
+                  targeted.number,
+                ),
+              },
+            };
+          }
+          default:
+            return unexpected(target, "Target");
+        }
+      })();
+      return sameUserSignIn(
+        matchNumber(signInMark.user, user),
+        placement,
+        signInRequest.login,
+        loginRecord,
+        signInMark,
+      );
+    }
+    default:
+      return unexpected(passwordResult, "PasswordResult");
+  }
+};
+
+export const progressSignIn = (
+  loginProgress: LoginProgress,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginState: LoginState,
+  signInRequest: SignInRequest,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  switch (loginProgress.kind) {
+    case "awaiting_user":
+      return firstSignIn(
+        signInRequest.password,
+        currentTime,
+        sessionLimits,
+        loginState,
+        signInRequest,
+        loginRecord,
+      );
+    case "awaiting_consent": {
+      const signInMark = loginProgress.value;
+      return resentSignIn(
+        signInRequest.password,
+        currentTime,
+        sessionLimits,
+        loginState,
+        signInRequest,
+        loginRecord,
+        signInMark,
+      );
+    }
+    case "login_done":
+      return unchangedWith("stale_login");
+    default:
+      return unexpected(loginProgress, "LoginProgress");
+  }
+};
+
+export const signInTo = (
+  loginSlot: LoginSlot,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  loginState: LoginState,
+  signInRequest: SignInRequest,
+): LoginVerdict => {
+  switch (loginSlot.kind) {
+    case "no_login":
+      return unchangedWith("stale_login");
+    case "login_of": {
+      const loginRecord = loginSlot.value;
+      return guardedLogin(
+        matchNumber(loginRecord.browser, signInRequest.browser),
+        timelinessAt(currentTime, loginRecord.expiresAt),
+        progressSignIn(
+          loginRecord.progress,
+          currentTime,
+          sessionLimits,
+          loginState,
+          signInRequest,
+          loginRecord,
+        ),
+      );
+    }
+    default:
+      return unexpected(loginSlot, "LoginSlot");
+  }
+};
+
+export const closeBeside = (
+  sessionSlot: SessionSlot,
+  openedSession: OpenedSession,
+  session: SessionId,
+): Closing => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "closes_nothing" };
+    case "session_running":
+      return closeEarlier(openedSession, session);
+    case "session_finished":
+      return { kind: "closes_nothing" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const denyConsent = (
+  sessionSlot: SessionSlot,
+  consentRequest: ConsentRequest,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  return {
+    reply: "access_denied",
+    effect: {
+      session: { kind: "session_unchanged" },
+      first: closeBeside(sessionSlot, loginRecord.opened, consentRequest.session),
+      second: { kind: "closes_nothing" },
+      login: {
+        kind: "login_stored",
+        value: {
+          login: consentRequest.login,
+          record: movedLogin(loginRecord, loginRecord.opened, { kind: "login_done" }),
+        },
+      },
+      binding: { kind: "code_unbound" },
+    },
+  };
+};
+
+export const signInAgain = (
+  login: LoginId,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  return {
+    reply: "sign_in_page",
+    effect: {
+      session: { kind: "session_unchanged" },
+      first: { kind: "closes_nothing" },
+      second: { kind: "closes_nothing" },
+      login: {
+        kind: "login_stored",
+        value: { login, record: movedLogin(loginRecord, loginRecord.opened, { kind: "awaiting_user" }) },
+      },
+      binding: { kind: "code_unbound" },
+    },
+  };
+};
+
+export const issueConsented = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  consentRequest: ConsentRequest,
+  loginRecord: LoginRecord,
+  sessionRecord: SessionRecord,
+): LoginVerdict => {
+  return {
+    reply: "code_allowed",
+    effect: {
+      session: {
+        kind: "session_stored",
+        value: {
+          session: consentRequest.session,
+          record: {
+            user: sessionRecord.user,
+            signedInAt: sessionRecord.signedInAt,
+            idleUntil: timeAfter(currentTime, sessionLimits.idle),
+            expiresAt: sessionRecord.expiresAt,
+            consents: put(sessionRecord.consents, loginRecord.client, "consented"),
+          },
+        },
+      },
+      first: closeEarlier(loginRecord.opened, consentRequest.session),
+      second: { kind: "closes_nothing" },
+      login: {
+        kind: "login_stored",
+        value: {
+          login: consentRequest.login,
+          record: movedLogin(loginRecord, loginRecord.opened, { kind: "login_done" }),
+        },
+      },
+      binding: {
+        kind: "code_bound",
+        value: {
+          code: consentRequest.code,
+          record: {
+            client: loginRecord.client,
+            user: sessionRecord.user,
+            session: consentRequest.session,
+            signedInAt: sessionRecord.signedInAt,
+          },
+        },
+      },
+    },
+  };
+};
+
+export const consentingUser = (
+  numberMatch: NumberMatch,
+  loginVerdict1: LoginVerdict,
+  loginVerdict2: LoginVerdict,
+): LoginVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return loginVerdict1;
+    case "numbers_differ":
+      return loginVerdict2;
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const allowConsent = (
+  presence: Presence,
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  consentRequest: ConsentRequest,
+  loginRecord: LoginRecord,
+  signInMark: SignInMark,
+  bindingSlot: BindingSlot,
+): LoginVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return signInAgain(consentRequest.login, loginRecord);
+    case "signed_in": {
+      const sessionRecord = presence.value;
+      return consentingUser(
+        matchNumber(sessionRecord.user, signInMark.user),
+        whenCodeFree(
+          bindingSlot,
+          issueConsented(currentTime, sessionLimits, consentRequest, loginRecord, sessionRecord),
+        ),
+        signInAgain(consentRequest.login, loginRecord),
+      );
+    }
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const decidedConsent = (
+  consentDecision: ConsentDecision,
+  loginVerdict1: LoginVerdict,
+  loginVerdict2: LoginVerdict,
+): LoginVerdict => {
+  switch (consentDecision) {
+    case "consent_allowed":
+      return loginVerdict1;
+    case "consent_denied":
+      return loginVerdict2;
+    default:
+      return unexpected(consentDecision, "ConsentDecision");
+  }
+};
+
+export const progressConsent = (
+  loginProgress: LoginProgress,
+  currentTime: Time,
+  loginState: LoginState,
+  sessionLimits: SessionLimits,
+  consentRequest: ConsentRequest,
+  loginRecord: LoginRecord,
+): LoginVerdict => {
+  switch (loginProgress.kind) {
+    case "awaiting_user":
+      return unchangedWith("stale_login");
+    case "awaiting_consent": {
+      const signInMark = loginProgress.value;
+      return decidedConsent(
+        consentRequest.decision,
+        allowConsent(
+          presenceAt(
+            currentTime,
+            consentRequest.proof,
+            loginStateSessionsAt(loginState.sessions, consentRequest.session),
+          ),
+          currentTime,
+          sessionLimits,
+          consentRequest,
+          loginRecord,
+          signInMark,
+          loginStateBindingsAt(loginState.bindings, consentRequest.code),
+        ),
+        denyConsent(
+          presentedSlot(
+            consentRequest.proof,
+            loginStateSessionsAt(loginState.sessions, consentRequest.session),
+          ),
+          consentRequest,
+          loginRecord,
+        ),
+      );
+    }
+    case "login_done":
+      return unchangedWith("stale_login");
+    default:
+      return unexpected(loginProgress, "LoginProgress");
+  }
+};
+
+export const consentTo = (
+  loginSlot: LoginSlot,
+  currentTime: Time,
+  loginState: LoginState,
+  sessionLimits: SessionLimits,
+  consentRequest: ConsentRequest,
+): LoginVerdict => {
+  switch (loginSlot.kind) {
+    case "no_login":
+      return unchangedWith("stale_login");
+    case "login_of": {
+      const loginRecord = loginSlot.value;
+      return guardedLogin(
+        matchNumber(loginRecord.browser, consentRequest.browser),
+        timelinessAt(currentTime, loginRecord.expiresAt),
+        progressConsent(
+          loginRecord.progress,
+          currentTime,
+          loginState,
+          sessionLimits,
+          consentRequest,
+          loginRecord,
+        ),
+      );
+    }
+    default:
+      return unexpected(loginSlot, "LoginSlot");
+  }
+};
+
+export const signOutOf = (
+  sessionSlot: SessionSlot,
+  session: SessionId,
+): LoginVerdict => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return unchangedWith("not_signed_in");
+    case "session_running":
+      return {
+        reply: "signed_out",
+        effect: {
+          session: { kind: "session_unchanged" },
+          first: { kind: "closes_session", value: session },
+          second: { kind: "closes_nothing" },
+          login: { kind: "login_unchanged" },
+          binding: { kind: "code_unbound" },
+        },
+      };
+    case "session_finished":
+      return unchangedWith("not_signed_in");
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const loginRule = (
+  state: State,
+  loginState: LoginState,
+  sessionLimits: SessionLimits,
+  loginCommand: LoginCommand,
+): LoginVerdict => {
+  switch (loginCommand.kind) {
+    case "request_login": {
+      const loginRequest = loginCommand.value;
+      return requestAt(state.clock, loginState, sessionLimits, loginRequest);
+    }
+    case "sign_in": {
+      const signInRequest = loginCommand.value;
+      return signInTo(
+        loginStateLoginsAt(loginState.logins, signInRequest.login),
+        state.clock,
+        sessionLimits,
+        loginState,
+        signInRequest,
+      );
+    }
+    case "answer_consent": {
+      const consentRequest = loginCommand.value;
+      return consentTo(
+        loginStateLoginsAt(loginState.logins, consentRequest.login),
+        state.clock,
+        loginState,
+        sessionLimits,
+        consentRequest,
+      );
+    }
+    case "sign_out": {
+      const session = loginCommand.value;
+      return signOutOf(loginStateSessionsAt(loginState.sessions, session), session);
+    }
+    default:
+      return unexpected(loginCommand, "LoginCommand");
+  }
+};
+
+export const storeSession = (
+  loginState: LoginState,
+  sessionChange: SessionChange,
+): LoginState => {
+  switch (sessionChange.kind) {
+    case "session_unchanged":
+      return loginState;
+    case "session_stored": {
+      const storedSession = sessionChange.value;
+      return {
+        sessions: put(
+          loginState.sessions,
+          storedSession.session,
+          { kind: "session_running", value: storedSession.record },
+        ),
+        logins: loginState.logins,
+        bindings: loginState.bindings,
+      };
+    }
+    default:
+      return unexpected(sessionChange, "SessionChange");
+  }
+};
+
+export const closeSession = (
+  loginState: LoginState,
+  closing: Closing,
+): LoginState => {
+  switch (closing.kind) {
+    case "closes_nothing":
+      return loginState;
+    case "closes_session": {
+      const session = closing.value;
+      return {
+        sessions: put(
+          loginState.sessions,
+          session,
+          finishedSlot(loginStateSessionsAt(loginState.sessions, session)),
+        ),
+        logins: loginState.logins,
+        bindings: loginState.bindings,
+      };
+    }
+    default:
+      return unexpected(closing, "Closing");
+  }
+};
+
+export const storeLogin = (
+  loginState: LoginState,
+  loginChange: LoginChange,
+): LoginState => {
+  switch (loginChange.kind) {
+    case "login_unchanged":
+      return loginState;
+    case "login_stored": {
+      const storedLogin = loginChange.value;
+      return {
+        sessions: loginState.sessions,
+        logins: put(loginState.logins, storedLogin.login, { kind: "login_of", value: storedLogin.record }),
+        bindings: loginState.bindings,
+      };
+    }
+    default:
+      return unexpected(loginChange, "LoginChange");
+  }
+};
+
+export const storeBinding = (
+  loginState: LoginState,
+  bindingChange: BindingChange,
+): LoginState => {
+  switch (bindingChange.kind) {
+    case "code_unbound":
+      return loginState;
+    case "code_bound": {
+      const storedBinding = bindingChange.value;
+      return {
+        sessions: loginState.sessions,
+        logins: loginState.logins,
+        bindings: put(
+          loginState.bindings,
+          storedBinding.code,
+          { kind: "bound_to", value: storedBinding.record },
+        ),
+      };
+    }
+    default:
+      return unexpected(bindingChange, "BindingChange");
+  }
+};
+
+export const writtenState = (
+  loginState1: LoginState,
+  loginState2: LoginState,
+  loginState3: LoginState,
+): LoginState => {
+  return { sessions: loginState1.sessions, logins: loginState2.logins, bindings: loginState3.bindings };
+};
+
+export const applyLogin = (
+  loginState: LoginState,
+  loginEffect: LoginEffect,
+): LoginState => {
+  return writtenState(
+    closeSession(
+      closeSession(storeSession(loginState, loginEffect.session), loginEffect.first),
+      loginEffect.second,
+    ),
+    storeLogin(loginState, loginEffect.login),
+    storeBinding(loginState, loginEffect.binding),
+  );
+};
+
+export const backingMatching = (
+  numberMatch: NumberMatch,
+  backing: Backing,
+): Backing => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return backing;
+    case "numbers_differ":
+      return "unbacked";
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const backingSession = (
+  sessionSlot: SessionSlot,
+  user: UserId,
+): Backing => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return "unbacked";
+    case "session_running": {
+      const sessionRecord = sessionSlot.value;
+      return backingMatching(matchNumber(sessionRecord.user, user), "backed");
+    }
+    case "session_finished":
+      return "unbacked";
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const backingOf = (
+  loginState: LoginState,
+  client: ClientId,
+  bindingSlot: BindingSlot,
+): Backing => {
+  switch (bindingSlot.kind) {
+    case "no_binding":
+      return "unbacked";
+    case "bound_to": {
+      const codeBinding = bindingSlot.value;
+      return backingMatching(
+        matchNumber(codeBinding.client, client),
+        backingSession(
+          loginStateSessionsAt(loginState.sessions, codeBinding.session),
+          codeBinding.user,
+        ),
+      );
+    }
+    default:
+      return unexpected(bindingSlot, "BindingSlot");
+  }
+};
+
+export const backedVerdict = (
+  backing: Backing,
+  verdict: Verdict,
+): Verdict => {
+  switch (backing) {
+    case "backed":
+      return verdict;
+    case "unbacked":
+      return { reply: "invalid_grant", outcome: { kind: "no_event" } };
+    default:
+      return unexpected(backing, "Backing");
+  }
+};
+
+export const checkedEvent = (
+  event: Event,
+  loginState: LoginState,
+  code: AuthorizationCode,
+  verdict: Verdict,
+): Verdict => {
+  switch (event.kind) {
+    case "code_issued":
+      return verdict;
+    case "code_exchanged": {
+      const exchangeRecord = event.value;
+      return backedVerdict(
+        backingOf(
+          loginState,
+          exchangeRecord.granted.client,
+          loginStateBindingsAt(loginState.bindings, code),
+        ),
+        verdict,
+      );
+    }
+    case "replay_detected":
+      return verdict;
+    case "time_passed":
+      return verdict;
+    default:
+      return unexpected(event, "Event");
+  }
+};
+
+export const checkedExchange = (
+  outcome: Outcome,
+  loginState: LoginState,
+  code: AuthorizationCode,
+  verdict: Verdict,
+): Verdict => {
+  switch (outcome.kind) {
+    case "no_event":
+      return verdict;
+    case "happened": {
+      const event = outcome.value;
+      return checkedEvent(event, loginState, code, verdict);
+    }
+    default:
+      return unexpected(outcome, "Outcome");
+  }
+};
+
+export const checkedVerdict = (
+  verdict: Verdict,
+  loginState: LoginState,
+  code: AuthorizationCode,
+): Verdict => {
+  return checkedExchange(verdict.outcome, loginState, code, verdict);
+};
+
+export const exchangeForUser = (
+  state: State,
+  loginState: LoginState,
+  presentation: Presentation,
+): Verdict => {
+  return checkedVerdict(
+    presentAt(state, presentation, stateCodesAt(state.codes, presentation.code)),
+    loginState,
+    presentation.code,
+  );
+};
+
+export const accessView = (
+  accessState: AccessState,
+  loginState: LoginState,
+  session: SessionId,
+): AccessState => {
+  return {
+    terms: accessState.terms,
+    sessions: put(accessState.sessions, session, statusOf(loginStateSessionsAt(loginState.sessions, session))),
+  };
+};
+
+export const bearerBacked = (
+  backing: Backing,
+  user: UserId,
+): Bearer => {
+  switch (backing) {
+    case "backed":
+      return { kind: "bearer_user", value: user };
+    case "unbacked":
+      return { kind: "bearer_refused" };
+    default:
+      return unexpected(backing, "Backing");
+  }
+};
+
+export const bearerSession = (
+  numberMatch: NumberMatch,
+  bearer: Bearer,
+): Bearer => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return bearer;
+    case "numbers_differ":
+      return { kind: "bearer_refused" };
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const bearerTerms = (
+  termsSlot: TermsSlot,
+  codeBinding: CodeBinding,
+  backing: Backing,
+): Bearer => {
+  switch (termsSlot.kind) {
+    case "no_terms":
+      return { kind: "bearer_refused" };
+    case "terms_of": {
+      const tokenTerms = termsSlot.value;
+      return bearerSession(
+        matchNumber(tokenTerms.session, codeBinding.session),
+        bearerBacked(backing, codeBinding.user),
+      );
+    }
+    default:
+      return unexpected(termsSlot, "TermsSlot");
+  }
+};
+
+export const bearerBinding = (
+  bindingSlot: BindingSlot,
+  termsSlot: TermsSlot,
+  backing: Backing,
+): Bearer => {
+  switch (bindingSlot.kind) {
+    case "no_binding":
+      return { kind: "bearer_refused" };
+    case "bound_to": {
+      const codeBinding = bindingSlot.value;
+      return bearerTerms(termsSlot, codeBinding, backing);
+    }
+    default:
+      return unexpected(bindingSlot, "BindingSlot");
+  }
+};
+
+export const bearerToken = (
+  tokenSlot: TokenSlot,
+  termsSlot: TermsSlot,
+  loginState: LoginState,
+): Bearer => {
+  switch (tokenSlot.kind) {
+    case "no_token":
+      return { kind: "bearer_refused" };
+    case "token_of": {
+      const issuedToken = tokenSlot.value;
+      return bearerBinding(
+        loginStateBindingsAt(loginState.bindings, issuedToken.code),
+        termsSlot,
+        backingOf(
+          loginState,
+          issuedToken.client,
+          loginStateBindingsAt(loginState.bindings, issuedToken.code),
+        ),
+      );
+    }
+    default:
+      return unexpected(tokenSlot, "TokenSlot");
+  }
+};
+
+export const bearerChecked = (
+  accessReply: AccessReply,
+  bearer: Bearer,
+): Bearer => {
+  switch (accessReply) {
+    case "access_accepted":
+      return bearer;
+    case "invalid_token":
+      return { kind: "bearer_refused" };
+    default:
+      return unexpected(accessReply, "AccessReply");
+  }
+};
+
+export const judgeRecorded = (
+  termsSlot: TermsSlot,
+  state: State,
+  accessState: AccessState,
+  loginState: LoginState,
+  token: TokenId,
+): Bearer => {
+  switch (termsSlot.kind) {
+    case "no_terms":
+      return { kind: "bearer_refused" };
+    case "terms_of": {
+      const tokenTerms = termsSlot.value;
+      const accessReply = ((): AccessReply => {
+        const tokenSlot = stateTokensAt(state.tokens, token);
+        switch (tokenSlot.kind) {
+          case "no_token":
+            return "invalid_token";
+          case "token_of": {
+            const issuedToken = tokenSlot.value;
+            const termsSlot2 = accessStateTermsAt(accessState.terms, token);
+            switch (termsSlot2.kind) {
+              case "no_terms":
+                return "invalid_token";
+              case "terms_of": {
+                const tokenTerms2 = termsSlot2.value;
+                return decideAccess(
+                  issuedToken.status,
+                  timelinessAt(state.clock, tokenTerms2.expiresAt),
+                  accessStateSessionsAt(
+                    put(
+                      accessState.sessions,
+                      tokenTerms.session,
+                      statusOf(loginStateSessionsAt(loginState.sessions, tokenTerms.session)),
+                    ),
+                    tokenTerms2.session,
+                  ),
+                );
+              }
+              default:
+                return unexpected(termsSlot2, "TermsSlot");
+            }
+          }
+          default:
+            return unexpected(tokenSlot, "TokenSlot");
+        }
+      })();
+      const bearer = ((): Bearer => {
+        const tokenSlot2 = stateTokensAt(state.tokens, token);
+        switch (tokenSlot2.kind) {
+          case "no_token":
+            return { kind: "bearer_refused" };
+          case "token_of": {
+            const issuedToken2 = tokenSlot2.value;
+            const bindingSlot = loginStateBindingsAt(loginState.bindings, issuedToken2.code);
+            switch (bindingSlot.kind) {
+              case "no_binding":
+                return { kind: "bearer_refused" };
+              case "bound_to": {
+                const codeBinding = bindingSlot.value;
+                return bearerSession(
+                  matchNumber(tokenTerms.session, codeBinding.session),
+                  bearerBacked(
+                    backingOf(
+                      loginState,
+                      issuedToken2.client,
+                      loginStateBindingsAt(loginState.bindings, issuedToken2.code),
+                    ),
+                    codeBinding.user,
+                  ),
+                );
+              }
+              default:
+                return unexpected(bindingSlot, "BindingSlot");
+            }
+          }
+          default:
+            return unexpected(tokenSlot2, "TokenSlot");
+        }
+      })();
+      return bearerChecked(accessReply, bearer);
+    }
+    default:
+      return unexpected(termsSlot, "TermsSlot");
+  }
+};
+
+export const judgeBearer = (
+  state: State,
+  accessState: AccessState,
+  loginState: LoginState,
+  token: TokenId,
+): Bearer => {
+  return judgeRecorded(accessStateTermsAt(accessState.terms, token), state, accessState, loginState, token);
+};
+
+export const checkHttp = (
+  applicationType: ApplicationType,
+  uriHost: UriHost,
+): UriCheck => {
+  switch (applicationType) {
+    case "web_application":
+      return "http_refused";
+    case "native_application":
+      switch (uriHost) {
+        case "loopback_address":
+          return "uri_accepted";
+        case "localhost_name":
+          return "localhost_discouraged";
+        case "other_host":
+          return "http_refused";
+        default:
+          return unexpected(uriHost, "UriHost");
+      }
+    default:
+      return unexpected(applicationType, "ApplicationType");
+  }
+};
+
+export const checkHost = (
+  uriHost: UriHost,
+): UriCheck => {
+  switch (uriHost) {
+    case "loopback_address":
+      return "uri_accepted";
+    case "localhost_name":
+      return "localhost_discouraged";
+    case "other_host":
+      return "uri_accepted";
+    default:
+      return unexpected(uriHost, "UriHost");
+  }
+};
+
+export const checkScheme = (
+  applicationType: ApplicationType,
+  uriScheme: UriScheme,
+  uriHost: UriHost,
+): UriCheck => {
+  switch (uriScheme) {
+    case "https_scheme":
+      return checkHost(uriHost);
+    case "http_scheme":
+      return checkHttp(applicationType, uriHost);
+    case "scheme_with_period":
+      switch (applicationType) {
+        case "web_application":
+          return "private_scheme_discouraged";
+        case "native_application":
+          return "uri_accepted";
+        default:
+          return unexpected(applicationType, "ApplicationType");
+      }
+    case "scheme_without_period":
+      return "scheme_refused";
+    default:
+      return unexpected(uriScheme, "UriScheme");
+  }
+};
+
+export const checkParts = (
+  applicationType: ApplicationType,
+  uriParts: UriParts,
+): UriCheck => {
+  switch (uriParts.fragment) {
+    case "with_fragment":
+      return "fragment_refused";
+    case "without_fragment":
+      switch (uriParts.wildcard) {
+        case "with_wildcard":
+          return "wildcard_refused";
+        case "without_wildcard":
+          return checkScheme(applicationType, uriParts.scheme, uriParts.host);
+        default:
+          return unexpected(uriParts.wildcard, "WildcardPresence");
+      }
+    default:
+      return unexpected(uriParts.fragment, "FragmentPresence");
+  }
+};
+
+export const checkUri = (
+  applicationType: ApplicationType,
+  declaredUri: DeclaredUri,
+): UriCheck => {
+  switch (declaredUri.kind) {
+    case "relative_uri":
+      return "uri_not_absolute";
+    case "absolute_uri": {
+      const uriParts = declaredUri.value;
+      return checkParts(applicationType, uriParts);
+    }
+    default:
+      return unexpected(declaredUri, "DeclaredUri");
+  }
+};
+
+export const checkPkce = (
+  oauthVersion: OauthVersion,
+  clientKind: ClientKind,
+  pkcePolicy: PkcePolicy,
+): PkceCheck => {
+  switch (pkcePolicy) {
+    case "pkce_required":
+      return "pkce_accepted";
+    case "pkce_optional":
+      switch (oauthVersion) {
+        case "oauth_2_0":
+          switch (clientKind) {
+            case "confidential":
+              return "omission_discouraged";
+            case "public":
+              return "omission_refused";
+            default:
+              return unexpected(clientKind, "ClientKind");
+          }
+        case "oauth_2_1":
+          return "omission_refused";
+        default:
+          return unexpected(oauthVersion, "OauthVersion");
+      }
+    default:
+      return unexpected(pkcePolicy, "PkcePolicy");
+  }
+};
+
+export const checkCredentialsHolder = (
+  applicationType: ApplicationType,
+): MethodCheck => {
+  switch (applicationType) {
+    case "web_application":
+      return "method_accepted";
+    case "native_application":
+      return "native_credentials_discouraged";
+    default:
+      return unexpected(applicationType, "ApplicationType");
+  }
+};
+
+export const checkMethod = (
+  clientKind: ClientKind,
+  applicationType: ApplicationType,
+  authenticationMethod: AuthenticationMethod,
+): MethodCheck => {
+  switch (authenticationMethod) {
+    case "client_secret":
+      switch (clientKind) {
+        case "confidential":
+          return checkCredentialsHolder(applicationType);
+        case "public":
+          return "secret_of_public_client";
+        default:
+          return unexpected(clientKind, "ClientKind");
+      }
+    case "client_key":
+      switch (clientKind) {
+        case "confidential":
+          return checkCredentialsHolder(applicationType);
+        case "public":
+          return "key_of_public_client";
+        default:
+          return unexpected(clientKind, "ClientKind");
+      }
+    case "no_client_authentication":
+      switch (clientKind) {
+        case "confidential":
+          return "method_missing";
+        case "public":
+          return "method_accepted";
+        default:
+          return unexpected(clientKind, "ClientKind");
+      }
+    default:
+      return unexpected(authenticationMethod, "AuthenticationMethod");
+  }
+};
+
+export const uriSeverity = (
+  uriCheck: UriCheck,
+): Severity => {
+  switch (uriCheck) {
+    case "uri_accepted":
+      return "nothing_found";
+    case "localhost_discouraged":
+      return "warned";
+    case "private_scheme_discouraged":
+      return "warned";
+    case "uri_not_absolute":
+      return "refused";
+    case "fragment_refused":
+      return "refused";
+    case "wildcard_refused":
+      return "refused";
+    case "http_refused":
+      return "refused";
+    case "scheme_refused":
+      return "refused";
+    default:
+      return unexpected(uriCheck, "UriCheck");
+  }
+};
+
+export const pkceSeverity = (
+  pkceCheck: PkceCheck,
+): Severity => {
+  switch (pkceCheck) {
+    case "pkce_accepted":
+      return "nothing_found";
+    case "omission_discouraged":
+      return "warned";
+    case "omission_refused":
+      return "refused";
+    default:
+      return unexpected(pkceCheck, "PkceCheck");
+  }
+};
+
+export const methodSeverity = (
+  methodCheck: MethodCheck,
+): Severity => {
+  switch (methodCheck) {
+    case "method_accepted":
+      return "nothing_found";
+    case "native_credentials_discouraged":
+      return "warned";
+    case "secret_of_public_client":
+      return "refused";
+    case "key_of_public_client":
+      return "refused";
+    case "method_missing":
+      return "refused";
+    default:
+      return unexpected(methodCheck, "MethodCheck");
+  }
+};
+
+export const countSeverity = (
+  redirectCount: RedirectCount,
+): Severity => {
+  switch (redirectCount) {
+    case "no_redirect_uris":
+      return "refused";
+    case "some_redirect_uris":
+      return "nothing_found";
+    default:
+      return unexpected(redirectCount, "RedirectCount");
+  }
+};
+
+export const worse = (
+  severity1: Severity,
+  severity2: Severity,
+): Severity => {
+  switch (severity1) {
+    case "nothing_found":
+      return severity2;
+    case "warned":
+      switch (severity2) {
+        case "nothing_found":
+          return "warned";
+        case "warned":
+          return "warned";
+        case "refused":
+          return "refused";
+        default:
+          return unexpected(severity2, "Severity");
+      }
+    case "refused":
+      return "refused";
+    default:
+      return unexpected(severity1, "Severity");
+  }
+};
+
+export const judgeClient = (
+  clientDeclaration: ClientDeclaration,
+): Severity => {
+  return worse(
+    pkceSeverity(
+      checkPkce(clientDeclaration.version, clientDeclaration.kind, clientDeclaration.pkce),
+    ),
+    worse(
+      methodSeverity(
+        checkMethod(clientDeclaration.kind, clientDeclaration.application, clientDeclaration.method),
+      ),
+      countSeverity(clientDeclaration.redirects),
+    ),
+  );
+};
+
+export const judgeUri = (
+  severity: Severity,
+  applicationType: ApplicationType,
+  declaredUri: DeclaredUri,
+): Severity => {
+  return worse(severity, uriSeverity(checkUri(applicationType, declaredUri)));
+};
+
+export const checkPort = (
+  applicationType: ApplicationType,
+  uriScheme: UriScheme,
+  uriHost: UriHost,
+): RequestCheck => {
+  switch (applicationType) {
+    case "web_application":
+      return "redirect_refused";
+    case "native_application":
+      switch (uriScheme) {
+        case "https_scheme":
+          return "redirect_refused";
+        case "http_scheme":
+          switch (uriHost) {
+            case "loopback_address":
+              return "may_redirect";
+            case "localhost_name":
+              return "may_redirect";
+            case "other_host":
+              return "redirect_refused";
+            default:
+              return unexpected(uriHost, "UriHost");
+          }
+        case "scheme_with_period":
+          return "redirect_refused";
+        case "scheme_without_period":
+          return "redirect_refused";
+        default:
+          return unexpected(uriScheme, "UriScheme");
+      }
+    default:
+      return unexpected(applicationType, "ApplicationType");
+  }
+};
+
+export const checkComparison = (
+  applicationType: ApplicationType,
+  uriComparison: UriComparison,
+): RequestCheck => {
+  switch (uriComparison.difference) {
+    case "same_uri":
+      return "may_redirect";
+    case "only_port_differs":
+      return checkPort(applicationType, uriComparison.scheme, uriComparison.host);
+    case "uri_differs":
+      return "redirect_refused";
+    default:
+      return unexpected(uriComparison.difference, "UriDifference");
+  }
+};
+
+export const checkRequestedRedirect = (
+  applicationType: ApplicationType,
+  requestedRedirect: RequestedRedirect,
+): RequestCheck => {
+  switch (requestedRedirect.kind) {
+    case "redirect_uri_absent":
+      return "redirect_refused";
+    case "redirect_uri_repeated":
+      return "redirect_refused";
+    case "redirect_uri_sent": {
+      const uriComparison = requestedRedirect.value;
+      return checkComparison(applicationType, uriComparison);
+    }
+    default:
+      return unexpected(requestedRedirect, "RequestedRedirect");
+  }
+};
+
+export const checkRequest = (
+  authorizationRequest: AuthorizationRequest,
+): RequestCheck => {
+  switch (authorizationRequest.client.kind) {
+    case "no_client_id":
+      return "client_refused";
+    case "repeated_client_id":
+      return "client_refused";
+    case "unknown_client_id":
+      return "client_refused";
+    case "known_client_id": {
+      const applicationType = authorizationRequest.client.value;
+      return checkRequestedRedirect(applicationType, authorizationRequest.redirect);
+    }
+    default:
+      return unexpected(authorizationRequest.client, "RequestedClient");
   }
 };

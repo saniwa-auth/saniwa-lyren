@@ -61,17 +61,27 @@ const rust: Dialect = {
     ].join("\n");
   },
   recordPrinter: (name, fields) => {
-    const items = fields.map(([field]) => `${field} := {}`).join(", ");
+    const items = fields.map((field) => `${field.name} := {}`).join(", ");
+    const checks: string[] = [];
+    const values = fields.map((field) => {
+      const source = `value.${field.name}`;
+      if (field.kind === "value") return field.printed(source);
+      const entries = field.entries(source);
+      const slots = entries.map(([probe]) => `${probe} {}`).join(", ");
+      checks.push(`    assert!(${source}.keys().all(|key| PROBES.contains(&key.as_str())));`);
+      return `format!("[${slots}]", ${entries.map(([, entry]) => entry).join(", ")})`;
+    });
     return [
       `fn term_${name}(value: &${LIBRARY}::${rustTypeName(name)}) -> String {`,
+      ...checks,
       "    format!(",
       `        "(${items})",`,
-      ...fields.map(([field, printed]) => `        ${printed(`value.${field}`)},`),
+      ...values.map((value) => `        ${value},`),
       "    )",
       "}",
     ].join("\n");
   },
-  program: ({ printers, inputs, groups }) => {
+  program: ({ printers, inputs, groups, probes }) => {
     const identifiers = IDENTIFIER_MEANINGS.map((meaning) => {
       const type = `${LIBRARY}::${rustTypeName(meaning)}`;
       return [
@@ -87,6 +97,7 @@ const rust: Dialect = {
     const blocks = [
       `#![allow(dead_code)]\n\nuse saniwa_lyren_exchange as ${LIBRARY};`,
       `const IDENTIFIERS: [&str; ${IDENTIFIERS.length}] = [${names}];`,
+      `const PROBES: [&str; ${probes.length}] = [${probes.map((probe) => JSON.stringify(probe)).join(", ")}];`,
       [
         "fn number_of(text: &str) -> String {",
         "    IDENTIFIERS",

@@ -15,6 +15,8 @@ import {
 declare const brand: unique symbol;
 type Brand<Value, Name extends string> = Value & { readonly [brand]: Name };
 
+export type Issuer = Brand<string, "Issuer">;
+export type ParameterValue = Brand<string, "ParameterValue">;
 export type RedirectUri = Brand<string, "RedirectUri">;
 export type Challenge = Brand<string, "Challenge">;
 export type Subject = Brand<string, "Subject">;
@@ -31,6 +33,8 @@ const spelled =
 const filled = /^[\s\S]+$/;
 const digest = /^[A-Za-z0-9_-]{43}$/;
 
+export const Issuer = spelled<Issuer>(filled);
+export const ParameterValue = spelled<ParameterValue>(filled);
 export const RedirectUri = spelled<RedirectUri>(filled);
 export const Challenge = spelled<Challenge>(digest);
 export const Subject = spelled<Subject>(/^[\x20-\x7e]{1,255}$/);

@@ -98,6 +98,78 @@ impl std::fmt::Debug for SessionId {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UserId(String);
+
+impl UserId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for UserId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("UserId(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LoginId(String);
+
+impl LoginId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for LoginId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("LoginId(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BrowserId(String);
+
+impl BrowserId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for BrowserId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("BrowserId(..)")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Time(u64);
 
@@ -133,6 +205,16 @@ pub struct EmptyIdentifier;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TimeOverflow;
+
+pub trait Identifier: Eq {}
+
+impl Identifier for AuthorizationCode {}
+impl Identifier for ClientId {}
+impl Identifier for TokenId {}
+impl Identifier for SessionId {}
+impl Identifier for UserId {}
+impl Identifier for LoginId {}
+impl Identifier for BrowserId {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ClientKind {
@@ -403,6 +485,485 @@ pub enum AccessReply {
     InvalidToken,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NumberMatch {
+    NumbersMatch,
+    NumbersDiffer,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SessionProof {
+    SessionProven,
+    SessionUnproven,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConsentMark {
+    NotConsented,
+    Consented,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SessionLimits {
+    pub idle: Duration,
+    pub longest: Duration,
+    pub login_lifetime: Duration,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SessionRecord {
+    pub user: UserId,
+    pub signed_in_at: Time,
+    pub idle_until: Time,
+    pub expires_at: Time,
+    pub consents: BTreeMap<ClientId, ConsentMark>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SessionSlot {
+    NoSession,
+    SessionRunning(SessionRecord),
+    SessionFinished,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Presence {
+    Nobody,
+    SignedIn(SessionRecord),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredSession {
+    pub session: SessionId,
+    pub record: SessionRecord,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SessionChange {
+    SessionUnchanged,
+    SessionStored(StoredSession),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Closing {
+    ClosesNothing,
+    ClosesSession(SessionId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Demand {
+    Demanded,
+    Undemanded,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Prompt {
+    Silent,
+    AskSignIn,
+    AskConsent,
+    AskNothing,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum PromptReading {
+    PromptConflict,
+    PromptRead(Prompt),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ExpectedUser {
+    Anyone,
+    OnlyUser(UserId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum AgeLimit {
+    AnyAge,
+    AtMost(Duration),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Reuse {
+    NotReusable,
+    Reusable(SessionRecord),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Step {
+    DemandSignIn,
+    DemandConsent(SessionRecord),
+    Proceed(SessionRecord),
+    SignInRequired,
+    ConsentRequired,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SignInMark {
+    pub user: UserId,
+    pub at: Time,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LoginProgress {
+    AwaitingUser,
+    AwaitingConsent(SignInMark),
+    LoginDone,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum OpenedSession {
+    NoneOpened,
+    OpenedAs(SessionId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LoginRecord {
+    pub browser: BrowserId,
+    pub client: ClientId,
+    pub expires_at: Time,
+    pub expected: ExpectedUser,
+    pub opened: OpenedSession,
+    pub progress: LoginProgress,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LoginSlot {
+    NoLogin,
+    LoginOf(LoginRecord),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CodeBinding {
+    pub client: ClientId,
+    pub user: UserId,
+    pub session: SessionId,
+    pub signed_in_at: Time,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum BindingSlot {
+    NoBinding,
+    BoundTo(CodeBinding),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LoginState {
+    pub sessions: BTreeMap<SessionId, SessionSlot>,
+    pub logins: BTreeMap<LoginId, LoginSlot>,
+    pub bindings: BTreeMap<AuthorizationCode, BindingSlot>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum PasswordResult {
+    PasswordWrong,
+    PasswordOf(UserId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConsentDecision {
+    ConsentAllowed,
+    ConsentDenied,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LoginRequest {
+    pub session: SessionId,
+    pub proof: SessionProof,
+    pub client: ClientId,
+    pub prompt: Prompt,
+    pub age: AgeLimit,
+    pub expected: ExpectedUser,
+    pub login: LoginId,
+    pub browser: BrowserId,
+    pub code: AuthorizationCode,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SignInRequest {
+    pub login: LoginId,
+    pub browser: BrowserId,
+    pub password: PasswordResult,
+    pub session: SessionId,
+    pub proof: SessionProof,
+    pub candidate: SessionId,
+    pub spare: SessionId,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ConsentRequest {
+    pub login: LoginId,
+    pub browser: BrowserId,
+    pub decision: ConsentDecision,
+    pub session: SessionId,
+    pub proof: SessionProof,
+    pub code: AuthorizationCode,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LoginCommand {
+    RequestLogin(LoginRequest),
+    SignIn(SignInRequest),
+    AnswerConsent(ConsentRequest),
+    SignOut(SessionId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredLogin {
+    pub login: LoginId,
+    pub record: LoginRecord,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LoginChange {
+    LoginUnchanged,
+    LoginStored(StoredLogin),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredBinding {
+    pub code: AuthorizationCode,
+    pub record: CodeBinding,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum BindingChange {
+    CodeUnbound,
+    CodeBound(StoredBinding),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LoginEffect {
+    pub session: SessionChange,
+    pub first: Closing,
+    pub second: Closing,
+    pub login: LoginChange,
+    pub binding: BindingChange,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LoginReply {
+    SignInPage,
+    ConsentPage,
+    CodeAllowed,
+    LoginRequired,
+    ConsentNeeded,
+    AccessDenied,
+    WrongPassword,
+    StaleLogin,
+    NumberInUse,
+    SignedOut,
+    NotSignedIn,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LoginVerdict {
+    pub reply: LoginReply,
+    pub effect: LoginEffect,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Placing {
+    pub before: LoginState,
+    pub current: SessionSlot,
+    pub cookie: SessionId,
+    pub candidate: SessionId,
+    pub spare: SessionId,
+    pub opening: SessionRecord,
+    pub earlier: OpenedSession,
+    pub now: Time,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Targeted {
+    pub number: SessionId,
+    pub session: SessionChange,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Target {
+    NoTarget,
+    TargetAt(Targeted),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PlacedSession {
+    pub number: SessionId,
+    pub session: SessionChange,
+    pub first: Closing,
+    pub second: Closing,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Placement {
+    NotPlaced,
+    Placed(PlacedSession),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Backing {
+    Backed,
+    Unbacked,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Bearer {
+    BearerRefused,
+    BearerUser(UserId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ApplicationType {
+    WebApplication,
+    NativeApplication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriScheme {
+    HttpsScheme,
+    HttpScheme,
+    SchemeWithPeriod,
+    SchemeWithoutPeriod,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriHost {
+    LoopbackAddress,
+    LocalhostName,
+    OtherHost,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FragmentPresence {
+    WithFragment,
+    WithoutFragment,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WildcardPresence {
+    WithWildcard,
+    WithoutWildcard,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriParts {
+    pub scheme: UriScheme,
+    pub host: UriHost,
+    pub fragment: FragmentPresence,
+    pub wildcard: WildcardPresence,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum DeclaredUri {
+    RelativeUri,
+    AbsoluteUri(UriParts),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriCheck {
+    UriAccepted,
+    LocalhostDiscouraged,
+    PrivateSchemeDiscouraged,
+    UriNotAbsolute,
+    FragmentRefused,
+    WildcardRefused,
+    HttpRefused,
+    SchemeRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkcePolicy {
+    PkceRequired,
+    PkceOptional,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkceCheck {
+    PkceAccepted,
+    OmissionDiscouraged,
+    OmissionRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AuthenticationMethod {
+    ClientSecret,
+    ClientKey,
+    NoClientAuthentication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MethodCheck {
+    MethodAccepted,
+    NativeCredentialsDiscouraged,
+    SecretOfPublicClient,
+    KeyOfPublicClient,
+    MethodMissing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RedirectCount {
+    NoRedirectUris,
+    SomeRedirectUris,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Severity {
+    NothingFound,
+    Warned,
+    Refused,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ClientDeclaration {
+    pub kind: ClientKind,
+    pub application: ApplicationType,
+    pub version: OauthVersion,
+    pub pkce: PkcePolicy,
+    pub method: AuthenticationMethod,
+    pub redirects: RedirectCount,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriDifference {
+    SameUri,
+    OnlyPortDiffers,
+    UriDiffers,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriComparison {
+    pub difference: UriDifference,
+    pub scheme: UriScheme,
+    pub host: UriHost,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedClient {
+    NoClientId,
+    RepeatedClientId,
+    UnknownClientId,
+    KnownClientId(ApplicationType),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedRedirect {
+    RedirectUriAbsent,
+    RedirectUriRepeated,
+    RedirectUriSent(UriComparison),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AuthorizationRequest {
+    pub client: RequestedClient,
+    pub redirect: RequestedRedirect,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RequestCheck {
+    MayRedirect,
+    ClientRefused,
+    RedirectRefused,
+}
+
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
     previous.0.checked_add(1).map(Time).ok_or(TimeOverflow)
 }
@@ -435,6 +996,35 @@ pub fn access_state_sessions_at(
     key: &SessionId,
 ) -> SessionStatus {
     table.get(key).cloned().unwrap_or(SessionStatus::UnknownSession)
+}
+
+#[must_use]
+pub fn session_record_consents_at(
+    table: &BTreeMap<ClientId, ConsentMark>,
+    key: &ClientId,
+) -> ConsentMark {
+    table.get(key).cloned().unwrap_or(ConsentMark::NotConsented)
+}
+
+#[must_use]
+pub fn login_state_sessions_at(
+    table: &BTreeMap<SessionId, SessionSlot>,
+    key: &SessionId,
+) -> SessionSlot {
+    table.get(key).cloned().unwrap_or(SessionSlot::NoSession)
+}
+
+#[must_use]
+pub fn login_state_logins_at(table: &BTreeMap<LoginId, LoginSlot>, key: &LoginId) -> LoginSlot {
+    table.get(key).cloned().unwrap_or(LoginSlot::NoLogin)
+}
+
+#[must_use]
+pub fn login_state_bindings_at(
+    table: &BTreeMap<AuthorizationCode, BindingSlot>,
+    key: &AuthorizationCode,
+) -> BindingSlot {
+    table.get(key).cloned().unwrap_or(BindingSlot::NoBinding)
 }
 
 #[must_use]
@@ -1046,5 +1636,3069 @@ pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
             codes: state.codes.clone(),
             tokens: state.tokens.clone(),
         }),
+    }
+}
+
+#[must_use]
+pub fn match_number<Id: Identifier>(identifier1: &Id, identifier2: &Id) -> NumberMatch {
+    if identifier1 == identifier2 {
+        NumberMatch::NumbersMatch
+    } else {
+        NumberMatch::NumbersDiffer
+    }
+}
+
+#[must_use]
+pub fn status_of(session_slot: &SessionSlot) -> SessionStatus {
+    match session_slot {
+        SessionSlot::NoSession => SessionStatus::UnknownSession,
+        SessionSlot::SessionRunning(_) => SessionStatus::SessionOngoing,
+        SessionSlot::SessionFinished => SessionStatus::SessionEnded,
+    }
+}
+
+pub fn start_session(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    user: &UserId,
+) -> Result<SessionRecord, TimeOverflow> {
+    Ok(SessionRecord {
+        user: user.clone(),
+        signed_in_at: *current_time,
+        idle_until: time_after(current_time, &session_limits.idle)?,
+        expires_at: time_after(current_time, &session_limits.longest)?,
+        consents: BTreeMap::new(),
+    })
+}
+
+pub fn touch_session(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    session_record: &SessionRecord,
+) -> Result<SessionRecord, TimeOverflow> {
+    Ok(SessionRecord {
+        user: session_record.user.clone(),
+        signed_in_at: session_record.signed_in_at,
+        idle_until: time_after(current_time, &session_limits.idle)?,
+        expires_at: session_record.expires_at,
+        consents: session_record.consents.clone(),
+    })
+}
+
+#[must_use]
+pub fn add_consent(session_record: &SessionRecord, client: &ClientId) -> SessionRecord {
+    SessionRecord {
+        user: session_record.user.clone(),
+        signed_in_at: session_record.signed_in_at,
+        idle_until: session_record.idle_until,
+        expires_at: session_record.expires_at,
+        consents: put(&session_record.consents, client, &ConsentMark::Consented),
+    }
+}
+
+#[must_use]
+pub fn both_in_time(timeliness1: &Timeliness, timeliness2: &Timeliness) -> Timeliness {
+    match timeliness1 {
+        Timeliness::InTime => *timeliness2,
+        Timeliness::Expired => Timeliness::Expired,
+    }
+}
+
+#[must_use]
+pub fn session_standing(current_time: &Time, session_record: &SessionRecord) -> Timeliness {
+    both_in_time(
+        &timeliness_at(current_time, &session_record.idle_until),
+        &timeliness_at(current_time, &session_record.expires_at),
+    )
+}
+
+#[must_use]
+pub fn presented_slot(session_proof: &SessionProof, session_slot: &SessionSlot) -> SessionSlot {
+    match session_proof {
+        SessionProof::SessionProven => session_slot.clone(),
+        SessionProof::SessionUnproven => SessionSlot::NoSession,
+    }
+}
+
+#[must_use]
+pub fn presence_within(timeliness: &Timeliness, session_record: &SessionRecord) -> Presence {
+    match timeliness {
+        Timeliness::InTime => Presence::SignedIn(session_record.clone()),
+        Timeliness::Expired => Presence::Nobody,
+    }
+}
+
+#[must_use]
+pub fn presence_of(current_time: &Time, session_slot: &SessionSlot) -> Presence {
+    match session_slot {
+        SessionSlot::NoSession => Presence::Nobody,
+        SessionSlot::SessionRunning(session_record) => {
+            presence_within(&session_standing(current_time, session_record), session_record)
+        }
+        SessionSlot::SessionFinished => Presence::Nobody,
+    }
+}
+
+#[must_use]
+pub fn presence_at(
+    current_time: &Time,
+    session_proof: &SessionProof,
+    session_slot: &SessionSlot,
+) -> Presence {
+    presence_of(current_time, &presented_slot(session_proof, session_slot))
+}
+
+#[must_use]
+pub fn finished_slot(session_slot: &SessionSlot) -> SessionSlot {
+    match session_slot {
+        SessionSlot::NoSession => SessionSlot::NoSession,
+        SessionSlot::SessionRunning(_) => SessionSlot::SessionFinished,
+        SessionSlot::SessionFinished => SessionSlot::SessionFinished,
+    }
+}
+
+#[must_use]
+pub fn prompt_asked(demand1: &Demand, demand2: &Demand) -> Prompt {
+    match demand1 {
+        Demand::Demanded => Prompt::AskSignIn,
+        Demand::Undemanded => match demand2 {
+            Demand::Demanded => Prompt::AskConsent,
+            Demand::Undemanded => Prompt::AskNothing,
+        },
+    }
+}
+
+#[must_use]
+pub fn read_alone(demand1: &Demand, demand2: &Demand, demand3: &Demand) -> PromptReading {
+    match demand1 {
+        Demand::Demanded => PromptReading::PromptConflict,
+        Demand::Undemanded => match demand2 {
+            Demand::Demanded => PromptReading::PromptConflict,
+            Demand::Undemanded => match demand3 {
+                Demand::Demanded => PromptReading::PromptConflict,
+                Demand::Undemanded => PromptReading::PromptRead(Prompt::Silent),
+            },
+        },
+    }
+}
+
+#[must_use]
+pub fn read_prompt(
+    demand1: &Demand,
+    demand2: &Demand,
+    demand3: &Demand,
+    demand4: &Demand,
+) -> PromptReading {
+    match demand1 {
+        Demand::Demanded => read_alone(demand2, demand3, demand4),
+        Demand::Undemanded => PromptReading::PromptRead(prompt_asked(demand3, demand4)),
+    }
+}
+
+#[must_use]
+pub fn match_expected(expected_user: &ExpectedUser, user: &UserId) -> NumberMatch {
+    match expected_user {
+        ExpectedUser::Anyone => NumberMatch::NumbersMatch,
+        ExpectedUser::OnlyUser(user2) => match_number(user2, user),
+    }
+}
+
+pub fn within_age(
+    timeliness: &Timeliness,
+    current_time1: &Time,
+    current_time2: &Time,
+    duration: &Duration,
+) -> Result<Timeliness, TimeOverflow> {
+    Ok(both_in_time(
+        timeliness,
+        &timeliness_at(current_time1, &next_time(&time_after(current_time2, duration)?)?),
+    ))
+}
+
+pub fn recency(
+    current_time1: &Time,
+    current_time2: &Time,
+    age_limit: &AgeLimit,
+) -> Result<Timeliness, TimeOverflow> {
+    match age_limit {
+        AgeLimit::AnyAge => Ok(Timeliness::InTime),
+        AgeLimit::AtMost(duration) => within_age(
+            &timeliness_at(current_time2, &time_after(current_time2, duration)?),
+            current_time1,
+            current_time2,
+            duration,
+        ),
+    }
+}
+
+#[must_use]
+pub fn reuse_matching(number_match: &NumberMatch, session_record: &SessionRecord) -> Reuse {
+    match number_match {
+        NumberMatch::NumbersMatch => Reuse::Reusable(session_record.clone()),
+        NumberMatch::NumbersDiffer => Reuse::NotReusable,
+    }
+}
+
+#[must_use]
+pub fn reuse_recent(
+    timeliness: &Timeliness,
+    expected_user: &ExpectedUser,
+    session_record: &SessionRecord,
+) -> Reuse {
+    match timeliness {
+        Timeliness::InTime => {
+            reuse_matching(&match_expected(expected_user, &session_record.user), session_record)
+        }
+        Timeliness::Expired => Reuse::NotReusable,
+    }
+}
+
+pub fn reuse_of(
+    current_time: &Time,
+    presence: &Presence,
+    age_limit: &AgeLimit,
+    expected_user: &ExpectedUser,
+) -> Result<Reuse, TimeOverflow> {
+    match presence {
+        Presence::Nobody => Ok(Reuse::NotReusable),
+        Presence::SignedIn(session_record) => Ok(reuse_recent(
+            &recency(current_time, &session_record.signed_in_at, age_limit)?,
+            expected_user,
+            session_record,
+        )),
+    }
+}
+
+#[must_use]
+pub fn silent_consented(consent_mark: &ConsentMark, session_record: &SessionRecord) -> Step {
+    match consent_mark {
+        ConsentMark::NotConsented => Step::ConsentRequired,
+        ConsentMark::Consented => Step::Proceed(session_record.clone()),
+    }
+}
+
+#[must_use]
+pub fn silent_step(reuse: &Reuse, client: &ClientId) -> Step {
+    match reuse {
+        Reuse::NotReusable => Step::SignInRequired,
+        Reuse::Reusable(session_record) => silent_consented(
+            &session_record_consents_at(&session_record.consents, client),
+            session_record,
+        ),
+    }
+}
+
+#[must_use]
+pub fn consent_step(reuse: &Reuse) -> Step {
+    match reuse {
+        Reuse::NotReusable => Step::DemandSignIn,
+        Reuse::Reusable(session_record) => Step::DemandConsent(session_record.clone()),
+    }
+}
+
+#[must_use]
+pub fn nothing_consented(consent_mark: &ConsentMark, session_record: &SessionRecord) -> Step {
+    match consent_mark {
+        ConsentMark::NotConsented => Step::DemandConsent(session_record.clone()),
+        ConsentMark::Consented => Step::Proceed(session_record.clone()),
+    }
+}
+
+#[must_use]
+pub fn nothing_step(reuse: &Reuse, client: &ClientId) -> Step {
+    match reuse {
+        Reuse::NotReusable => Step::DemandSignIn,
+        Reuse::Reusable(session_record) => nothing_consented(
+            &session_record_consents_at(&session_record.consents, client),
+            session_record,
+        ),
+    }
+}
+
+#[must_use]
+pub fn choose_step(prompt: &Prompt, reuse: &Reuse, client: &ClientId) -> Step {
+    match prompt {
+        Prompt::Silent => silent_step(reuse, client),
+        Prompt::AskSignIn => Step::DemandSignIn,
+        Prompt::AskConsent => consent_step(reuse),
+        Prompt::AskNothing => nothing_step(reuse, client),
+    }
+}
+
+#[must_use]
+pub fn initial_login() -> LoginState {
+    LoginState { sessions: BTreeMap::new(), logins: BTreeMap::new(), bindings: BTreeMap::new() }
+}
+
+#[must_use]
+pub fn no_effect() -> LoginEffect {
+    LoginEffect {
+        session: SessionChange::SessionUnchanged,
+        first: Closing::ClosesNothing,
+        second: Closing::ClosesNothing,
+        login: LoginChange::LoginUnchanged,
+        binding: BindingChange::CodeUnbound,
+    }
+}
+
+#[must_use]
+pub fn unchanged_with(login_reply: &LoginReply) -> LoginVerdict {
+    LoginVerdict {
+        reply: *login_reply,
+        effect: LoginEffect {
+            session: SessionChange::SessionUnchanged,
+            first: Closing::ClosesNothing,
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginUnchanged,
+            binding: BindingChange::CodeUnbound,
+        },
+    }
+}
+
+#[must_use]
+pub fn when_login_free(login_slot: &LoginSlot, login_verdict: &LoginVerdict) -> LoginVerdict {
+    match login_slot {
+        LoginSlot::NoLogin => login_verdict.clone(),
+        LoginSlot::LoginOf(_) => unchanged_with(&LoginReply::NumberInUse),
+    }
+}
+
+#[must_use]
+pub fn when_code_free(binding_slot: &BindingSlot, login_verdict: &LoginVerdict) -> LoginVerdict {
+    match binding_slot {
+        BindingSlot::NoBinding => login_verdict.clone(),
+        BindingSlot::BoundTo(_) => unchanged_with(&LoginReply::NumberInUse),
+    }
+}
+
+pub fn new_login(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+    login_progress: &LoginProgress,
+) -> Result<LoginRecord, TimeOverflow> {
+    Ok(LoginRecord {
+        browser: login_request.browser.clone(),
+        client: login_request.client.clone(),
+        expires_at: time_after(current_time, &session_limits.login_lifetime)?,
+        expected: login_request.expected.clone(),
+        opened: OpenedSession::NoneOpened,
+        progress: login_progress.clone(),
+    })
+}
+
+pub fn ask_user(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+) -> Result<LoginVerdict, TimeOverflow> {
+    Ok(LoginVerdict {
+        reply: LoginReply::SignInPage,
+        effect: LoginEffect {
+            session: SessionChange::SessionUnchanged,
+            first: Closing::ClosesNothing,
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginStored(StoredLogin {
+                login: login_request.login.clone(),
+                record: new_login(
+                    current_time,
+                    session_limits,
+                    login_request,
+                    &LoginProgress::AwaitingUser,
+                )?,
+            }),
+            binding: BindingChange::CodeUnbound,
+        },
+    })
+}
+
+pub fn ask_agreement(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+    session_record: &SessionRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    Ok(LoginVerdict {
+        reply: LoginReply::ConsentPage,
+        effect: LoginEffect {
+            session: SessionChange::SessionStored(StoredSession {
+                session: login_request.session.clone(),
+                record: touch_session(current_time, session_limits, session_record)?,
+            }),
+            first: Closing::ClosesNothing,
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginStored(StoredLogin {
+                login: login_request.login.clone(),
+                record: new_login(
+                    current_time,
+                    session_limits,
+                    login_request,
+                    &LoginProgress::AwaitingConsent(SignInMark {
+                        user: session_record.user.clone(),
+                        at: session_record.signed_in_at,
+                    }),
+                )?,
+            }),
+            binding: BindingChange::CodeUnbound,
+        },
+    })
+}
+
+pub fn issue_directly(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+    session_record: &SessionRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    Ok(LoginVerdict {
+        reply: LoginReply::CodeAllowed,
+        effect: LoginEffect {
+            session: SessionChange::SessionStored(StoredSession {
+                session: login_request.session.clone(),
+                record: touch_session(current_time, session_limits, session_record)?,
+            }),
+            first: Closing::ClosesNothing,
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginUnchanged,
+            binding: BindingChange::CodeBound(StoredBinding {
+                code: login_request.code.clone(),
+                record: CodeBinding {
+                    client: login_request.client.clone(),
+                    user: session_record.user.clone(),
+                    session: login_request.session.clone(),
+                    signed_in_at: session_record.signed_in_at,
+                },
+            }),
+        },
+    })
+}
+
+pub fn decide_request(
+    step: &Step,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+    login_slot: &LoginSlot,
+    binding_slot: &BindingSlot,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match step {
+        Step::DemandSignIn => {
+            Ok(when_login_free(login_slot, &ask_user(current_time, session_limits, login_request)?))
+        }
+        Step::DemandConsent(session_record) => Ok(when_login_free(
+            login_slot,
+            &ask_agreement(current_time, session_limits, login_request, session_record)?,
+        )),
+        Step::Proceed(session_record2) => Ok(when_code_free(
+            binding_slot,
+            &issue_directly(current_time, session_limits, login_request, session_record2)?,
+        )),
+        Step::SignInRequired => Ok(unchanged_with(&LoginReply::LoginRequired)),
+        Step::ConsentRequired => Ok(unchanged_with(&LoginReply::ConsentNeeded)),
+    }
+}
+
+pub fn request_at(
+    current_time: &Time,
+    login_state: &LoginState,
+    session_limits: &SessionLimits,
+    login_request: &LoginRequest,
+) -> Result<LoginVerdict, TimeOverflow> {
+    decide_request(
+        &choose_step(
+            &login_request.prompt,
+            &reuse_of(
+                current_time,
+                &presence_at(
+                    current_time,
+                    &login_request.proof,
+                    &login_state_sessions_at(&login_state.sessions, &login_request.session),
+                ),
+                &login_request.age,
+                &login_request.expected,
+            )?,
+            &login_request.client,
+        ),
+        current_time,
+        session_limits,
+        login_request,
+        &login_state_logins_at(&login_state.logins, &login_request.login),
+        &login_state_bindings_at(&login_state.bindings, &login_request.code),
+    )
+}
+
+#[must_use]
+pub fn moved_login(
+    login_record: &LoginRecord,
+    opened_session: &OpenedSession,
+    login_progress: &LoginProgress,
+) -> LoginRecord {
+    LoginRecord {
+        browser: login_record.browser.clone(),
+        client: login_record.client.clone(),
+        expires_at: login_record.expires_at,
+        expected: login_record.expected.clone(),
+        opened: opened_session.clone(),
+        progress: login_progress.clone(),
+    }
+}
+
+#[must_use]
+pub fn guarded_login(
+    number_match: &NumberMatch,
+    timeliness: &Timeliness,
+    login_verdict: &LoginVerdict,
+) -> LoginVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => match timeliness {
+            Timeliness::InTime => login_verdict.clone(),
+            Timeliness::Expired => unchanged_with(&LoginReply::StaleLogin),
+        },
+        NumberMatch::NumbersDiffer => unchanged_with(&LoginReply::StaleLogin),
+    }
+}
+
+pub fn placing_of(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    user: &UserId,
+    login_state: &LoginState,
+    opened_session: &OpenedSession,
+    sign_in_request: &SignInRequest,
+) -> Result<Placing, TimeOverflow> {
+    Ok(Placing {
+        before: login_state.clone(),
+        current: presented_slot(
+            &sign_in_request.proof,
+            &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+        ),
+        cookie: sign_in_request.session.clone(),
+        candidate: sign_in_request.candidate.clone(),
+        spare: sign_in_request.spare.clone(),
+        opening: start_session(current_time, session_limits, user)?,
+        earlier: opened_session.clone(),
+        now: *current_time,
+    })
+}
+
+#[must_use]
+pub fn stored_at(session: &SessionId, session_record: &SessionRecord) -> Target {
+    Target::TargetAt(Targeted {
+        number: session.clone(),
+        session: SessionChange::SessionStored(
+            StoredSession { session: session.clone(), record: session_record.clone() },
+        ),
+    })
+}
+
+#[must_use]
+pub fn open_spare(session_slot: &SessionSlot, placing: &Placing) -> Target {
+    match session_slot {
+        SessionSlot::NoSession => stored_at(&placing.spare, &placing.opening),
+        SessionSlot::SessionRunning(_) => Target::NoTarget,
+        SessionSlot::SessionFinished => Target::NoTarget,
+    }
+}
+
+#[must_use]
+pub fn open_candidate(session_slot: &SessionSlot, placing: &Placing) -> Target {
+    match session_slot {
+        SessionSlot::NoSession => stored_at(&placing.candidate, &placing.opening),
+        SessionSlot::SessionRunning(_) => {
+            open_spare(&login_state_sessions_at(&placing.before.sessions, &placing.spare), placing)
+        }
+        SessionSlot::SessionFinished => {
+            open_spare(&login_state_sessions_at(&placing.before.sessions, &placing.spare), placing)
+        }
+    }
+}
+
+#[must_use]
+pub fn open_new(placing: &Placing) -> Target {
+    open_candidate(&login_state_sessions_at(&placing.before.sessions, &placing.candidate), placing)
+}
+
+#[must_use]
+pub fn enter_live(timeliness: &Timeliness, placing: &Placing) -> Target {
+    match timeliness {
+        Timeliness::InTime => stored_at(&placing.cookie, &placing.opening),
+        Timeliness::Expired => open_new(placing),
+    }
+}
+
+#[must_use]
+pub fn enter_matching(
+    number_match: &NumberMatch,
+    session_record: &SessionRecord,
+    placing: &Placing,
+) -> Target {
+    match number_match {
+        NumberMatch::NumbersMatch => {
+            enter_live(&session_standing(&placing.now, session_record), placing)
+        }
+        NumberMatch::NumbersDiffer => open_new(placing),
+    }
+}
+
+#[must_use]
+pub fn enter_current(session_slot: &SessionSlot, placing: &Placing) -> Target {
+    match session_slot {
+        SessionSlot::NoSession => open_new(placing),
+        SessionSlot::SessionRunning(session_record) => enter_matching(
+            &match_number(&session_record.user, &placing.opening.user),
+            session_record,
+            placing,
+        ),
+        SessionSlot::SessionFinished => open_new(placing),
+    }
+}
+
+#[must_use]
+pub fn enter_session(placing: &Placing) -> Target {
+    enter_current(&placing.current, placing)
+}
+
+#[must_use]
+pub fn kept_at(session: &SessionId) -> Target {
+    Target::TargetAt(Targeted { number: session.clone(), session: SessionChange::SessionUnchanged })
+}
+
+#[must_use]
+pub fn keep_number(
+    number_match1: &NumberMatch,
+    number_match2: &NumberMatch,
+    number_match3: &NumberMatch,
+    session: &SessionId,
+    placing: &Placing,
+) -> Target {
+    match number_match1 {
+        NumberMatch::NumbersMatch => kept_at(session),
+        NumberMatch::NumbersDiffer => match number_match2 {
+            NumberMatch::NumbersMatch => kept_at(session),
+            NumberMatch::NumbersDiffer => match number_match3 {
+                NumberMatch::NumbersMatch => kept_at(session),
+                NumberMatch::NumbersDiffer => enter_session(placing),
+            },
+        },
+    }
+}
+
+#[must_use]
+pub fn keep_live(timeliness: &Timeliness, session: &SessionId, placing: &Placing) -> Target {
+    match timeliness {
+        Timeliness::InTime => keep_number(
+            &match_number(session, &placing.cookie),
+            &match_number(session, &placing.candidate),
+            &match_number(session, &placing.spare),
+            session,
+            placing,
+        ),
+        Timeliness::Expired => enter_session(placing),
+    }
+}
+
+#[must_use]
+pub fn keep_matching(
+    number_match: &NumberMatch,
+    session_record: &SessionRecord,
+    session: &SessionId,
+    placing: &Placing,
+) -> Target {
+    match number_match {
+        NumberMatch::NumbersMatch => {
+            keep_live(&session_standing(&placing.now, session_record), session, placing)
+        }
+        NumberMatch::NumbersDiffer => enter_session(placing),
+    }
+}
+
+#[must_use]
+pub fn keep_slot(session_slot: &SessionSlot, session: &SessionId, placing: &Placing) -> Target {
+    match session_slot {
+        SessionSlot::NoSession => enter_session(placing),
+        SessionSlot::SessionRunning(session_record) => keep_matching(
+            &match_number(&session_record.user, &placing.opening.user),
+            session_record,
+            session,
+            placing,
+        ),
+        SessionSlot::SessionFinished => enter_session(placing),
+    }
+}
+
+#[must_use]
+pub fn keep_opened(opened_session: &OpenedSession, placing: &Placing) -> Target {
+    match opened_session {
+        OpenedSession::NoneOpened => enter_session(placing),
+        OpenedSession::OpenedAs(session) => {
+            keep_slot(&login_state_sessions_at(&placing.before.sessions, session), session, placing)
+        }
+    }
+}
+
+#[must_use]
+pub fn keep_session(placing: &Placing) -> Target {
+    keep_opened(&placing.earlier, placing)
+}
+
+#[must_use]
+pub fn closing_unless(number_match: &NumberMatch, session: &SessionId) -> Closing {
+    match number_match {
+        NumberMatch::NumbersMatch => Closing::ClosesNothing,
+        NumberMatch::NumbersDiffer => Closing::ClosesSession(session.clone()),
+    }
+}
+
+#[must_use]
+pub fn close_earlier(opened_session: &OpenedSession, session: &SessionId) -> Closing {
+    match opened_session {
+        OpenedSession::NoneOpened => Closing::ClosesNothing,
+        OpenedSession::OpenedAs(session2) => {
+            closing_unless(&match_number(session2, session), session2)
+        }
+    }
+}
+
+#[must_use]
+pub fn close_cookie(
+    session_slot: &SessionSlot,
+    session1: &SessionId,
+    session2: &SessionId,
+) -> Closing {
+    match session_slot {
+        SessionSlot::NoSession => Closing::ClosesNothing,
+        SessionSlot::SessionRunning(_) => {
+            closing_unless(&match_number(session1, session2), session1)
+        }
+        SessionSlot::SessionFinished => Closing::ClosesNothing,
+    }
+}
+
+#[must_use]
+pub fn settle(target: &Target, placing: &Placing) -> Placement {
+    match target {
+        Target::NoTarget => Placement::NotPlaced,
+        Target::TargetAt(targeted) => Placement::Placed(PlacedSession {
+            number: targeted.number.clone(),
+            session: targeted.session.clone(),
+            first: close_earlier(&placing.earlier, &targeted.number),
+            second: close_cookie(&placing.current, &placing.cookie, &targeted.number),
+        }),
+    }
+}
+
+#[must_use]
+pub fn admitted(
+    placement: &Placement,
+    login: &LoginId,
+    login_record: &LoginRecord,
+    login_progress: &LoginProgress,
+) -> LoginVerdict {
+    match placement {
+        Placement::NotPlaced => unchanged_with(&LoginReply::NumberInUse),
+        Placement::Placed(placed_session) => LoginVerdict {
+            reply: LoginReply::ConsentPage,
+            effect: LoginEffect {
+                session: placed_session.session.clone(),
+                first: placed_session.first.clone(),
+                second: placed_session.second.clone(),
+                login: LoginChange::LoginStored(StoredLogin {
+                    login: login.clone(),
+                    record: moved_login(
+                        login_record,
+                        &OpenedSession::OpenedAs(placed_session.number.clone()),
+                        login_progress,
+                    ),
+                }),
+                binding: BindingChange::CodeUnbound,
+            },
+        },
+    }
+}
+
+#[must_use]
+pub fn turned_away(
+    placement: &Placement,
+    login: &LoginId,
+    login_record: &LoginRecord,
+) -> LoginVerdict {
+    match placement {
+        Placement::NotPlaced => unchanged_with(&LoginReply::NumberInUse),
+        Placement::Placed(placed_session) => LoginVerdict {
+            reply: LoginReply::LoginRequired,
+            effect: LoginEffect {
+                session: placed_session.session.clone(),
+                first: placed_session.first.clone(),
+                second: placed_session.second.clone(),
+                login: LoginChange::LoginStored(StoredLogin {
+                    login: login.clone(),
+                    record: moved_login(
+                        login_record,
+                        &OpenedSession::OpenedAs(placed_session.number.clone()),
+                        &LoginProgress::LoginDone,
+                    ),
+                }),
+                binding: BindingChange::CodeUnbound,
+            },
+        },
+    }
+}
+
+#[must_use]
+pub fn expected_sign_in(
+    number_match: &NumberMatch,
+    placement: &Placement,
+    current_time: &Time,
+    user: &UserId,
+    login: &LoginId,
+    login_record: &LoginRecord,
+) -> LoginVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => admitted(
+            placement,
+            login,
+            login_record,
+            &LoginProgress::AwaitingConsent(SignInMark { user: user.clone(), at: *current_time }),
+        ),
+        NumberMatch::NumbersDiffer => turned_away(placement, login, login_record),
+    }
+}
+
+pub fn first_sign_in(
+    password_result: &PasswordResult,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_state: &LoginState,
+    sign_in_request: &SignInRequest,
+    login_record: &LoginRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match password_result {
+        PasswordResult::PasswordWrong => Ok(unchanged_with(&LoginReply::WrongPassword)),
+        PasswordResult::PasswordOf(user) => {
+            let session_slot = presented_slot(
+                &sign_in_request.proof,
+                &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+            );
+            let target = match &session_slot {
+                SessionSlot::NoSession => {
+                    let session_slot2 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                    match &session_slot2 {
+                        SessionSlot::NoSession => stored_at(
+                            &sign_in_request.candidate,
+                            &start_session(current_time, session_limits, user)?,
+                        ),
+                        SessionSlot::SessionRunning(_) => {
+                            let session_slot3 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                            match &session_slot3 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.spare,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                SessionSlot::SessionFinished => Target::NoTarget,
+                            }
+                        }
+                        SessionSlot::SessionFinished => {
+                            let session_slot4 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                            match &session_slot4 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.spare,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                SessionSlot::SessionFinished => Target::NoTarget,
+                            }
+                        }
+                    }
+                }
+                SessionSlot::SessionRunning(session_record) => {
+                    let number_match = match_number(&session_record.user, user);
+                    match number_match {
+                        NumberMatch::NumbersMatch => {
+                            let timeliness = session_standing(current_time, session_record);
+                            match timeliness {
+                                Timeliness::InTime => stored_at(
+                                    &sign_in_request.session,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                Timeliness::Expired => {
+                                    let session_slot5 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot5 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot6 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot6 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot7 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot7 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        NumberMatch::NumbersDiffer => {
+                            let session_slot8 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                            match &session_slot8 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.candidate,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => {
+                                    let session_slot9 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot9 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                                SessionSlot::SessionFinished => {
+                                    let session_slot10 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot10 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                SessionSlot::SessionFinished => {
+                    let session_slot11 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                    match &session_slot11 {
+                        SessionSlot::NoSession => stored_at(
+                            &sign_in_request.candidate,
+                            &start_session(current_time, session_limits, user)?,
+                        ),
+                        SessionSlot::SessionRunning(_) => {
+                            let session_slot12 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                            match &session_slot12 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.spare,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                SessionSlot::SessionFinished => Target::NoTarget,
+                            }
+                        }
+                        SessionSlot::SessionFinished => {
+                            let session_slot13 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                            match &session_slot13 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.spare,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                SessionSlot::SessionFinished => Target::NoTarget,
+                            }
+                        }
+                    }
+                }
+            };
+            let placement = match &target {
+                Target::NoTarget => Placement::NotPlaced,
+                Target::TargetAt(targeted) => Placement::Placed(PlacedSession {
+                    number: targeted.number.clone(),
+                    session: targeted.session.clone(),
+                    first: close_earlier(&login_record.opened, &targeted.number),
+                    second: close_cookie(
+                        &presented_slot(
+                            &sign_in_request.proof,
+                            &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                        ),
+                        &sign_in_request.session,
+                        &targeted.number,
+                    ),
+                }),
+            };
+            Ok(expected_sign_in(
+                &match_expected(&login_record.expected, user),
+                &placement,
+                current_time,
+                user,
+                &sign_in_request.login,
+                login_record,
+            ))
+        }
+    }
+}
+
+#[must_use]
+pub fn same_user_sign_in(
+    number_match: &NumberMatch,
+    placement: &Placement,
+    login: &LoginId,
+    login_record: &LoginRecord,
+    sign_in_mark: &SignInMark,
+) -> LoginVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => admitted(
+            placement,
+            login,
+            login_record,
+            &LoginProgress::AwaitingConsent(sign_in_mark.clone()),
+        ),
+        NumberMatch::NumbersDiffer => unchanged_with(&LoginReply::StaleLogin),
+    }
+}
+
+pub fn resent_sign_in(
+    password_result: &PasswordResult,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_state: &LoginState,
+    sign_in_request: &SignInRequest,
+    login_record: &LoginRecord,
+    sign_in_mark: &SignInMark,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match password_result {
+        PasswordResult::PasswordWrong => Ok(unchanged_with(&LoginReply::StaleLogin)),
+        PasswordResult::PasswordOf(user) => {
+            let target = match &login_record.opened {
+                OpenedSession::NoneOpened => {
+                    let session_slot = presented_slot(
+                        &sign_in_request.proof,
+                        &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                    );
+                    match &session_slot {
+                        SessionSlot::NoSession => {
+                            let session_slot2 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                            match &session_slot2 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.candidate,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => {
+                                    let session_slot3 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot3 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                                SessionSlot::SessionFinished => {
+                                    let session_slot4 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot4 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                            }
+                        }
+                        SessionSlot::SessionRunning(session_record) => {
+                            let number_match = match_number(&session_record.user, user);
+                            match number_match {
+                                NumberMatch::NumbersMatch => {
+                                    let timeliness = session_standing(current_time, session_record);
+                                    match timeliness {
+                                        Timeliness::InTime => stored_at(
+                                            &sign_in_request.session,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        Timeliness::Expired => {
+                                            let session_slot5 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                            match &session_slot5 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.candidate,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => {
+                                                    let session_slot6 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot6 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot7 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot7 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                NumberMatch::NumbersDiffer => {
+                                    let session_slot8 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot8 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot9 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot9 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot10 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot10 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SessionSlot::SessionFinished => {
+                            let session_slot11 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                            match &session_slot11 {
+                                SessionSlot::NoSession => stored_at(
+                                    &sign_in_request.candidate,
+                                    &start_session(current_time, session_limits, user)?,
+                                ),
+                                SessionSlot::SessionRunning(_) => {
+                                    let session_slot12 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot12 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                                SessionSlot::SessionFinished => {
+                                    let session_slot13 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                    match &session_slot13 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.spare,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                OpenedSession::OpenedAs(session) => {
+                    let session_slot14 = login_state_sessions_at(&login_state.sessions, session);
+                    match &session_slot14 {
+                        SessionSlot::NoSession => {
+                            let session_slot15 = presented_slot(
+                                &sign_in_request.proof,
+                                &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                            );
+                            match &session_slot15 {
+                                SessionSlot::NoSession => {
+                                    let session_slot16 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot16 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot17 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot17 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot18 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot18 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                                SessionSlot::SessionRunning(session_record2) => {
+                                    let number_match2 = match_number(&session_record2.user, user);
+                                    match number_match2 {
+                                        NumberMatch::NumbersMatch => {
+                                            let timeliness2 = session_standing(current_time, session_record2);
+                                            match timeliness2 {
+                                                Timeliness::InTime => stored_at(
+                                                    &sign_in_request.session,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                Timeliness::Expired => {
+                                                    let session_slot19 = login_state_sessions_at(
+                                                        &login_state.sessions,
+                                                        &sign_in_request.candidate,
+                                                    );
+                                                    match &session_slot19 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.candidate,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => {
+                                                            let session_slot20 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot20 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                        SessionSlot::SessionFinished => {
+                                                            let session_slot21 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot21 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        NumberMatch::NumbersDiffer => {
+                                            let session_slot22 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                            match &session_slot22 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.candidate,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => {
+                                                    let session_slot23 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot23 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot24 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot24 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                SessionSlot::SessionFinished => {
+                                    let session_slot25 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot25 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot26 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot26 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot27 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot27 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SessionSlot::SessionRunning(session_record3) => {
+                            let number_match3 = match_number(&session_record3.user, user);
+                            match number_match3 {
+                                NumberMatch::NumbersMatch => {
+                                    let timeliness3 = session_standing(current_time, session_record3);
+                                    match timeliness3 {
+                                        Timeliness::InTime => {
+                                            let number_match4 = match_number(session, &sign_in_request.session);
+                                            match number_match4 {
+                                                NumberMatch::NumbersMatch => kept_at(session),
+                                                NumberMatch::NumbersDiffer => {
+                                                    let number_match5 = match_number(session, &sign_in_request.candidate);
+                                                    match number_match5 {
+                                                        NumberMatch::NumbersMatch => kept_at(session),
+                                                        NumberMatch::NumbersDiffer => {
+                                                            let number_match6 = match_number(session, &sign_in_request.spare);
+                                                            match number_match6 {
+                                                                NumberMatch::NumbersMatch => kept_at(session),
+                                                                NumberMatch::NumbersDiffer => {
+                                                                    let session_slot28 = presented_slot(
+                                                                        &sign_in_request.proof,
+                                                                        &login_state_sessions_at(
+                                                                            &login_state.sessions,
+                                                                            &sign_in_request.session,
+                                                                        ),
+                                                                    );
+                                                                    match &session_slot28 {
+                                                                        SessionSlot::NoSession => {
+                                                                            let session_slot29 = login_state_sessions_at(
+                                                                                &login_state.sessions,
+                                                                                &sign_in_request.candidate,
+                                                                            );
+                                                                            match &session_slot29 {
+                                                                                SessionSlot::NoSession => stored_at(
+                                                                                    &sign_in_request.candidate,
+                                                                                    &start_session(current_time, session_limits, user)?,
+                                                                                ),
+                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                    let session_slot30 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot30 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
+                                                                                SessionSlot::SessionFinished => {
+                                                                                    let session_slot31 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot31 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        SessionSlot::SessionRunning(session_record4) => {
+                                                                            let number_match7 = match_number(&session_record4.user, user);
+                                                                            match number_match7 {
+                                                                                NumberMatch::NumbersMatch => {
+                                                                                    let timeliness4 = session_standing(current_time, session_record4);
+                                                                                    match timeliness4 {
+                                                                                        Timeliness::InTime => stored_at(
+                                                                                            &sign_in_request.session,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        Timeliness::Expired => {
+                                                                                            let session_slot32 = login_state_sessions_at(
+                                                                                                &login_state.sessions,
+                                                                                                &sign_in_request.candidate,
+                                                                                            );
+                                                                                            match &session_slot32 {
+                                                                                                SessionSlot::NoSession => stored_at(
+                                                                                                    &sign_in_request.candidate,
+                                                                                                    &start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                                    let session_slot33 = login_state_sessions_at(
+                                                                                                        &login_state.sessions,
+                                                                                                        &sign_in_request.spare,
+                                                                                                    );
+                                                                                                    match &session_slot33 {
+                                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                                            &sign_in_request.spare,
+                                                                                                            &start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        SessionSlot::SessionRunning(_) => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                        SessionSlot::SessionFinished => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                                SessionSlot::SessionFinished => {
+                                                                                                    let session_slot34 = login_state_sessions_at(
+                                                                                                        &login_state.sessions,
+                                                                                                        &sign_in_request.spare,
+                                                                                                    );
+                                                                                                    match &session_slot34 {
+                                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                                            &sign_in_request.spare,
+                                                                                                            &start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        SessionSlot::SessionRunning(_) => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                        SessionSlot::SessionFinished => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                                NumberMatch::NumbersDiffer => {
+                                                                                    let session_slot35 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.candidate,
+                                                                                    );
+                                                                                    match &session_slot35 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.candidate,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => {
+                                                                                            let session_slot36 = login_state_sessions_at(
+                                                                                                &login_state.sessions,
+                                                                                                &sign_in_request.spare,
+                                                                                            );
+                                                                                            match &session_slot36 {
+                                                                                                SessionSlot::NoSession => stored_at(
+                                                                                                    &sign_in_request.spare,
+                                                                                                    &start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                                    Target::NoTarget
+                                                                                                }
+                                                                                                SessionSlot::SessionFinished => {
+                                                                                                    Target::NoTarget
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                        SessionSlot::SessionFinished => {
+                                                                                            let session_slot37 = login_state_sessions_at(
+                                                                                                &login_state.sessions,
+                                                                                                &sign_in_request.spare,
+                                                                                            );
+                                                                                            match &session_slot37 {
+                                                                                                SessionSlot::NoSession => stored_at(
+                                                                                                    &sign_in_request.spare,
+                                                                                                    &start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                                    Target::NoTarget
+                                                                                                }
+                                                                                                SessionSlot::SessionFinished => {
+                                                                                                    Target::NoTarget
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        SessionSlot::SessionFinished => {
+                                                                            let session_slot38 = login_state_sessions_at(
+                                                                                &login_state.sessions,
+                                                                                &sign_in_request.candidate,
+                                                                            );
+                                                                            match &session_slot38 {
+                                                                                SessionSlot::NoSession => stored_at(
+                                                                                    &sign_in_request.candidate,
+                                                                                    &start_session(current_time, session_limits, user)?,
+                                                                                ),
+                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                    let session_slot39 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot39 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
+                                                                                SessionSlot::SessionFinished => {
+                                                                                    let session_slot40 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot40 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Timeliness::Expired => {
+                                            let session_slot41 = presented_slot(
+                                                &sign_in_request.proof,
+                                                &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                                            );
+                                            match &session_slot41 {
+                                                SessionSlot::NoSession => {
+                                                    let session_slot42 = login_state_sessions_at(
+                                                        &login_state.sessions,
+                                                        &sign_in_request.candidate,
+                                                    );
+                                                    match &session_slot42 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.candidate,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => {
+                                                            let session_slot43 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot43 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                        SessionSlot::SessionFinished => {
+                                                            let session_slot44 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot44 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                SessionSlot::SessionRunning(session_record5) => {
+                                                    let number_match8 = match_number(&session_record5.user, user);
+                                                    match number_match8 {
+                                                        NumberMatch::NumbersMatch => {
+                                                            let timeliness5 = session_standing(current_time, session_record5);
+                                                            match timeliness5 {
+                                                                Timeliness::InTime => stored_at(
+                                                                    &sign_in_request.session,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                Timeliness::Expired => {
+                                                                    let session_slot45 = login_state_sessions_at(
+                                                                        &login_state.sessions,
+                                                                        &sign_in_request.candidate,
+                                                                    );
+                                                                    match &session_slot45 {
+                                                                        SessionSlot::NoSession => stored_at(
+                                                                            &sign_in_request.candidate,
+                                                                            &start_session(current_time, session_limits, user)?,
+                                                                        ),
+                                                                        SessionSlot::SessionRunning(_) => {
+                                                                            let session_slot46 = login_state_sessions_at(
+                                                                                &login_state.sessions,
+                                                                                &sign_in_request.spare,
+                                                                            );
+                                                                            match &session_slot46 {
+                                                                                SessionSlot::NoSession => stored_at(
+                                                                                    &sign_in_request.spare,
+                                                                                    &start_session(current_time, session_limits, user)?,
+                                                                                ),
+                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                                            }
+                                                                        }
+                                                                        SessionSlot::SessionFinished => {
+                                                                            let session_slot47 = login_state_sessions_at(
+                                                                                &login_state.sessions,
+                                                                                &sign_in_request.spare,
+                                                                            );
+                                                                            match &session_slot47 {
+                                                                                SessionSlot::NoSession => stored_at(
+                                                                                    &sign_in_request.spare,
+                                                                                    &start_session(current_time, session_limits, user)?,
+                                                                                ),
+                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        NumberMatch::NumbersDiffer => {
+                                                            let session_slot48 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.candidate,
+                                                            );
+                                                            match &session_slot48 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.candidate,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => {
+                                                                    let session_slot49 = login_state_sessions_at(
+                                                                        &login_state.sessions,
+                                                                        &sign_in_request.spare,
+                                                                    );
+                                                                    match &session_slot49 {
+                                                                        SessionSlot::NoSession => stored_at(
+                                                                            &sign_in_request.spare,
+                                                                            &start_session(current_time, session_limits, user)?,
+                                                                        ),
+                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                    }
+                                                                }
+                                                                SessionSlot::SessionFinished => {
+                                                                    let session_slot50 = login_state_sessions_at(
+                                                                        &login_state.sessions,
+                                                                        &sign_in_request.spare,
+                                                                    );
+                                                                    match &session_slot50 {
+                                                                        SessionSlot::NoSession => stored_at(
+                                                                            &sign_in_request.spare,
+                                                                            &start_session(current_time, session_limits, user)?,
+                                                                        ),
+                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot51 = login_state_sessions_at(
+                                                        &login_state.sessions,
+                                                        &sign_in_request.candidate,
+                                                    );
+                                                    match &session_slot51 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.candidate,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => {
+                                                            let session_slot52 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot52 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                        SessionSlot::SessionFinished => {
+                                                            let session_slot53 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot53 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                NumberMatch::NumbersDiffer => {
+                                    let session_slot54 = presented_slot(
+                                        &sign_in_request.proof,
+                                        &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                                    );
+                                    match &session_slot54 {
+                                        SessionSlot::NoSession => {
+                                            let session_slot55 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                            match &session_slot55 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.candidate,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => {
+                                                    let session_slot56 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot56 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot57 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot57 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SessionSlot::SessionRunning(session_record6) => {
+                                            let number_match9 = match_number(&session_record6.user, user);
+                                            match number_match9 {
+                                                NumberMatch::NumbersMatch => {
+                                                    let timeliness6 = session_standing(current_time, session_record6);
+                                                    match timeliness6 {
+                                                        Timeliness::InTime => stored_at(
+                                                            &sign_in_request.session,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        Timeliness::Expired => {
+                                                            let session_slot58 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.candidate,
+                                                            );
+                                                            match &session_slot58 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.candidate,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => {
+                                                                    let session_slot59 = login_state_sessions_at(
+                                                                        &login_state.sessions,
+                                                                        &sign_in_request.spare,
+                                                                    );
+                                                                    match &session_slot59 {
+                                                                        SessionSlot::NoSession => stored_at(
+                                                                            &sign_in_request.spare,
+                                                                            &start_session(current_time, session_limits, user)?,
+                                                                        ),
+                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                    }
+                                                                }
+                                                                SessionSlot::SessionFinished => {
+                                                                    let session_slot60 = login_state_sessions_at(
+                                                                        &login_state.sessions,
+                                                                        &sign_in_request.spare,
+                                                                    );
+                                                                    match &session_slot60 {
+                                                                        SessionSlot::NoSession => stored_at(
+                                                                            &sign_in_request.spare,
+                                                                            &start_session(current_time, session_limits, user)?,
+                                                                        ),
+                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                NumberMatch::NumbersDiffer => {
+                                                    let session_slot61 = login_state_sessions_at(
+                                                        &login_state.sessions,
+                                                        &sign_in_request.candidate,
+                                                    );
+                                                    match &session_slot61 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.candidate,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => {
+                                                            let session_slot62 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot62 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                        SessionSlot::SessionFinished => {
+                                                            let session_slot63 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot63 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot64 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                            match &session_slot64 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.candidate,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => {
+                                                    let session_slot65 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot65 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot66 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot66 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SessionSlot::SessionFinished => {
+                            let session_slot67 = presented_slot(
+                                &sign_in_request.proof,
+                                &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                            );
+                            match &session_slot67 {
+                                SessionSlot::NoSession => {
+                                    let session_slot68 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot68 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot69 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot69 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot70 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot70 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                                SessionSlot::SessionRunning(session_record7) => {
+                                    let number_match10 = match_number(&session_record7.user, user);
+                                    match number_match10 {
+                                        NumberMatch::NumbersMatch => {
+                                            let timeliness7 = session_standing(current_time, session_record7);
+                                            match timeliness7 {
+                                                Timeliness::InTime => stored_at(
+                                                    &sign_in_request.session,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                Timeliness::Expired => {
+                                                    let session_slot71 = login_state_sessions_at(
+                                                        &login_state.sessions,
+                                                        &sign_in_request.candidate,
+                                                    );
+                                                    match &session_slot71 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.candidate,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => {
+                                                            let session_slot72 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot72 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                        SessionSlot::SessionFinished => {
+                                                            let session_slot73 = login_state_sessions_at(
+                                                                &login_state.sessions,
+                                                                &sign_in_request.spare,
+                                                            );
+                                                            match &session_slot73 {
+                                                                SessionSlot::NoSession => stored_at(
+                                                                    &sign_in_request.spare,
+                                                                    &start_session(current_time, session_limits, user)?,
+                                                                ),
+                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        NumberMatch::NumbersDiffer => {
+                                            let session_slot74 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                            match &session_slot74 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.candidate,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => {
+                                                    let session_slot75 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot75 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                                SessionSlot::SessionFinished => {
+                                                    let session_slot76 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                                    match &session_slot76 {
+                                                        SessionSlot::NoSession => stored_at(
+                                                            &sign_in_request.spare,
+                                                            &start_session(current_time, session_limits, user)?,
+                                                        ),
+                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                SessionSlot::SessionFinished => {
+                                    let session_slot77 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                    match &session_slot77 {
+                                        SessionSlot::NoSession => stored_at(
+                                            &sign_in_request.candidate,
+                                            &start_session(current_time, session_limits, user)?,
+                                        ),
+                                        SessionSlot::SessionRunning(_) => {
+                                            let session_slot78 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot78 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                        SessionSlot::SessionFinished => {
+                                            let session_slot79 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                            match &session_slot79 {
+                                                SessionSlot::NoSession => stored_at(
+                                                    &sign_in_request.spare,
+                                                    &start_session(current_time, session_limits, user)?,
+                                                ),
+                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            let placement = match &target {
+                Target::NoTarget => Placement::NotPlaced,
+                Target::TargetAt(targeted) => Placement::Placed(PlacedSession {
+                    number: targeted.number.clone(),
+                    session: targeted.session.clone(),
+                    first: close_earlier(&login_record.opened, &targeted.number),
+                    second: close_cookie(
+                        &presented_slot(
+                            &sign_in_request.proof,
+                            &login_state_sessions_at(&login_state.sessions, &sign_in_request.session),
+                        ),
+                        &sign_in_request.session,
+                        &targeted.number,
+                    ),
+                }),
+            };
+            Ok(same_user_sign_in(
+                &match_number(&sign_in_mark.user, user),
+                &placement,
+                &sign_in_request.login,
+                login_record,
+                sign_in_mark,
+            ))
+        }
+    }
+}
+
+pub fn progress_sign_in(
+    login_progress: &LoginProgress,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_state: &LoginState,
+    sign_in_request: &SignInRequest,
+    login_record: &LoginRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match login_progress {
+        LoginProgress::AwaitingUser => first_sign_in(
+            &sign_in_request.password,
+            current_time,
+            session_limits,
+            login_state,
+            sign_in_request,
+            login_record,
+        ),
+        LoginProgress::AwaitingConsent(sign_in_mark) => resent_sign_in(
+            &sign_in_request.password,
+            current_time,
+            session_limits,
+            login_state,
+            sign_in_request,
+            login_record,
+            sign_in_mark,
+        ),
+        LoginProgress::LoginDone => Ok(unchanged_with(&LoginReply::StaleLogin)),
+    }
+}
+
+pub fn sign_in_to(
+    login_slot: &LoginSlot,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    login_state: &LoginState,
+    sign_in_request: &SignInRequest,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match login_slot {
+        LoginSlot::NoLogin => Ok(unchanged_with(&LoginReply::StaleLogin)),
+        LoginSlot::LoginOf(login_record) => Ok(guarded_login(
+            &match_number(&login_record.browser, &sign_in_request.browser),
+            &timeliness_at(current_time, &login_record.expires_at),
+            &progress_sign_in(
+                &login_record.progress,
+                current_time,
+                session_limits,
+                login_state,
+                sign_in_request,
+                login_record,
+            )?,
+        )),
+    }
+}
+
+#[must_use]
+pub fn close_beside(
+    session_slot: &SessionSlot,
+    opened_session: &OpenedSession,
+    session: &SessionId,
+) -> Closing {
+    match session_slot {
+        SessionSlot::NoSession => Closing::ClosesNothing,
+        SessionSlot::SessionRunning(_) => close_earlier(opened_session, session),
+        SessionSlot::SessionFinished => Closing::ClosesNothing,
+    }
+}
+
+#[must_use]
+pub fn deny_consent(
+    session_slot: &SessionSlot,
+    consent_request: &ConsentRequest,
+    login_record: &LoginRecord,
+) -> LoginVerdict {
+    LoginVerdict {
+        reply: LoginReply::AccessDenied,
+        effect: LoginEffect {
+            session: SessionChange::SessionUnchanged,
+            first: close_beside(session_slot, &login_record.opened, &consent_request.session),
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginStored(StoredLogin {
+                login: consent_request.login.clone(),
+                record: moved_login(login_record, &login_record.opened, &LoginProgress::LoginDone),
+            }),
+            binding: BindingChange::CodeUnbound,
+        },
+    }
+}
+
+#[must_use]
+pub fn sign_in_again(login: &LoginId, login_record: &LoginRecord) -> LoginVerdict {
+    LoginVerdict {
+        reply: LoginReply::SignInPage,
+        effect: LoginEffect {
+            session: SessionChange::SessionUnchanged,
+            first: Closing::ClosesNothing,
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginStored(StoredLogin {
+                login: login.clone(),
+                record: moved_login(login_record, &login_record.opened, &LoginProgress::AwaitingUser),
+            }),
+            binding: BindingChange::CodeUnbound,
+        },
+    }
+}
+
+pub fn issue_consented(
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    consent_request: &ConsentRequest,
+    login_record: &LoginRecord,
+    session_record: &SessionRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    Ok(LoginVerdict {
+        reply: LoginReply::CodeAllowed,
+        effect: LoginEffect {
+            session: SessionChange::SessionStored(StoredSession {
+                session: consent_request.session.clone(),
+                record: SessionRecord {
+                    user: session_record.user.clone(),
+                    signed_in_at: session_record.signed_in_at,
+                    idle_until: time_after(current_time, &session_limits.idle)?,
+                    expires_at: session_record.expires_at,
+                    consents: put(
+                        &session_record.consents,
+                        &login_record.client,
+                        &ConsentMark::Consented,
+                    ),
+                },
+            }),
+            first: close_earlier(&login_record.opened, &consent_request.session),
+            second: Closing::ClosesNothing,
+            login: LoginChange::LoginStored(StoredLogin {
+                login: consent_request.login.clone(),
+                record: moved_login(login_record, &login_record.opened, &LoginProgress::LoginDone),
+            }),
+            binding: BindingChange::CodeBound(StoredBinding {
+                code: consent_request.code.clone(),
+                record: CodeBinding {
+                    client: login_record.client.clone(),
+                    user: session_record.user.clone(),
+                    session: consent_request.session.clone(),
+                    signed_in_at: session_record.signed_in_at,
+                },
+            }),
+        },
+    })
+}
+
+#[must_use]
+pub fn consenting_user(
+    number_match: &NumberMatch,
+    login_verdict1: &LoginVerdict,
+    login_verdict2: &LoginVerdict,
+) -> LoginVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => login_verdict1.clone(),
+        NumberMatch::NumbersDiffer => login_verdict2.clone(),
+    }
+}
+
+pub fn allow_consent(
+    presence: &Presence,
+    current_time: &Time,
+    session_limits: &SessionLimits,
+    consent_request: &ConsentRequest,
+    login_record: &LoginRecord,
+    sign_in_mark: &SignInMark,
+    binding_slot: &BindingSlot,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match presence {
+        Presence::Nobody => Ok(sign_in_again(&consent_request.login, login_record)),
+        Presence::SignedIn(session_record) => Ok(consenting_user(
+            &match_number(&session_record.user, &sign_in_mark.user),
+            &when_code_free(
+                binding_slot,
+                &issue_consented(
+                    current_time,
+                    session_limits,
+                    consent_request,
+                    login_record,
+                    session_record,
+                )?,
+            ),
+            &sign_in_again(&consent_request.login, login_record),
+        )),
+    }
+}
+
+#[must_use]
+pub fn decided_consent(
+    consent_decision: &ConsentDecision,
+    login_verdict1: &LoginVerdict,
+    login_verdict2: &LoginVerdict,
+) -> LoginVerdict {
+    match consent_decision {
+        ConsentDecision::ConsentAllowed => login_verdict1.clone(),
+        ConsentDecision::ConsentDenied => login_verdict2.clone(),
+    }
+}
+
+pub fn progress_consent(
+    login_progress: &LoginProgress,
+    current_time: &Time,
+    login_state: &LoginState,
+    session_limits: &SessionLimits,
+    consent_request: &ConsentRequest,
+    login_record: &LoginRecord,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match login_progress {
+        LoginProgress::AwaitingUser => Ok(unchanged_with(&LoginReply::StaleLogin)),
+        LoginProgress::AwaitingConsent(sign_in_mark) => Ok(decided_consent(
+            &consent_request.decision,
+            &allow_consent(
+                &presence_at(
+                    current_time,
+                    &consent_request.proof,
+                    &login_state_sessions_at(&login_state.sessions, &consent_request.session),
+                ),
+                current_time,
+                session_limits,
+                consent_request,
+                login_record,
+                sign_in_mark,
+                &login_state_bindings_at(&login_state.bindings, &consent_request.code),
+            )?,
+            &deny_consent(
+                &presented_slot(
+                    &consent_request.proof,
+                    &login_state_sessions_at(&login_state.sessions, &consent_request.session),
+                ),
+                consent_request,
+                login_record,
+            ),
+        )),
+        LoginProgress::LoginDone => Ok(unchanged_with(&LoginReply::StaleLogin)),
+    }
+}
+
+pub fn consent_to(
+    login_slot: &LoginSlot,
+    current_time: &Time,
+    login_state: &LoginState,
+    session_limits: &SessionLimits,
+    consent_request: &ConsentRequest,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match login_slot {
+        LoginSlot::NoLogin => Ok(unchanged_with(&LoginReply::StaleLogin)),
+        LoginSlot::LoginOf(login_record) => Ok(guarded_login(
+            &match_number(&login_record.browser, &consent_request.browser),
+            &timeliness_at(current_time, &login_record.expires_at),
+            &progress_consent(
+                &login_record.progress,
+                current_time,
+                login_state,
+                session_limits,
+                consent_request,
+                login_record,
+            )?,
+        )),
+    }
+}
+
+#[must_use]
+pub fn sign_out_of(session_slot: &SessionSlot, session: &SessionId) -> LoginVerdict {
+    match session_slot {
+        SessionSlot::NoSession => unchanged_with(&LoginReply::NotSignedIn),
+        SessionSlot::SessionRunning(_) => LoginVerdict {
+            reply: LoginReply::SignedOut,
+            effect: LoginEffect {
+                session: SessionChange::SessionUnchanged,
+                first: Closing::ClosesSession(session.clone()),
+                second: Closing::ClosesNothing,
+                login: LoginChange::LoginUnchanged,
+                binding: BindingChange::CodeUnbound,
+            },
+        },
+        SessionSlot::SessionFinished => unchanged_with(&LoginReply::NotSignedIn),
+    }
+}
+
+pub fn login_rule(
+    state: &State,
+    login_state: &LoginState,
+    session_limits: &SessionLimits,
+    login_command: &LoginCommand,
+) -> Result<LoginVerdict, TimeOverflow> {
+    match login_command {
+        LoginCommand::RequestLogin(login_request) => {
+            request_at(&state.clock, login_state, session_limits, login_request)
+        }
+        LoginCommand::SignIn(sign_in_request) => sign_in_to(
+            &login_state_logins_at(&login_state.logins, &sign_in_request.login),
+            &state.clock,
+            session_limits,
+            login_state,
+            sign_in_request,
+        ),
+        LoginCommand::AnswerConsent(consent_request) => consent_to(
+            &login_state_logins_at(&login_state.logins, &consent_request.login),
+            &state.clock,
+            login_state,
+            session_limits,
+            consent_request,
+        ),
+        LoginCommand::SignOut(session) => {
+            Ok(sign_out_of(&login_state_sessions_at(&login_state.sessions, session), session))
+        }
+    }
+}
+
+#[must_use]
+pub fn store_session(login_state: &LoginState, session_change: &SessionChange) -> LoginState {
+    match session_change {
+        SessionChange::SessionUnchanged => login_state.clone(),
+        SessionChange::SessionStored(stored_session) => LoginState {
+            sessions: put(
+                &login_state.sessions,
+                &stored_session.session,
+                &SessionSlot::SessionRunning(stored_session.record.clone()),
+            ),
+            logins: login_state.logins.clone(),
+            bindings: login_state.bindings.clone(),
+        },
+    }
+}
+
+#[must_use]
+pub fn close_session(login_state: &LoginState, closing: &Closing) -> LoginState {
+    match closing {
+        Closing::ClosesNothing => login_state.clone(),
+        Closing::ClosesSession(session) => LoginState {
+            sessions: put(
+                &login_state.sessions,
+                session,
+                &finished_slot(&login_state_sessions_at(&login_state.sessions, session)),
+            ),
+            logins: login_state.logins.clone(),
+            bindings: login_state.bindings.clone(),
+        },
+    }
+}
+
+#[must_use]
+pub fn store_login(login_state: &LoginState, login_change: &LoginChange) -> LoginState {
+    match login_change {
+        LoginChange::LoginUnchanged => login_state.clone(),
+        LoginChange::LoginStored(stored_login) => LoginState {
+            sessions: login_state.sessions.clone(),
+            logins: put(
+                &login_state.logins,
+                &stored_login.login,
+                &LoginSlot::LoginOf(stored_login.record.clone()),
+            ),
+            bindings: login_state.bindings.clone(),
+        },
+    }
+}
+
+#[must_use]
+pub fn store_binding(login_state: &LoginState, binding_change: &BindingChange) -> LoginState {
+    match binding_change {
+        BindingChange::CodeUnbound => login_state.clone(),
+        BindingChange::CodeBound(stored_binding) => LoginState {
+            sessions: login_state.sessions.clone(),
+            logins: login_state.logins.clone(),
+            bindings: put(
+                &login_state.bindings,
+                &stored_binding.code,
+                &BindingSlot::BoundTo(stored_binding.record.clone()),
+            ),
+        },
+    }
+}
+
+#[must_use]
+pub fn written_state(
+    login_state1: &LoginState,
+    login_state2: &LoginState,
+    login_state3: &LoginState,
+) -> LoginState {
+    LoginState {
+        sessions: login_state1.sessions.clone(),
+        logins: login_state2.logins.clone(),
+        bindings: login_state3.bindings.clone(),
+    }
+}
+
+#[must_use]
+pub fn apply_login(login_state: &LoginState, login_effect: &LoginEffect) -> LoginState {
+    written_state(
+        &close_session(
+            &close_session(&store_session(login_state, &login_effect.session), &login_effect.first),
+            &login_effect.second,
+        ),
+        &store_login(login_state, &login_effect.login),
+        &store_binding(login_state, &login_effect.binding),
+    )
+}
+
+#[must_use]
+pub fn backing_matching(number_match: &NumberMatch, backing: &Backing) -> Backing {
+    match number_match {
+        NumberMatch::NumbersMatch => *backing,
+        NumberMatch::NumbersDiffer => Backing::Unbacked,
+    }
+}
+
+#[must_use]
+pub fn backing_session(session_slot: &SessionSlot, user: &UserId) -> Backing {
+    match session_slot {
+        SessionSlot::NoSession => Backing::Unbacked,
+        SessionSlot::SessionRunning(session_record) => {
+            backing_matching(&match_number(&session_record.user, user), &Backing::Backed)
+        }
+        SessionSlot::SessionFinished => Backing::Unbacked,
+    }
+}
+
+#[must_use]
+pub fn backing_of(
+    login_state: &LoginState,
+    client: &ClientId,
+    binding_slot: &BindingSlot,
+) -> Backing {
+    match binding_slot {
+        BindingSlot::NoBinding => Backing::Unbacked,
+        BindingSlot::BoundTo(code_binding) => backing_matching(
+            &match_number(&code_binding.client, client),
+            &backing_session(
+                &login_state_sessions_at(&login_state.sessions, &code_binding.session),
+                &code_binding.user,
+            ),
+        ),
+    }
+}
+
+#[must_use]
+pub fn backed_verdict(backing: &Backing, verdict: &Verdict) -> Verdict {
+    match backing {
+        Backing::Backed => verdict.clone(),
+        Backing::Unbacked => Verdict { reply: Reply::InvalidGrant, outcome: Outcome::NoEvent },
+    }
+}
+
+#[must_use]
+pub fn checked_event(
+    event: &Event,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+    verdict: &Verdict,
+) -> Verdict {
+    match event {
+        Event::CodeIssued(_) => verdict.clone(),
+        Event::CodeExchanged(exchange_record) => backed_verdict(
+            &backing_of(
+                login_state,
+                &exchange_record.granted.client,
+                &login_state_bindings_at(&login_state.bindings, code),
+            ),
+            verdict,
+        ),
+        Event::ReplayDetected(_) => verdict.clone(),
+        Event::TimePassed => verdict.clone(),
+    }
+}
+
+#[must_use]
+pub fn checked_exchange(
+    outcome: &Outcome,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+    verdict: &Verdict,
+) -> Verdict {
+    match outcome {
+        Outcome::NoEvent => verdict.clone(),
+        Outcome::Happened(event) => checked_event(event, login_state, code, verdict),
+    }
+}
+
+#[must_use]
+pub fn checked_verdict(
+    verdict: &Verdict,
+    login_state: &LoginState,
+    code: &AuthorizationCode,
+) -> Verdict {
+    checked_exchange(&verdict.outcome, login_state, code, verdict)
+}
+
+#[must_use]
+pub fn exchange_for_user(
+    state: &State,
+    login_state: &LoginState,
+    presentation: &Presentation,
+) -> Verdict {
+    checked_verdict(
+        &present_at(state, presentation, &state_codes_at(&state.codes, &presentation.code)),
+        login_state,
+        &presentation.code,
+    )
+}
+
+#[must_use]
+pub fn access_view(
+    access_state: &AccessState,
+    login_state: &LoginState,
+    session: &SessionId,
+) -> AccessState {
+    AccessState {
+        terms: access_state.terms.clone(),
+        sessions: put(
+            &access_state.sessions,
+            session,
+            &status_of(&login_state_sessions_at(&login_state.sessions, session)),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_backed(backing: &Backing, user: &UserId) -> Bearer {
+    match backing {
+        Backing::Backed => Bearer::BearerUser(user.clone()),
+        Backing::Unbacked => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn bearer_session(number_match: &NumberMatch, bearer: &Bearer) -> Bearer {
+    match number_match {
+        NumberMatch::NumbersMatch => bearer.clone(),
+        NumberMatch::NumbersDiffer => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn bearer_terms(
+    terms_slot: &TermsSlot,
+    code_binding: &CodeBinding,
+    backing: &Backing,
+) -> Bearer {
+    match terms_slot {
+        TermsSlot::NoTerms => Bearer::BearerRefused,
+        TermsSlot::TermsOf(token_terms) => bearer_session(
+            &match_number(&token_terms.session, &code_binding.session),
+            &bearer_backed(backing, &code_binding.user),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_binding(
+    binding_slot: &BindingSlot,
+    terms_slot: &TermsSlot,
+    backing: &Backing,
+) -> Bearer {
+    match binding_slot {
+        BindingSlot::NoBinding => Bearer::BearerRefused,
+        BindingSlot::BoundTo(code_binding) => bearer_terms(terms_slot, code_binding, backing),
+    }
+}
+
+#[must_use]
+pub fn bearer_token(
+    token_slot: &TokenSlot,
+    terms_slot: &TermsSlot,
+    login_state: &LoginState,
+) -> Bearer {
+    match token_slot {
+        TokenSlot::NoToken => Bearer::BearerRefused,
+        TokenSlot::TokenOf(issued_token) => bearer_binding(
+            &login_state_bindings_at(&login_state.bindings, &issued_token.code),
+            terms_slot,
+            &backing_of(
+                login_state,
+                &issued_token.client,
+                &login_state_bindings_at(&login_state.bindings, &issued_token.code),
+            ),
+        ),
+    }
+}
+
+#[must_use]
+pub fn bearer_checked(access_reply: &AccessReply, bearer: &Bearer) -> Bearer {
+    match access_reply {
+        AccessReply::AccessAccepted => bearer.clone(),
+        AccessReply::InvalidToken => Bearer::BearerRefused,
+    }
+}
+
+#[must_use]
+pub fn judge_recorded(
+    terms_slot: &TermsSlot,
+    state: &State,
+    access_state: &AccessState,
+    login_state: &LoginState,
+    token: &TokenId,
+) -> Bearer {
+    match terms_slot {
+        TermsSlot::NoTerms => Bearer::BearerRefused,
+        TermsSlot::TermsOf(token_terms) => {
+            let token_slot = state_tokens_at(&state.tokens, token);
+            let access_reply = match &token_slot {
+                TokenSlot::NoToken => AccessReply::InvalidToken,
+                TokenSlot::TokenOf(issued_token) => {
+                    let terms_slot2 = access_state_terms_at(&access_state.terms, token);
+                    match &terms_slot2 {
+                        TermsSlot::NoTerms => AccessReply::InvalidToken,
+                        TermsSlot::TermsOf(token_terms2) => decide_access(
+                            &issued_token.status,
+                            &timeliness_at(&state.clock, &token_terms2.expires_at),
+                            &access_state_sessions_at(
+                                &put(
+                                    &access_state.sessions,
+                                    &token_terms.session,
+                                    &status_of(
+                                        &login_state_sessions_at(&login_state.sessions, &token_terms.session),
+                                    ),
+                                ),
+                                &token_terms2.session,
+                            ),
+                        ),
+                    }
+                }
+            };
+            let token_slot2 = state_tokens_at(&state.tokens, token);
+            let bearer = match &token_slot2 {
+                TokenSlot::NoToken => Bearer::BearerRefused,
+                TokenSlot::TokenOf(issued_token2) => {
+                    let binding_slot = login_state_bindings_at(&login_state.bindings, &issued_token2.code);
+                    match &binding_slot {
+                        BindingSlot::NoBinding => Bearer::BearerRefused,
+                        BindingSlot::BoundTo(code_binding) => bearer_session(
+                            &match_number(&token_terms.session, &code_binding.session),
+                            &bearer_backed(
+                                &backing_of(
+                                    login_state,
+                                    &issued_token2.client,
+                                    &login_state_bindings_at(&login_state.bindings, &issued_token2.code),
+                                ),
+                                &code_binding.user,
+                            ),
+                        ),
+                    }
+                }
+            };
+            bearer_checked(&access_reply, &bearer)
+        }
+    }
+}
+
+#[must_use]
+pub fn judge_bearer(
+    state: &State,
+    access_state: &AccessState,
+    login_state: &LoginState,
+    token: &TokenId,
+) -> Bearer {
+    judge_recorded(
+        &access_state_terms_at(&access_state.terms, token),
+        state,
+        access_state,
+        login_state,
+        token,
+    )
+}
+
+#[must_use]
+pub fn check_http(application_type: &ApplicationType, uri_host: &UriHost) -> UriCheck {
+    match application_type {
+        ApplicationType::WebApplication => UriCheck::HttpRefused,
+        ApplicationType::NativeApplication => match uri_host {
+            UriHost::LoopbackAddress => UriCheck::UriAccepted,
+            UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+            UriHost::OtherHost => UriCheck::HttpRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_host(uri_host: &UriHost) -> UriCheck {
+    match uri_host {
+        UriHost::LoopbackAddress => UriCheck::UriAccepted,
+        UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+        UriHost::OtherHost => UriCheck::UriAccepted,
+    }
+}
+
+#[must_use]
+pub fn check_scheme(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        UriScheme::HttpsScheme => check_host(uri_host),
+        UriScheme::HttpScheme => check_http(application_type, uri_host),
+        UriScheme::SchemeWithPeriod => match application_type {
+            ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+            ApplicationType::NativeApplication => UriCheck::UriAccepted,
+        },
+        UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
+    }
+}
+
+#[must_use]
+pub fn check_parts(application_type: &ApplicationType, uri_parts: &UriParts) -> UriCheck {
+    match uri_parts.fragment {
+        FragmentPresence::WithFragment => UriCheck::FragmentRefused,
+        FragmentPresence::WithoutFragment => match uri_parts.wildcard {
+            WildcardPresence::WithWildcard => UriCheck::WildcardRefused,
+            WildcardPresence::WithoutWildcard => {
+                check_scheme(application_type, &uri_parts.scheme, &uri_parts.host)
+            }
+        },
+    }
+}
+
+#[must_use]
+pub fn check_uri(application_type: &ApplicationType, declared_uri: &DeclaredUri) -> UriCheck {
+    match declared_uri {
+        DeclaredUri::RelativeUri => UriCheck::UriNotAbsolute,
+        DeclaredUri::AbsoluteUri(uri_parts) => check_parts(application_type, uri_parts),
+    }
+}
+
+#[must_use]
+pub fn check_pkce(
+    oauth_version: &OauthVersion,
+    client_kind: &ClientKind,
+    pkce_policy: &PkcePolicy,
+) -> PkceCheck {
+    match pkce_policy {
+        PkcePolicy::PkceRequired => PkceCheck::PkceAccepted,
+        PkcePolicy::PkceOptional => match oauth_version {
+            OauthVersion::Oauth20 => match client_kind {
+                ClientKind::Confidential => PkceCheck::OmissionDiscouraged,
+                ClientKind::Public => PkceCheck::OmissionRefused,
+            },
+            OauthVersion::Oauth21 => PkceCheck::OmissionRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_credentials_holder(application_type: &ApplicationType) -> MethodCheck {
+    match application_type {
+        ApplicationType::WebApplication => MethodCheck::MethodAccepted,
+        ApplicationType::NativeApplication => MethodCheck::NativeCredentialsDiscouraged,
+    }
+}
+
+#[must_use]
+pub fn check_method(
+    client_kind: &ClientKind,
+    application_type: &ApplicationType,
+    authentication_method: &AuthenticationMethod,
+) -> MethodCheck {
+    match authentication_method {
+        AuthenticationMethod::ClientSecret => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::SecretOfPublicClient,
+        },
+        AuthenticationMethod::ClientKey => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::KeyOfPublicClient,
+        },
+        AuthenticationMethod::NoClientAuthentication => match client_kind {
+            ClientKind::Confidential => MethodCheck::MethodMissing,
+            ClientKind::Public => MethodCheck::MethodAccepted,
+        },
+    }
+}
+
+#[must_use]
+pub fn uri_severity(uri_check: &UriCheck) -> Severity {
+    match uri_check {
+        UriCheck::UriAccepted => Severity::NothingFound,
+        UriCheck::LocalhostDiscouraged => Severity::Warned,
+        UriCheck::PrivateSchemeDiscouraged => Severity::Warned,
+        UriCheck::UriNotAbsolute => Severity::Refused,
+        UriCheck::FragmentRefused => Severity::Refused,
+        UriCheck::WildcardRefused => Severity::Refused,
+        UriCheck::HttpRefused => Severity::Refused,
+        UriCheck::SchemeRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn pkce_severity(pkce_check: &PkceCheck) -> Severity {
+    match pkce_check {
+        PkceCheck::PkceAccepted => Severity::NothingFound,
+        PkceCheck::OmissionDiscouraged => Severity::Warned,
+        PkceCheck::OmissionRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn method_severity(method_check: &MethodCheck) -> Severity {
+    match method_check {
+        MethodCheck::MethodAccepted => Severity::NothingFound,
+        MethodCheck::NativeCredentialsDiscouraged => Severity::Warned,
+        MethodCheck::SecretOfPublicClient => Severity::Refused,
+        MethodCheck::KeyOfPublicClient => Severity::Refused,
+        MethodCheck::MethodMissing => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn count_severity(redirect_count: &RedirectCount) -> Severity {
+    match redirect_count {
+        RedirectCount::NoRedirectUris => Severity::Refused,
+        RedirectCount::SomeRedirectUris => Severity::NothingFound,
+    }
+}
+
+#[must_use]
+pub fn worse(severity1: &Severity, severity2: &Severity) -> Severity {
+    match severity1 {
+        Severity::NothingFound => *severity2,
+        Severity::Warned => match severity2 {
+            Severity::NothingFound => Severity::Warned,
+            Severity::Warned => Severity::Warned,
+            Severity::Refused => Severity::Refused,
+        },
+        Severity::Refused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn judge_client(client_declaration: &ClientDeclaration) -> Severity {
+    worse(
+        &pkce_severity(&check_pkce(
+            &client_declaration.version,
+            &client_declaration.kind,
+            &client_declaration.pkce,
+        )),
+        &worse(
+            &method_severity(&check_method(
+                &client_declaration.kind,
+                &client_declaration.application,
+                &client_declaration.method,
+            )),
+            &count_severity(&client_declaration.redirects),
+        ),
+    )
+}
+
+#[must_use]
+pub fn judge_uri(
+    severity: &Severity,
+    application_type: &ApplicationType,
+    declared_uri: &DeclaredUri,
+) -> Severity {
+    worse(severity, &uri_severity(&check_uri(application_type, declared_uri)))
+}
+
+#[must_use]
+pub fn check_port(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> RequestCheck {
+    match application_type {
+        ApplicationType::WebApplication => RequestCheck::RedirectRefused,
+        ApplicationType::NativeApplication => match uri_scheme {
+            UriScheme::HttpsScheme => RequestCheck::RedirectRefused,
+            UriScheme::HttpScheme => match uri_host {
+                UriHost::LoopbackAddress => RequestCheck::MayRedirect,
+                UriHost::LocalhostName => RequestCheck::MayRedirect,
+                UriHost::OtherHost => RequestCheck::RedirectRefused,
+            },
+            UriScheme::SchemeWithPeriod => RequestCheck::RedirectRefused,
+            UriScheme::SchemeWithoutPeriod => RequestCheck::RedirectRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_comparison(
+    application_type: &ApplicationType,
+    uri_comparison: &UriComparison,
+) -> RequestCheck {
+    match uri_comparison.difference {
+        UriDifference::SameUri => RequestCheck::MayRedirect,
+        UriDifference::OnlyPortDiffers => {
+            check_port(application_type, &uri_comparison.scheme, &uri_comparison.host)
+        }
+        UriDifference::UriDiffers => RequestCheck::RedirectRefused,
+    }
+}
+
+#[must_use]
+pub fn check_requested_redirect(
+    application_type: &ApplicationType,
+    requested_redirect: &RequestedRedirect,
+) -> RequestCheck {
+    match requested_redirect {
+        RequestedRedirect::RedirectUriAbsent => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriRepeated => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriSent(uri_comparison) => {
+            check_comparison(application_type, uri_comparison)
+        }
+    }
+}
+
+#[must_use]
+pub fn check_request(authorization_request: &AuthorizationRequest) -> RequestCheck {
+    match &authorization_request.client {
+        RequestedClient::NoClientId => RequestCheck::ClientRefused,
+        RequestedClient::RepeatedClientId => RequestCheck::ClientRefused,
+        RequestedClient::UnknownClientId => RequestCheck::ClientRefused,
+        RequestedClient::KnownClientId(application_type) => {
+            check_requested_redirect(application_type, &authorization_request.redirect)
+        }
     }
 }

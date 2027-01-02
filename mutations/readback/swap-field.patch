@@ -1,11 +1,11 @@
 --- a/readback.lyr
 +++ b/readback.lyr
-@@ -171,7 +171,7 @@
+@@ -189,7 +189,7 @@
    | x1 x2 x3 ->
      (elim
        (| (y : token_slot) -> outcome)
 -      (happened (code_exchanged (code := x2.code, granted := x3, token := x2.token)))
 +      (happened (code_exchanged (code := x2.token, granted := x3, token := x2.code)))
-       (| (b16 : issued_token) -> no_event)
+       (| (b158 : issued_token) -> no_event)
        (x1.tokens x2.token))
  

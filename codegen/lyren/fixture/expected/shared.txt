@@ -18,7 +18,6 @@ Ok(
     )
 followed 1 2 3
 by_node found
-representation 12 3 12 23
 meanings authorization_code client_id token_id time
 enumeration color true
 enumeration held false
@@ -27,6 +26,9 @@ enumeration owner_match true
 enumeration timeliness true
 fields slot 4
 fields store 2
+enumeration number_match true
+enumeration holder false
+fields archive 2
 takes paint color gives color
 body paint 5 false
 takes unwrapped wrapped gives color
@@ -51,12 +53,18 @@ takes is_held held gives color
 body is_held 4 false
 takes occupy_twice store authorization_code slot gives store
 body occupy_twice 7 false
+takes holds holder user_id gives number_match
+body holds 6 false
+takes hold_for user_id gives holder
+body hold_for 2 false
 constant initial store
 body initial 3 true
 constant first_color color
 body first_color 1 false
 constant second_color color
 body second_color 5 false
+constant empty_archive archive
+body empty_archive 5 true
 sum_of held 2
 record_of store 2
 table_of store.slots vacant

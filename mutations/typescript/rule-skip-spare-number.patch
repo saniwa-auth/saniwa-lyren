@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -3168,7 +3168,7 @@
+                                 case "numbers_match":
+                                   return keptAt(session);
+                                 case "numbers_differ": {
+-                                  const numberMatch6 = matchNumber(session, signInRequest.spare);
++                                  const numberMatch6 = "numbers_differ";
+                                   switch (numberMatch6) {
+                                     case "numbers_match":
+                                       return keptAt(session);

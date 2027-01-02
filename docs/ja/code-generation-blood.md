@@ -6,15 +6,15 @@
 
 `generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`codegen/lyren/` の生成器が `generated/blood/exchange.blood` を出力します。Blood の出力の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
 
-`generated/blood/` のパッケージの名前は `saniwa_lyren_exchange` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access` の各関数を提供します。
+`generated/blood/` のパッケージの名前は `saniwa_oauth` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。
 
-生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。このプロジェクトはパッケージをレジストリに公開しません。
+生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。`LICENSE` はリポジトリのルートにあるファイルの複製です。Blood には中央レジストリがないため、利用者は Git のタグからパッケージを取得します。詳しくは [ライブラリ](libraries.md) で説明します。
 
 ## API
 
 ### 型
 
-- `AuthorizationCode`・`ClientId`・`TokenId`・`SessionId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
+- `AuthorizationCode`・`ClientId`・`TokenId`・`SessionId`・`UserId`・`LoginId`・`BrowserId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
 - 識別子の `Show` の出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。
 - `State` は時刻と2つの `Map` テーブルを保持します。`codes` に存在しないキーは `CodeState.Absent` を意味します。`tokens` に存在しないキーは `TokenSlot.NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
@@ -37,8 +37,12 @@
 - `grant_access` は状態・アクセスの状態・`AccessGrant` を受け取り、`GrantOutcome` を返します。
 - `apply_grant` はアクセスの状態と `GrantOutcome` を受け取り、新しいアクセスの状態を返します。
 - `initial_access` は、テーブルが空のアクセスの状態を返します。
+- `match_number` は、トレイト `Identifier` を実装する同じ型の2つの識別子を受け取り、`NumberMatch` を返します。
+- `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64` の上限を超える場合に、`login_rule` は `TimeOverflow` で失敗します。
+- `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 
-失敗する可能性がある関数は、識別子の `new` 関数・`apply`・`check_lifetime`・`grant_access` だけです。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
+識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule` と、時刻を加算するログインの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
 
 ### 使用例
 
@@ -58,7 +62,7 @@ Workspace {
 Package {
     name: "app"
     entry: "app.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 ```
 
@@ -68,35 +72,35 @@ Package {
 namespace app
 
 fn step(
-    state: saniwa_lyren_exchange.State,
-    command: saniwa_lyren_exchange.Command,
-) -> (saniwa_lyren_exchange.State, saniwa_lyren_exchange.Reply) fails { saniwa_lyren_exchange.TimeOverflow } {
-    let verdict = saniwa_lyren_exchange.rule(state, command)
+    state: saniwa_oauth.State,
+    command: saniwa_oauth.Command,
+) -> (saniwa_oauth.State, saniwa_oauth.Reply) fails { saniwa_oauth.TimeOverflow } {
+    let verdict = saniwa_oauth.rule(state, command)
     let next = match verdict.outcome {
         .NoEvent => state.clone(),
-        .Happened(event) => saniwa_lyren_exchange.apply(state, event)?,
+        .Happened(event) => saniwa_oauth.apply(state, event)?,
     }
     (next, verdict.reply)
 }
 
-pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchange.TimeOverflow } {
-    let code = saniwa_lyren_exchange.AuthorizationCode.new("code-1")?
-    let client = saniwa_lyren_exchange.ClientId.new("client-1")?
-    let token = saniwa_lyren_exchange.TokenId.new("token-1")?
+pub fn main() fails { saniwa_oauth.EmptyIdentifier, saniwa_oauth.TimeOverflow } {
+    let code = saniwa_oauth.AuthorizationCode.new("code-1")?
+    let client = saniwa_oauth.ClientId.new("client-1")?
+    let token = saniwa_oauth.TokenId.new("token-1")?
 
-    let issue = saniwa_lyren_exchange.Command.IssueCode(saniwa_lyren_exchange.Issuance {
+    let issue = saniwa_oauth.Command.IssueCode(saniwa_oauth.Issuance {
         code: code.clone(),
         client: client.clone(),
-        expires_at: saniwa_lyren_exchange.Time.new(1),
+        expires_at: saniwa_oauth.Time.new(1),
         version: .Oauth20,
         challenge: .WithChallenge,
         kind: .Confidential,
         nonce: .WithNonce,
     })
-    let (issued, first) = step(saniwa_lyren_exchange.initial(), issue)?
-    assert first == saniwa_lyren_exchange.Reply.Accepted
+    let (issued, first) = step(saniwa_oauth.initial(), issue)?
+    assert first == saniwa_oauth.Reply.Accepted
 
-    let exchange = saniwa_lyren_exchange.Command.ExchangeCode(saniwa_lyren_exchange.Presentation {
+    let exchange = saniwa_oauth.Command.ExchangeCode(saniwa_oauth.Presentation {
         code,
         client,
         token,
@@ -105,7 +109,7 @@ pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchan
         verifier: .VerifierMatches,
     })
     let (_, second) = step(issued, exchange)?
-    assert second == saniwa_lyren_exchange.Reply.Accepted
+    assert second == saniwa_oauth.Reply.Accepted
 }
 ```
 
@@ -208,6 +212,8 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 - `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
 
 第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
+
+第3引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。170秒以内に終わらない検査は、この引数で分割してください。`scripts/observe-blood.sh` は、ディレクトリの後に同じ2つの引数 `correct` か `mutations`、続けて `I/N` を受け取ります。`mutations` を指定すると、この分割に含まれるパッチだけを観測します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
 

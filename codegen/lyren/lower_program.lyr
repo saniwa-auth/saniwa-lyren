@@ -237,7 +237,7 @@ let lowered_program : ref export_file -> ref export_file -> ref representation -
     let collected (
       known := known, names := names, definitions := definitions, ids := ids,
       declared := declared, tables := tables,
-    ) := collect_types file base (ref held.records) (ref held.initial);
+    ) := collect_types file base held;
     let types := program (declarations := declared, tables := tables,);
     let model := model_of (ref types);
     let memo := restorer_for file;

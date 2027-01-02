@@ -1,0 +1,120 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2481,6 +2481,7 @@
+             case "no_session": {
+               const sessionSlot2 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+               switch (sessionSlot2.kind) {
++                case "session_finished":
+                 case "no_session":
+                   return storedAt(signInRequest.candidate, startSession(currentTime, sessionLimits, user));
+                 case "session_running": {
+@@ -2494,19 +2495,6 @@
+                       return { kind: "no_target" };
+                     default:
+                       return unexpected(sessionSlot3, "SessionSlot");
+-                  }
+-                }
+-                case "session_finished": {
+-                  const sessionSlot4 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+-                  switch (sessionSlot4.kind) {
+-                    case "no_session":
+-                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+-                    case "session_running":
+-                      return { kind: "no_target" };
+-                    case "session_finished":
+-                      return { kind: "no_target" };
+-                    default:
+-                      return unexpected(sessionSlot4, "SessionSlot");
+                   }
+                 }
+                 default:
+@@ -2528,6 +2516,7 @@
+                     case "expired": {
+                       const sessionSlot5 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                       switch (sessionSlot5.kind) {
++                        case "session_finished":
+                         case "no_session":
+                           return storedAt(
+                             signInRequest.candidate,
+@@ -2549,22 +2538,6 @@
+                               return unexpected(sessionSlot6, "SessionSlot");
+                           }
+                         }
+-                        case "session_finished": {
+-                          const sessionSlot7 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+-                          switch (sessionSlot7.kind) {
+-                            case "no_session":
+-                              return storedAt(
+-                                signInRequest.spare,
+-                                startSession(currentTime, sessionLimits, user),
+-                              );
+-                            case "session_running":
+-                              return { kind: "no_target" };
+-                            case "session_finished":
+-                              return { kind: "no_target" };
+-                            default:
+-                              return unexpected(sessionSlot7, "SessionSlot");
+-                          }
+-                        }
+                         default:
+                           return unexpected(sessionSlot5, "SessionSlot");
+                       }
+@@ -2576,6 +2549,7 @@
+                 case "numbers_differ": {
+                   const sessionSlot8 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+                   switch (sessionSlot8.kind) {
++                    case "session_finished":
+                     case "no_session":
+                       return storedAt(
+                         signInRequest.candidate,
+@@ -2597,22 +2571,6 @@
+                           return unexpected(sessionSlot9, "SessionSlot");
+                       }
+                     }
+-                    case "session_finished": {
+-                      const sessionSlot10 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+-                      switch (sessionSlot10.kind) {
+-                        case "no_session":
+-                          return storedAt(
+-                            signInRequest.spare,
+-                            startSession(currentTime, sessionLimits, user),
+-                          );
+-                        case "session_running":
+-                          return { kind: "no_target" };
+-                        case "session_finished":
+-                          return { kind: "no_target" };
+-                        default:
+-                          return unexpected(sessionSlot10, "SessionSlot");
+-                      }
+-                    }
+                     default:
+                       return unexpected(sessionSlot8, "SessionSlot");
+                   }
+@@ -2624,6 +2582,7 @@
+             case "session_finished": {
+               const sessionSlot11 = loginStateSessionsAt(loginState.sessions, signInRequest.candidate);
+               switch (sessionSlot11.kind) {
++                case "session_finished":
+                 case "no_session":
+                   return storedAt(signInRequest.candidate, startSession(currentTime, sessionLimits, user));
+                 case "session_running": {
+@@ -2637,19 +2596,6 @@
+                       return { kind: "no_target" };
+                     default:
+                       return unexpected(sessionSlot12, "SessionSlot");
+-                  }
+-                }
+-                case "session_finished": {
+-                  const sessionSlot13 = loginStateSessionsAt(loginState.sessions, signInRequest.spare);
+-                  switch (sessionSlot13.kind) {
+-                    case "no_session":
+-                      return storedAt(signInRequest.spare, startSession(currentTime, sessionLimits, user));
+-                    case "session_running":
+-                      return { kind: "no_target" };
+-                    case "session_finished":
+-                      return { kind: "no_target" };
+-                    default:
+-                      return unexpected(sessionSlot13, "SessionSlot");
+                   }
+                 }
+                 default:

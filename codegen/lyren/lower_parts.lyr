@@ -13,10 +13,11 @@ let env.std.(
   text,
 )
 let env.errors.(
-  codegen_error, error_text,
+  codegen_error, codegen_error_of, error_text,
 )
 let env.export.(
-  motive, app_node, ctor_node, entry, export_file, lam_node, nat_node, node, num_nat_node, pair_node,
+  motive, add_node, app_node, ctor_node, entry, export_file, lam_node, nat_node, node, num_nat_node,
+  pair_node,
   proj_node, sum_node, var_node,
 )
 let env.ids.(
@@ -35,7 +36,7 @@ let env.ir.(
 let env.model.(
   constructor_in, copy_type, describe, model, record_of, same_type, sum_of, table_of,
 )
-let env.representation.(duration_meaning, time_meaning)
+let env.representation.(duration_meaning, identified, operation, same_kind_match, time_meaning)
 let env.restore.(restore, restorer)
 let env.walk.(copy_meaning)
 let env.lower_base.(
@@ -130,6 +131,20 @@ let {pub} matching_call : ref (list u32) -> ref node_id -> ref (option value_typ
     match tried_at (slot + 0) (ref held.calls.callables) id expected limit held file with
       | none       -> matching_call rest id expected limit held file
       | some terms -> some (slot + 0, terms)
+
+let reduced_in : ref (list callable) -> ref node_id -> ref world -> ref export_file ->
+    option (function_name, list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ _ _ -> none
+  | (cons (head, rest)) id held file ->
+    match restore (ref head.pattern) (copy_node_id id) (ref held.memo) file with
+      | none       -> reduced_in rest id held file
+      | some terms -> some (copy_function_name (ref head.name), terms)
+
+let {pub} reduced_update : ref entry -> ref node_id -> ref world -> ref export_file ->
+    option (function_name, list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | found sum held file -> match sum_at_node sum (ref held.known) with
+    | some _ -> none
+    | none   -> reduced_in (ref held.calls.reductions) (ref found.id) held file
 
 let {pub} checked : ref entry -> ref (option value_type) -> ref value_type ->
     () / alloc, fail oom, fail codegen_error :=
@@ -348,6 +363,17 @@ let {pub} is_number : ref node_id -> ref export_file -> bool / alloc, fail oom, 
       | _                -> false
   )
 
+let {pub} added_number : ref node_id -> ref export_file ->
+    option (node_id, node_id) / alloc, fail oom, fail codegen_error :=
+  | id file -> (
+    let step := node_at id file;
+    match ref step.content with
+      | (add_node (first, second)) -> match is_number second file with
+        | true  -> some (copy_node_id first, copy_node_id second)
+        | false -> none
+      | _ -> none
+  )
+
 let {pub} adds_one : ref node_id -> ref export_file -> bool / alloc, fail oom, fail codegen_error :=
   | id file -> (
     let step := node_at id file;
@@ -484,6 +510,20 @@ let {pub} in_argument : u32 -> ref function_name -> ref codegen_error -> codegen
     let message := "argument ${number} of \"${function_view name}\": ${error_text cause}";
     stopped (string.view message)
   )
+
+let {pub} matches_kinds : ref (option operation) -> bool :=
+  | (some (same_kind_match _)) -> true
+  | _                          -> false
+
+let {pub} require_identifier : ref function_name -> ref value_type ->
+    () / alloc, fail oom, fail codegen_error :=
+  | name type -> match ref type with
+    | (number_type (identified _)) -> ()
+    | _ -> (
+      let use := describe type;
+      let cause := codegen_error_of "only identifiers can be matched, not \"${use}\"";
+      fail (in_argument 0 name (ref cause))
+    )
 
 let {pub} following : u32 -> u32 :=
   | number -> number + 1

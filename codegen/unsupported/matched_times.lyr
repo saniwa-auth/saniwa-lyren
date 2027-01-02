@@ -1,0 +1,5 @@
+// expect: argument 1 of "match_number": only identifiers can be matched, not "time"
+let env.session.(match_number, number_match, session_record)
+
+let {pub} same_moment : session_record -> number_match :=
+  | r -> match_number r.signed_in_at r.expires_at

@@ -8,6 +8,10 @@ import {
   typescriptName,
   typescriptReadName,
 } from "./names.ts";
+import type { SpecModule } from "./spec-modules.ts";
+
+// These are expanded into their callers, so the export has no declaration of their own.
+const EXPANDED: readonly string[] = ["choose", "judge"];
 
 const TYPESCRIPT_HELPERS = MEANINGS.map(typescriptName);
 
@@ -52,10 +56,37 @@ const BLOOD_OTHER_LINE = new RegExp(
   ].join("|"),
 );
 
+const markers = (program: Program, trait: string, typeName: (name: string) => string) => {
+  const shared = program.declarations.some(
+    (declaration) =>
+      declaration.kind === "primitive" && declaration.operation.kind === "same_kind_match",
+  );
+  return new Set(
+    shared
+      ? [trait, ...IDENTIFIER_MEANINGS.map((name) => `impl Identifier for ${typeName(name)} {}`)]
+      : [],
+  );
+};
+
 const values = (program: Program) =>
   program.declarations.filter(
     (declaration) => declaration.kind !== "type" && declaration.kind !== "record",
   );
+
+// The names come from the sources of spec/, so a rule that the generator skips does not go unnoticed.
+export const assertSpecExported = (modules: readonly SpecModule[], program: Program): void => {
+  const exported = new Set(values(program).map(({ name }) => name));
+  const listed = EXPANDED.find((name) => exported.has(name));
+  if (listed !== undefined) {
+    throw new Error(`"${listed}" is listed as expanded into its callers, but the export has it`);
+  }
+  for (const { name: module, definitions } of modules) {
+    const missing = definitions.find((name) => !exported.has(name) && !EXPANDED.includes(name));
+    if (missing !== undefined) {
+      throw new Error(`the specification defines "${missing}" in "${module}", which is not exported`);
+    }
+  }
+};
 
 const fallibilityOf = (
   program: Program,
@@ -90,6 +121,7 @@ export const assertTypeScriptDeclared = (
 
 export const assertRustDeclared = (source: string, program: Program): void => {
   const fallible = fallibilityOf(program, rustReadName);
+  const marked = markers(program, "pub trait Identifier: Eq {}", rustTypeName);
   const lines = source.split("\n");
   let implemented = "";
   for (const [index, line] of lines.entries()) {
@@ -98,7 +130,7 @@ export const assertRustDeclared = (source: string, program: Program): void => {
     if (method !== undefined && !RUST_METHODS.has(`${implemented}::${method}`)) {
       throw new Error(`the generated Rust has an unknown method "${implemented}::${method}"`);
     }
-    if (!line.startsWith("pub")) continue;
+    if (!line.startsWith("pub") || marked.has(line)) continue;
     const [, kind, name = ""] = RUST_ITEM.exec(line) ?? [];
     if (kind === undefined) throw new Error(`the generated Rust has an unknown item "${line}"`);
     if (kind !== "fn") continue;
@@ -118,11 +150,12 @@ export const assertRustDeclared = (source: string, program: Program): void => {
 
 export const assertBloodDeclared = (source: string, program: Program): void => {
   const fallible = new Map([...BLOOD_METHODS, ...fallibilityOf(program, bloodReadName)]);
+  const marked = markers(program, "pub trait Identifier {}", bloodTypeName);
   const lines = source.split("\n");
   for (const [index, line] of lines.entries()) {
     const name = BLOOD_FUNCTION.exec(line)?.[1];
     if (name === undefined) {
-      if (BLOOD_OTHER_LINE.test(line)) continue;
+      if (BLOOD_OTHER_LINE.test(line) || marked.has(line)) continue;
       throw new Error(`the generated Blood has an unknown item "${line}"`);
     }
     const expected = fallible.get(name);

@@ -1,0 +1,106 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2330,24 +2330,13 @@
+                 SessionSlot::NoSession => {
+                     let session_slot2 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                     match &session_slot2 {
+-                        SessionSlot::NoSession => stored_at(
++                        SessionSlot::NoSession | SessionSlot::SessionFinished => stored_at(
+                             &sign_in_request.candidate,
+                             &start_session(current_time, session_limits, user)?,
+                         ),
+                         SessionSlot::SessionRunning(_) => {
+                             let session_slot3 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                             match &session_slot3 {
+-                                SessionSlot::NoSession => stored_at(
+-                                    &sign_in_request.spare,
+-                                    &start_session(current_time, session_limits, user)?,
+-                                ),
+-                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+-                                SessionSlot::SessionFinished => Target::NoTarget,
+-                            }
+-                        }
+-                        SessionSlot::SessionFinished => {
+-                            let session_slot4 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+-                            match &session_slot4 {
+                                 SessionSlot::NoSession => stored_at(
+                                     &sign_in_request.spare,
+                                     &start_session(current_time, session_limits, user)?,
+@@ -2371,24 +2360,13 @@
+                                 Timeliness::Expired => {
+                                     let session_slot5 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                                     match &session_slot5 {
+-                                        SessionSlot::NoSession => stored_at(
++                                        SessionSlot::NoSession | SessionSlot::SessionFinished => stored_at(
+                                             &sign_in_request.candidate,
+                                             &start_session(current_time, session_limits, user)?,
+                                         ),
+                                         SessionSlot::SessionRunning(_) => {
+                                             let session_slot6 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                             match &session_slot6 {
+-                                                SessionSlot::NoSession => stored_at(
+-                                                    &sign_in_request.spare,
+-                                                    &start_session(current_time, session_limits, user)?,
+-                                                ),
+-                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+-                                                SessionSlot::SessionFinished => Target::NoTarget,
+-                                            }
+-                                        }
+-                                        SessionSlot::SessionFinished => {
+-                                            let session_slot7 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+-                                            match &session_slot7 {
+                                                 SessionSlot::NoSession => stored_at(
+                                                     &sign_in_request.spare,
+                                                     &start_session(current_time, session_limits, user)?,
+@@ -2404,24 +2382,13 @@
+                         NumberMatch::NumbersDiffer => {
+                             let session_slot8 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                             match &session_slot8 {
+-                                SessionSlot::NoSession => stored_at(
++                                SessionSlot::NoSession | SessionSlot::SessionFinished => stored_at(
+                                     &sign_in_request.candidate,
+                                     &start_session(current_time, session_limits, user)?,
+                                 ),
+                                 SessionSlot::SessionRunning(_) => {
+                                     let session_slot9 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                                     match &session_slot9 {
+-                                        SessionSlot::NoSession => stored_at(
+-                                            &sign_in_request.spare,
+-                                            &start_session(current_time, session_limits, user)?,
+-                                        ),
+-                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+-                                        SessionSlot::SessionFinished => Target::NoTarget,
+-                                    }
+-                                }
+-                                SessionSlot::SessionFinished => {
+-                                    let session_slot10 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+-                                    match &session_slot10 {
+                                         SessionSlot::NoSession => stored_at(
+                                             &sign_in_request.spare,
+                                             &start_session(current_time, session_limits, user)?,
+@@ -2437,24 +2404,13 @@
+                 SessionSlot::SessionFinished => {
+                     let session_slot11 = login_state_sessions_at(&login_state.sessions, &sign_in_request.candidate);
+                     match &session_slot11 {
+-                        SessionSlot::NoSession => stored_at(
++                        SessionSlot::NoSession | SessionSlot::SessionFinished => stored_at(
+                             &sign_in_request.candidate,
+                             &start_session(current_time, session_limits, user)?,
+                         ),
+                         SessionSlot::SessionRunning(_) => {
+                             let session_slot12 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+                             match &session_slot12 {
+-                                SessionSlot::NoSession => stored_at(
+-                                    &sign_in_request.spare,
+-                                    &start_session(current_time, session_limits, user)?,
+-                                ),
+-                                SessionSlot::SessionRunning(_) => Target::NoTarget,
+-                                SessionSlot::SessionFinished => Target::NoTarget,
+-                            }
+-                        }
+-                        SessionSlot::SessionFinished => {
+-                            let session_slot13 = login_state_sessions_at(&login_state.sessions, &sign_in_request.spare);
+-                            match &session_slot13 {
+                                 SessionSlot::NoSession => stored_at(
+                                     &sign_in_request.spare,
+                                     &start_session(current_time, session_limits, user)?,

@@ -6,15 +6,15 @@ English | [日本語](ja/code-generation-blood.md)
 
 `generated/blood/` contains Blood generated from the Lyren rules. The generator in `codegen/lyren/` writes `generated/blood/exchange.blood`. The entry point of the Blood output is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. [Code generation](code-generation.md) explains the generator and the checks of the generated code.
 
-The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant` and `initial_access`.
+The package in `generated/blood/` is named `saniwa_oauth`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant`, `initial_access`, `judge_client`, `judge_uri` and `check_request`.
 
-`exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. The project does not publish the package to a registry.
+`exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. `LICENSE` is a copy of the file in the repository root. Blood has no central registry, so users fetch the package from a Git tag. See [Libraries](libraries.md).
 
 ## API
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
@@ -37,8 +37,12 @@ The functions generated from the rules return new values. The functions do not c
 - `grant_access` takes a state, an access state and an `AccessGrant` and returns a `GrantOutcome`.
 - `apply_grant` takes an access state and a `GrantOutcome` and returns a new access state.
 - `initial_access` returns an access state with empty tables.
+- `match_number` takes two identifiers of one type that implements the trait `Identifier` and returns a `NumberMatch`.
+- `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`.
+- `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
+- `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 
-Only the `new` functions of the identifiers, `apply`, `check_lifetime` and `grant_access` can fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
+The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule` and the functions of the sign-in rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
 
 ### Example
 
@@ -58,7 +62,7 @@ Workspace {
 Package {
     name: "app"
     entry: "app.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 ```
 
@@ -68,35 +72,35 @@ Package {
 namespace app
 
 fn step(
-    state: saniwa_lyren_exchange.State,
-    command: saniwa_lyren_exchange.Command,
-) -> (saniwa_lyren_exchange.State, saniwa_lyren_exchange.Reply) fails { saniwa_lyren_exchange.TimeOverflow } {
-    let verdict = saniwa_lyren_exchange.rule(state, command)
+    state: saniwa_oauth.State,
+    command: saniwa_oauth.Command,
+) -> (saniwa_oauth.State, saniwa_oauth.Reply) fails { saniwa_oauth.TimeOverflow } {
+    let verdict = saniwa_oauth.rule(state, command)
     let next = match verdict.outcome {
         .NoEvent => state.clone(),
-        .Happened(event) => saniwa_lyren_exchange.apply(state, event)?,
+        .Happened(event) => saniwa_oauth.apply(state, event)?,
     }
     (next, verdict.reply)
 }
 
-pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchange.TimeOverflow } {
-    let code = saniwa_lyren_exchange.AuthorizationCode.new("code-1")?
-    let client = saniwa_lyren_exchange.ClientId.new("client-1")?
-    let token = saniwa_lyren_exchange.TokenId.new("token-1")?
+pub fn main() fails { saniwa_oauth.EmptyIdentifier, saniwa_oauth.TimeOverflow } {
+    let code = saniwa_oauth.AuthorizationCode.new("code-1")?
+    let client = saniwa_oauth.ClientId.new("client-1")?
+    let token = saniwa_oauth.TokenId.new("token-1")?
 
-    let issue = saniwa_lyren_exchange.Command.IssueCode(saniwa_lyren_exchange.Issuance {
+    let issue = saniwa_oauth.Command.IssueCode(saniwa_oauth.Issuance {
         code: code.clone(),
         client: client.clone(),
-        expires_at: saniwa_lyren_exchange.Time.new(1),
+        expires_at: saniwa_oauth.Time.new(1),
         version: .Oauth20,
         challenge: .WithChallenge,
         kind: .Confidential,
         nonce: .WithNonce,
     })
-    let (issued, first) = step(saniwa_lyren_exchange.initial(), issue)?
-    assert first == saniwa_lyren_exchange.Reply.Accepted
+    let (issued, first) = step(saniwa_oauth.initial(), issue)?
+    assert first == saniwa_oauth.Reply.Accepted
 
-    let exchange = saniwa_lyren_exchange.Command.ExchangeCode(saniwa_lyren_exchange.Presentation {
+    let exchange = saniwa_oauth.Command.ExchangeCode(saniwa_oauth.Presentation {
         code,
         client,
         token,
@@ -105,7 +109,7 @@ pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchan
         verifier: .VerifierMatches,
     })
     let (_, second) = step(issued, exchange)?
-    assert second == saniwa_lyren_exchange.Reply.Accepted
+    assert second == saniwa_oauth.Reply.Accepted
 }
 ```
 
@@ -208,6 +212,8 @@ The second argument of `scripts/check-blood.sh` selects the part of the check:
 - `rule-mutations`: checks only the patches whose names start with `rule-` or `apply-`
 
 Without the second argument, the script runs the checks of `correct` and `mutations`.
+
+The third argument `I/N` checks every Nth module or patch from the Ith one. Use it to split a part that does not finish within 170 seconds. `scripts/observe-blood.sh` takes the same two arguments after the directory, `correct` or `mutations` and then `I/N`. With `mutations`, the script observes only the patches of the shard.
 
 The container mounts only the repository and Lyren, both read-only. The output directory must therefore be inside the repository, and you must pass a relative path.
 

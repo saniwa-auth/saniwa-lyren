@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(user: saniwa_oauth.UserId, browser: saniwa_oauth.BrowserId) -> str {
+    "${saniwa_oauth.match_number(user, browser)}"
+}

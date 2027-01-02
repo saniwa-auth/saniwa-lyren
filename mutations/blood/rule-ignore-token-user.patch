@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -3837,7 +3837,7 @@
+     match session_slot {
+         .NoSession => Backing.Unbacked,
+         .SessionRunning(session_record) => {
+-            backing_matching(match_number(session_record.user, user), Backing.Backed)
++            Backing.Backed
+         },
+         .SessionFinished => Backing.Unbacked,
+     }
