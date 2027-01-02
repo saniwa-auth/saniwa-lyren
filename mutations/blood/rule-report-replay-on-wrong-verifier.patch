@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -692,7 +692,7 @@
+                                     )
+                                     match verifier_check3 {
+                                         .VerifierAllowed => Redemption.ReportReplay,
+-                                        .VerifierMismatch => Redemption.RejectGrant,
++                                        .VerifierMismatch => Redemption.ReportReplay,
+                                         .VerifierUnpaired => Redemption.RejectRequest,
+                                     }
+                                 },

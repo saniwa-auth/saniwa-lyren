@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(name: str, client: saniwa_lyren_exchange.ClientId) -> str {
+    "${saniwa_lyren_exchange.match_client(name, client)}"
+}

@@ -76,7 +76,7 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. The check
 
 Install Lyren as shown in [Check the proofs](../README.md#check-the-proofs). Regeneration does not need Node.js. Run the following commands from the repository root.
 
-The command regenerates every generated file, including the generated Rust and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. See [Generating and checking code](development.md#generating-and-checking-code) for details.
+The command regenerates every generated file, including the generated Rust, the generated Blood and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. See [Generating and checking code](development.md#generating-and-checking-code) for details.
 
 Regenerate on Linux x86_64:
 

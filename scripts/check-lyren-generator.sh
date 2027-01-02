@@ -14,7 +14,7 @@ out="$work/out"
 drop=
 # The positions in the exports of spec/ move with spec/, so their messages are compared without.
 position='s/line [0-9]*: \(.*\) in "[^"]*"$/\1/'
-all="export rust typescript json readback modules text lower lower-cases lower-unsupported shared"
+all="export rust typescript blood json readback modules text lower lower-cases lower-unsupported shared"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -254,6 +254,13 @@ check_typescript() {
   cmp "$data/mixed.ts" "$work/named.ts" || fail "mixed.exp does not give codegen/testdata/mixed.ts"
   echo "emitted: mixed.exp"
   refuses_as_entry typescript
+}
+
+check_blood() {
+  build main_blood
+  writes "$expected/fixture.blood" "$src/main_blood" "$expected/fixture.txt"
+  refuses_as_entry blood
+  emitted blood
 }
 
 check_json() {

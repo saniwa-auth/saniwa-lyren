@@ -1141,7 +1141,7 @@ let written : ref program -> str ->
     let lasting := in_any has_time_after (ref held.declarations);
     let timed := advancing || lasting || in_any has_time (ref held.declarations);
     let taken := checked_values held (ref meanings) timed advancing lasting;
-    let header := "// Generated from ${source} by codegen/main.ts. Do not edit.";
+    let header := "// Generated from ${source} by codegen/lyren/main_typescript.lyr. Do not edit.";
     let branded := brand_blocks (cons (header, nil)) (ref meanings);
     let typed := type_blocks branded (ref held.declarations) (ref types);
     let helped := helper_blocks typed (ref held.declarations) timed advancing lasting;

@@ -1,0 +1,604 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.blood_body.(block_of, variant_name)
+let env.errors.(codegen_error, codegen_error_of)
+let env.format.(allocated, check_names, name_pool, name_pool_of, width)
+let env.ids.(constructor_name, constructor_view, field_view, function_view, record_view, sum_view)
+let env.ir.(
+  constant, constant_declared, constructor, declaration, empty_table, expression,
+  function_declared, function_definition, primitive, primitive_declared, program,
+  record_declared, record_definition, record_field, record_type, successor, sum_declared, sum_definition,
+  sum_type, table, table_type, number_type, time_after, value_type,
+)
+let env.model.(copy_type, model, model_of, sum_of, table_of)
+let env.representation.(
+  authorization_code, client_id, duration_meaning, identified, identifier_match,
+  identifier_meaning, meaning, session_id, table_update, time_before, time_meaning, token_id,
+)
+let env.rust_body.(context, named, scope, variable_name_of)
+let env.rust_names.(
+  fallible_names, identifier_type_name, identifier_variable, listed_function, meaning_type,
+  read_name, record_type_name, step, type_name, variable_of,
+)
+let env.walk.(
+  has_meaning, is_enumeration, number_repeated, pascal_name, some_expression, used_meanings,
+  with_body,
+)
+
+let namespace_name : () -> str :=
+  | () -> "saniwa_lyren_exchange"
+
+let reserved : () -> list string / alloc, fail oom :=
+  | () -> text.parts " " "Self String Substring _ all as assert break buf bundle catch const continue copy default defer dyn else ensures enum errdefer extern fail fails false fn for fork from if impl in is layer let linear loop match move mut namespace needs priv prop provide pub quote race race_ok recur region requires return scope self service shareable simd struct test trait true try type view where while with_timeout bool dbg f16 f32 f64 i16 i32 i64 i8 main std str u16 u32 u64 u8 Atomic Box Clone Copy Default Discard Eq Gen Hash Malformed Map Mutex NotFound Option Ord Ordering Portable Result Set Shareable Shared Show Storable Vec"
+
+let brace : () -> str :=
+  | () -> "}"
+
+let derive_source : str -> string / alloc, fail oom :=
+  | traits -> "@derive(${traits})"
+
+let type_source : ref value_type -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | (sum_type name) _ -> type_name name
+  | (table_type (record, field)) around -> (
+    let found := table_of record field around;
+    let key := meaning_type (ref found.key);
+    let value := type_source (ref found.value) around;
+    "Map<${key}, ${value}>"
+  )
+  | other _ -> plain_type other
+
+let plain_type : ref value_type -> string / alloc, fail oom :=
+  | (record_type name) -> record_type_name name
+  | (number_type held) -> meaning_type held
+  | other              -> variable_of other
+
+let variant_line : ref constructor -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let name := pascal_name (constructor_view (ref held.name));
+    match ref held.argument with
+      | none -> "${step ()}${name},"
+      | some argument -> (
+        let carried := type_source argument around;
+        "${step ()}${name}(${carried}),"
+      )
+  )
+
+let variant_lines : list string -> ref (list constructor) -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> made
+  | made (cons (head, rest)) around ->
+    variant_lines (cons (variant_line head around, made)) rest around
+
+let variant_pairs : list (string, string) -> ref (list constructor) ->
+    list (string, string) / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let original := constructor_view (ref head.name);
+    variant_pairs (cons (("${original}", pascal_name original), made)) rest
+  )
+
+let checked : ref string -> ref (list (string, string)) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | scope names -> (
+    let taken := reserved ();
+    check_names (string.view scope) names (ref taken)
+  )
+
+let sum_source : ref sum_definition -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let scope := "variant of \"${sum_view (ref held.name)}\"";
+    let pairs := variant_pairs nil (ref held.constructors);
+    checked (ref scope) (ref pairs);
+    let derived := match is_enumeration held with
+      | true  -> derive_source "Copy, Eq, Show"
+      | false -> derive_source "Eq, Show";
+    let name := type_name (ref held.name);
+    let opened := cons ("pub enum ${name} {", cons (derived, nil));
+    let made := variant_lines opened (ref held.constructors) around;
+    let all := list.reverse (cons ("${brace ()}", made));
+    text.join "\n" (ref all)
+  )
+
+let field_pairs : list (string, string) -> ref (list record_field) ->
+    list (string, string) / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let name := field_view (ref head.name);
+    field_pairs (cons (("${name}", "${name}"), made)) rest
+  )
+
+let field_line : ref record_field -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let type := type_source (ref held.type) around;
+    "${step ()}pub ${field_view (ref held.name)}: ${type},"
+  )
+
+let field_lines : list string -> ref (list record_field) -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> made
+  | made (cons (head, rest)) around ->
+    field_lines (cons (field_line head around, made)) rest around
+
+let record_source : ref record_definition -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let scope := "field of \"${record_view (ref held.name)}\"";
+    let pairs := field_pairs nil (ref held.fields);
+    checked (ref scope) (ref pairs);
+    let name := record_type_name (ref held.name);
+    let derived := derive_source "Eq, Show";
+    let opened := cons ("pub struct ${name} {", cons (derived, nil));
+    let made := field_lines opened (ref held.fields) around;
+    let all := list.reverse (cons ("${brace ()}", made));
+    text.join "\n" (ref all)
+  )
+
+let parameter_lines : list string -> ref string -> list string / alloc, fail oom :=
+  | made line -> cons ("${step ()}${line},", made)
+
+let signature_source : str -> ref (list string) -> str -> bool -> string / alloc, fail oom :=
+  | name parameters result fallible -> (
+    let failure := match fallible with
+      | true  -> " fails { TimeOverflow }"
+      | false -> "";
+    let joined := text.join ", " parameters;
+    let single := "pub fn ${name}(${joined}) -> ${result}${failure} {";
+    match str.len (string.view single) ≤ width with
+      | true  -> single
+      | false -> split_signature name parameters result failure
+  )
+
+let split_signature : str -> ref (list string) -> str -> str -> string / alloc, fail oom :=
+  | name parameters result failure -> (
+    let opened := cons ("pub fn ${name}(", nil);
+    let made := list.look parameter_lines opened parameters;
+    let all := list.reverse (cons (") -> ${result}${failure} {", made));
+    text.join "\n" (ref all)
+  )
+
+let body_lines : ref string -> ref expression -> ref context -> ref scope -> name_pool ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | signature body around held pool -> (
+    let (value, lines, _) := block_of body around held (step ()) pool;
+    let last := "${step ()}${value}";
+    let made := cons (last, lines);
+    let closed := list.reverse (cons ("${brace ()}", made));
+    let joined := text.join "\n" (ref closed);
+    "${signature}\n${joined}"
+  )
+
+let bases : list string -> ref (list value_type) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> bases (cons (variable_of head, made)) rest
+
+let parameter_pairs : list (string, string) -> ref (list value_type) -> ref (list string) ->
+    list (string, string) / alloc, fail oom :=
+  | made (cons (type, types)) (cons (name, names)) ->
+    parameter_pairs (cons ((variable_of type, "${name}"), made)) types names
+  | made _ _ -> list.reverse made
+
+let allotted_parameters : list named -> ref (list string) -> ref (list value_type) -> name_pool ->
+    (list named, name_pool) / alloc, fail oom :=
+  | made (cons (name, names)) (cons (type, types)) pool -> (
+    let (added, next) := allotted_parameter (string.view name) type pool;
+    allotted_parameters (cons (added, made)) names types next
+  )
+  | made _ _ pool -> (list.reverse made, pool)
+
+let allotted_parameter : str -> ref value_type -> name_pool -> (named, name_pool) / alloc, fail oom :=
+  | base type pool -> (
+    let (name, next) := allocated base pool;
+    (named (name := variable_name_of name, type := copy_type type,), next)
+  )
+
+let declared_parameter : ref named -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let written := type_source (ref held.type) around;
+    match ref held.name with
+      | (variable_name_of name) -> "${name}: ${written}"
+  )
+
+let declared_parameters : list string -> ref (list named) -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> list.reverse made
+  | made (cons (head, rest)) around ->
+    declared_parameters (cons (declared_parameter head around, made)) rest around
+
+let pool_of : ref (list string) -> name_pool / alloc, fail oom :=
+  | taken -> name_pool_of (list.look noted_name (reserved ()) taken)
+
+let noted_name : list string -> ref string -> list string / alloc, fail oom :=
+  | made name -> cons ("${name}", made)
+
+let function_block : ref function_definition -> ref context -> ref (list string) ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | definition around taken -> (
+    let written := bases nil (ref definition.parameters);
+    let names := number_repeated (ref written);
+    let pairs := parameter_pairs nil (ref definition.parameters) (ref names);
+    let scoped := "parameter of \"${function_view (ref definition.name)}\" with type";
+    checked (ref scoped) (ref pairs);
+    let (parameters, pool) := allotted_parameters
+      nil (ref names) (ref definition.parameters) (pool_of taken);
+    let declared := declared_parameters nil (ref parameters) (ref around.model);
+    let held := scope (parameters := parameters, locals := nil,);
+    let fallible := listed_function (ref definition.name) (ref around.fallible);
+    let result := type_source (ref definition.result) (ref around.model);
+    let signature := signature_source
+      (function_view (ref definition.name)) (ref declared) (string.view result) fallible;
+    body_lines (ref signature) (ref definition.body) around (ref held) pool
+  )
+
+let constant_block : ref constant -> ref context -> ref (list string) ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around taken -> (
+    let empty := scope (parameters := nil, locals := nil,);
+    let fallible := listed_function (ref held.name) (ref around.fallible);
+    let result := type_source (ref held.type) (ref around.model);
+    let declared := nil;
+    let signature := signature_source
+      (function_view (ref held.name)) (ref declared) (string.view result) fallible;
+    body_lines (ref signature) (ref held.value) around (ref empty) (pool_of taken)
+  )
+
+let chosen : ref primitive -> str -> ref constructor_name -> ref constructor_name ->
+    string / alloc, fail oom, fail codegen_error :=
+  | held test first second -> match ref held.result with
+    | some result -> (
+      match ref result with
+        | (sum_type sum) -> (
+          let yes := variant_name sum first;
+          let no := variant_name sum second;
+          let opened := "${step ()}if ${test} {\n${step ()}${step ()}${yes}\n";
+          "${opened}${step ()}} else {\n${step ()}${step ()}${no}\n${step ()}}\n}"
+        )
+        | _ -> fail (no_sum held)
+    )
+    | none -> fail (no_sum held)
+
+let no_sum : ref primitive -> codegen_error / alloc, fail oom :=
+  | held -> codegen_error_of "\"${function_view (ref held.name)}\" does not give a sum type"
+
+let pair_signature : str -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | name first second type result -> (
+    let last := "${second}: ${type}";
+    let parameters := cons ("${first}: ${type}", cons (last, nil));
+    signature_source name (ref parameters) result false
+  )
+
+let table_update_source : str -> string / alloc, fail oom :=
+  | name -> (
+    let head := "pub fn ${name}<\n    Key: std.Eq + std.Hash + std.Clone + std.Storable,\n    Value: std.Clone + std.Storable,\n";
+    let signature := ">(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {\n";
+    let body := "    let updated = table.clone()\n    updated.insert(key.clone(), value.clone())\n    updated\n}";
+    "${head}${signature}${body}"
+  )
+
+let primitive_result : ref primitive -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> match ref held.result with
+    | none        -> ""
+    | some result -> type_source result around
+
+let primitive_block : ref primitive -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let name := function_view (ref held.name);
+    let result := primitive_result held around;
+    match ref held.operation with
+      | (identifier_match (identifier, same, different)) -> (
+        let type := identifier_type_name identifier;
+        let variable := identifier_variable identifier;
+        let first := "${variable}1";
+        let second := "${variable}2";
+        let signature := pair_signature
+          name (string.view first) (string.view second) (string.view type) (string.view result);
+        let test := "${first} == ${second}";
+        let body := chosen held (string.view test) same different;
+        "${signature}\n${body}"
+      )
+      | (time_before (before, otherwise)) -> (
+        let signature :=
+          pair_signature name "current_time" "limit" "Time" (string.view result);
+        let body := chosen held "current_time < limit" before otherwise;
+        "${signature}\n${body}"
+      )
+      | table_update -> table_update_source name
+  )
+
+let no_sum_table : str -> codegen_error / alloc, fail oom :=
+  | name -> codegen_error_of "table \"${name}\" does not hold a sum type"
+
+let read_block : ref table -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | held around -> (
+    let name := read_name (ref held.record) (ref held.field);
+    match ref held.value with
+      | (sum_type sum) -> (
+        let found := sum_of sum around;
+        let key := meaning_type (ref held.key);
+        let value := type_source (ref held.value) around;
+        let last := "key: ${key}";
+        let parameters := cons ("table: Map<${key}, ${value}>", cons (last, nil));
+        let signature := signature_source
+          (string.view name) (ref parameters) (string.view value) false;
+        let empty := variant_name (ref found.name) (ref held.empty);
+        "${signature}\n${step ()}table.get_cloned(key) ?? ${empty}\n}"
+      )
+      | _ -> fail (no_sum_table (string.view name))
+  )
+
+let identifier_source : str -> string / alloc, fail oom :=
+  | type -> (
+    let derived := derive_source "Eq, Hash";
+    let opened := "pub struct ${type} {\n    priv text: str,\n}\n\n";
+    let created := "pub fn ${type}.new(text: str) -> ${type} fails { EmptyIdentifier } {\n    if text.is_empty() {\n        fail EmptyIdentifier {}\n    }\n    ${type} { text: text.clone() }\n}\n\n";
+    let viewed := "pub fn ${type}.as_str(identifier: ${type}) -> view str {\n    identifier.text\n}\n\n";
+    let shown := "impl std.Show for ${type} {\n    fn show(identifier: ${type}, mut out: str) {\n        out.push(\"${type}(..)\")\n    }\n}";
+    "${derived}\n${opened}${created}${viewed}${shown}"
+  )
+
+let error_source : str -> string / alloc, fail oom :=
+  | type -> (
+    let derived := derive_source "Copy, Eq, Show";
+    "${derived}\npub struct ${type} {}"
+  )
+
+let number_source : str -> str -> string / alloc, fail oom :=
+  | type variable -> (
+    let derived := derive_source "Copy, Eq, Ord, Show";
+    let opened := "pub struct ${type} {\n    priv value: u64,\n}\n\n";
+    let created := "pub fn ${type}.new(value: u64) -> ${type} {\n    ${type} { value }\n}\n\n";
+    "${derived}\n${opened}${created}pub fn ${type}.get(${variable}: ${type}) -> u64 {\n    ${variable}.value\n}"
+  )
+
+let next_time_source : () -> str :=
+  | () -> "priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {\n    let value = previous.value.checked_add(1) catch {\n        std.Overflow { .. } => fail TimeOverflow {},\n    }\n    Time { value }\n}"
+
+let time_after_source : () -> str :=
+  | () -> "priv fn time_after(start: Time, duration: Duration) -> Time fails { TimeOverflow } {\n    let value = start.value.checked_add(duration.value) catch {\n        std.Overflow { .. } => fail TimeOverflow {},\n    }\n    Time { value }\n}"
+
+let adds_one : ref expression -> bool :=
+  | (successor _) -> true
+  | _             -> false
+
+let adds_duration : ref expression -> bool :=
+  | (time_after _) -> true
+  | _              -> false
+
+let used_by : (ref expression -> bool / e) -> ref (list declaration) -> bool / diverge, e :=
+  | _ nil -> false
+  | test (cons (head, rest)) ->
+    match with_body (some_expression test) false head with
+      | true  -> true
+      | false -> used_by test rest
+
+let updates : ref (list declaration) -> bool :=
+  | nil -> false
+  | (cons (head, rest)) -> match ref head with
+    | (primitive_declared held) -> (
+      match ref held.operation with
+        | table_update -> true
+        | _            -> updates rest
+    )
+    | _ -> updates rest
+
+let used_identifier : ref identifier_meaning ->
+    ref (list meaning) -> list string -> list string / alloc, fail oom :=
+  | identifier used made -> (
+    let wanted := identified (copy_identifier identifier);
+    match has_meaning (ref wanted) used with
+      | true  -> cons (identifier_type_name identifier, made)
+      | false -> made
+  )
+
+let copy_identifier : ref identifier_meaning -> identifier_meaning :=
+  | authorization_code -> authorization_code
+  | client_id          -> client_id
+  | token_id           -> token_id
+  | session_id         -> session_id
+
+let identifiers_of : ref (list meaning) -> list string / alloc, fail oom :=
+  | used -> (
+    let code := authorization_code;
+    let client := client_id;
+    let token := token_id;
+    let session := session_id;
+    let last := used_identifier (ref session) used nil;
+    let first := used_identifier (ref token) used last;
+    let second := used_identifier (ref client) used first;
+    used_identifier (ref code) used second
+  )
+
+let type_pairs : list (string, string) -> ref declaration ->
+    list (string, string) / alloc, fail oom :=
+  | made (sum_declared held) ->
+    cons (("${sum_view (ref held.name)}", type_name (ref held.name)), made)
+  | made (record_declared held) ->
+    cons (("${record_view (ref held.name)}", record_type_name (ref held.name)), made)
+  | made _ -> made
+
+let same_pair : list (string, string) -> str -> list (string, string) / alloc, fail oom :=
+  | made name -> cons (("${name}", "${name}"), made)
+
+let same_pairs : list (string, string) -> ref (list string) ->
+    list (string, string) / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> same_pairs (same_pair made (string.view head)) rest
+
+let checked_types : ref (list declaration) -> ref (list string) -> ref (list string) -> bool -> bool ->
+    bool -> () / alloc, fail oom, fail codegen_error :=
+  | declarations meanings errors timed measured updating -> (
+    let declared := list.look type_pairs nil declarations;
+    let first := same_pairs declared meanings;
+    let second := match timed with
+      | true  -> same_pair first "Time"
+      | false -> first;
+    let sized := match measured with
+      | true  -> same_pair second "Duration"
+      | false -> second;
+    let third := same_pairs sized errors;
+    let all := match updating with
+      | true  -> same_pair (same_pair third "Key") "Value"
+      | false -> third;
+    let pairs := list.reverse all;
+    let scope := "${"type"}";
+    checked (ref scope) (ref pairs)
+  )
+
+let value_pairs : list (string, string) -> ref declaration ->
+    list (string, string) / alloc, fail oom :=
+  | made (primitive_declared held) -> same_pair made (function_view (ref held.name))
+  | made (function_declared held)  -> same_pair made (function_view (ref held.name))
+  | made (constant_declared held)  -> same_pair made (function_view (ref held.name))
+  | made _ -> made
+
+let table_pairs : list (string, string) -> ref table -> list (string, string) / alloc, fail oom :=
+  | made held -> (
+    let original := "${record_view (ref held.record)}.${field_view (ref held.field)}";
+    cons ((original, read_name (ref held.record) (ref held.field)), made)
+  )
+
+let converted_names : list string -> ref (list (string, string)) ->
+    list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons ((_, converted), rest)) -> converted_names (cons ("${converted}", made)) rest
+
+let checked_values : ref program -> bool -> bool -> list string / alloc, fail oom, fail codegen_error :=
+  | held successive lasting -> (
+    let declared := list.look value_pairs nil (ref held.declarations);
+    let read := list.look table_pairs declared (ref held.tables);
+    let stepped := match successive with
+      | true  -> same_pair read "next_time"
+      | false -> read;
+    let all := match lasting with
+      | true  -> same_pair stepped "time_after"
+      | false -> stepped;
+    let pairs := list.reverse all;
+    let scope := "${"value"}";
+    checked (ref scope) (ref pairs);
+    converted_names nil (ref pairs)
+  )
+
+let identifier_blocks : list string -> ref (list string) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) ->
+    identifier_blocks (cons (identifier_source (string.view head), made)) rest
+
+let error_blocks : list string -> ref (list string) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> error_blocks (cons (error_source (string.view head), made)) rest
+
+let type_blocks : list string -> ref (list declaration) -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> made
+  | made (cons (head, rest)) around -> match ref head with
+    | (sum_declared held) ->
+      type_blocks (cons (sum_source held around, made)) rest around
+    | (record_declared held) ->
+      type_blocks (cons (record_source held around, made)) rest around
+    | _ -> type_blocks made rest around
+
+let read_blocks : list string -> ref (list table) -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ -> made
+  | made (cons (head, rest)) around ->
+    read_blocks (cons (read_block head around, made)) rest around
+
+let value_blocks : list string -> ref (list declaration) -> ref context -> ref (list string) ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made nil _ _ -> made
+  | made (cons (head, rest)) around taken -> match ref head with
+    | (primitive_declared held) -> (
+      let block := primitive_block held (ref around.model);
+      value_blocks (cons (block, made)) rest around taken
+    )
+    | (function_declared held) ->
+      value_blocks (cons (function_block held around taken, made)) rest around taken
+    | (constant_declared held) ->
+      value_blocks (cons (constant_block held around taken, made)) rest around taken
+    | _ -> value_blocks made rest around taken
+
+let started : str -> list string / alloc, fail oom :=
+  | source -> (
+    let header := "// Generated from ${source} by codegen/lyren/main_blood.lyr. Do not edit.";
+    let space := "namespace ${namespace_name ()}";
+    cons (space, cons (header, nil))
+  )
+
+let number_block : str -> str -> list string -> bool -> list string / alloc, fail oom :=
+  | type variable made true -> cons (number_source type variable, made)
+  | _ _ made false          -> made
+
+let next_block : list string -> bool -> list string / alloc, fail oom :=
+  | made true  -> cons ("${next_time_source ()}", made)
+  | made false -> made
+
+let after_block : list string -> bool -> list string / alloc, fail oom :=
+  | made true  -> cons ("${time_after_source ()}", made)
+  | made false -> made
+
+let errors_of : ref (list string) -> bool -> list string / alloc, fail oom :=
+  | identifiers overflows -> (
+    let overflow := match overflows with
+      | true  -> cons ("${"TimeOverflow"}", nil)
+      | false -> nil;
+    match identifiers with
+      | nil      -> overflow
+      | (cons _) -> cons ("${"EmptyIdentifier"}", overflow)
+  )
+
+let written : ref program -> str ->
+    string / alloc, diverge, fail oom, fail codegen_error, state :=
+  | held source -> (
+    let model := model_of held;
+    let around := context (model := model, fallible := fallible_names held,);
+    let used := used_meanings held;
+    let identifiers := identifiers_of (ref used);
+    let time := time_meaning;
+    let timed := has_meaning (ref time) (ref used);
+    let duration := duration_meaning;
+    let measured := has_meaning (ref duration) (ref used);
+    let successive := used_by adds_one (ref held.declarations);
+    let lasting := used_by adds_duration (ref held.declarations);
+    let errors := errors_of (ref identifiers) (successive || lasting);
+    let updating := updates (ref held.declarations);
+    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed measured updating;
+    let taken := checked_values held successive lasting;
+    let opened := started source;
+    let named := identifier_blocks opened (ref identifiers);
+    let sized := number_block "Duration" "duration" (number_block "Time" "time" named timed) measured;
+    let clocked := error_blocks sized (ref errors);
+    let typed := type_blocks clocked (ref held.declarations) (ref around.model);
+    let stepped := after_block (next_block typed successive) lasting;
+    let read := read_blocks stepped (ref held.tables) (ref around.model);
+    let made := value_blocks read (ref held.declarations) (ref around) (ref taken);
+    let blocks := list.reverse made;
+    let joined := text.join "\n\n" (ref blocks);
+    "${joined}\n"
+  )
+
+let {pub} emit_blood : ref program -> str ->
+    result string codegen_error / alloc, diverge, fail oom, state :=
+  | held source -> (
+    let outcome := with attempt codegen_error
+      written held source;
+    outcome
+  )

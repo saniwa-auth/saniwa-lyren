@@ -3,7 +3,7 @@ let env.core.(
   text.(str, string),
 )
 
-// The entry point prints a message after "codegen: ", as codegen/main.ts does.
+// The entry point prints a message after "codegen: ".
 let {pub} codegen_error := (
   | codegen_error_of string
 )
