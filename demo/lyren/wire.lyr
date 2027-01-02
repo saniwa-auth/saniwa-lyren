@@ -255,7 +255,7 @@ let hexadecimal : u8 -> u32 :=
   | c when c - 97 < 6  -> u32 c - 87
   | _                  -> 16
 
-let {pub} string_of : str -> ref json -> option string :=
+let {pub} string_of : str -> ref json -> option string / alloc, fail oom :=
   | name x -> match member name x with
     | some found -> (
       match found with

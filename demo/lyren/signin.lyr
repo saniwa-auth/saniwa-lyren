@@ -97,7 +97,7 @@ let unit_of : ref username -> str -> string / alloc, fail oom :=
     | some _ -> "${given}"
     | none   -> ""
 
-let hashed_value : str -> str :=
+let hashed_value : str -> str / alloc, fail oom :=
   | given -> (
     let presented := password_of "${given}";
     match password_fit (ref presented) with

@@ -92,7 +92,7 @@ let {pub} member_at : str -> u32 -> ref json -> option (ref json) :=
     | some found -> wire.item index found
     | none       -> none
 
-let {pub} digest_at : u32 -> ref json -> option string :=
+let {pub} digest_at : u32 -> ref json -> option string / alloc, fail oom :=
   | index input -> match member_at "digests" index input with
     | some found -> (
       match found with
@@ -101,12 +101,12 @@ let {pub} digest_at : u32 -> ref json -> option string :=
     )
     | none -> none
 
-let {pub} fresh_part : str -> u32 -> ref json -> option string :=
+let {pub} fresh_part : str -> u32 -> ref json -> option string / alloc, fail oom :=
   | name index input -> match member_at "fresh" index input with
     | some found -> wire.string_of name found
     | none       -> none
 
-let {pub} env_part : str -> ref json -> option string :=
+let {pub} env_part : str -> ref json -> option string / alloc, fail oom :=
   | name input -> match wire.member "env" input with
     | some found -> wire.string_of name found
     | none       -> none
@@ -137,12 +137,12 @@ let {pub} unchanged : json -> json / alloc, fail oom :=
 let {pub} broken : () -> json / alloc, fail oom :=
   | () -> unchanged (failure_page 500 english (words.server_title (ref english)) nil)
 
-let {pub} accept_of : ref json -> option string :=
+let {pub} accept_of : ref json -> option string / alloc, fail oom :=
   | input -> match wire.member "request" input with
     | some found -> wire.string_of "accept_language" found
     | none       -> none
 
-let {pub} fallback : ref json -> language / alloc :=
+let {pub} fallback : ref json -> language / alloc, fail oom :=
   | input -> (
     let header := accept_of input;
     locale.preferred (ref header)
@@ -168,12 +168,12 @@ let state_query : ref (option client_state) -> string / alloc, fail oom :=
     "&state=${told}"
   )
 
-let {pub} head_of : str -> string / alloc :=
+let {pub} head_of : str -> string / alloc, fail oom :=
   | digest -> match str.slice 0 16 digest with
     | ok part -> "${part}"
     | err _   -> ""
 
-let {pub} names_request : str -> str -> bool / alloc :=
+let {pub} names_request : str -> str -> bool / alloc, fail oom :=
   | binding digest -> (
     let head := head_of digest;
     decide_bool (string.view head = binding)
