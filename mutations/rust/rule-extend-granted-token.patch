@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -894,7 +894,7 @@
+ ) -> GrantOutcome {
+     match terms_slot {
+         TermsSlot::NoTerms => grant_for(access_grant, session_status, lifetime_check),
+-        TermsSlot::TermsOf(_) => GrantOutcome::NothingGranted,
++        TermsSlot::TermsOf(_) => grant_for(access_grant, session_status, lifetime_check),
+     }
+ }
+ 

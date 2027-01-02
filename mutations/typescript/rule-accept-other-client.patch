@@ -1,7 +1,7 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -295,7 +295,7 @@
- };
+@@ -453,7 +453,7 @@
+ export const initial: State = { clock: requireTime(0), codes: new Map(), tokens: new Map() };
  
  export const matchClient = (client1: ClientId, client2: ClientId): ClientMatch =>
 -  client1 === client2 ? "same_client" : "different_client";

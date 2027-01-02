@@ -57,6 +57,7 @@ let {pub} expression := (
   | empty_table   (record_name, field_name)
   | time_literal  time_value
   | successor     expression
+  | time_after       (expression, expression)
 )
 
 let {pub} branch := (

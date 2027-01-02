@@ -26,7 +26,7 @@ let env.ids.(
   attempts_made, attempts_of, round_count, round_of, browser_key_of, browser_text, challenge_text, client_id,
   client_id_of, client_state,
   client_state_of, client_text, code_challenge_of, copy_instant, instant, nonce, nonce_of, nonce_text,
-  redirect_text, redirect_uri, redirect_uri_of, scope_of, secret_digest,
+  redirect_text, redirect_uri, redirect_uri_of, secret_digest,
   secret_digest_of, secret_text, seconds, session_key, session_key_of, session_text,
   state_text, subject, subject_of, subject_text,
 )
@@ -174,25 +174,9 @@ let progress_of : ref json -> option progress / alloc, fail oom :=
       | _                  -> none
 
 let {pub} access_from_row : ref json -> option access / alloc, fail oom :=
-  | row -> match wire.string_of "status" row with
-    | none -> none
-    | some status -> match string.view status with
-      | "revoked" -> some (grant.restore_revoked ())
-      | "active"  -> (
-        match (wire.string_of "client" row, wire.string_of "subject" row) with
-          | (some client, some who) -> (
-            match (wire.string_of "scope" row, instant_in "expires_at" row) with
-              | (some scope, some end) ->
-                some (
-                  grant.restore_active (
-                    client_id_of client
-                  ) (subject_of who) (scope_of scope) end (session_in row)
-                )
-              | _                      -> none
-          )
-          | _                       -> none
-      )
-      | _         -> none
+  | row -> match wire.string_of "subject" row with
+    | some who -> some (grant.restore (subject_of who) (session_in row))
+    | none     -> none
 
 let {pub} session_row : ref session -> json / alloc, fail oom :=
   | (ongoing held) ->

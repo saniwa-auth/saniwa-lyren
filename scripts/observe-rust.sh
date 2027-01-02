@@ -70,6 +70,7 @@ for source in "$root"/codegen/misuse/*.rs; do
     accepted) continue ;;
     code_as_client | client_as_code | token_as_code | code_as_token) code=E0308 ;;
     string_as_client | number_as_time) code=E0308 ;;
+    token_as_session | session_as_token | time_as_duration | duration_as_time) code=E0308 ;;
     converted_identifier) code=E0277 ;;
     read_identifier_field | read_time_field) code=E0616 ;;
     built_identifier) code=E0423 ;;

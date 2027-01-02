@@ -1,0 +1,246 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(expired, in_time, timeliness)
+let env.model.(state)
+let env.rules.(timeliness_at)
+let env.access.(
+  access_grant, access_state, apply_grant, check_lifetime, grant_access, grant_at, grant_checked,
+  grant_for, invalid_token, judge_access, lifetime_allowed, lifetime_check, lifetime_empty,
+  lifetime_too_long, lifetime_within, no_terms, nothing_granted, session_ended, session_status,
+  terms_of, terms_slot, token_terms,
+)
+let env.expired.(timeliness_past)
+let env.reachable.(absurd, one_not_zero, put_here)
+let env.access_refusals.(expired_token_is_refused, token_without_terms_is_refused)
+
+let at_most_through :
+  forall (x y z : nat) -> x <= y -> y <= z -> x <= z :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> forall (y z : nat) -> m <= y -> y <= z -> m <= z) (
+        | (y z : nat) (low : 0 <= y) (high : y <= z) -> refl
+      ) (
+        | (m : nat) (r : forall (y z : nat) -> m <= y -> y <= z -> m <= z) ->
+          (| (y : nat) ->
+            elim (| (n : nat) -> forall (z : nat) -> m + 1 <= n -> n <= z -> m + 1 <= z) (
+              | (z : nat) (low : m + 1 <= 0) (high : 0 <= z) -> absurd (m + 1 <= z) low
+            ) (
+              | (n : nat) (s : forall (z : nat) -> m + 1 <= n -> n <= z -> m + 1 <= z) ->
+                (| (z : nat) ->
+                  elim (| (k : nat) -> m + 1 <= n + 1 -> n + 1 <= k -> m + 1 <= k) (
+                    | (low : m + 1 <= n + 1) (high : n + 1 <= 0) -> absurd (m + 1 <= 0) high
+                  ) (
+                    | (k : nat) (q : m + 1 <= n + 1 -> n + 1 <= k -> m + 1 <= k)
+                      (low : m + 1 <= n + 1) (high : n + 1 <= k + 1) -> r n k low high
+                  ) z)
+            ) y)
+      ) x
+
+let time_rank : timeliness -> nat :=
+  | t -> elim (| (y : timeliness) -> nat) 1 0 t
+
+let {pub} expired_is_past :
+  forall (now limit : nat) -> timeliness_at now limit = expired -> limit <= now :=
+  opaque
+    | now ->
+      elim (
+        | (m : nat) -> forall (limit : nat) -> timeliness_at m limit = expired -> limit <= m
+      ) (
+        | (limit : nat) ->
+          elim (| (z : nat) -> timeliness_at 0 z = expired -> z <= 0) (
+            | (q : timeliness_at 0 0 = expired) -> refl
+          ) (
+            | (z : nat) (r : timeliness_at 0 z = expired -> z <= 0)
+              (q : timeliness_at 0 (z + 1) = expired) ->
+              absurd (z + 1 <= 0) (one_not_zero (cong time_rank q))
+          ) limit
+      ) (
+        | (m : nat)
+          (r : forall (limit : nat) -> timeliness_at m limit = expired -> limit <= m) ->
+          (| (limit : nat) ->
+            elim (| (z : nat) -> timeliness_at (m + 1) z = expired -> z <= m + 1) (
+              | (q : timeliness_at (m + 1) 0 = expired) -> refl
+            ) (
+              | (z : nat) (s : timeliness_at (m + 1) z = expired -> z <= m + 1)
+                (q : timeliness_at (m + 1) (z + 1) = expired) -> r z q
+            ) limit)
+      ) now
+
+let check_rank : lifetime_check -> nat :=
+  | c -> elim (| (y : lifetime_check) -> nat) 1 0 0 c
+
+let allowed_is_within :
+  forall (first second : timeliness) ->
+    elim (| (y : timeliness) -> lifetime_check) (lifetime_within second) lifetime_empty first =
+      lifetime_allowed -> second = expired :=
+  opaque
+    | first second ->
+      elim (
+        | (x : timeliness) ->
+          elim (| (y : timeliness) -> lifetime_check) (lifetime_within second) lifetime_empty x =
+            lifetime_allowed -> second = expired
+      ) (
+        elim (| (x : timeliness) -> lifetime_within x = lifetime_allowed -> x = expired) (
+          | (q : lifetime_within in_time = lifetime_allowed) ->
+            absurd (in_time = expired) (one_not_zero (symm (cong check_rank q)))
+        ) (| (q : lifetime_within expired = lifetime_allowed) -> refl) second
+      ) (
+        | (q : lifetime_empty = lifetime_allowed) ->
+          absurd (second = expired) (one_not_zero (symm (cong check_rank q)))
+      ) first
+
+let {pub} allowed_lifetime_is_limited :
+  forall (now expires_at longest : nat) ->
+    check_lifetime now expires_at longest = lifetime_allowed -> expires_at <= now + longest :=
+  opaque
+    | now expires_at longest ok ->
+      expired_is_past (now + longest) expires_at (
+        allowed_is_within (timeliness_at now expires_at) (timeliness_at (now + longest) expires_at)
+          ok
+      )
+
+let {pub} past_expiry_is_empty :
+  forall (now expires_at longest : nat) ->
+    expires_at <= now -> check_lifetime now expires_at longest = lifetime_empty :=
+  opaque
+    | now expires_at longest late ->
+      cong (
+        | (t : timeliness) ->
+          elim (| (y : timeliness) -> lifetime_check) (
+            lifetime_within (timeliness_at (now + longest) expires_at)
+          ) lifetime_empty t
+      ) (timeliness_past now expires_at late)
+
+let {pub} recorded_terms_are_kept :
+  forall (w : state) (a : access_state) (q : access_grant) (g : token_terms) ->
+    a.terms q.token = terms_of g -> grant_access w a q = nothing_granted :=
+  opaque
+    | w a q g held ->
+      elim (
+        | (x : terms_slot) (p : terms_of g = x) ->
+          grant_at q (a.sessions q.session) (check_lifetime w.clock q.expires_at q.longest) x =
+            nothing_granted
+      ) refl (symm held)
+
+let refused_for_every_session :
+  forall (q : access_grant) (s : session_status) (c : lifetime_check) ->
+    grant_checked q c = nothing_granted -> grant_for q s c = nothing_granted :=
+  opaque
+    | q s c refused ->
+      elim (| (y : session_status) -> grant_for q y c = nothing_granted) refl refused refl s
+
+let {pub} refused_lifetime_grants_nothing :
+  forall (w : state) (a : access_state) (q : access_grant) ->
+    (check_lifetime w.clock q.expires_at q.longest = lifetime_allowed -> 1 <= 0) ->
+    grant_access w a q = nothing_granted :=
+  opaque
+    | w a q refused ->
+      elim (
+        | (x : terms_slot) ->
+          grant_at q (a.sessions q.session) (check_lifetime w.clock q.expires_at q.longest) x =
+            nothing_granted
+      ) (
+        refused_for_every_session q (a.sessions q.session) (
+          check_lifetime w.clock q.expires_at q.longest
+        ) (
+          elim (
+            | (c : lifetime_check) ->
+              (c = lifetime_allowed -> 1 <= 0) -> grant_checked q c = nothing_granted
+          ) (
+            | (no : lifetime_allowed = lifetime_allowed -> 1 <= 0) ->
+              absurd (grant_checked q lifetime_allowed = nothing_granted) (no refl)
+          ) (| (no : lifetime_empty = lifetime_allowed -> 1 <= 0) -> refl) (
+            | (no : lifetime_too_long = lifetime_allowed -> 1 <= 0) -> refl
+          ) (check_lifetime w.clock q.expires_at q.longest) refused
+        )
+      ) (| (g : token_terms) -> refl) (a.terms q.token)
+
+let nothing_when_closed :
+  forall (q : access_grant) (c : lifetime_check) (x : terms_slot) (s : session_status) ->
+    grant_for q s c = nothing_granted -> grant_at q s c x = nothing_granted :=
+  opaque
+    | q c x s closed ->
+      elim (| (y : terms_slot) -> grant_at q s c y = nothing_granted) closed (
+        | (g : token_terms) -> refl
+      ) x
+
+let {pub} ended_session_grants_nothing :
+  forall (w : state) (a : access_state) (q : access_grant) ->
+    a.sessions q.session = session_ended -> grant_access w a q = nothing_granted :=
+  opaque
+    | w a q over ->
+      nothing_when_closed q (check_lifetime w.clock q.expires_at q.longest) (a.terms q.token) (
+        a.sessions q.session
+      ) (
+        cong (
+          | (s : session_status) ->
+            grant_for q s (check_lifetime w.clock q.expires_at q.longest)
+        ) over
+      )
+
+let refused_after :
+  forall (w later : state) (a : access_state) (q : access_grant) (c : lifetime_check) ->
+    check_lifetime w.clock q.expires_at q.longest = c ->
+    a.terms q.token = no_terms -> w.clock + q.longest <= later.clock ->
+    judge_access later (apply_grant a (grant_checked q c)) q.token = invalid_token :=
+  opaque
+    | w later a q c ->
+      elim (
+        | (y : lifetime_check) ->
+          check_lifetime w.clock q.expires_at q.longest = y ->
+            a.terms q.token = no_terms -> w.clock + q.longest <= later.clock ->
+              judge_access later (apply_grant a (grant_checked q y)) q.token = invalid_token
+      ) (
+        | (ok : check_lifetime w.clock q.expires_at q.longest = lifetime_allowed)
+          (free : a.terms q.token = no_terms) (late : w.clock + q.longest <= later.clock) ->
+          expired_token_is_refused later (apply_grant a (grant_checked q lifetime_allowed)) (
+            q.token
+          ) (token := q.token, session := q.session, expires_at := q.expires_at) (
+            put_here a.terms q.token (
+              terms_of (token := q.token, session := q.session, expires_at := q.expires_at)
+            )
+          ) (
+            at_most_through q.expires_at (w.clock + q.longest) later.clock (
+              allowed_lifetime_is_limited w.clock q.expires_at q.longest ok
+            ) late
+          )
+      ) (
+        | (bad : check_lifetime w.clock q.expires_at q.longest = lifetime_empty)
+          (free : a.terms q.token = no_terms) (late : w.clock + q.longest <= later.clock) ->
+          token_without_terms_is_refused later a q.token free
+      ) (
+        | (bad : check_lifetime w.clock q.expires_at q.longest = lifetime_too_long)
+          (free : a.terms q.token = no_terms) (late : w.clock + q.longest <= later.clock) ->
+          token_without_terms_is_refused later a q.token free
+      ) c
+
+let {pub} granted_token_ends_in_time :
+  forall (w later : state) (a : access_state) (q : access_grant) ->
+    a.terms q.token = no_terms -> w.clock + q.longest <= later.clock ->
+    judge_access later (apply_grant a (grant_access w a q)) q.token = invalid_token :=
+  opaque
+    | w later a q free late ->
+      trans (
+        cong (
+          | (x : terms_slot) ->
+            judge_access later (
+              apply_grant a (
+                grant_at q (a.sessions q.session) (
+                  check_lifetime w.clock q.expires_at q.longest
+                ) x
+              )
+            ) q.token
+        ) free
+      ) (
+        elim (
+          | (s : session_status) ->
+            judge_access later (
+              apply_grant a (
+                grant_for q s (check_lifetime w.clock q.expires_at q.longest)
+              )
+            ) q.token = invalid_token
+        ) (token_without_terms_is_refused later a q.token free) (
+          refused_after w later a q (check_lifetime w.clock q.expires_at q.longest) refl free late
+        ) (token_without_terms_is_refused later a q.token free) (a.sessions q.session)
+      )

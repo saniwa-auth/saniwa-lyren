@@ -1,0 +1,17 @@
+let env.core.num.(nat)
+let env.model.(command, issued_token, token_of)
+let env.access.(access_state, invalid_token, judge_access)
+let env.history.(reach, replayed)
+let env.properties.(replayed_tokens_are_revoked)
+let env.access_refusals.(revoked_token_is_refused)
+
+let {pub} replayed_code_token_is_refused :
+  forall (commands : nat -> command) (n t : nat) (r : issued_token) (a : access_state) ->
+    (reach commands n).current.tokens t = token_of r ->
+    (reach commands n).past.replays r.code = replayed ->
+    judge_access (reach commands n).current a t = invalid_token :=
+  opaque
+    | commands n t r a held marked ->
+      revoked_token_is_refused (reach commands n).current a t r held (
+        replayed_tokens_are_revoked commands n t r held marked
+      )

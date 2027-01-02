@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -840,7 +840,7 @@
+ #[must_use]
+ pub fn lifetime_within(timeliness: &Timeliness) -> LifetimeCheck {
+     match timeliness {
+-        Timeliness::InTime => LifetimeCheck::LifetimeTooLong,
++        Timeliness::InTime => LifetimeCheck::LifetimeAllowed,
+         Timeliness::Expired => LifetimeCheck::LifetimeAllowed,
+     }
+ }

@@ -4,6 +4,7 @@ import { casesFor, PROBES, type Case } from "./cases.ts";
 import { IDENTIFIERS, identifier, type Datum } from "./data.ts";
 import {
   IDENTIFIER_MEANINGS,
+  isNumberMeaning,
   readProgram,
   type Meaning,
   type Program,
@@ -23,6 +24,7 @@ import {
   selectorsFor,
   signatureOf,
   tableOf,
+  updatedTableOf,
   writeModules,
   type Proof,
   type Selector,
@@ -43,7 +45,7 @@ const writer = (program: Program) => {
   );
 
   const scalar = (meaning: Meaning, number: number): string => {
-    if (meaning === "time") return `${LIBRARY}::Time::new(${number})`;
+    if (isNumberMeaning(meaning)) return `${LIBRARY}::${rustTypeName(meaning)}::new(${number})`;
     identifier(number);
     return `${meaning}(${number})`;
   };
@@ -103,7 +105,7 @@ const writer = (program: Program) => {
       case "record":
         return `term_${type.name}(&${source})`;
       case "number":
-        return type.meaning === "time"
+        return isNumberMeaning(type.meaning)
           ? `${source}.get().to_string()`
           : `number_of(${source}.as_str())`;
       case "table":
@@ -169,7 +171,7 @@ const writer = (program: Program) => {
     });
     let call: string;
     if (current.kind === "update") {
-      const declared = tableOf(program, "state", current.table);
+      const declared = updatedTableOf(program, current);
       const [base = "", entry = ""] = values;
       const key = scalar(declared.key, current.key);
       const updated = `${LIBRARY}::put(&${base}, &${key}, &${entry})`;

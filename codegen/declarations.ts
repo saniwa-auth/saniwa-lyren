@@ -1,10 +1,20 @@
 import { readFileSync } from "node:fs";
 
-export const IDENTIFIER_MEANINGS = ["authorization_code", "client_id", "token_id"] as const;
-export const MEANINGS = [...IDENTIFIER_MEANINGS, "time"] as const;
+export const IDENTIFIER_MEANINGS = [
+  "authorization_code",
+  "client_id",
+  "token_id",
+  "session_id",
+] as const;
+export const NUMBER_MEANINGS = ["time", "duration"] as const;
+export const MEANINGS = [...IDENTIFIER_MEANINGS, ...NUMBER_MEANINGS] as const;
 
 export type IdentifierMeaning = (typeof IDENTIFIER_MEANINGS)[number];
+export type NumberMeaning = (typeof NUMBER_MEANINGS)[number];
 export type Meaning = (typeof MEANINGS)[number];
+
+export const isNumberMeaning = (meaning: Meaning): meaning is NumberMeaning =>
+  NUMBER_MEANINGS.some((known) => known === meaning);
 
 export type Type =
   | { readonly kind: "sum"; readonly name: string }

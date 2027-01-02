@@ -1,0 +1,11 @@
+--- a/spec/access.lyr
++++ b/spec/access.lyr
+@@ -108,7 +108,7 @@
+       elim (| (t0 : timeliness) -> access_reply) (
+         // No standard requires this. Refusing the tokens of an ended or unknown session is our decision.
+         elim (| (x0 : session_status) -> access_reply) invalid_token access_accepted (
+-          invalid_token
++          access_accepted
+         ) x
+       ) invalid_token t
+     ) invalid_token s
