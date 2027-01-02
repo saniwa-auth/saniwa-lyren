@@ -36,6 +36,7 @@ beforeEach(async () => {
     issuer,
     now: () => now,
     maximumRows,
+    codes: hashing.codes,
     equal: hashing.equal,
     derive: async (input) => {
       computed.push(input);

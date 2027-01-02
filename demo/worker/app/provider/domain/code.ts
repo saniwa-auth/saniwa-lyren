@@ -94,6 +94,8 @@ export const Code = {
     ...attributesOf(attributes),
   }),
 
+  isUsed: (code: Code): code is UsedCode => "tokenExpiresAt" in code,
+
   granted: (code: Code): Grant => ("tokenExpiresAt" in code ? code.held.value.granted : code.held.value),
 
   spentToken: (code: Code | null): TokenId | null =>

@@ -1,0 +1,10 @@
+--- a/demo/worker/plugins/authorization-code.ts
++++ b/demo/worker/plugins/authorization-code.ts
+@@ -66,7 +66,6 @@
+       const found = find(code);
+       if (found.kind === "err") return found;
+       if (found.value.kind !== "unused") return ok("code_not_unused");
+-      if (readToken(context, token) !== null) return ok("token_taken");
+       const written = write(context, [
+         writeOf("code", code, codec.usedRow(spent)),
+         writeOf("token", token, codec.tokenRow(spent)),
