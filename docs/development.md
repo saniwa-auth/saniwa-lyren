@@ -21,6 +21,8 @@ This document explains the directory layout and how to run the checks. It also l
   - the generated TypeScript
   - the generated Rust
   - the declarations in `standards/` and the tables generated from them
+- `declarations/`: JSON Schemas, examples and test data of the IdP and client declarations. See [Client definitions](client-definitions.md)
+- `cli/`: the CLI `saniwa`, which checks client definitions
 - `scripts/`: check scripts and generation scripts
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 - `docs/`: detailed documentation
@@ -174,9 +176,17 @@ The files in the repository are the authoritative expected results. Most of them
 
 See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`. The [Rust contract](plugin-verification.md#rust-contract) section explains `scripts/check-plugins-rust.sh`.
 
+## Checking the CLI
+
+`scripts/check-cli.sh` checks the CLI in `cli/`. The script needs rustup and Cargo. The script does not need Lyren.
+
+```sh
+sh scripts/check-cli.sh
+```
+
 ## CI
 
-GitHub Actions runs the following six jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following eight jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
@@ -185,6 +195,7 @@ GitHub Actions runs the following six jobs on every pull request and every push 
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
+- `cli`: installs Rust and runs `scripts/check-cli.sh`
 
 ## Adding a function to `spec/`
 

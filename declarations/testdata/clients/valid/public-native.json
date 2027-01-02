@@ -1,0 +1,10 @@
+{
+  "client_id": "native-app",
+  "client_kind": "public",
+  "application_type": "native",
+  "oauth_version": "2.1",
+  "token_endpoint_auth_method": "none",
+  "redirect_uris": [
+    "com.example.app:/callback"
+  ]
+}

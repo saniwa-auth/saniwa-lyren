@@ -15,6 +15,7 @@ Available now:
 - Rules for the issuance and the exchange of codes, and machine-checked proofs about them
 - TypeScript and Rust generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
+- A CLI that [checks client definitions](docs/client-definitions.md). You build it from source
 - A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
 
 Planned, but not available yet:
@@ -22,7 +23,8 @@ Planned, but not available yet:
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for the rest of authorization requests, and for sessions, sign-in and logout
-- Libraries of the generated code, and a CLI for verification
+- Libraries of the generated code, and releases of the CLI
+- CLI commands that verify storage plugins and other implementations
 - Generated code for Blood
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
@@ -78,6 +80,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 
 - [Properties](docs/properties.md): the model and the proven theorems
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
+- [Client definitions](docs/client-definitions.md): the declarations of IdP settings and clients, and the CLI that checks them
 - [Verification](docs/verification.md): the checks of the rules and the mutation tests
 - [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
 - [Standards](docs/standards.md): the requirements of the standards, the design decisions, the propositions and the conformance tables

@@ -1,0 +1,10 @@
+{
+  "client_id": "web-app",
+  "client_kind": "confidential",
+  "application_type": "web",
+  "oauth_version": "2.1",
+  "token_endpoint_auth_method": "client_secret_basic",
+  "client_secret_refs": [
+    "WEB_APP_CLIENT_SECRET"
+  ]
+}

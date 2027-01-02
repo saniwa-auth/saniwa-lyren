@@ -15,6 +15,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - 認可コードの発行と交換の規則と、Lyren で検証済みの証明
 - 規則から生成した TypeScript と Rust
 - 標準仕様の要求の宣言と、その一部に対する命題と証明。宣言から生成した対応表も含む
+- [クライアントの定義を検査する](docs/ja/client-definitions.md) CLI。ソースからビルドして使用する
 - 評価用の OpenID Provider の[デモ](docs/ja/demo.md)。本番の認証には使用できません。デモが生成した TypeScript を使うのは、認可コードの発行と交換だけです。その他の規則は手書きで、証明の対象外です
 
 今後提供する予定のもの:
@@ -22,7 +23,8 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - **動作する認可サーバー。** 現時点では、saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
 - ID トークンなど、OpenID Connect に固有の証明付きの規則
 - 認可リクエストの残りの検査と、セッション・ログイン・ログアウトの証明付きの規則
-- 生成コードのライブラリと、検証用の CLI
+- 生成コードのライブラリと、CLI の配布
+- 保存プラグインと他の実装を検証する CLI の機能
 - Blood の生成コード
 
 予定している作業とその順序は[ロードマップ](https://github.com/saniwa-auth/saniwa-lyren/issues/27)に記載しています。
@@ -78,6 +80,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 - [性質](docs/ja/properties.md): モデルと証明済みの定理
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
+- [クライアントの定義](docs/ja/client-definitions.md): IdP の設定とクライアントの宣言、およびそれを検査する CLI
 - [検証](docs/ja/verification.md): 規則の検査と変異テスト
 - [プラグインの検証](docs/ja/plugin-verification.md): 保存方式のモデル・要件・定理
 - [標準仕様の宣言](docs/ja/standards.md): 標準仕様の要求・設計判断・命題・対応表
