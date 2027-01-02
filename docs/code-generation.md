@@ -122,11 +122,11 @@ If the generator cannot handle a term, it reports an error and writes no output.
 
 ## Reading check
 
-The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs. `scripts/check-codegen.sh` also confirms that the names of these proofs match the names of the generated definitions and that there is at least one proof.
+The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs. `scripts/check-codegen.sh` also confirms that the names of these proofs match the functions and constants in `generated/program/exchange.json`, so a rule that is missing from the written rules makes the check fail.
 
 The three primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
-Each patch in `mutations/readback/` breaks the rules that were written back. `scripts/check-codegen.sh` confirms that the proof chosen for each patch fails.
+Each patch in `mutations/readback/` breaks the rules that were written back. `scripts/check-codegen.sh` confirms that the proof chosen for each patch fails. For the patch that leaves out a constant and its proof, it confirms that the comparison of the names reports that constant.
 
 ## Output check
 
