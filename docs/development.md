@@ -100,6 +100,23 @@ The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` se
 
 See [Rust code generation](code-generation-rust.md#commands) for the commands that check the generated Rust.
 
+## Checking the generator in Lyren
+
+`codegen/lyren/` holds a version of the generator that is written in Lyren. The generator in TypeScript still writes every file in `generated/`. `scripts/check-lyren-generator.sh` checks that the version in Lyren gives the same results as the generator in TypeScript, including the error messages for refused inputs.
+
+The script takes the names of the parts to check. Without arguments, it checks every part. Docker needs several runs when all parts together take longer than 170 seconds.
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
+```
+
+The generator in TypeScript writes the expected results in `codegen/lyren/fixture/expected/`. Write them again with Node.js 24 after you change `codegen/testdata/`, the tests of the generator or the generator itself. When you change `codegen/representation.ts`, make the same change in `codegen/lyren/representation.lyr`.
+
+```sh
+node codegen/lyren/fixture/expected.mjs
+node codegen/lyren/fixture/lower_expected.mjs
+```
+
 ## Checking the standards
 
 `scripts/check-standards.sh` checks the declarations, the propositions and the proofs in `standards/`, and the conformance tables. See [Standards](standards.md#what-the-check-confirms) for what it confirms. The last step of [Adding a requirement](standards.md#adding-a-requirement) shows the commands that run it.
@@ -114,6 +131,7 @@ GitHub Actions runs the following six jobs on every pull request and every push 
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
+- `codegen-lyren`: installs Lyren and runs each part of `scripts/check-lyren-generator.sh` in a separate run of the job
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`

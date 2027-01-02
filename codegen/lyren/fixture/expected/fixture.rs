@@ -1,0 +1,298 @@
+// Generated from spec/ by codegen/main.ts. Do not edit.
+
+use std::collections::BTreeMap;
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AuthorizationCode(String);
+
+impl AuthorizationCode {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for AuthorizationCode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("AuthorizationCode(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ClientId(String);
+
+impl ClientId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ClientId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ClientId(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TokenId(String);
+
+impl TokenId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for TokenId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("TokenId(..)")
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Time(u64);
+
+impl Time {
+    #[must_use]
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EmptyIdentifier;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TimeOverflow;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Held {
+    Vacant,
+    Occupied(Slot),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Wrapped {
+    Wrap(Color),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OwnerMatch {
+    SameOwner,
+    DifferentOwner,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Timeliness {
+    InTime,
+    Expired,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Slot {
+    pub owner: ClientId,
+    pub issued: TokenId,
+    pub expires_at: Time,
+    pub color: Color,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Store {
+    pub clock: Time,
+    pub slots: BTreeMap<AuthorizationCode, Held>,
+}
+
+fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
+    previous.0.checked_add(1).map(Time).ok_or(TimeOverflow)
+}
+
+#[must_use]
+pub fn store_slots_at(table: &BTreeMap<AuthorizationCode, Held>, key: &AuthorizationCode) -> Held {
+    table.get(key).cloned().unwrap_or(Held::Vacant)
+}
+
+#[must_use]
+pub fn match_owner(client1: &ClientId, client2: &ClientId) -> OwnerMatch {
+    if client1 == client2 {
+        OwnerMatch::SameOwner
+    } else {
+        OwnerMatch::DifferentOwner
+    }
+}
+
+#[must_use]
+pub fn timeliness_at(current_time: &Time, limit: &Time) -> Timeliness {
+    if current_time < limit {
+        Timeliness::InTime
+    } else {
+        Timeliness::Expired
+    }
+}
+
+#[must_use]
+pub fn put<Key: Clone + Ord, Value: Clone>(
+    table: &BTreeMap<Key, Value>,
+    key: &Key,
+    value: &Value,
+) -> BTreeMap<Key, Value> {
+    let mut updated = table.clone();
+    updated.insert(key.clone(), value.clone());
+    updated
+}
+
+#[must_use]
+pub fn paint(color: &Color) -> Color {
+    match color {
+        Color::Red => Color::Green,
+        Color::Green => Color::Blue,
+        Color::Blue => Color::Red,
+    }
+}
+
+#[must_use]
+pub fn unwrapped(wrapped: &Wrapped) -> Color {
+    match wrapped {
+        Wrapped::Wrap(color) => *color,
+    }
+}
+
+#[must_use]
+pub fn take_slot(held: &Held, color: &Color) -> Color {
+    match held {
+        Held::Vacant => *color,
+        Held::Occupied(slot) => slot.color,
+    }
+}
+
+#[must_use]
+pub fn lookup(store: &Store, code: &AuthorizationCode) -> Held {
+    store_slots_at(&store.slots, code)
+}
+
+pub fn occupy(store: &Store, code: &AuthorizationCode, slot: &Slot) -> Result<Store, TimeOverflow> {
+    Ok(Store {
+        clock: next_time(&store.clock)?,
+        slots: put(&store.slots, code, &Held::Occupied(slot.clone())),
+    })
+}
+
+#[must_use]
+pub fn release(store: &Store, code: &AuthorizationCode) -> Store {
+    Store { clock: store.clock, slots: put(&store.slots, code, &Held::Vacant) }
+}
+
+#[must_use]
+pub fn expire(store: &Store, code: &AuthorizationCode) -> Color {
+    let held = lookup(store, code);
+    match &held {
+        Held::Vacant => Color::Blue,
+        Held::Occupied(slot) => {
+            let timeliness = timeliness_at(&store.clock, &slot.expires_at);
+            match timeliness {
+                Timeliness::InTime => slot.color,
+                Timeliness::Expired => Color::Red,
+            }
+        }
+    }
+}
+
+#[must_use]
+pub fn repaint(color: &Color) -> Color {
+    let color2 = match color {
+        Color::Red => Color::Green,
+        Color::Green => Color::Green,
+        Color::Blue => *color,
+    };
+    paint(&color2)
+}
+
+#[must_use]
+pub fn rematch(color1: &Color, color2: &Color) -> Color {
+    let color = match color1 {
+        Color::Red => *color2,
+        Color::Green => Color::Red,
+        Color::Blue => Color::Green,
+    };
+    match color {
+        Color::Red => Color::Blue,
+        Color::Green => *color2,
+        Color::Blue => Color::Red,
+    }
+}
+
+#[must_use]
+pub fn same_client(slot: &Slot, client: &ClientId) -> OwnerMatch {
+    match_owner(&slot.owner, client)
+}
+
+#[must_use]
+pub fn is_held(held: &Held) -> Color {
+    match held {
+        Held::Vacant => Color::Red,
+        Held::Occupied(_) => Color::Green,
+    }
+}
+
+pub fn occupy_twice(
+    store: &Store,
+    code: &AuthorizationCode,
+    slot: &Slot,
+) -> Result<Store, TimeOverflow> {
+    occupy(&occupy(store, code, slot)?, code, slot)
+}
+
+#[must_use]
+pub fn initial() -> Store {
+    Store { clock: Time(0), slots: BTreeMap::new() }
+}
+
+#[must_use]
+pub fn first_color() -> Color {
+    Color::Red
+}
+
+#[must_use]
+pub fn second_color() -> Color {
+    match Color::Green {
+        Color::Red => Color::Blue,
+        Color::Green => Color::Red,
+        Color::Blue => Color::Green,
+    }
+}

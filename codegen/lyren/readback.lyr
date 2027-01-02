@@ -1,0 +1,506 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.ids.(
+  binding_id, binding_number, constructor_name, constructor_name_of, constructor_view,
+  copy_function_name, copy_module_name, field_name, field_view, function_name, function_view,
+  index_of, module_name, module_view, record_name, record_view, sum_view, time_number,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant, constant_declared, constructed,
+  declaration, empty_table, expression, field_read, function_declared, function_definition,
+  matched, number_type, primitive_declared, program, record_field, record_made, record_type,
+  successor, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+)
+let env.model.(
+  constructor_in, model, model_of, record_of, sum_of_constructor, table_of,
+)
+let env.modules.(import_line, sorted_unique, spec_module)
+let env.tables.(picked)
+
+let declared_in := (
+  name : string,
+  owner : module_name,
+)
+
+let used := (
+  owner : module_name,
+  name : string,
+)
+
+// The modules stand newest first, so that the last one that declares a name is found first.
+let context := (
+  held : model,
+  primitives : list function_name,
+  declared : list declared_in,
+)
+
+let primitive_names : list function_name -> ref (list declaration) ->
+    list function_name / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> match ref head with
+    | (primitive_declared held) ->
+      primitive_names (cons (copy_function_name (ref held.name), made)) rest
+    | _ -> primitive_names made rest
+
+let declared_names : list declared_in -> ref module_name -> ref (list string) ->
+    list declared_in / alloc, fail oom :=
+  | made _ nil -> made
+  | made owner (cons (head, rest)) -> (
+    let next := declared_in (name := "${head}", owner := copy_module_name owner,);
+    declared_names (cons (next, made)) owner rest
+  )
+
+let declared_modules : list declared_in -> ref (list spec_module) ->
+    list declared_in / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let next := declared_names made (ref head.name) (ref head.names);
+    declared_modules next rest
+  )
+
+let context_of : ref program -> ref (list spec_module) -> context / alloc, fail oom, state :=
+  | source modules -> context (
+    held := model_of source,
+    primitives := primitive_names nil (ref source.declarations),
+    declared := declared_modules nil modules,
+  )
+
+let owner_of : str -> ref (list declared_in) -> option module_name / alloc, fail oom :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match text.equal wanted (string.view head.name) with
+    | true  -> some (copy_module_name (ref head.owner))
+    | false -> owner_of wanted rest
+
+let called_name : str -> ref (list function_name) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (function_view head) with
+    | true  -> true
+    | false -> called_name wanted rest
+
+let sum_or_self : str -> ref context -> string / alloc, diverge, fail oom :=
+  | name held -> (
+    let wanted := constructor_name_of "${name}";
+    match sum_of_constructor (ref wanted) (ref held.held) with
+      | some found -> "${sum_view (ref found.name)}"
+      | none       -> "${name}"
+  )
+
+let noted : ref context -> str -> list used ->
+    list used / alloc, diverge, fail oom, fail codegen_error :=
+  | held name log -> (
+    let owner := sum_or_self name held;
+    match owner_of (string.view owner) (ref held.declared) with
+      | some found -> cons (used (owner := found, name := "${name}",), log)
+      | none -> (
+        let message := "no module of the specification declares \"${name}\"";
+        fail (codegen_error_of message)
+      )
+  )
+
+let named_source : ref context -> str -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held name log -> (
+    let next := noted held name log;
+    ("${name}", next)
+  )
+
+let type_source : ref context -> ref value_type -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held (sum_type name) log -> named_source held (sum_view name) log
+  | held (record_type name) log -> named_source held (record_view name) log
+  | _ (number_type _) log -> ("${"nat"}", log)
+  | held (table_type (record, field)) log -> table_source held record field log
+
+let table_source : ref context -> ref record_name -> ref field_name -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held record field log -> (
+    let found := table_of record field (ref held.held);
+    match type_source held (ref found.value) log with
+      | (value, next) -> ("nat -> ${value}", next)
+  )
+
+let carries : ref constructor_name -> ref sum_definition -> bool :=
+  | name held -> match constructor_in name (ref held.constructors) with
+    | none       -> false
+    | some found -> (
+      match ref found.argument with
+        | some _ -> true
+        | none   -> false
+    )
+
+let no_argument : ref constructor_name -> codegen_error / alloc, fail oom :=
+  | name -> (
+    let message := "constructor \"${constructor_view name}\" has no argument";
+    codegen_error_of message
+  )
+
+let argument_source : ref context -> ref constructor_name -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held name log -> match picked (carries name) (ref held.held.sums) with
+    | none       -> fail (no_argument name)
+    | some found -> (
+      match constructor_in name (ref found.constructors) with
+        | none        -> fail (no_argument name)
+        | some member -> (
+          match ref member.argument with
+            | some argument -> type_source held argument log
+            | none          -> fail (no_argument name)
+        )
+    )
+
+let inner : ref context -> str -> ref expression -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent child log -> (
+    let deeper := "${indent}  ";
+    term held (string.view deeper) child log
+  )
+
+let term : ref context -> str -> ref expression -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ _ (argument_read index) log -> (
+    let number := index_of index + 1;
+    ("x${number}", log)
+  )
+  | _ _ (bound_read binding) log -> ("b${binding_number binding}", log)
+  | held _ (constructed (_, name)) log -> named_source held (constructor_view name) log
+  | held indent (applied (_, name, argument)) log ->
+    applied_term held indent name argument log
+  | held indent (matched (target, name, result, branches)) log -> (
+    let next := noted held (sum_view name) log;
+    match type_source held result next with
+      | (written, after) -> (
+        let motive := "(| (y : ${sum_view name}) -> ${written})";
+        match_term held indent motive target branches after
+      )
+  )
+  | held indent (called (callee, arguments, _)) log ->
+    call_term held indent callee arguments log
+  | held indent (record_made (name, fields)) log -> record_term held indent name fields log
+  | held indent (field_read (target, _, field)) log -> (
+    match inner held indent target log with
+      | (written, next) -> ("${written}.${field_view field}", next)
+  )
+  | held indent (table_read (_, _, source, key)) log -> (
+    match inner held indent source log with
+      | (first, next) -> (
+        match inner held indent key next with
+          | (second, after) -> ("(${first} ${second})", after)
+      )
+  )
+  | held _ (empty_table (record, field)) log -> empty_term held record field log
+  | _ _ (time_literal time) log -> ("${time_number time}", log)
+  | held indent (successor argument) log -> (
+    match inner held indent argument log with
+      | (written, next) -> ("(${written} + 1)", next)
+  )
+
+let applied_term : ref context -> str -> ref constructor_name -> ref expression -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent name argument log -> (
+    let next := noted held (constructor_view name) log;
+    match inner held indent argument next with
+      | (written, after) -> ("(${constructor_view name} ${written})", after)
+  )
+
+let match_term : ref context -> str -> string -> ref expression -> ref (list branch) ->
+    list used -> (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent motive target branches log -> (
+    let first := cons (motive, nil);
+    match method_terms held indent first branches log with
+      | (methods, next) -> (
+        match inner held indent target next with
+          | (written, after) -> (
+            let parts := list.reverse (cons (written, methods));
+            let lines := indented indent nil (ref parts);
+            let joined := text.join "\n" (ref lines);
+            ("(elim\n${joined})", after)
+          )
+      )
+  )
+
+let indented : str -> list string -> ref (list string) -> list string / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | indent made (cons (head, rest)) -> indented indent (cons ("${indent}  ${head}", made)) rest
+
+let method_terms : ref context -> str -> list string -> ref (list branch) -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ _ made nil log -> (made, log)
+  | held indent made (cons (head, rest)) log -> (
+    match method_term held indent head log with
+      | (written, next) -> method_terms held indent (cons (written, made)) rest next
+  )
+
+let method_term : ref context -> str -> ref branch -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent taken log -> match ref taken.binding with
+    | none         -> inner held indent (ref taken.body) log
+    | some binding -> bound_method held indent binding taken log
+
+let bound_method : ref context -> str -> ref binding_id -> ref branch -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent binding taken log -> (
+    match argument_source held (ref taken.constructor) log with
+      | (argument, next) -> (
+        match inner held indent (ref taken.body) next with
+          | (body, after) -> (
+            let binder := "(b${binding_number binding} : ${argument})";
+            ("(| ${binder} -> ${body})", after)
+          )
+      )
+  )
+
+let argument_terms : ref context -> str -> list string -> ref (list expression) -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ _ made nil log -> (list.reverse made, log)
+  | held indent made (cons (head, rest)) log -> (
+    match inner held indent head log with
+      | (written, next) -> argument_terms held indent (cons (written, made)) rest next
+  )
+
+let callee_source : ref context -> ref function_name -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held callee log -> match called_name (function_view callee) (ref held.primitives) with
+    | true  -> named_source held (function_view callee) log
+    | false -> ("gen_${function_view callee}", log)
+
+let call_term : ref context -> str -> ref function_name -> ref (list expression) -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent callee arguments log -> (
+    match callee_source held callee log with
+      | (head, next) -> (
+        match argument_terms held indent nil arguments next with
+          | (written, after) -> (
+            let parts := cons (head, written);
+            let joined := text.join " " (ref parts);
+            ("(${joined})", after)
+          )
+      )
+  )
+
+// An argument beyond the fields of the record gets the word that JavaScript writes for it.
+let field_terms : ref context -> str -> ref (list record_field) -> list string ->
+    ref (list expression) -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ _ _ made nil log -> (list.reverse made, log)
+  | held indent names made (cons (head, rest)) log -> (
+    match inner held indent head log with
+      | (written, next) -> (
+        match names with
+          | nil -> (
+            let line := "undefined := ${written}";
+            field_terms held indent names (cons (line, made)) rest next
+          )
+          | (cons (name, later)) -> (
+            let line := "${field_view (ref name.name)} := ${written}";
+            field_terms held indent later (cons (line, made)) rest next
+          )
+      )
+  )
+
+let record_term : ref context -> str -> ref record_name -> ref (list expression) -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held indent name fields log -> (
+    let record := record_of name (ref held.held);
+    match field_terms held indent (ref record.fields) nil fields log with
+      | (written, next) -> (
+        let joined := text.join ", " (ref written);
+        ("(${joined})", next)
+      )
+  )
+
+let at_table : ref record_name -> ref field_name -> ref table -> bool :=
+  | record field held ->
+    text.equal (record_view record) (record_view (ref held.record))
+      && text.equal (field_view field) (field_view (ref held.field))
+
+let empty_term : ref context -> ref record_name -> ref field_name -> list used ->
+    (string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held record field log -> match picked (at_table record field) (ref held.held.tables) with
+    | none       -> fail (codegen_error_of "${"the empty table does not exist"}")
+    | some found -> (
+      let name := constructor_view (ref found.empty);
+      let next := noted held name log;
+      ("(| (k : nat) -> ${name})", next)
+    )
+
+let unclaimed : ref context -> str -> () / alloc, fail oom, fail codegen_error :=
+  | held added -> match owner_of added (ref held.declared) with
+    | none   -> ()
+    | some _ -> (
+      let message := "name \"${added}\" is used by the generator";
+      fail (codegen_error_of message)
+    )
+
+let claimed : ref context -> ref function_name -> list used ->
+    list used / alloc, diverge, fail oom, fail codegen_error :=
+  | held name log -> (
+    let generated := "gen_${function_view name}";
+    unclaimed held (string.view generated);
+    let proof := "same_${function_view name}";
+    unclaimed held (string.view proof);
+    noted held (function_view name) log
+  )
+
+let constant_blocks : ref context -> ref constant -> list string -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held defined made log -> (
+    let next := claimed held (ref defined.name) log;
+    match type_source held (ref defined.type) next with
+      | (type, typed) -> (
+        match term held "  " (ref defined.value) typed with
+          | (value, after) -> (
+            let name := function_view (ref defined.name);
+            let first := "let {pub} gen_${name} : ${type} :=\n  ${value}";
+            let second := "let {pub} same_${name} : ${name} = gen_${name} := opaque refl";
+            (cons (second, cons (first, made)), after)
+          )
+      )
+  )
+
+let parameter_types : ref context -> list string -> ref (list value_type) -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ made nil log -> (list.reverse made, log)
+  | held made (cons (head, rest)) log -> (
+    match type_source held head log with
+      | (written, next) -> parameter_types held (cons (written, made)) rest next
+  )
+
+let variables_of : u32 -> list string -> ref (list string) -> list string / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | number made (cons (_, rest)) -> variables_of (number + 1) (cons ("x${number}", made)) rest
+
+let binders_of : u32 -> list string -> ref (list string) -> list string / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | number made (cons (head, rest)) ->
+    binders_of (number + 1) (cons ("(x${number} : ${head})", made)) rest
+
+let proof_block : str -> ref (list string) -> string / alloc, fail oom :=
+  | name types -> (
+    let variables := variables_of 1 nil types;
+    let binders := binders_of 1 nil types;
+    let spread := text.join " " (ref variables);
+    let bound := text.join " " (ref binders);
+    let claim := "forall ${bound} -> ${name} ${spread} = gen_${name} ${spread}";
+    "let {pub} same_${name} :\n  ${claim} :=\n  opaque | ${spread} -> refl"
+  )
+
+let definition_block : str -> ref (list string) -> str -> str -> string / alloc, fail oom :=
+  | name types result body -> (
+    let variables := variables_of 1 nil types;
+    let spread := text.join " " (ref variables);
+    let backwards := list.look prepended nil types;
+    let signature := list.reverse (cons ("${result}", backwards));
+    let arrows := text.join " -> " (ref signature);
+    "let {pub} gen_${name} : ${arrows} :=\n  | ${spread} ->\n    ${body}"
+  )
+
+let prepended : list string -> ref string -> list string / alloc, fail oom :=
+  | made item -> cons ("${item}", made)
+
+let function_blocks : ref context -> ref function_definition -> list string -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held defined made log -> (
+    let next := claimed held (ref defined.name) log;
+    match parameter_types held nil (ref defined.parameters) next with
+      | (types, typed) -> body_blocks held defined types made typed
+  )
+
+let body_blocks : ref context -> ref function_definition -> list string -> list string ->
+    list used -> (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held defined types made log -> (
+    match type_source held (ref defined.result) log with
+      | (result, next) -> (
+        match term held "    " (ref defined.body) next with
+          | (body, after) -> (
+            let name := function_view (ref defined.name);
+            let first := definition_block name (ref types) (string.view result) (string.view body);
+            let second := proof_block name (ref types);
+            (cons (second, cons (first, made)), after)
+          )
+      )
+  )
+
+let declaration_blocks : ref context -> ref declaration -> list string -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | held taken made log -> match ref taken with
+    | (function_declared defined) -> function_blocks held defined made log
+    | (constant_declared defined) -> constant_blocks held defined made log
+    | _                           -> (made, log)
+
+let blocks : ref context -> list string -> ref (list declaration) -> list used ->
+    (list string, list used) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ made nil log -> (list.reverse made, log)
+  | held made (cons (head, rest)) log -> (
+    match declaration_blocks held head made log with
+      | (next, after) -> blocks held next rest after
+  )
+
+let listed_module : str -> ref (list module_name) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (module_view head) with
+    | true  -> true
+    | false -> listed_module wanted rest
+
+let with_owner : ref used -> list module_name -> list module_name / alloc, fail oom :=
+  | held made -> match listed_module (module_view (ref held.owner)) (ref made) with
+    | true  -> made
+    | false -> cons (copy_module_name (ref held.owner), made)
+
+let used_modules : list module_name -> ref (list used) -> list module_name / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> used_modules (with_owner head made) rest
+
+let with_name : str -> ref used -> list string -> list string / alloc, fail oom :=
+  | wanted held made -> match text.equal wanted (module_view (ref held.owner)) with
+    | true  -> cons ("${held.name}", made)
+    | false -> made
+
+let names_in : str -> list string -> ref (list used) -> list string / alloc, fail oom :=
+  | _ made nil -> made
+  | wanted made (cons (head, rest)) -> names_in wanted (with_name wanted head made) rest
+
+let import_lines : list string -> ref (list module_name) -> ref (list used) ->
+    list string / alloc, diverge, fail oom :=
+  | made nil _ -> made
+  | made (cons (head, rest)) log -> (
+    let names := sorted_unique (names_in (module_view head) nil log);
+    let line := import_line (module_view head) (ref names);
+    import_lines (cons (line, made)) rest log
+  )
+
+let header : ref (list used) -> string / alloc, diverge, fail oom :=
+  | log -> (
+    let modules := used_modules nil log;
+    let first  := cons ("${"let env.core.num.(nat)"}", nil);
+    let second := cons ("${"let env.core.proof.(elim, refl)"}", first);
+    let third  := cons ("${"let env.core.universe.(type)"}", second);
+    let lines := list.reverse (import_lines third (ref modules) log);
+    text.join "\n" (ref lines)
+  )
+
+let {pub} readback_module : ref program -> ref (list spec_module) ->
+    string / alloc, diverge, fail oom, fail codegen_error, state :=
+  | source modules -> (
+    let held := context_of source modules;
+    match blocks (ref held) nil (ref source.declarations) nil with
+      | (written, log) -> (
+        let chronological := list.reverse log;
+        let head := header (ref chronological);
+        let all := cons (head, written);
+        let joined := text.join "\n\n" (ref all);
+        "${joined}\n"
+      )
+  )

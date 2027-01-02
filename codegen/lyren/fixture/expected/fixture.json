@@ -1,0 +1,426 @@
+{
+  "declarations": [
+    {
+      "kind": "type",
+      "name": "color",
+      "constructors": [
+        {
+          "name": "red",
+          "argument": null
+        },
+        {
+          "name": "green",
+          "argument": null
+        },
+        {
+          "name": "blue",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "held",
+      "constructors": [
+        {
+          "name": "vacant",
+          "argument": null
+        },
+        {
+          "name": "occupied",
+          "argument": {
+            "kind": "record",
+            "name": "slot"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "wrapped",
+      "constructors": [
+        {
+          "name": "wrap",
+          "argument": {
+            "kind": "sum",
+            "name": "color"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "owner_match",
+      "constructors": [
+        {
+          "name": "same_owner",
+          "argument": null
+        },
+        {
+          "name": "different_owner",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "timeliness",
+      "constructors": [
+        {
+          "name": "in_time",
+          "argument": null
+        },
+        {
+          "name": "expired",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "slot",
+      "fields": [
+        {
+          "name": "owner",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "issued",
+          "type": {
+            "kind": "number",
+            "meaning": "token_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "color",
+          "type": {
+            "kind": "sum",
+            "name": "color"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "store",
+      "fields": [
+        {
+          "name": "clock",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "slots",
+          "type": {
+            "kind": "table",
+            "record": "store",
+            "field": "slots"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "primitive",
+      "name": "match_owner",
+      "operation": {
+        "kind": "identifier_match",
+        "identifier": "client_id",
+        "same": "same_owner",
+        "different": "different_owner"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "owner_match"
+      }
+    },
+    {
+      "kind": "primitive",
+      "name": "timeliness_at",
+      "operation": {
+        "kind": "time_before",
+        "before": "in_time",
+        "otherwise": "expired"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      }
+    },
+    {
+      "kind": "primitive",
+      "name": "put",
+      "operation": {
+        "kind": "table_update"
+      },
+      "result": null
+    },
+    {
+      "kind": "function",
+      "name": "paint",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "color"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "unwrapped",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "wrapped"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "take_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "held"
+        },
+        {
+          "kind": "sum",
+          "name": "color"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "lookup",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "store"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "held"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "occupy",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "store"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "store"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "release",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "store"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "store"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "expire",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "store"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "repaint",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "color"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "rematch",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "color"
+        },
+        {
+          "kind": "sum",
+          "name": "color"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "same_client",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "owner_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "is_held",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "held"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "color"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "occupy_twice",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "store"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "store"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "constant",
+      "name": "initial",
+      "type": {
+        "kind": "record",
+        "name": "store"
+      }
+    },
+    {
+      "kind": "constant",
+      "name": "first_color",
+      "type": {
+        "kind": "sum",
+        "name": "color"
+      }
+    },
+    {
+      "kind": "constant",
+      "name": "second_color",
+      "type": {
+        "kind": "sum",
+        "name": "color"
+      }
+    }
+  ],
+  "tables": [
+    {
+      "record": "store",
+      "field": "slots",
+      "key": "authorization_code",
+      "value": {
+        "kind": "sum",
+        "name": "held"
+      },
+      "empty": "vacant"
+    }
+  ]
+}

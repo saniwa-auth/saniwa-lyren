@@ -1,0 +1,41 @@
+let env.core.(
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  result.(err, ok, result),
+  text.(string),
+)
+let env.std.(
+  list,
+  list.(list),
+  host.(exit, failure, print, print_error, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.fixture.(fixture_modules, fixture_program)
+let env.ir.(program)
+let env.modules.(spec_module)
+let env.readback.(readback_module)
+
+let read_back : ref program -> ref (list spec_module) ->
+    result string codegen_error / alloc, diverge, fail oom, state :=
+  | source modules -> (
+    let outcome := with attempt codegen_error
+      readback_module source modules;
+    outcome
+  )
+
+let main : () -> exit / io, alloc, diverge, fail oom, state :=
+  | () -> (
+    let source := fixture_program ();
+    let modules := fixture_modules ();
+    match read_back (ref source) (ref modules) with
+      | ok written -> (
+        match print (ref written) with
+          | ok _  -> success
+          | err _ -> failure 1
+      )
+      | err cause -> (
+        let _ := print_error "codegen: ${error_text (ref cause)}\n";
+        failure 1
+      )
+  )

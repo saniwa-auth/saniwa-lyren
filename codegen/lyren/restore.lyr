@@ -1,0 +1,620 @@
+let env.core.(
+  array.(vec),
+  bool.(bool, decide_bool, false, true),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  num.(u32, u64),
+  option.(none, option, some),
+  result.(err, ok),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.export.(
+  add_node, app_node, ctor_node, def_node, elim_sum_node, entry, entry_at, export_file, key_node,
+  lam_node, lconst_node, motive, mul_node, nat_node, node, num_nat_node, opaque_node, pair_node,
+  pi_node, primitive_node, proj_node, sigma_node, sum_node, sumgroup_node, univ_node, var_node,
+)
+let env.ids.(
+  copy_node_id, flags_value, natural, natural_value, node_id, node_id_of, node_number, side_value,
+  tag_view,
+)
+
+let {pub} applied_count := (
+  | applied_count_of u32
+)
+
+let {pub} tree_size := (
+  | tree_size_of u64
+)
+
+let {pub} pattern := (
+  body : node_id,
+  type_holes : list node_id,
+  lambda_holes : list node_id,
+  applied_holes : applied_count,
+  size : tree_size,
+)
+
+// The free keys stand in ascending order.
+let {pub} summary := (
+  free : list node_id,
+  size : tree_size,
+)
+
+// The summary of node n stands at n - 1.
+let {pub} restorer := (
+  | restorer_of (vec summary)
+)
+
+let binding := (
+  pattern_key : node_id,
+  term_key : node_id,
+)
+
+let hole := (
+  key : node_id,
+  term : node_id,
+)
+
+let task := (
+  | compared (node_id, node_id)
+  | aliked   (node_id, node_id)
+  | scoped   (node_id, node_id, node_id, node_id)
+  | left     (list binding)
+)
+
+let machine := (
+  agenda : list task,
+  holes : list hole,
+  bound : list binding,
+)
+
+let taking := (
+  | refused
+  | continued machine
+  | checked   (node_id, node_id, machine)
+)
+
+let same_id : ref node_id -> ref node_id -> bool :=
+  | first second -> decide_bool (node_number first = node_number second)
+
+let holds : ref node_id -> ref (list node_id) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match same_id wanted head with
+    | true  -> true
+    | false -> holds wanted rest
+
+let copied_onto : list node_id -> ref (list node_id) -> list node_id / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> copied_onto (cons (copy_node_id head, made)) rest
+
+let merged : list node_id -> ref (list node_id) -> ref (list node_id) ->
+    list node_id / alloc, fail oom :=
+  | made nil second -> list.reverse (copied_onto made second)
+  | made first nil -> list.reverse (copied_onto made first)
+  | made first second -> match first with
+    | nil -> list.reverse (copied_onto made second)
+    | (cons (a, others)) -> match second with
+      | nil -> list.reverse (copied_onto made first)
+      | (cons (b, rest)) -> match node_number a < node_number b with
+        | true  -> merged (cons (copy_node_id a, made)) others second
+        | false -> match same_id a b with
+          | true  -> merged (cons (copy_node_id a, made)) others rest
+          | false -> merged (cons (copy_node_id b, made)) first rest
+
+let without : list node_id -> ref (list node_id) -> ref (list node_id) ->
+    list node_id / alloc, fail oom :=
+  | made nil _ -> list.reverse made
+  | made (cons (head, rest)) removed -> match holds head removed with
+    | true  -> without made rest removed
+    | false -> without (cons (copy_node_id head, made)) rest removed
+
+let motives_onto : list node_id -> ref (list motive) -> list node_id / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> motives_onto (cons (copy_node_id (ref head.motive), made)) rest
+
+let present_onto : list node_id -> ref (list (option node_id)) -> list node_id / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> match ref head with
+    | none      -> present_onto made rest
+    | (some id) -> present_onto (cons (copy_node_id id, made)) rest
+
+let one : ref node_id -> list node_id / alloc, fail oom :=
+  | id -> cons (copy_node_id id, nil)
+
+let two : ref node_id -> ref node_id -> list node_id / alloc, fail oom :=
+  | first second -> cons (copy_node_id first, one second)
+
+let three : ref node_id -> ref node_id -> ref node_id -> list node_id / alloc, fail oom :=
+  | first second third -> cons (copy_node_id first, two second third)
+
+// The order is free here, since a union and a sum are all that read it.
+let children_of : ref node -> list node_id / alloc, fail oom :=
+  | (univ_node level) -> one level
+  | (pi_node (_, domain, codomain)) -> two domain codomain
+  | (sigma_node (_, domain, codomain)) -> two domain codomain
+  | (lam_node (_, domain, body)) -> two domain body
+  | (app_node (function, argument)) -> two function argument
+  | (pair_node (first, second, type)) -> three first second type
+  | (proj_node (target, _)) -> one target
+  | (add_node (first, second)) -> two first second
+  | (mul_node (first, second)) -> two first second
+  | (elim_sum_node (target, motives, methods)) ->
+    copied_onto (motives_onto (one target) motives) methods
+  | (primitive_node (_, _, _, references)) -> present_onto nil references
+  | _ -> nil
+
+let absent : ref node_id -> codegen_error / alloc, fail oom :=
+  | id -> codegen_error_of "node ${node_number id} does not exist"
+
+let node_at : ref node_id -> ref {r} export_file -> ref {r} entry /
+    alloc, fail oom, fail codegen_error :=
+  | id file -> match entry_at id file with
+    | some found -> found
+    | none       -> fail (absent id)
+
+let summary_at : ref node_id -> ref {r} restorer -> ref {r} summary /
+    alloc, fail oom, fail codegen_error :=
+  | id (restorer_of summaries) -> match vec.at (node_number id - 1) summaries with
+    | some found -> found
+    | none       -> fail (absent id)
+
+let closed : ref node_id -> ref restorer -> bool / alloc, fail oom, fail codegen_error :=
+  | id memo -> (
+    let found := summary_at id memo;
+    match ref found.free with
+      | nil -> true
+      | _   -> false
+  )
+
+let united : list node_id -> ref (list node_id) -> ref (vec summary) ->
+    list node_id / alloc, fail oom :=
+  | made nil _ -> made
+  | made (cons (child, rest)) summaries -> match vec.at (node_number child - 1) summaries with
+    | none       -> united made rest summaries
+    | some found -> (
+      let next := merged nil (ref made) (ref found.free);
+      united next rest summaries
+    )
+
+let measured : u64 -> ref (list node_id) -> ref (vec summary) -> u64 :=
+  | total nil _ -> total
+  | total (cons (child, rest)) summaries -> match vec.at (node_number child - 1) summaries with
+    | none       -> measured total rest summaries
+    | some found -> match ref found.size with
+      | (tree_size_of size) -> measured (total + size) rest summaries
+
+let keys_under : ref node_id -> ref node_id -> ref node_id -> ref (vec summary) ->
+    list node_id / alloc, fail oom :=
+  | key domain inner summaries -> (
+    let within := united nil (ref (one inner)) summaries;
+    let outside := without nil (ref within) (ref (one key));
+    let before := united nil (ref (one domain)) summaries;
+    merged nil (ref before) (ref outside)
+  )
+
+let free_keys : ref node -> ref (list node_id) -> ref (vec summary) ->
+    list node_id / alloc, fail oom :=
+  | (var_node key) _ _ -> one key
+  | (pi_node (key, domain, codomain)) _ summaries -> keys_under key domain codomain summaries
+  | (sigma_node (key, domain, codomain)) _ summaries -> keys_under key domain codomain summaries
+  | (lam_node (key, domain, body)) _ summaries -> keys_under key domain body summaries
+  | (primitive_node (_, _, binders, _)) children summaries -> (
+    let all := united nil children summaries;
+    without nil (ref all) binders
+  )
+  | _ children summaries -> united nil children summaries
+
+// Every reference of a node is to an earlier one, so one pass in the order of the IDs is enough.
+let summary_of : u32 -> ref export_file -> ref (vec summary) -> option summary / alloc, fail oom :=
+  | number file summaries -> match entry_at (ref (node_id_of number)) file with
+    | none       -> none
+    | some found -> (
+      let children := children_of (ref found.content);
+      let made := summary (
+        free := free_keys (ref found.content) (ref children) summaries,
+        size := tree_size_of (measured 1 (ref children) summaries),
+      );
+      some made
+    )
+
+let summarized : u32 -> ref export_file -> mut {r} (vec summary) ->
+    () / alloc, diverge, fail oom, state r :=
+  | number file summaries -> match summary_of number file summaries with
+    | none      -> ()
+    | some made -> match vec.push made summaries with
+      | err _ -> fail (oom ())
+      | ok _  -> summarized (number + 1) file summaries
+
+let {pub} restorer_for : ref export_file -> restorer / alloc, diverge, fail oom, state :=
+  | file -> (
+    let summaries := mut (vec.empty ());
+    summarized 1 file summaries;
+    restorer_of summaries
+  )
+
+let {pub} size_of : ref node_id -> ref restorer -> tree_size /
+    alloc, fail oom, fail codegen_error :=
+  | id memo -> (
+    let found := summary_at id memo;
+    match ref found.size with
+      | (tree_size_of size) -> tree_size_of size
+  )
+
+let {pub} tree_size_value : ref tree_size -> u64 :=
+  | (tree_size_of size) -> size
+
+let term_of : ref node_id -> ref (list binding) -> option node_id / alloc, fail oom :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match same_id wanted (ref head.pattern_key) with
+    | true  -> some (copy_node_id (ref head.term_key))
+    | false -> term_of wanted rest
+
+// A key that is bound again loses its old term, which must not count as bound any more.
+let rebound : list binding -> ref node_id -> ref node_id -> ref (list binding) ->
+    list binding / alloc, fail oom :=
+  | made key term nil -> (
+    let added := binding (pattern_key := copy_node_id key, term_key := copy_node_id term,);
+    cons (added, made)
+  )
+  | made key term (cons (head, rest)) -> match same_id key (ref head.pattern_key) with
+    | true  -> rebound made key term rest
+    | false -> (
+      let kept := binding (
+        pattern_key := copy_node_id (ref head.pattern_key),
+        term_key := copy_node_id (ref head.term_key),
+      );
+      rebound (cons (kept, made)) key term rest
+    )
+
+let captured : ref (list binding) -> ref (list node_id) -> bool :=
+  | nil _ -> false
+  | (cons (head, rest)) keys -> match holds (ref head.term_key) keys with
+    | true  -> true
+    | false -> captured rest keys
+
+let held : ref node_id -> ref (list hole) -> option node_id / alloc, fail oom :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match same_id wanted (ref head.key) with
+    | true  -> some (copy_node_id (ref head.term))
+    | false -> held wanted rest
+
+let variable : ref node_id -> ref node_id -> ref (list node_id) -> ref restorer ->
+    ref export_file -> machine -> option machine / alloc, fail oom, fail codegen_error :=
+  | key term keys memo file state_now -> match holds key keys with
+    | false -> (
+      let found := node_at term file;
+      match ref found.content with
+        | (var_node other) -> (
+          let expected := match term_of key (ref state_now.bound) with
+            | some mapped -> mapped
+            | none        -> copy_node_id key;
+          match same_id other (ref expected) with
+            | true  -> some state_now
+            | false -> none
+        )
+        | _ -> none
+    )
+    | true -> match held key (ref state_now.holes) with
+      | some known -> (
+        let check := cons (aliked (known, copy_node_id term), nil);
+        queued check state_now
+      )
+      | none -> (
+        let found := summary_at term memo;
+        match captured (ref state_now.bound) (ref found.free) with
+          | true  -> none
+          | false -> (
+            let added := hole (key := copy_node_id key, term := copy_node_id term,);
+            let machine (agenda := agenda, holes := holes, bound := bound,) := state_now;
+            some (machine (agenda := agenda, holes := cons (added, holes), bound := bound,))
+          )
+      )
+
+let queued : list task -> machine -> option machine / alloc, fail oom :=
+  | nil state_now -> some state_now
+  | (cons (head, rest)) state_now -> (
+    let machine (agenda := agenda, holes := holes, bound := bound,) := state_now;
+    let next := machine (agenda := cons (head, agenda), holes := holes, bound := bound,);
+    queued rest next
+  )
+
+let pair_of : ref node_id -> ref node_id -> task / alloc, fail oom :=
+  | first second -> compared (copy_node_id first, copy_node_id second)
+
+// The tasks come last first, as queued puts each one in front of the one before it.
+let both : ref node_id -> ref node_id -> ref node_id -> ref node_id -> machine ->
+    option machine / alloc, fail oom :=
+  | p1 t1 p2 t2 state_now ->
+    queued (cons (pair_of p2 t2, cons (pair_of p1 t1, nil))) state_now
+
+let under : ref node_id -> ref node_id -> ref node_id -> ref node_id -> ref node_id ->
+    ref node_id -> machine -> option machine / alloc, fail oom :=
+  | pattern_key term_key pattern_domain term_domain pattern_inner term_inner state_now -> (
+    let inner := scoped (
+      copy_node_id pattern_key, copy_node_id term_key,
+      copy_node_id pattern_inner, copy_node_id term_inner
+    );
+    queued (cons (inner, cons (pair_of pattern_domain term_domain, nil))) state_now
+  )
+
+let same_literals : ref (list natural) -> ref (list natural) -> bool :=
+  | nil nil -> true
+  | (cons (a, others)) (cons (b, rest)) -> (
+    match decide_bool (natural_value a = natural_value b) with
+      | true  -> same_literals others rest
+      | false -> false
+  )
+  | _ _ -> false
+
+let joined_binders : ref (list node_id) -> ref (list node_id) -> list binding ->
+    option (list binding) / alloc, fail oom :=
+  | nil _ made -> some made
+  | (cons _) nil _ -> none
+  | (cons (key, keys)) (cons (other, others)) made -> (
+    let expected := match term_of key (ref made) with
+      | some mapped -> mapped
+      | none        -> copy_node_id other;
+    match same_id (ref expected) other with
+      | false -> none
+      | true  -> joined_binders keys others (rebound nil key other (ref made))
+  )
+
+let referred : list task -> ref (list (option node_id)) -> ref (list (option node_id)) ->
+    option (list task) / alloc, fail oom :=
+  | made nil _ -> some made
+  | made (cons (head, rest)) nil -> (
+    match ref head with
+      | (some _) -> none
+      | none     -> match unreferred rest with
+        | true  -> some made
+        | false -> none
+  )
+  | made (cons (head, rest)) (cons (other, others)) -> match ref head with
+    | none -> (
+      match ref other with
+        | none     -> referred made rest others
+        | (some _) -> none
+    )
+    | (some id) -> (
+      match ref other with
+        | none        -> none
+        | (some term) -> referred (cons (pair_of id term, made)) rest others
+    )
+
+let unreferred : ref (list (option node_id)) -> bool :=
+  | nil -> true
+  | (cons (head, rest)) -> match ref head with
+    | none     -> unreferred rest
+    | (some _) -> false
+
+let primitive : ref (list node_id) -> ref (list (option node_id)) -> ref (list node_id) ->
+    ref (list (option node_id)) -> machine -> option machine / alloc, fail oom :=
+  | pattern_binders pattern_references term_binders term_references state_now -> (
+    let machine (agenda := agenda, holes := holes, bound := bound,) := state_now;
+    let start := bindings_onto nil (ref bound);
+    match joined_binders pattern_binders term_binders start with
+      | none      -> none
+      | some next -> match referred nil pattern_references term_references with
+        | none       -> none
+        | some pairs -> (
+          let leaving := cons (left bound, agenda);
+          queued pairs (machine (agenda := leaving, holes := holes, bound := next,))
+        )
+  )
+
+let bindings_onto : list binding -> ref (list binding) -> list binding / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let kept := binding (
+      pattern_key := copy_node_id (ref head.pattern_key),
+      term_key := copy_node_id (ref head.term_key),
+    );
+    bindings_onto (cons (kept, made)) rest
+  )
+
+let reversed_onto : list task -> ref (list node_id) -> ref (list node_id) ->
+    list task / alloc, fail oom :=
+  | made (cons (pattern, patterns)) (cons (term, terms)) ->
+    reversed_onto (cons (pair_of pattern term, made)) patterns terms
+  | made _ _ -> made
+
+let eliminated : ref node_id -> ref (list motive) -> ref (list node_id) -> ref node_id ->
+    ref (list motive) -> ref (list node_id) -> machine -> option machine / alloc, fail oom :=
+  | pattern_target (cons (first, others)) pattern_methods term_target (cons (other, rest))
+    term_methods state_now -> (
+    let same_sum := same_id (ref first.sum) (ref other.sum);
+    let same_count := decide_bool (list.size others = list.size rest);
+    match same_sum && same_count with
+      | false -> none
+      | true  -> (
+        let head := cons (
+          pair_of (ref first.motive) (ref other.motive),
+          cons (pair_of pattern_target term_target, nil)
+        );
+        queued (reversed_onto head pattern_methods term_methods) state_now
+      )
+  )
+  | _ _ _ _ _ _ _ -> none
+
+let given : bool -> machine -> option machine :=
+  | true  state_now -> some state_now
+  | false _         -> none
+
+let compared_nodes : ref node -> ref node_id -> ref node_id -> ref export_file -> machine ->
+    option machine / alloc, fail oom, fail codegen_error :=
+  | from pattern term file state_now -> (
+    let into := node_at term file;
+    match (from, ref into.content) with
+      | ((lconst_node value), (lconst_node other)) ->
+          given (decide_bool (natural_value value = natural_value other)) state_now
+      | ((num_nat_node value), (num_nat_node other)) ->
+          given (decide_bool (natural_value value = natural_value other)) state_now
+      | (nat_node, nat_node) -> some state_now
+      | ((key_node flags), (key_node other)) ->
+          given (decide_bool (flags_value flags = flags_value other)) state_now
+      | ((univ_node level), (univ_node other)) ->
+          queued (cons (pair_of level other, nil)) state_now
+      | ((pi_node (key, domain, codomain)), (pi_node (other_key, other_domain, other_codomain))) -> under key other_key domain other_domain codomain other_codomain state_now
+      | ((sigma_node (key, domain, codomain)), (sigma_node (other_key, other_domain, other_codomain))) -> under key other_key domain other_domain codomain other_codomain state_now
+      | ((lam_node (key, domain, body)), (lam_node (other_key, other_domain, other_body))) -> under key other_key domain other_domain body other_body state_now
+      | ((app_node (function, argument)), (app_node (other_function, other_argument))) ->
+          both function other_function argument other_argument state_now
+      | ((pair_node (first, second, type)), (pair_node (other_first, other_second, other_type))) -> (
+          let tasks := cons (
+            pair_of type other_type,
+            cons (pair_of second other_second, cons (pair_of first other_first, nil))
+          );
+          queued tasks state_now
+        )
+      | ((proj_node (target, side)), (proj_node (other_target, other_side))) -> (
+          match decide_bool (side_value side = side_value other_side) with
+      | false -> none
+      | true  -> queued (cons (pair_of target other_target, nil)) state_now
+        )
+      | ((add_node (first, second)), (add_node (other_first, other_second))) ->
+          both first other_first second other_second state_now
+      | ((mul_node (first, second)), (mul_node (other_first, other_second))) ->
+          both first other_first second other_second state_now
+      | ((elim_sum_node (target, motives, methods)), (elim_sum_node (other_target, other_motives, other_methods))) -> (
+          match decide_bool (list.size methods = list.size other_methods) with
+      | false -> none
+      | true  ->
+              eliminated target motives methods other_target other_motives other_methods state_now
+        )
+      | ((primitive_node (tag, literals, binders, references)), (primitive_node (other_tag, other_literals, other_binders, other_references))) -> (
+          match text.equal (tag_view tag) (tag_view other_tag) &&
+            same_literals literals other_literals with
+      | false -> none
+      | true  -> primitive binders references other_binders other_references state_now
+        )
+      | (other_kind, _) -> (
+          match shared_only other_kind with
+      | true  -> given (same_id pattern term) state_now
+      | false -> none
+        )
+  )
+
+// These are the kinds that TypeScript compares by identity.
+let shared_only : ref node -> bool :=
+  | (sum_node _)      -> true
+  | (ctor_node _)     -> true
+  | (sumgroup_node _) -> true
+  | (def_node _)      -> true
+  | (opaque_node _)   -> true
+  | _                 -> false
+
+let stepped : ref node_id -> ref node_id -> ref (list node_id) -> ref restorer ->
+    ref export_file -> machine -> option machine / alloc, diverge, fail oom, fail codegen_error :=
+  | pattern term keys memo file state_now -> match same_id pattern term && closed pattern memo with
+    | true  -> some state_now
+    | false -> (
+      let from := node_at pattern file;
+      match ref from.content with
+        | (var_node key) -> variable key term keys memo file state_now
+        | _ -> compared_nodes (ref from.content) pattern term file state_now
+    )
+
+let taken : task -> machine -> ref (list node_id) -> ref restorer -> ref export_file ->
+    taking / alloc, diverge, fail oom, fail codegen_error :=
+  | (left outer) (machine (agenda := agenda, holes := holes, bound := _,)) _ _ _ ->
+    continued (machine (agenda := agenda, holes := holes, bound := outer,))
+  | (scoped (pattern_key, term_key, pattern, term))
+    (machine (agenda := agenda, holes := holes, bound := bound,)) _ _ _ -> (
+    let inner := rebound nil (ref pattern_key) (ref term_key) (ref bound);
+    let next := cons (compared (pattern, term), cons (left bound, agenda));
+    continued (machine (agenda := next, holes := holes, bound := inner,))
+  )
+  | (compared (pattern, term)) state_now keys memo file -> (
+    match stepped (ref pattern) (ref term) keys memo file state_now with
+      | none       -> refused
+      | some after -> continued after
+  )
+  | (aliked (first, second)) state_now _ _ _ -> checked (first, second, state_now)
+
+let started : node_id -> node_id -> machine / alloc, fail oom :=
+  | first second -> machine (
+    agenda := cons (compared (first, second), nil),
+    holes := nil,
+    bound := nil,
+  )
+
+// Alpha equality has a loop of its own, since a call from run back into run would leave the later one not last.
+let alike : ref (list node_id) -> ref restorer -> ref export_file -> machine ->
+    bool / alloc, diverge, fail oom, fail codegen_error :=
+  | _ _ _ (machine (agenda := nil, holes := _, bound := _,)) -> true
+  | keys memo file (machine (agenda := cons (next, rest), holes := holes, bound := bound,)) -> (
+    let before := machine (agenda := rest, holes := holes, bound := bound,);
+    match taken next before keys memo file with
+      | (continued after) -> alike keys memo file after
+      | _                 -> false
+  )
+
+let alpha_equal : node_id -> node_id -> ref restorer -> ref export_file ->
+    bool / alloc, diverge, fail oom, fail codegen_error :=
+  | first second memo file -> (
+    let unheld : list node_id := nil;
+    alike (ref unheld) memo file (started first second)
+  )
+
+// The loop must call itself last with nothing left to drop, so that a large term does not fill the stack.
+let run : ref (list node_id) -> ref restorer -> ref export_file -> machine ->
+    option machine / alloc, diverge, fail oom, fail codegen_error :=
+  | keys memo file (machine (agenda := nil, holes := holes, bound := bound,)) ->
+    some (machine (agenda := nil, holes := holes, bound := bound,))
+  | keys memo file (machine (agenda := cons (next, rest), holes := holes, bound := bound,)) -> (
+    let before := machine (agenda := rest, holes := holes, bound := bound,);
+    match taken next before keys memo file with
+      | refused         -> none
+      | (continued after) -> run keys memo file after
+      | (checked (first, second, after)) -> match alpha_equal first second memo file with
+        | false -> none
+        | true  -> run keys memo file after
+  )
+
+let peeled : u32 -> node_id -> list node_id -> ref export_file ->
+    option (node_id, list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | 0 head arguments _ -> some (head, arguments)
+  | count head arguments file -> (
+    let found := node_at (ref head) file;
+    match ref found.content with
+      | (app_node (function, argument)) ->
+        peeled (count - 1) (copy_node_id function) (cons (copy_node_id argument, arguments)) file
+      | _ -> none
+  )
+
+let values_of : list node_id -> ref (list node_id) -> ref (list hole) ->
+    option (list node_id) / alloc, fail oom :=
+  | made nil _ -> some made
+  | made (cons (head, rest)) holes -> match held head holes with
+    | none       -> none
+    | some value -> values_of (cons (value, made)) rest holes
+
+let found_values : ref pattern -> node_id -> list node_id -> ref restorer -> ref export_file ->
+    option (list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | wanted head arguments memo file -> (
+    let keys := copied_onto (copied_onto nil (ref wanted.lambda_holes)) (ref wanted.type_holes);
+    let start := machine (
+      agenda := cons (compared (copy_node_id (ref wanted.body), head), nil),
+      holes := nil,
+      bound := nil,
+    );
+    match run (ref keys) memo file start with
+      | none       -> none
+      | some ended -> match values_of nil (ref wanted.lambda_holes) (ref ended.holes) with
+        | none        -> none
+        | some values -> some (list.reverse (copied_onto values (ref arguments)))
+  )
+
+let {pub} restore : ref pattern -> node_id -> ref restorer -> ref export_file ->
+    option (list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | wanted term memo file -> match ref wanted.applied_holes with
+    | (applied_count_of count) -> match peeled count term nil file with
+      | none                   -> none
+      | some (head, arguments) -> found_values wanted head arguments memo file

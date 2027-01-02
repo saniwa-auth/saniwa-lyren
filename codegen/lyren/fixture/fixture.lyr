@@ -1,0 +1,451 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc),
+  num.(u32),
+  option.(none, option, some),
+  text.(str),
+)
+let env.std.(
+  list.(cons, list, nil),
+  text,
+)
+let env.tables.(followed)
+let env.ids.(
+  binding_id_of, constructor_name_of, field_name_of, function_name_of, module_name_of,
+  parameter_index_of, record_name_of, sum_name_of, time_value_of,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant, constant_declared, constructed,
+  constructor, declaration, empty_table, expression, field_read, function_declared,
+  function_definition, matched, number_type, primitive, primitive_declared, program,
+  record_declared, record_definition, record_field, record_made, record_type, successor,
+  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+)
+let env.representation.(
+  authorization_code, client_id, identified, identifier_match, operation, table_update,
+  time_before, time_meaning, token_id,
+)
+let env.modules.(spec_module)
+
+let one : a -> list a / alloc, fail oom :=
+  | x -> cons (x, nil)
+
+let two : a -> a -> list a / alloc, fail oom :=
+  | x y -> cons (x, cons (y, nil))
+
+let three : a -> a -> a -> list a / alloc, fail oom :=
+  | x y z -> cons (x, cons (y, cons (z, nil)))
+
+let four : a -> a -> a -> a -> list a / alloc, fail oom :=
+  | w x y z -> cons (w, cons (x, cons (y, cons (z, nil))))
+
+let summed : str -> value_type / alloc, fail oom :=
+  | name -> sum_type (sum_name_of "${name}")
+
+let recorded : str -> value_type / alloc, fail oom :=
+  | name -> record_type (record_name_of "${name}")
+
+let colored : () -> value_type / alloc, fail oom :=
+  | () -> summed "color"
+
+let code : () -> value_type / alloc, fail oom :=
+  | () -> number_type (identified authorization_code)
+
+let time : () -> value_type / alloc, fail oom :=
+  | () -> number_type time_meaning
+
+let slots : () -> value_type / alloc, fail oom :=
+  | () -> table_type (record_name_of "store", field_name_of "slots")
+
+let arg : u32 -> expression / alloc, fail oom :=
+  | index -> argument_read (parameter_index_of index)
+
+let bound : u32 -> expression / alloc, fail oom :=
+  | binding -> bound_read (binding_id_of binding)
+
+let made : str -> str -> expression / alloc, fail oom :=
+  | sum name -> constructed (sum_name_of "${sum}", constructor_name_of "${name}")
+
+let shade : str -> expression / alloc, fail oom :=
+  | name -> made "color" name
+
+let member : expression -> str -> str -> expression / alloc, fail oom :=
+  | target record name ->
+    field_read (target, record_name_of "${record}", field_name_of "${name}")
+
+let calling : str -> list expression -> value_type -> expression / alloc, fail oom :=
+  | callee arguments result -> called (function_name_of "${callee}", arguments, result)
+
+let on : str -> expression -> branch / alloc, fail oom :=
+  | name body ->
+    branch (constructor := constructor_name_of "${name}", binding := none, body := body,)
+
+let bind : str -> u32 -> expression -> branch / alloc, fail oom :=
+  | name binding body -> branch (
+    constructor := constructor_name_of "${name}",
+    binding := some (binding_id_of binding),
+    body := body,
+  )
+
+let matching : expression -> str -> value_type -> list branch -> expression / alloc, fail oom :=
+  | target sum result branches -> matched (target, sum_name_of "${sum}", result, branches)
+
+let on_color : expression -> expression -> expression -> expression ->
+    expression / alloc, fail oom :=
+  | target red green blue -> matching target "color" (colored ()) (
+    three (on "red" red) (on "green" green) (on "blue" blue)
+  )
+
+let bare : str -> constructor / alloc, fail oom :=
+  | name -> constructor (name := constructor_name_of "${name}", argument := none,)
+
+let carrying : str -> value_type -> constructor / alloc, fail oom :=
+  | name argument ->
+    constructor (name := constructor_name_of "${name}", argument := some argument,)
+
+let summing : str -> list constructor -> declaration / alloc, fail oom :=
+  | name constructors -> sum_declared (
+    sum_definition (name := sum_name_of "${name}", constructors := constructors,)
+  )
+
+let holding : str -> value_type -> record_field / alloc, fail oom :=
+  | name type -> record_field (name := field_name_of "${name}", type := type,)
+
+let recording : str -> list record_field -> declaration / alloc, fail oom :=
+  | name fields -> record_declared (
+    record_definition (name := record_name_of "${name}", fields := fields,)
+  )
+
+let operating : str -> operation -> option value_type -> declaration / alloc, fail oom :=
+  | name operation result -> primitive_declared (
+    primitive (name := function_name_of "${name}", operation := operation, result := result,)
+  )
+
+let defined : str -> list value_type -> value_type -> expression -> declaration / alloc, fail oom :=
+  | name parameters result body -> function_declared (
+    function_definition (
+      name := function_name_of "${name}",
+      parameters := parameters,
+      result := result,
+      body := body,
+    )
+  )
+
+let fixed : str -> value_type -> expression -> declaration / alloc, fail oom :=
+  | name type value -> constant_declared (
+    constant (name := function_name_of "${name}", type := type, value := value,)
+  )
+
+let color_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "color" (three (bare "red") (bare "green") (bare "blue"))
+
+let held_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "held" (two (bare "vacant") (carrying "occupied" (recorded "slot")))
+
+let wrapped_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "wrapped" (one (carrying "wrap" (colored ())))
+
+let owner_match_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "owner_match" (two (bare "same_owner") (bare "different_owner"))
+
+let timeliness_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "timeliness" (two (bare "in_time") (bare "expired"))
+
+let slot_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    recording "slot" (
+      four
+        (holding "owner" (number_type (identified client_id)))
+        (holding "issued" (number_type (identified token_id)))
+        (holding "expires_at" (time ()))
+        (holding "color" (colored ()))
+    )
+    
+
+let store_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    recording "store" (two (holding "clock" (time ())) (holding "slots" (slots ())))
+    
+
+let types_1 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (color_type ())
+      |> followed (held_type ())
+      |> followed (wrapped_type ())
+      |> followed (owner_match_type ())
+
+let types_2 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (timeliness_type ())
+      |> followed (slot_type ())
+      |> followed (store_type ())
+
+let types : () -> list declaration / alloc, fail oom :=
+  | () ->
+    nil |> types_1 |> types_2
+
+let match_owner_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "match_owner" (
+      identifier_match (
+        client_id, constructor_name_of "same_owner", constructor_name_of "different_owner"
+      )
+    ) (some (summed "owner_match"))
+    
+
+let timeliness_at_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "timeliness_at" (
+      time_before (constructor_name_of "in_time", constructor_name_of "expired")
+    ) (some (summed "timeliness"))
+    
+
+let put_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "put" table_update none
+
+let primitives : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (match_owner_declaration ())
+      |> followed (timeliness_at_declaration ())
+      |> followed (put_declaration ())
+
+let paint_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "paint" (one (colored ())) (colored ()) (
+      on_color (arg 0) (shade "green") (shade "blue") (shade "red")
+    )
+    
+
+let unwrapped_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "unwrapped" (one (summed "wrapped")) (colored ()) (
+      matching (arg 0) "wrapped" (colored ()) (one (bind "wrap" 1 (bound 1)))
+    )
+    
+
+let take_slot_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "take_slot" (two (summed "held") (colored ())) (colored ()) (
+      matching (arg 0) "held" (colored ()) (
+        two (on "vacant" (arg 1)) (bind "occupied" 2 (member (bound 2) "slot" "color"))
+      )
+    )
+    
+
+let lookup_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "lookup" (two (recorded "store") (code ())) (summed "held") (
+      table_read (
+        record_name_of "store", field_name_of "slots", member (arg 0) "store" "slots", arg 1
+      )
+    )
+    
+
+let occupy_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "occupy" (three (recorded "store") (code ()) (recorded "slot")) (recorded "store") (
+      occupying ()
+    )
+    
+
+let release_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "release" (two (recorded "store") (code ())) (recorded "store") (releasing ())
+    
+
+let expire_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "expire" (two (recorded "store") (code ())) (colored ()) (expiring ())
+
+let table_functions_1 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (paint_declaration ())
+      |> followed (unwrapped_declaration ())
+      |> followed (take_slot_declaration ())
+      |> followed (lookup_declaration ())
+
+let table_functions_2 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (occupy_declaration ())
+      |> followed (release_declaration ())
+      |> followed (expire_declaration ())
+
+let table_functions : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made |> table_functions_1 |> table_functions_2
+
+let occupying : () -> expression / alloc, fail oom :=
+  | () -> record_made (
+    record_name_of "store",
+    two
+      (successor (member (arg 0) "store" "clock"))
+      (
+        calling "put" (
+          three
+            (member (arg 0) "store" "slots")
+            (arg 1)
+            (applied (sum_name_of "held", constructor_name_of "occupied", arg 2))
+        ) (slots ())
+      )
+  )
+
+let releasing : () -> expression / alloc, fail oom :=
+  | () -> record_made (
+    record_name_of "store",
+    two
+      (member (arg 0) "store" "clock")
+      (
+        calling "put" (three (member (arg 0) "store" "slots") (arg 1) (made "held" "vacant"))
+          (slots ())
+      )
+  )
+
+let expiring : () -> expression / alloc, fail oom :=
+  | () -> (
+    let found := calling "lookup" (two (arg 0) (arg 1)) (summed "held");
+    let absent := on "vacant" (shade "blue");
+    let present := bind "occupied" 3 (timing ());
+    matching found "held" (colored ()) (two absent present)
+  )
+
+let timing : () -> expression / alloc, fail oom :=
+  | () -> (
+    let clock := member (arg 0) "store" "clock";
+    let limit := member (bound 3) "slot" "expires_at";
+    let asked := calling "timeliness_at" (two clock limit) (summed "timeliness");
+    let kept := on "in_time" (member (bound 3) "slot" "color");
+    let lost := on "expired" (shade "red");
+    matching asked "timeliness" (colored ()) (two kept lost)
+  )
+
+let repaint_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "repaint" (one (colored ())) (colored ()) (
+      calling "paint" (one (on_color (arg 0) (shade "green") (shade "green") (arg 0))) (
+        colored ()
+      )
+    )
+    
+
+let rematch_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "rematch" (two (colored ()) (colored ())) (colored ()) (
+      on_color (on_color (arg 0) (arg 1) (shade "red") (shade "green"))
+        (shade "blue") (arg 1) (shade "red")
+    )
+    
+
+let same_client_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "same_client" (two (recorded "slot") (number_type (identified client_id)))
+      (summed "owner_match") (
+        calling "match_owner" (two (member (arg 0) "slot" "owner") (arg 1))
+          (summed "owner_match")
+      )
+    
+
+let is_held_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "is_held" (one (summed "held")) (colored ()) (
+      matching (arg 0) "held" (colored ()) (
+        two (on "vacant" (shade "red")) (bind "occupied" 4 (shade "green"))
+      )
+    )
+    
+
+let occupy_twice_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "occupy_twice" (three (recorded "store") (code ()) (recorded "slot"))
+      (recorded "store") (occupying_twice ())
+    
+
+let other_functions_1 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (repaint_declaration ())
+      |> followed (rematch_declaration ())
+      |> followed (same_client_declaration ())
+      |> followed (is_held_declaration ())
+
+let other_functions_2 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (occupy_twice_declaration ())
+
+let other_functions : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made |> other_functions_1 |> other_functions_2
+
+let occupying_twice : () -> expression / alloc, fail oom :=
+  | () -> (
+    let first := calling "occupy" (three (arg 0) (arg 1) (arg 2)) (recorded "store");
+    calling "occupy" (three first (arg 1) (arg 2)) (recorded "store")
+  )
+
+let initial_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    fixed "initial" (recorded "store") (starting ())
+
+let first_color_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    fixed "first_color" (colored ()) (shade "red")
+
+let second_color_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    fixed "second_color" (colored ()) (
+      on_color (shade "green") (shade "blue") (shade "red") (shade "green")
+    )
+    
+
+let constants : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (initial_declaration ())
+      |> followed (first_color_declaration ())
+      |> followed (second_color_declaration ())
+
+let starting : () -> expression / alloc, fail oom :=
+  | () -> (
+    let empty := empty_table (record_name_of "store", field_name_of "slots");
+    record_made (record_name_of "store", two (time_literal (time_value_of 0)) empty)
+  )
+
+let {pub} fixture_program : () -> program / alloc, fail oom :=
+  | () -> program (
+    declarations := types () |> primitives |> table_functions |> other_functions |> constants,
+    tables := one (
+      table (
+        record := record_name_of "store",
+        field := field_name_of "slots",
+        key := identified authorization_code,
+        value := summed "held",
+        empty := constructor_name_of "vacant",
+      )
+    ),
+  )
+
+let specified : str -> str -> spec_module / alloc, fail oom :=
+  | name names -> spec_module (
+    name := module_name_of "${name}",
+    names := text.parts " " names,
+    imports := nil,
+  )
+
+let {pub} fixture_modules : () -> list spec_module / alloc, fail oom :=
+  | () -> two
+    (specified "fixture_types" "color held wrapped owner_match timeliness slot store")
+    (
+      specified "fixture_rules" "match_owner timeliness_at put paint unwrapped take_slot lookup occupy release expire repaint rematch same_client is_held occupy_twice initial first_color second_color"
+    )

@@ -1,0 +1,144 @@
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u8, u32, u64),
+  option.(none, option, some),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.export.(entry, entry_at, export_file, key_node, kind_of, located)
+let env.ids.(copy_node_id, flags_value, node_id, node_number, text_view)
+
+let {pub} stopped : str -> codegen_error / alloc, fail oom :=
+  | message -> codegen_error_of "${message}"
+
+let {pub} at_node : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | held message -> codegen_error_of (
+    located (ref held.line) (text_view (ref held.source)) message
+  )
+
+let {pub} same_node : ref node_id -> ref node_id -> bool :=
+  | left right -> decide_bool (node_number left = node_number right)
+
+let {pub} node_at : ref node_id -> ref {r} export_file -> ref {r} entry /
+    alloc, fail oom, fail codegen_error :=
+  | id file -> match entry_at id file with
+    | some held -> held
+    | none      -> fail (codegen_error_of "node ${node_number id} does not exist")
+
+let {pub} wrong_kind : ref entry -> ref entry -> str -> codegen_error / alloc, fail oom :=
+  | from found kind -> (
+    let message := "node ${node_number (ref found.id)} must be \"${kind}\" but is \"${kind_of (ref found.content)}\"";
+    at_node from (string.view message)
+  )
+
+let {pub} expected_kind : ref entry -> ref node_id -> str -> ref {r} export_file ->
+    ref {r} entry / alloc, fail oom, fail codegen_error :=
+  | from id kind file -> (
+    let found := node_at id file;
+    match text.equal (kind_of (ref found.content)) kind with
+      | true  -> found
+      | false -> fail (wrong_kind from found kind)
+  )
+
+let {pub} flags_at : ref entry -> ref node_id -> ref export_file ->
+    u64 / alloc, fail oom, fail codegen_error :=
+  | from id file -> (
+    let found := node_at id file;
+    match ref found.content with
+      | (key_node flags) -> flags_value flags
+      | _                -> fail (wrong_kind from found "key")
+  )
+
+// The parser allows flags up to 3, and the lower bit marks an implicit binder.
+let {pub} marks_implicit : u64 -> bool :=
+  | flags -> decide_bool (flags = 1) || decide_bool (flags = 3)
+
+let letter_a : u8 := 97
+
+let zero : u8 := 48
+
+let underscore : u8 := 95
+
+let lowercase : u8 -> bool :=
+  | byte -> byte - letter_a < 26
+
+let continued : u32 -> bytes -> bool :=
+  | at data when at < slice.len data -> (
+    let byte := data[at];
+    match lowercase byte || byte - zero < 10 || decide_bool (byte = underscore) with
+      | true  -> continued (at + 1) data
+      | false -> false
+  )
+  | _ _ -> true
+
+let {pub} valid_name : str -> bool :=
+  | name -> (
+    let data := str.bytes name;
+    match 0 < slice.len data && lowercase data[0] with
+      | true  -> continued 1 data
+      | false -> false
+  )
+
+let {pub} checked_name : ref entry -> str -> string / alloc, fail oom, fail codegen_error :=
+  | held name -> match valid_name name with
+    | true  -> "${name}"
+    | false -> (
+      let message := "invalid name \"${name}\"";
+      fail (at_node held (string.view message))
+    )
+
+let digits : u32 -> bytes -> u32 :=
+  | at data when at < slice.len data -> (
+    match data[at] - zero < 10 with
+      | true  -> digits (at + 1) data
+      | false -> at
+  )
+  | at _ -> at
+
+let numbered : u32 -> bytes -> bool :=
+  | at data -> (
+    let first := digits at data;
+    match at < first && first < slice.len data with
+      | false -> false
+      | true  -> match decide_bool (data[first] = underscore) with
+        | false -> false
+        | true  -> (
+          let second := digits (first + 1) data;
+          first + 1 < second && decide_bool (second = slice.len data)
+        )
+  )
+
+let prefix_length : u32 := 21
+
+let {pub} is_accessor : str -> bool :=
+  | name -> match text.starts "representation_field_" name with
+    | true  -> numbered prefix_length (str.bytes name)
+    | false -> false
+
+let {pub} accessor_name : u32 -> u32 -> string / alloc, fail oom :=
+  | record field -> "representation_field_${record}_${field}"
+
+let {pub} indexed := (
+  name : string,
+  number : u32,
+)
+
+let {pub} number_of : str -> ref (list indexed) -> option u32 :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match text.equal wanted (string.view head.name) with
+    | true  -> some (head.number + 0)
+    | false -> number_of wanted rest
+
+let {pub} listed : str -> ref (list string) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (string.view head) with
+    | true  -> true
+    | false -> listed wanted rest
