@@ -136,10 +136,10 @@ Each patch in `mutations/readback/` breaks the rules that were written back. `sc
 The Lyren checker compares the run results of the generated code with `spec/`. The inputs of the comparison depend on the target:
 
 - `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide`: all inputs
-- the 18 functions of `spec/registration.lyr` and `spec/request.lyr`, which judge client registrations and authorization requests: all inputs
+- the 19 functions of `spec/registration.lyr` and `spec/request.lyr`, which judge client registrations and authorization requests: all inputs
 - other functions and constants derived from `spec/`: representative inputs
 
-`codegen/cases.ts` defines the representative inputs and the inputs of these 18 functions. All languages share them.
+`codegen/cases.ts` defines the representative inputs and the inputs of these 19 functions. All languages share them.
 
 The check fails if the comparison omits any function, constant or primitive that the JSON declares. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
 

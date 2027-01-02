@@ -290,32 +290,59 @@ The host parses each URI. The host passes `relative_uri` for a URI that is not a
 
 ### Refused URIs
 
-- A URI that is not absolute. RFC 6749 section 3.1.2 requires an absolute URI.
-- A URI with a fragment. RFC 6749 section 3.1.2 forbids a fragment.
-- A URI with a wildcard. This refusal is a decision of this project. RFC 9700 does not name wildcards, but its section 2.1 requires an exact comparison of redirect URIs.
-- An `http` URI. RFC 9700 section 2.6 forbids it. The only exception is a native application that uses a loopback address or `localhost`. A web application therefore cannot register a loopback `http` URI, even in a development environment.
-- A URI whose scheme is neither `https` nor `http` and has no period. RFC 8252 section 8.4 says that such a URI SHOULD be rejected.
+- A URI that is not absolute.
+  - Result: `uri_not_absolute`
+  - Basis: RFC 6749 section 3.1.2, MUST. Not declared in `standards/`
+- A URI with a fragment.
+  - Result: `fragment_refused`
+  - Basis: RFC 6749 section 3.1.2, MUST NOT. Not declared in `standards/`
+- A URI with a wildcard. RFC 9700 does not name wildcards.
+  - Result: `wildcard_refused`
+  - Basis: a decision of this project. The related requirement is RFC 9700 section 2.1, MUST, which demands an exact comparison of redirect URIs. Declared in `standards/` as `redirect_uri_is_compared_exactly`
+- An `http` URI, unless a native application uses it with a loopback address or `localhost`. A web application therefore cannot register a loopback `http` URI, even in a development environment.
+  - Result: `http_refused`
+  - Basis: RFC 9700 section 2.6, MUST NOT. Declared in `standards/` as `http_redirect_uri_is_not_allowed`
+- A URI whose scheme is neither `https` nor `http` and has no period.
+  - Result: `scheme_refused`
+  - Basis: RFC 8252 section 8.4, SHOULD. Declared in `standards/` as `private_use_scheme_without_period_is_rejected`
 
 ### Refused declarations
 
 The standards give the reason for these refusals:
 
-- The declaration allows a public client to omit PKCE with `pkce_optional`. RFC 9700 section 2.1.1 requires public clients to use PKCE.
-- The declaration allows an OAuth 2.1 client to omit PKCE with `pkce_optional`. The OAuth 2.1 draft permits an exception, but the rules do not use it.
-- A native application uses a client secret. RFC 6749 section 10.1 forbids a server to issue a client secret to a native application for authentication.
+- The declaration allows a public client to omit PKCE with `pkce_optional`.
+  - Result: `omission_refused`
+  - Basis: RFC 9700 section 2.1.1, MUST. Declared in `standards/` as `public_client_uses_pkce`
+- The declaration allows an OAuth 2.1 client to omit PKCE with `pkce_optional`.
+  - Result: `omission_refused`
+  - Basis: OAuth 2.1 draft section 4.1.2.1, MUST. Declared in `standards/` as `request_without_challenge_is_rejected`. The draft permits an exception, and not using it is a decision of this project
 
 The following refusals are decisions of this project:
 
-- A public client uses a client secret. The client kind and the authentication method contradict each other.
+- A public client uses `client_secret` or `client_key`. The exchange rules do not require a public client to authenticate, so this client could exchange a code without the credential. A client that holds credentials must be registered as `confidential`.
+  - Result: `secret_of_public_client` for `client_secret`, and `key_of_public_client` for `client_key`
+  - Basis: a decision of this project. The related requirement is RFC 6749 section 3.2.1, MUST. Declared in `standards/` as `clients_with_credentials_authenticate`
 - A confidential client has no authentication method. A confidential client must authenticate at the token endpoint, so this client could not exchange a code.
+  - Result: `method_missing`
+  - Basis: a decision of this project. The related requirement is RFC 6749 section 4.1.3, MUST. Declared in `standards/` as `client_authentication_is_required`
 - The client has no redirect URI. `check_request` allows a redirect only to a registered URI.
-
-The rules do not refuse a public client that authenticates with a key, `client_key`.
+  - Result: `no_redirect_uris`
+  - Basis: a decision of this project
 
 ### Warnings
 
-- The host of a URI is `localhost`. RFC 8252 section 8.3 says that the use of `localhost` is NOT RECOMMENDED. The rules warn about an `https` URI and about an `http` URI of a native application.
+- The host of a URI is `localhost`. The rules warn about an `https` URI and about an `http` URI of a native application.
+  - Result: `localhost_discouraged`
+  - Basis: RFC 8252 section 8.3, NOT RECOMMENDED. Not declared in `standards/`
+- A URI of a web application has a scheme that is neither `https` nor `http` and has a period.
+  - Result: `private_scheme_discouraged`
+  - Basis: a decision of this project. The project has found no standard that forbids such a URI
 - The declaration allows a confidential OAuth 2.0 client to omit PKCE with `pkce_optional`. `check_issue` refuses to issue a code for a request of this client that has neither `code_challenge` nor `nonce`.
+  - Result: `omission_discouraged`
+  - Basis: RFC 9700 section 2.1.1, SHOULD. Declared in `standards/` as `confidential_client_uses_pkce`
+- A confidential native application uses `client_secret` or `client_key`. RFC 6749 section 10.1 permits a credential for a specific installation on a specific device.
+  - Result: `native_credentials_discouraged`
+  - Basis: RFC 8252 section 8.4, MUST. Declared in `standards/` as `native_app_is_public_client`. The requirement has an exception for a secret that is provisioned for each instance. The declaration does not show whether the exception applies, so warning instead of refusing is a decision of this project
 
 ## Authorization request
 
@@ -356,3 +383,4 @@ For a registered client, the rules judge `redirect_uri` as follows:
 - The host passes `only_port_differs` only if everything except the port number matches a registered URI exactly. The host also passes the kinds of the scheme and the host of the URI.
 - The host must not pass a client that was refused at registration as `known_client_id`.
 - The host must judge every URI with `judge_uri` at registration. `check_request` does not check the scheme again, so it returns `may_redirect` for any URI that equals a registered URI.
+- If a client that is registered with `pkce_required` sends an authorization request without `code_challenge`, the host must reject the request and must not issue a code. The issuance rules do not receive the registered policy. `check_issue` allows a confidential OAuth 2.0 client to get a code without PKCE if the request has a `nonce`.

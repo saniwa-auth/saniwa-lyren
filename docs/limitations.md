@@ -13,7 +13,7 @@ This document lists what the model does not cover and what the checks do not gua
 - The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
-- `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`.
+- `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.

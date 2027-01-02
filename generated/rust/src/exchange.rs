@@ -454,6 +454,7 @@ pub enum DeclaredUri {
 pub enum UriCheck {
     UriAccepted,
     LocalhostDiscouraged,
+    PrivateSchemeDiscouraged,
     UriNotAbsolute,
     FragmentRefused,
     WildcardRefused,
@@ -484,8 +485,9 @@ pub enum AuthenticationMethod {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MethodCheck {
     MethodAccepted,
+    NativeCredentialsDiscouraged,
     SecretOfPublicClient,
-    SecretOfNativeApplication,
+    KeyOfPublicClient,
     MethodMissing,
 }
 
@@ -1230,7 +1232,10 @@ pub fn check_scheme(
     match uri_scheme {
         UriScheme::HttpsScheme => check_host(uri_host),
         UriScheme::HttpScheme => check_http(application_type, uri_host),
-        UriScheme::SchemeWithPeriod => UriCheck::UriAccepted,
+        UriScheme::SchemeWithPeriod => match application_type {
+            ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+            ApplicationType::NativeApplication => UriCheck::UriAccepted,
+        },
         UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
     }
 }
@@ -1275,6 +1280,14 @@ pub fn check_pkce(
 }
 
 #[must_use]
+pub fn check_credentials_holder(application_type: &ApplicationType) -> MethodCheck {
+    match application_type {
+        ApplicationType::WebApplication => MethodCheck::MethodAccepted,
+        ApplicationType::NativeApplication => MethodCheck::NativeCredentialsDiscouraged,
+    }
+}
+
+#[must_use]
 pub fn check_method(
     client_kind: &ClientKind,
     application_type: &ApplicationType,
@@ -1282,13 +1295,13 @@ pub fn check_method(
 ) -> MethodCheck {
     match authentication_method {
         AuthenticationMethod::ClientSecret => match client_kind {
-            ClientKind::Confidential => match application_type {
-                ApplicationType::WebApplication => MethodCheck::MethodAccepted,
-                ApplicationType::NativeApplication => MethodCheck::SecretOfNativeApplication,
-            },
+            ClientKind::Confidential => check_credentials_holder(application_type),
             ClientKind::Public => MethodCheck::SecretOfPublicClient,
         },
-        AuthenticationMethod::ClientKey => MethodCheck::MethodAccepted,
+        AuthenticationMethod::ClientKey => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::KeyOfPublicClient,
+        },
         AuthenticationMethod::NoClientAuthentication => match client_kind {
             ClientKind::Confidential => MethodCheck::MethodMissing,
             ClientKind::Public => MethodCheck::MethodAccepted,
@@ -1301,6 +1314,7 @@ pub fn uri_severity(uri_check: &UriCheck) -> Severity {
     match uri_check {
         UriCheck::UriAccepted => Severity::NothingFound,
         UriCheck::LocalhostDiscouraged => Severity::Warned,
+        UriCheck::PrivateSchemeDiscouraged => Severity::Warned,
         UriCheck::UriNotAbsolute => Severity::Refused,
         UriCheck::FragmentRefused => Severity::Refused,
         UriCheck::WildcardRefused => Severity::Refused,
@@ -1322,8 +1336,9 @@ pub fn pkce_severity(pkce_check: &PkceCheck) -> Severity {
 pub fn method_severity(method_check: &MethodCheck) -> Severity {
     match method_check {
         MethodCheck::MethodAccepted => Severity::NothingFound,
+        MethodCheck::NativeCredentialsDiscouraged => Severity::Warned,
         MethodCheck::SecretOfPublicClient => Severity::Refused,
-        MethodCheck::SecretOfNativeApplication => Severity::Refused,
+        MethodCheck::KeyOfPublicClient => Severity::Refused,
         MethodCheck::MethodMissing => Severity::Refused,
     }
 }

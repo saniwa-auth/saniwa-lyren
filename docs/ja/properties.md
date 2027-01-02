@@ -110,7 +110,11 @@
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `public_client_cannot_omit_pkce` と `oauth_2_1_client_cannot_omit_pkce`: 規則は、パブリッククライアントか OAuth 2.1 のクライアントに PKCE の省略を許可する宣言を拒否します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
-- `public_client_cannot_have_secret`・`native_application_cannot_have_secret`・`confidential_client_needs_method`: 規則は、パブリッククライアントとネイティブアプリの client secret を拒否します。認証方式のない機密クライアントも拒否します。
+- `public_client_cannot_have_secret`・`public_client_cannot_have_key`・`confidential_client_needs_method`: 規則は、パブリッククライアントの `client_secret` と `client_key` を拒否します。認証方式のない機密クライアントも拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `native_credentials_are_warned`: 規則は、`client_secret` か `client_key` を使う機密クライアントのネイティブアプリに警告を出します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `web_private_scheme_is_warned`: 規則は、scheme が `https` でも `http` でもなくピリオドを含む Web アプリケーションの URI に警告を出します。対象は、fragment とワイルドカードのない URI です。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `refused_pkce_refuses_client`・`refused_method_refuses_client`・`missing_redirect_uris_refuse_client`: `judge_client` は、PKCE の判定か認証方式の判定が拒否する場合と、リダイレクト URI がない場合に `refused` を返します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
@@ -120,7 +124,7 @@
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: PKCE の省略を許可する宣言を登録の判定が警告にとどめる場合、`check_issue` は `nonce` があり `code_challenge` のないリクエストに `issue_allowed` を返します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
-- `https_web_uri_is_clean`・`native_loopback_address_uri_is_clean`・`native_scheme_with_period_uri_is_clean`・`confidential_web_client_is_clean`: これらの例の判定結果は `nothing_found` です。
+- `https_web_uri_is_clean`・`native_loopback_address_uri_is_clean`・`native_scheme_with_period_uri_is_clean`・`confidential_web_client_is_clean`・`confidential_web_client_with_key_is_clean`: これらの例の判定結果は `nothing_found` です。
   - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)
 - `native_localhost_uri_is_warned` と `omitted_pkce_of_confidential_oauth_2_0_client_is_warned`: これらの例の判定結果は `warned` です。
   - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)

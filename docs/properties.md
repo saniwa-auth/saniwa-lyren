@@ -110,7 +110,11 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `public_client_cannot_omit_pkce` and `oauth_2_1_client_cannot_omit_pkce`: The rules refuse a declaration that allows a public client or an OAuth 2.1 client to omit PKCE.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
-- `public_client_cannot_have_secret`, `native_application_cannot_have_secret` and `confidential_client_needs_method`: The rules refuse a client secret for a public client and for a native application. They also refuse a confidential client without an authentication method.
+- `public_client_cannot_have_secret`, `public_client_cannot_have_key` and `confidential_client_needs_method`: The rules refuse `client_secret` and `client_key` for a public client. They also refuse a confidential client without an authentication method.
+  - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `native_credentials_are_warned`: The rules warn about a confidential native application that uses `client_secret` or `client_key`.
+  - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `web_private_scheme_is_warned`: For a web application, the rules warn about a URI whose scheme is neither `https` nor `http` and has a period, if the URI has no fragment and no wildcard.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `refused_pkce_refuses_client`, `refused_method_refuses_client` and `missing_redirect_uris_refuse_client`: `judge_client` returns `refused` if the PKCE check refuses, if the check of the authentication method refuses or if the client has no redirect URI.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
@@ -120,7 +124,7 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: If the registration check only warns about a declaration that allows a client to omit PKCE, `check_issue` returns `issue_allowed` for a request with `nonce` and without `code_challenge`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
-- `https_web_uri_is_clean`, `native_loopback_address_uri_is_clean`, `native_scheme_with_period_uri_is_clean` and `confidential_web_client_is_clean`: These examples get `nothing_found`.
+- `https_web_uri_is_clean`, `native_loopback_address_uri_is_clean`, `native_scheme_with_period_uri_is_clean`, `confidential_web_client_is_clean` and `confidential_web_client_with_key_is_clean`: These examples get `nothing_found`.
   - Proof: [`proofs/registration_examples.lyr`](../proofs/registration_examples.lyr)
 - `native_localhost_uri_is_warned` and `omitted_pkce_of_confidential_oauth_2_0_client_is_warned`: These examples get `warned`.
   - Proof: [`proofs/registration_examples.lyr`](../proofs/registration_examples.lyr)

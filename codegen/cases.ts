@@ -562,6 +562,7 @@ export const casesFor = (program: Program): readonly Case[] => {
       "check_host",
       "check_scheme",
       "check_pkce",
+      "check_credentials_holder",
       "check_method",
       "uri_severity",
       "pkce_severity",

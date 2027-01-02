@@ -225,7 +225,7 @@ export type DeclaredUri =
   | { readonly kind: "relative_uri" }
   | { readonly kind: "absolute_uri"; readonly value: UriParts };
 
-export type UriCheck = "uri_accepted" | "localhost_discouraged" | "uri_not_absolute" | "fragment_refused" | "wildcard_refused" | "http_refused" | "scheme_refused";
+export type UriCheck = "uri_accepted" | "localhost_discouraged" | "private_scheme_discouraged" | "uri_not_absolute" | "fragment_refused" | "wildcard_refused" | "http_refused" | "scheme_refused";
 
 export type PkcePolicy = "pkce_required" | "pkce_optional";
 
@@ -233,7 +233,7 @@ export type PkceCheck = "pkce_accepted" | "omission_discouraged" | "omission_ref
 
 export type AuthenticationMethod = "client_secret" | "client_key" | "no_client_authentication";
 
-export type MethodCheck = "method_accepted" | "secret_of_public_client" | "secret_of_native_application" | "method_missing";
+export type MethodCheck = "method_accepted" | "native_credentials_discouraged" | "secret_of_public_client" | "key_of_public_client" | "method_missing";
 
 export type RedirectCount = "no_redirect_uris" | "some_redirect_uris";
 
@@ -1210,7 +1210,14 @@ export const checkScheme = (
     case "http_scheme":
       return checkHttp(applicationType, uriHost);
     case "scheme_with_period":
-      return "uri_accepted";
+      switch (applicationType) {
+        case "web_application":
+          return "private_scheme_discouraged";
+        case "native_application":
+          return "uri_accepted";
+        default:
+          return unexpected(applicationType, "ApplicationType");
+      }
     case "scheme_without_period":
       return "scheme_refused";
     default:
@@ -1284,6 +1291,19 @@ export const checkPkce = (
   }
 };
 
+export const checkCredentialsHolder = (
+  applicationType: ApplicationType,
+): MethodCheck => {
+  switch (applicationType) {
+    case "web_application":
+      return "method_accepted";
+    case "native_application":
+      return "native_credentials_discouraged";
+    default:
+      return unexpected(applicationType, "ApplicationType");
+  }
+};
+
 export const checkMethod = (
   clientKind: ClientKind,
   applicationType: ApplicationType,
@@ -1293,21 +1313,21 @@ export const checkMethod = (
     case "client_secret":
       switch (clientKind) {
         case "confidential":
-          switch (applicationType) {
-            case "web_application":
-              return "method_accepted";
-            case "native_application":
-              return "secret_of_native_application";
-            default:
-              return unexpected(applicationType, "ApplicationType");
-          }
+          return checkCredentialsHolder(applicationType);
         case "public":
           return "secret_of_public_client";
         default:
           return unexpected(clientKind, "ClientKind");
       }
     case "client_key":
-      return "method_accepted";
+      switch (clientKind) {
+        case "confidential":
+          return checkCredentialsHolder(applicationType);
+        case "public":
+          return "key_of_public_client";
+        default:
+          return unexpected(clientKind, "ClientKind");
+      }
     case "no_client_authentication":
       switch (clientKind) {
         case "confidential":
@@ -1329,6 +1349,8 @@ export const uriSeverity = (
     case "uri_accepted":
       return "nothing_found";
     case "localhost_discouraged":
+      return "warned";
+    case "private_scheme_discouraged":
       return "warned";
     case "uri_not_absolute":
       return "refused";
@@ -1366,9 +1388,11 @@ export const methodSeverity = (
   switch (methodCheck) {
     case "method_accepted":
       return "nothing_found";
+    case "native_credentials_discouraged":
+      return "warned";
     case "secret_of_public_client":
       return "refused";
-    case "secret_of_native_application":
+    case "key_of_public_client":
       return "refused";
     case "method_missing":
       return "refused";

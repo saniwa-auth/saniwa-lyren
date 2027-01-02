@@ -1727,6 +1727,10 @@
           "argument": null
         },
         {
+          "name": "private_scheme_discouraged",
+          "argument": null
+        },
+        {
           "name": "uri_not_absolute",
           "argument": null
         },
@@ -1807,11 +1811,15 @@
           "argument": null
         },
         {
+          "name": "native_credentials_discouraged",
+          "argument": null
+        },
+        {
           "name": "secret_of_public_client",
           "argument": null
         },
         {
-          "name": "secret_of_native_application",
+          "name": "key_of_public_client",
           "argument": null
         },
         {
@@ -2015,6 +2023,21 @@
       "result": {
         "kind": "sum",
         "name": "pkce_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_credentials_holder",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "application_type"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "method_check"
       },
       "fallible": false
     },

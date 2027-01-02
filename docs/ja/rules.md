@@ -291,32 +291,59 @@ URI の解析はホストが行います。絶対 URI でなければ、ホス�
 
 ### 拒否する URI
 
-- 絶対 URI でないもの。RFC 6749 の 3.1.2 節は絶対 URI を要求しています。
-- fragment があるもの。RFC 6749 の 3.1.2 節は fragment を禁止しています。
-- ワイルドカードがあるもの。この拒否はこのプロジェクトの判断です。RFC 9700 はワイルドカードを名指しで禁止していません。ただし 2.1 節は、リダイレクト URI の完全一致による比較を求めています。
-- `http` の URI。RFC 9700 の 2.6 節は `http` を禁止しています。例外は、ループバックアドレスか `localhost` を使うネイティブアプリだけです。そのため、Web アプリケーションは開発環境であっても、ループバックの `http` の URI を登録できません。
-- scheme が `https` でも `http` でもなく、ピリオドを含まないもの。RFC 8252 の 8.4 節は、このような URI を SHOULD be rejected としています。
+- 絶対 URI でないもの。
+  - 結果: `uri_not_absolute`
+  - 根拠: RFC 6749 の 3.1.2 節の MUST。`standards/` では宣言していない
+- fragment があるもの。
+  - 結果: `fragment_refused`
+  - 根拠: RFC 6749 の 3.1.2 節の MUST NOT。`standards/` では宣言していない
+- ワイルドカードがあるもの。RFC 9700 はワイルドカードを名指しで禁止していません。
+  - 結果: `wildcard_refused`
+  - 根拠: このプロジェクトの設計判断。関連する要求は、リダイレクト URI の完全一致による比較を求める RFC 9700 の 2.1 節の MUST。`standards/` の識別子は `redirect_uri_is_compared_exactly`
+- `http` の URI。ただし、ネイティブアプリがループバックアドレスか `localhost` で使うものを除きます。そのため、Web アプリケーションは開発環境であっても、ループバックの `http` の URI を登録できません。
+  - 結果: `http_refused`
+  - 根拠: RFC 9700 の 2.6 節の MUST NOT。`standards/` の識別子は `http_redirect_uri_is_not_allowed`
+- scheme が `https` でも `http` でもなく、ピリオドを含まないもの。
+  - 結果: `scheme_refused`
+  - 根拠: RFC 8252 の 8.4 節の SHOULD。`standards/` の識別子は `private_use_scheme_without_period_is_rejected`
 
 ### 拒否する宣言
 
 次の拒否は、標準仕様を根拠とします。
 
-- 宣言が `pkce_optional` でパブリッククライアントに PKCE の省略を許可する場合。RFC 9700 の 2.1.1 節は、パブリッククライアントに PKCE を要求しています。
-- 宣言が `pkce_optional` で OAuth 2.1 のクライアントに PKCE の省略を許可する場合。OAuth 2.1 の草案は例外を認めていますが、規則はこの例外を使いません。
-- ネイティブアプリが client secret を使う宣言。RFC 6749 の 10.1 節は、認証のための client secret をサーバーがネイティブアプリに発行することを禁止しています。
+- 宣言が `pkce_optional` でパブリッククライアントに PKCE の省略を許可する場合。
+  - 結果: `omission_refused`
+  - 根拠: RFC 9700 の 2.1.1 節の MUST。`standards/` の識別子は `public_client_uses_pkce`
+- 宣言が `pkce_optional` で OAuth 2.1 のクライアントに PKCE の省略を許可する場合。
+  - 結果: `omission_refused`
+  - 根拠: OAuth 2.1 の草案の 4.1.2.1 節の MUST。`standards/` の識別子は `request_without_challenge_is_rejected`。草案は例外を認めていて、この例外を使わないことはこのプロジェクトの設計判断
 
 次の拒否は、このプロジェクトの判断です。
 
-- パブリッククライアントが client secret を使う宣言。クライアントの種別と認証方式が矛盾します。
+- パブリッククライアントが `client_secret` か `client_key` を使う宣言。交換の規則はパブリッククライアントに認証を求めないため、このクライアントは認証情報なしでもコードを交換できます。認証情報を持つクライアントは `confidential` として登録する必要があります。
+  - 結果: `client_secret` の場合は `secret_of_public_client`、`client_key` の場合は `key_of_public_client`
+  - 根拠: このプロジェクトの設計判断。関連する要求は RFC 6749 の 3.2.1 節の MUST。`standards/` の識別子は `clients_with_credentials_authenticate`
 - 機密クライアントに認証方式がない宣言。機密クライアントはトークンエンドポイントで認証する必要があるため、このクライアントはコードを交換できません。
+  - 結果: `method_missing`
+  - 根拠: このプロジェクトの設計判断。関連する要求は RFC 6749 の 4.1.3 節の MUST。`standards/` の識別子は `client_authentication_is_required`
 - リダイレクト URI がない宣言。`check_request` がリダイレクトを許可するのは、登録済みの URI だけです。
-
-規則は、鍵による認証 `client_key` を使うパブリッククライアントを拒否しません。
+  - 結果: `no_redirect_uris`
+  - 根拠: このプロジェクトの設計判断
 
 ### 警告
 
-- URI のホスト名が `localhost` の場合。RFC 8252 の 8.3 節は、`localhost` の使用を NOT RECOMMENDED としています。規則は、`https` の URI とネイティブアプリの `http` の URI に警告を出します。
+- URI のホスト名が `localhost` の場合。規則は、`https` の URI とネイティブアプリの `http` の URI に警告を出します。
+  - 結果: `localhost_discouraged`
+  - 根拠: RFC 8252 の 8.3 節の NOT RECOMMENDED。`standards/` では宣言していない
+- Web アプリケーションの URI の scheme が `https` でも `http` でもなく、ピリオドを含む場合。
+  - 結果: `private_scheme_discouraged`
+  - 根拠: このプロジェクトの設計判断。この URI を禁止する標準仕様は確認できていない
 - 宣言が `pkce_optional` で OAuth 2.0 の機密クライアントに PKCE の省略を許可する場合。このクライアントのリクエストに `code_challenge` も `nonce` もなければ、`check_issue` はコードの発行を拒否します。
+  - 結果: `omission_discouraged`
+  - 根拠: RFC 9700 の 2.1.1 節の SHOULD。`standards/` の識別子は `confidential_client_uses_pkce`
+- 機密クライアントのネイティブアプリが `client_secret` か `client_key` を使う宣言。RFC 6749 の 10.1 節は、特定の端末のインストールごとに認証情報を発行することを認めています。
+  - 結果: `native_credentials_discouraged`
+  - 根拠: RFC 8252 の 8.4 節の MUST。`standards/` の識別子は `native_app_is_public_client`。この要求には、インスタンスごとにシークレットを発行する場合の例外がある。宣言からは例外に当たるかを判別できないため、警告にとどめることはこのプロジェクトの設計判断
 
 ## 認可リクエスト
 
@@ -357,3 +384,4 @@ URI の解析はホストが行います。絶対 URI でなければ、ホス�
 - ホストが `only_port_differs` を渡すのは、ポート番号以外のすべてが登録済みの URI と完全に一致する場合だけです。ホストは、URI の scheme とホスト名の種類も渡します。
 - ホストは、登録時に拒否されたクライアントを `known_client_id` として渡してはいけません。
 - ホストは、登録時にすべての URI を `judge_uri` で判定する必要があります。`check_request` は scheme を改めて確認しないため、登録済みの URI と一致する URI には `may_redirect` を返します。
+- `pkce_required` で登録したクライアントの認可リクエストに `code_challenge` がない場合、ホストはそのリクエストを拒否する必要があります。コードを発行してはいけません。理由は、発行の規則が登録の方針を受け取らないことです。`check_issue` は、`nonce` があれば OAuth 2.0 の機密クライアントに PKCE なしの発行を許可します。

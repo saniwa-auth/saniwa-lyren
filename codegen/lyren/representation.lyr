@@ -417,7 +417,7 @@ let access_helpers : () -> list function_representation / alloc, fail oom :=
 
 let registration_helpers : () -> list function_representation / alloc, fail oom :=
   | () ->
-    plains "check_http check_host check_scheme check_parts check_uri check_pkce check_method uri_severity pkce_severity method_severity count_severity worse"
+    plains "check_http check_host check_scheme check_parts check_uri check_pkce check_credentials_holder check_method uri_severity pkce_severity method_severity count_severity worse"
 
 let request_helpers : () -> list function_representation / alloc, fail oom :=
   | () -> plains "check_port check_comparison check_requested_redirect"
