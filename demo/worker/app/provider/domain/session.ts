@@ -76,7 +76,7 @@ const runningOf = (id: SessionId, fields: Stored): RunningSession | undefined =>
   const idleUntil = timeAfter(usedAt, sessionLimits.idle);
   if (idleUntil === undefined) return undefined;
   const record = { user, signedInAt, idleUntil, expiresAt, consents: consentsOf(fields.clients) };
-  return { kind: "running", id, record, secret };
+  return Session.running(id, record, secret);
 };
 
 const endedOf = (id: SessionId, fields: Stored): EndedSession | undefined => {
@@ -91,10 +91,13 @@ const readOf = (id: SessionId, row: unknown): RunningSession | EndedSession | un
   return fields.status === "ended" ? endedOf(id, fields) : undefined;
 };
 
+const endOf = (record: SessionRecord): Time =>
+  record.idleUntil < record.expiresAt ? record.idleUntil : record.expiresAt;
+
 const runningRow = ({ id, record, secret }: RunningSession): RowWrite => {
   const usedAt = timeBefore(record.idleUntil, sessionLimits.idle);
   if (usedAt === undefined) throw new Error("a session was used before any time");
-  const end = record.idleUntil < record.expiresAt ? record.idleUntil : record.expiresAt;
+  const end = endOf(record);
   const value: SessionRow = {
     status: "ongoing",
     subject: record.user,
@@ -115,6 +118,17 @@ const endedRow = ({ id, keptUntil }: EndedSession): RowWrite => ({
 });
 
 export const Session = {
+  endOf,
+
+  running: (id: SessionId, record: SessionRecord, secret: SecretDigest | null): RunningSession => ({
+    kind: "running",
+    id,
+    record,
+    secret,
+  }),
+
+  secretOf: (session: Session | null): SecretDigest | null => (session?.kind === "running" ? session.secret : null),
+
   restore: (id: SessionId, row: unknown): Session | null => {
     if (row === null) return null;
     return readOf(id, row) ?? { kind: "unreadable", id };

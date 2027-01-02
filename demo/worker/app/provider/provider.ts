@@ -1,7 +1,13 @@
 import { accessTokenReply } from "./access-token.ts";
-import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations } from "./authorization-code.ts";
+import {
+  exchangeAuthorizationCode,
+  issueAuthorizationCode,
+  issueNamedCode,
+  type CodeOperations,
+} from "./authorization-code.ts";
 import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
+import { authorizationFlow } from "./login-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -56,6 +62,7 @@ type Decision = {
   readonly result:
     | Made
     | { readonly sign: string; readonly pending: unknown }
+    | { readonly authorize: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
@@ -177,7 +184,16 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("access" in made.result) {
         return Answered.of(judge({ ruled: accessTokenReply(rows, digests[0], now) }).result);
       }
-      if (made.issue !== undefined) issueAuthorizationCode(host.codes, context, made.issue, fresh[0]?.digest);
+      if ("authorize" in made.result) {
+        const { authorize } = made.result;
+        const authorized = authorizationFlow(host.sql, authorize, [digests, fresh], host.issuer, now);
+        const answered = judge({ ruled: authorized.ruled });
+        const { issue } = authorized;
+        if (issue !== null) issueAuthorizationCode(host.codes, context, issue.request, issue.key);
+        applyWrites(host.sql, [...authorized.writes, ...answered.writes], host.maximumRows, now, site);
+        return Answered.of(answered.result);
+      }
+      if (made.issue !== undefined) issueNamedCode(host.codes, context, made.issue, fresh[0]?.digest);
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return Answered.of(made.result);
     });
@@ -205,6 +221,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   if ("compute" in decision || "released" in decision) throw new Error("the hash was asked for twice");
   if ("exchange" in decision) throw new Error("the exchange was asked for twice");
   if ("access" in decision) throw new Error("the access was asked for twice");
+  if ("authorize" in decision) throw new Error("the authorization was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

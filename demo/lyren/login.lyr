@@ -80,25 +80,6 @@ let {pub} requested :
       challenge    := challenge,
     )
 
-let {pub} begin :
-  browser_key -> authorization -> language -> option subject -> ref instant ->
-    option login :=
-  | browser asked shown expected now ->
-    match clock.later (clock.request_lifetime ()) now with
-      | some end -> some (restore browser asked end awaiting_user shown expected none)
-      | none     -> none
-
-let {pub} begin_signed_in :
-  browser_key -> authorization -> language -> subject -> instant -> option subject ->
-    ref instant -> option login :=
-  | browser asked shown who auth_time expected now ->
-    match clock.later (clock.request_lifetime ()) now with
-      | some end ->
-        some (
-          restore browser asked end (awaiting_consent (who, auth_time)) shown expected none
-        )
-      | none     -> none
-
 // Asked before the password is hashed, so that only a screen of this browser costs it.
 // A login that awaits consent takes the sign-in that was sent twice.
 let {pub} sign_in_gate : ref login -> ref browser_key -> ref instant -> gate :=

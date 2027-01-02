@@ -256,31 +256,31 @@ let {pub} linked : str -> i64 -> str -> json / alloc, fail oom :=
       )
     )
 
-let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fail oom :=
-  | value held now -> (
-    let until    := session.lasts_until held;
-    let lifetime := length (ref (clock.span_between now (ref until)));
-    let jar      :=
+let {pub} session_jar : str -> i64 -> json / alloc, fail oom :=
+  | value lifetime -> (
+    let jar :=
       "${session_cookie}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${lifetime}";
     reply.header "Set-Cookie" (string.view jar)
   )
 
+let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fail oom :=
+  | value held now -> (
+    let until := session.lasts_until held;
+    session_jar value (length (ref (clock.span_between now (ref until))))
+  )
+
 let {pub} sign_in_screen :
-  i64 -> str -> str -> ref login -> str -> page.answered -> list json ->
+  i64 -> str -> str -> ref language -> str -> page.answered -> list json ->
     json / alloc, fail oom :=
-  | status id binding opened username answered headers -> (
-    let body := page.sign_in (
-      ref opened.language
-    ) id binding registry.client_name username answered;
+  | status id binding shown username answered headers -> (
+    let body := page.sign_in shown id binding registry.client_name username answered;
     reply.page status headers body
   )
 
 let {pub} consent_screen :
-  str -> str -> ref login -> str -> list json -> json / alloc, fail oom :=
-  | id binding opened name headers -> (
-    let body := page.consent (
-      ref opened.language
-    ) id binding registry.client_name name;
+  str -> str -> ref language -> str -> list json -> json / alloc, fail oom :=
+  | id binding shown name headers -> (
+    let body := page.consent shown id binding registry.client_name name;
     reply.page 200 headers body
   )
 

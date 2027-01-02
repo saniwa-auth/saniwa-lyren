@@ -9,8 +9,8 @@ let env.clock
 let env.ids.(
   alike, client_id, compare_algorithm, compare_client, compare_issuer, compare_key_id,
   compare_secret, compare_session, compare_subject, comparison, copy_client,
-  copy_instant, copy_secret, copy_session, copy_subject, duration, instant, issuer,
-  key_id, lapsed, outdated, recent, rs256, secret_digest, session_key,
+  copy_instant, copy_secret, copy_session, copy_subject, instant, issuer,
+  key_id, lapsed, rs256, secret_digest, session_key,
   signing_algorithm, standing, standing_at, subject, unalike, unexpired,
 )
 
@@ -32,30 +32,6 @@ let {pub} session := (
 let {pub} continuity := (
   | same_user_signed_in instant
   | no_longer_signed_in
-)
-
-let {pub} demand := (
-  | demanded
-  | undemanded
-)
-
-let {pub} prompt := (
-  | silent
-  | interactive (demand, demand)
-)
-
-let {pub} terms := (
-  prompt  : prompt,
-  max_age : option duration,
-  hinted  : option subject,
-)
-
-let {pub} step := (
-  | demand_sign_in
-  | demand_consent (subject, instant)
-  | proceed (subject, instant)
-  | sign_in_required
-  | consent_required
 )
 
 let {pub} membership := (
@@ -97,36 +73,6 @@ let {pub} hint_claims := (
   subject   : subject,
   audience  : option client_id,
 )
-
-let {pub} prompt_of : demand -> demand -> demand -> demand -> option prompt :=
-  | unattended others again consent -> match unattended with
-    | demanded -> (
-      match others with
-        | demanded   -> none
-        | undemanded -> some silent
-    )
-    | undemanded -> some (interactive (again, consent))
-
-let {pub} judge :
-  ref (option session) -> ref terms -> ref client_id -> ref instant ->
-    step / alloc, fail oom :=
-  | held asked client now -> match asked.prompt with
-    | silent -> (
-      match reusable held asked client now with
-        | none -> sign_in_required
-        | some (who, auth_time, consented) -> match consented with
-          | included -> proceed (who, auth_time)
-          | missing  -> consent_required
-    )
-    | (interactive (again, consent)) -> match again with
-      | demanded   -> demand_sign_in
-      | undemanded -> match reusable held asked client now with
-        | none -> demand_sign_in
-        | some (who, auth_time, consented) -> match consent with
-          | demanded   -> demand_consent (who, auth_time)
-          | undemanded -> match consented with
-            | included -> proceed (who, auth_time)
-            | missing  -> demand_consent (who, auth_time)
 
 let earlier : instant -> instant -> instant :=
   | one other -> match standing_at (ref one) (ref other) with
@@ -181,31 +127,6 @@ let {pub} signed_in_subject : ref (option session) -> ref instant -> option subj
   )
   | _ _ -> none
 
-let reusable :
-  ref (option session) -> ref terms -> ref client_id -> ref instant ->
-    option (subject, instant, membership) / alloc, fail oom :=
-  | (some (ongoing held)) asked client now -> (
-    match usable held now with
-      | lapsed    -> none
-      | unexpired -> match clock.recency_of (ref held.auth_time) now (
-        ref asked.max_age
-      ) with
-        | outdated -> none
-        | recent   -> match expected (ref asked.hinted) (ref held.subject) with
-          | unalike -> none
-          | alike   ->
-            some (
-              copy_subject (ref held.subject),
-              copy_instant (ref held.auth_time),
-              among client (ref held.consented)
-            )
-  )
-  | _ _ _ _ -> none
-
-let expected : ref (option subject) -> ref subject -> comparison :=
-  | none _           -> alike
-  | (some hinted) who -> compare_subject hinted who
-
 let among : ref client_id -> ref (list client_id) -> membership :=
   | _ nil -> missing
   | client (cons (first, later)) -> match compare_client client first with
@@ -226,19 +147,6 @@ let {pub} start : subject -> secret_digest -> ref instant -> option session :=
     | some end ->
       some (restore_ongoing who (copy_instant now) (copy_instant now) end nil (some secret))
     | none     -> none
-
-let {pub} touch :
-  ref session -> secret_digest -> ref instant -> option (session, secrecy) / alloc, fail oom :=
-  | (ongoing held) offered now -> (
-    match usable held now with
-      | unexpired -> (
-        match secured (ref held.secret) offered with
-          | (secret, issue) ->
-            some (used held now (copied (ref held.consented)) secret, issue)
-      )
-      | lapsed    -> none
-  )
-  | _ _ _ -> none
 
 let {pub} consent :
   ref session -> ref subject -> ref client_id -> secret_digest -> ref instant ->

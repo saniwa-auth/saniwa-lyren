@@ -3,7 +3,9 @@ import { createHash, createPrivateKey, generateKeyPairSync, sign as rsaSign, typ
 import { beforeEach, describe, test } from "node:test";
 import { handleClient, type Context } from "../worker/app/client/app.ts";
 import { sessionCookiePrefix } from "../worker/app/cookies.ts";
-import { SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
+import { browserOf, codeOf, loginOf, SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
+import { Login } from "../worker/app/provider/domain/login.ts";
+import { decideLogin, writesOf } from "../worker/app/provider/domain/login-rule.ts";
 import {
   Session,
   type EndedSession,
@@ -569,6 +571,17 @@ describe("prompt", () => {
     assert.equal(await outcome(await client.login(send, started)), "consent");
   });
 
+  test("none beside another value is refused to the redirect URI and writes no row", async () => {
+    const { session } = await establish();
+    const everyRow = (): unknown[] => sql.all("SELECT tbl, key, value, expires_at FROM rows ORDER BY tbl, key");
+    for (const cookies of [undefined, session]) {
+      const before = everyRow();
+      now += 10_000;
+      assert.equal(await answered({ prompt: "none login" }, cookies), "invalid_request");
+      assert.deepEqual(everyRow(), before);
+    }
+  });
+
   test("a POST from another site carries no session cookie", async () => {
     await establish();
     const parameters = client.authorizationRequest(client.pkce().challenge);
@@ -913,6 +926,87 @@ describe("the row of a session in the domain", () => {
     for (const row of broken) {
       assert.deepEqual(restored(row), { kind: "unreadable", id });
       assert.equal(Session.slot(restored(row)).kind, "session_finished");
+    }
+  });
+});
+
+describe("the rows of a login in the domain", () => {
+  const consenting = {
+    browser: "browser",
+    client: client.clientId,
+    redirect_uri: `${issuer}/client/callback`,
+    state: null,
+    nonce: null,
+    challenge: "c".repeat(43),
+    expires_at: 3000,
+    language: "en",
+    expected: null,
+    session: "session-2",
+    progress: "awaiting_consent",
+    subject: "hanako",
+    auth_time: 1000,
+  };
+  const running = {
+    status: "ongoing",
+    subject: "hanako",
+    auth_time: 1000,
+    used_at: 1000,
+    expires_at: 605_800,
+    clients: [],
+  };
+
+  test("a login row is written back as it was read", () => {
+    const id = loginOf("login-1");
+    assert.ok(id !== undefined);
+    const { subject, auth_time, ...other } = consenting;
+    const rows = [
+      consenting,
+      { ...other, progress: "awaiting_user", session: null },
+      { ...other, progress: "finished", expected: subject, state: "state-1", nonce: "nonce-1" },
+    ];
+    for (const row of rows) {
+      const read = Login.restore(row);
+      assert.ok(read.kind === "ok" && read.value !== null);
+      assert.deepEqual(Login.row(id, read.value), { table: "login", key: id, value: row, expires_at: 3000 });
+    }
+    assert.deepEqual(Login.restore({ ...consenting, language: undefined }), { kind: "err", error: "unreadable_row" });
+  });
+
+  test("an answer to a consent ends an earlier session only while it is running", () => {
+    const login = loginOf("login-1");
+    const browser = browserOf("browser");
+    const code = codeOf("code-1");
+    const cookie = sessionOf("session-1");
+    const earlier = sessionOf("session-2");
+    const secret = SecretDigest("s".repeat(43));
+    const now = timeOf(2000);
+    assert.ok(login !== undefined && browser !== undefined && code !== undefined && cookie !== undefined);
+    assert.ok(earlier !== undefined && secret !== undefined && now !== undefined);
+    const read = Login.restore(consenting);
+    assert.ok(read.kind === "ok" && read.value !== null);
+    const held = read.value;
+
+    const written = (decision: "consent_allowed" | "consent_denied", before: readonly (readonly [typeof cookie, unknown])[]) => {
+      const snapshot = {
+        sessions: new Map([[cookie, running] as const, ...before].map(([id, row]) => [id, Session.restore(id, row)])),
+        logins: new Map([[login, held]]),
+        codes: new Map([[code, null]]),
+      };
+      const value = { login, browser, decision, session: cookie, proof: "session_proven" as const, code };
+      const decided = decideLogin({ kind: "answer_consent", value }, snapshot, now);
+      const writes = writesOf(decided, snapshot, { asked: held.asked, language: held.language, secret }, now);
+      return writes.kind === "ok"
+        ? writes.value.map((write) => [write.table, write.key, "status" in write.value ? write.value.status : write.value.progress])
+        : writes.error;
+    };
+
+    const ended = { status: "ended", expires_at: 2500 };
+    for (const [decision, kept] of [["consent_denied", []], ["consent_allowed", [["session", cookie, "ongoing"]]]] as const) {
+      const done: readonly unknown[] = ["login", login, "finished"];
+      assert.deepEqual(written(decision, [[earlier, running]]), [done, ["session", earlier, "ended"], ...kept]);
+      assert.deepEqual(written(decision, [[earlier, ended]]), [done, ...kept]);
+      assert.deepEqual(written(decision, [[earlier, null]]), [done, ...kept]);
+      assert.equal(written(decision, []), "row_not_read");
     }
   });
 });

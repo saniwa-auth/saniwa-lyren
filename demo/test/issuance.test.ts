@@ -142,6 +142,34 @@ describe("the issue of a code by the provider", () => {
     assert.notDeepEqual(everyRow(), before);
   });
 
+  test("a taken login key at the authorization request gets 500 and changes no row", async (t) => {
+    const cookie = client.sessionCookie(await client.consent(send, await signedIn()));
+    const requests: readonly (readonly [string, Record<string, string>])[] = [["", {}], [cookie, { prompt: "consent" }]];
+    for (const [jar, extra] of requests) {
+      const colliding = sameRandomness(t);
+      assert.equal((await authorize(jar, extra)).response.status, 200);
+      const before = everyRow();
+      now += 10_000;
+      assert.equal((await authorize(jar, extra)).response.status, 500);
+      assert.deepEqual(everyRow(), before);
+      colliding.mock.restore();
+      sql.all("DELETE FROM rows WHERE tbl = 'login'");
+    }
+  });
+
+  test("an unreadable row at a new key gets 500 and changes no row", async (t) => {
+    sameRandomness(t);
+    const key = await sha256(Buffer.alloc(32, 7).toString("base64url"));
+    for (const table of ["login", "code"]) {
+      sql.all("INSERT INTO rows (tbl, key, value, expires_at) VALUES (?, ?, '{}', ?)", table, key, second() + 600);
+      const before = everyRow();
+      assert.equal((await authorize("")).response.status, 500);
+      assert.deepEqual(everyRow(), before);
+      sql.all("DELETE FROM rows WHERE tbl = ?", table);
+    }
+    assert.equal((await authorize("")).response.status, 200);
+  });
+
   test("a taken key at the authorization request gets 500 and changes no row", async (t) => {
     const first = await signedIn();
     const randomness = sameRandomness(t);

@@ -108,11 +108,6 @@ let {pub} standing := (
   | lapsed
 )
 
-let {pub} recency := (
-  | recent
-  | outdated
-)
-
 let {pub} client_text : ref client_id -> str :=
   | (client_id_of value) -> string.view value
 

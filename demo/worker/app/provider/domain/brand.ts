@@ -1,14 +1,18 @@
 import {
   authorizationCode,
+  browserId,
   clientId,
   duration,
+  loginId,
   sessionId,
   time,
   tokenId,
   userId,
   type AuthorizationCode,
+  type BrowserId,
   type ClientId,
   type Duration,
+  type LoginId,
   type Parsed,
   type SessionId,
   type Time,
@@ -28,6 +32,10 @@ export type Nonce = Brand<string, "Nonce">;
 export type Scope = Brand<string, "Scope">;
 export type SessionKey = Brand<string, "SessionKey">;
 export type SecretDigest = Brand<string, "SecretDigest">;
+export type ClientState = Brand<string, "ClientState">;
+export type CookieId = Brand<string, "CookieId">;
+export type CookieSecret = Brand<string, "CookieSecret">;
+export type CookieValue = Brand<string, "CookieValue">;
 export type Seconds = Brand<number, "Seconds">;
 
 const spelled =
@@ -37,6 +45,7 @@ const spelled =
 
 const filled = /^[\s\S]+$/;
 const digest = /^[A-Za-z0-9_-]{43}$/;
+const anything = /^[\s\S]*$/;
 
 export const Issuer = spelled<Issuer>(filled);
 export const ParameterValue = spelled<ParameterValue>(filled);
@@ -47,6 +56,13 @@ export const Nonce = spelled<Nonce>(filled);
 export const Scope = spelled<Scope>(filled);
 export const SessionKey = spelled<SessionKey>(digest);
 export const SecretDigest = spelled<SecretDigest>(digest);
+export const ClientState = spelled<ClientState>(anything);
+export const CookieId = spelled<CookieId>(anything);
+export const CookieSecret = spelled<CookieSecret>(anything);
+export const CookieValue = spelled<CookieValue>(anything);
+
+export const cookieValue = (id: CookieId, secret: CookieSecret | null): CookieValue =>
+  (secret === null ? `${id}` : `${id}.${secret}`) as CookieValue;
 
 export const Seconds = (value: number): Seconds => Math.max(0, Math.floor(value)) as Seconds;
 
@@ -63,6 +79,12 @@ export const tokenOf = (value: unknown): TokenId | undefined =>
 
 export const sessionOf = (value: unknown): SessionId | undefined =>
   typeof value === "string" ? accepted(sessionId(value)) : undefined;
+
+export const loginOf = (value: unknown): LoginId | undefined =>
+  typeof value === "string" ? accepted(loginId(value)) : undefined;
+
+export const browserOf = (value: unknown): BrowserId | undefined =>
+  typeof value === "string" ? accepted(browserId(value)) : undefined;
 
 export const userOf = (value: unknown): UserId | undefined =>
   typeof value === "string" ? accepted(userId(value)) : undefined;

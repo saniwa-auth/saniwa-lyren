@@ -384,12 +384,12 @@ let verification :
     | false -> nil
 
 let authorization_plan :
-  list (string, json) -> option string -> json / alloc, fail oom :=
-  | more held ->
+  list (string, json) -> list json -> option string -> json / alloc, fail oom :=
+  | more lookups held ->
     members (
       cons (
         ("digests", items (cookie_digests (ref held))),
-        cons (("lookups", items (cons (lookup "session" 0, nil))), more)
+        cons (("lookups", items lookups), more)
       )
     )
 
@@ -430,10 +430,11 @@ let planned : intent -> json / alloc, fail oom :=
         ("authorization", requested_facts (ref pairs)),
         verification (form.value_of "id_token_hint" (ref pairs))
       )
-    ) held
+    ) nil held
   | (choose given) -> sign_in_plan (ref given)
   | (answer (id, _, browser, _, held)) -> after_request id browser held
-  | (leave (pairs, held, _)) -> authorization_plan (hint_in (ref pairs)) held
+  | (leave (pairs, held, _)) ->
+    authorization_plan (hint_in (ref pairs)) (cons (lookup "session" 0, nil)) held
   | confirm_leave (
     signout_form (
       request  := id,
@@ -473,8 +474,8 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
   | (settled response) _ _ _ -> unchanged response
   | discover issuer _ _      -> unchanged (reply.public_data (discovery issuer))
   | publish_keys _ _ input   -> keys input
-  | (start_request (pairs, cookie)) issuer now input ->
-    authorize (ref pairs) (ref cookie) issuer now input
+  | (start_request (pairs, cookie)) issuer _ input ->
+    authorize (ref pairs) (ref cookie) issuer input
   | (choose submitted_form) issuer now input ->
     sign_in (ref submitted_form) issuer now input
   | (answer (id, binding, _, decision, cookie)) issuer now input ->

@@ -7,7 +7,7 @@ import { codeOf, timeOf, tokenOf } from "./domain/brand.ts";
 import { Code, type UnusedCode, type UsedCode } from "./domain/code.ts";
 import { issueCode, IssueRequest, type IssueFailure } from "./domain/issuance.ts";
 import { Presented, redeemCode, type RedeemFailure, type Refusal } from "./domain/redemption.ts";
-import type { Reply, Time } from "./domain/rules.ts";
+import type { AuthorizationCode, Reply, Time } from "./domain/rules.ts";
 
 export type CodeOperations = Operations<Context, UnusedCode, UsedCode>;
 
@@ -41,20 +41,25 @@ const abandon = (action: "issued" | "exchanged", error: HostError): never => {
 export const issueAuthorizationCode = (
   codes: CodeOperations,
   context: Context,
-  issue: unknown,
-  digest: unknown,
+  request: IssueRequest,
+  key: AuthorizationCode,
 ): void => {
-  const request = IssueRequest.parse(issue);
-  const key = codeOf(digest);
   const at = timeOf(context.now);
-  if (request.kind === "err" || key === undefined || at === undefined) throw new Error("the issue cannot be read");
+  if (at === undefined) throw new Error("the issue cannot be read");
   const issued = codes.issue<{ code: typeof key }, IssueFailure>(context, { code: key }, (_, found) => {
     const row = found.kind === "absent" ? null : Code.row(found.value);
-    const code = issueCode(request.value, key, at, row);
+    const code = issueCode(request, key, at, row);
     return code.kind === "ok" ? Judgement.write(code.value) : Judgement.refuse(code.error);
   });
   if (issued.kind === "err") abandon("issued", issued.error);
   else if (issued.value.kind === "refused") throw new Error(`no code is issued: ${issued.value.refusal}`);
+};
+
+export const issueNamedCode = (codes: CodeOperations, context: Context, issue: unknown, digest: unknown): void => {
+  const request = IssueRequest.parse(issue);
+  const key = codeOf(digest);
+  if (request.kind === "err" || key === undefined) throw new Error("the issue cannot be read");
+  issueAuthorizationCode(codes, context, request.value, key);
 };
 
 export const exchangeAuthorizationCode = (

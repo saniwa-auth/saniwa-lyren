@@ -855,6 +855,7 @@ describe("hostile input", () => {
     const query = new URLSearchParams(client.authorizationRequest(client.pkce().challenge)).toString();
     const signIn = call({ ...asked, method: "GET", path: "/authorize", query }, [], hostile, {
       request_check: "may_redirect",
+      ruled: { reply: "sign_in_page", cookie: null, login_cookie: { value: "cookie", max_age: 600 }, subject: null },
     });
     const consentPage = call(
       {

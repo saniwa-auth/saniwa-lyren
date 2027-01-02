@@ -11,6 +11,7 @@ import {
   timeOf,
 } from "./brand.ts";
 import { Code, type Attributes, type UnusedCode } from "./code.ts";
+import type { Asked as AskedOfLogin } from "./login.ts";
 import { demoClient } from "./registration.ts";
 import {
   apply,
@@ -19,6 +20,7 @@ import {
   stateCodesAt,
   type AuthorizationCode,
   type ClientId,
+  type CodeBinding,
   type Issuance,
   type Reply,
   type Time,
@@ -34,6 +36,16 @@ type Asked = Readonly<
 >;
 
 export const IssueRequest = {
+  of: (binding: CodeBinding, asked: AskedOfLogin): Result<IssueRequest, "malformed_request"> => {
+    const subject = Subject(binding.user);
+    const session = SessionKey(binding.session);
+    const scope = Scope("openid");
+    if (subject === undefined || session === undefined || scope === undefined) return err("malformed_request");
+    const { redirectUri, challenge, nonce } = asked;
+    const { client, signedInAt: authTime } = binding;
+    return ok({ client, redirectUri, challenge, subject, nonce, scope, authTime, session });
+  },
+
   parse: (value: unknown): Result<IssueRequest, "malformed_request"> => {
     if (typeof value !== "object" || value === null) return err("malformed_request");
     const fields = value as Asked;

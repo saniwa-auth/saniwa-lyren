@@ -1,15 +1,30 @@
+import { parseLanguage, type Language } from "../../language.ts";
 import { err, ok, type Result } from "../../result.ts";
-import { clientOf, ParameterValue, RedirectUri, type Issuer } from "./brand.ts";
+import {
+  Challenge,
+  clientOf,
+  ClientState,
+  durationOf,
+  Nonce,
+  ParameterValue,
+  RedirectUri,
+  userOf,
+  type Issuer,
+} from "./brand.ts";
 import { demoClient } from "./registration.ts";
 import {
   checkRequest,
+  type Demand,
+  type Duration,
   type RequestCheck,
   type RequestedClient,
   type RequestedRedirect,
   type UriComparison,
   type UriHost,
   type UriScheme,
+  type UserId,
 } from "./rules.ts";
+import { PresentedCookie } from "./session-cookie.ts";
 
 export type Parameter =
   | Readonly<{ kind: "missing" }>
@@ -97,4 +112,63 @@ export const AuthorizationFacts = {
       client: requestedClient(facts.client),
       redirect: requestedRedirect(facts.redirect, demoClient.redirectUri(issuer)),
     }),
+} as const;
+
+export type Demands = Readonly<{ unattended: Demand; others: Demand; again: Demand; consent: Demand }>;
+
+export type AuthorizeFacts = Readonly<{
+  prompt: Demands;
+  maxAge: Duration | null;
+  hinted: UserId | null;
+  state: ClientState | null;
+  nonce: Nonce | null;
+  challenge: Challenge;
+  language: Language;
+  cookie: PresentedCookie | null;
+}>;
+
+type StoredDemands = Readonly<Record<keyof Demands, unknown>>;
+type StoredAuthorize = Readonly<
+  Record<"prompt" | "max_age" | "hinted" | "state" | "nonce" | "challenge" | "language" | "cookie", unknown>
+>;
+
+const demandOf = (value: unknown): Demand | undefined =>
+  value === "demanded" || value === "undemanded" ? value : undefined;
+
+const demandsOf = (value: unknown): Demands | undefined => {
+  if (typeof value !== "object" || value === null) return undefined;
+  const fields = value as StoredDemands;
+  const unattended = demandOf(fields.unattended);
+  const others = demandOf(fields.others);
+  const again = demandOf(fields.again);
+  const consent = demandOf(fields.consent);
+  if (unattended === undefined || others === undefined || again === undefined || consent === undefined) {
+    return undefined;
+  }
+  return { unattended, others, again, consent };
+};
+
+const nullable = <Value>(value: unknown, read: (value: unknown) => Value | undefined): Value | null | undefined =>
+  value === null ? null : read(value);
+
+export const AuthorizeFacts = {
+  parse: (value: unknown): Result<AuthorizeFacts, "unreadable_facts"> => {
+    if (typeof value !== "object" || value === null) return err("unreadable_facts");
+    const fields = value as StoredAuthorize;
+    const prompt = demandsOf(fields.prompt);
+    const maxAge = nullable(fields.max_age, durationOf);
+    const hinted = nullable(fields.hinted, userOf);
+    const state = nullable(fields.state, ClientState);
+    const nonce = nullable(fields.nonce, Nonce);
+    const challenge = Challenge(fields.challenge);
+    const language = parseLanguage(fields.language);
+    const cookie = nullable(fields.cookie, PresentedCookie.parse);
+    if (prompt === undefined || maxAge === undefined || hinted === undefined || state === undefined) {
+      return err("unreadable_facts");
+    }
+    if (nonce === undefined || challenge === undefined || language === undefined || cookie === undefined) {
+      return err("unreadable_facts");
+    }
+    return ok({ prompt, maxAge, hinted, state, nonce, challenge, language, cookie });
+  },
 } as const;
