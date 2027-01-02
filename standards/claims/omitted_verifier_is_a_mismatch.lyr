@@ -1,0 +1,34 @@
+let env.core.universe.(type)
+let env.redemption.(
+  check_redirect, no_verifier, redirect_missing, verifier_differs, with_challenge,
+)
+let env.model.(exchange_code, grant, invalid_grant, presentation)
+let env.history.(world)
+let env.owner_mismatch.(
+  owner_missing_verifier_is_invalid_grant, owner_wrong_verifier_is_invalid_grant,
+)
+let env.vocabulary.(never, passes_client_check, presented_by_owner, refused_with)
+
+let {pub} omitted_verifier_is_a_mismatch_claim : type 0 := (
+  omitted_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g ->
+      g.challenge = with_challenge -> p.verifier = no_verifier ->
+      (check_redirect g.version p.redirect = redirect_missing -> never) ->
+      refused_with w (exchange_code p) invalid_grant,
+  differing_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g ->
+      g.challenge = with_challenge -> p.verifier = verifier_differs ->
+      (check_redirect g.version p.redirect = redirect_missing -> never) ->
+      refused_with w (exchange_code p) invalid_grant
+)
+
+let {pub} omitted_verifier_is_a_mismatch_evidence : omitted_verifier_is_a_mismatch_claim := (
+  omitted_verifier := | w p g q client challenged missing present ->
+    owner_missing_verifier_is_invalid_grant w.current p g q.issued q.own client challenged missing
+      present,
+  differing_verifier := | w p g q client challenged differs present ->
+    owner_wrong_verifier_is_invalid_grant w.current p g q.issued q.own client challenged differs
+      present
+)

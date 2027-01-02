@@ -1,0 +1,164 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.fixture_rules.(
+  expire, first_color, initial, is_held, lookup, match_owner, occupy, occupy_twice, paint, put, release, rematch, repaint, same_client, second_color, take_slot, timeliness_at, unwrapped,
+)
+let env.fixture_types.(
+  blue, color, green, held, occupied, owner_match, red, slot, store, timeliness, vacant, wrapped,
+)
+
+let {pub} gen_paint : color -> color :=
+  | x1 ->
+    (elim
+      (| (y : color) -> color)
+      green
+      blue
+      red
+      x1)
+
+let {pub} same_paint :
+  forall (x1 : color) -> paint x1 = gen_paint x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_unwrapped : wrapped -> color :=
+  | x1 ->
+    (elim
+      (| (y : wrapped) -> color)
+      (| (b1 : color) -> b1)
+      x1)
+
+let {pub} same_unwrapped :
+  forall (x1 : wrapped) -> unwrapped x1 = gen_unwrapped x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_take_slot : held -> color -> color :=
+  | x1 x2 ->
+    (elim
+      (| (y : held) -> color)
+      x2
+      (| (b2 : slot) -> b2.color)
+      x1)
+
+let {pub} same_take_slot :
+  forall (x1 : held) (x2 : color) -> take_slot x1 x2 = gen_take_slot x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_lookup : store -> nat -> held :=
+  | x1 x2 ->
+    (x1.slots x2)
+
+let {pub} same_lookup :
+  forall (x1 : store) (x2 : nat) -> lookup x1 x2 = gen_lookup x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_occupy : store -> nat -> slot -> store :=
+  | x1 x2 x3 ->
+    (clock := (x1.clock + 1), slots := (put x1.slots x2 (occupied x3)))
+
+let {pub} same_occupy :
+  forall (x1 : store) (x2 : nat) (x3 : slot) -> occupy x1 x2 x3 = gen_occupy x1 x2 x3 :=
+  opaque | x1 x2 x3 -> refl
+
+let {pub} gen_release : store -> nat -> store :=
+  | x1 x2 ->
+    (clock := x1.clock, slots := (put x1.slots x2 vacant))
+
+let {pub} same_release :
+  forall (x1 : store) (x2 : nat) -> release x1 x2 = gen_release x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_expire : store -> nat -> color :=
+  | x1 x2 ->
+    (elim
+      (| (y : held) -> color)
+      blue
+      (| (b3 : slot) -> (elim
+        (| (y : timeliness) -> color)
+        b3.color
+        red
+        (timeliness_at x1.clock b3.expires_at)))
+      (gen_lookup x1 x2))
+
+let {pub} same_expire :
+  forall (x1 : store) (x2 : nat) -> expire x1 x2 = gen_expire x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_repaint : color -> color :=
+  | x1 ->
+    (gen_paint (elim
+        (| (y : color) -> color)
+        green
+        green
+        x1
+        x1))
+
+let {pub} same_repaint :
+  forall (x1 : color) -> repaint x1 = gen_repaint x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_rematch : color -> color -> color :=
+  | x1 x2 ->
+    (elim
+      (| (y : color) -> color)
+      blue
+      x2
+      red
+      (elim
+        (| (y : color) -> color)
+        x2
+        red
+        green
+        x1))
+
+let {pub} same_rematch :
+  forall (x1 : color) (x2 : color) -> rematch x1 x2 = gen_rematch x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_same_client : slot -> nat -> owner_match :=
+  | x1 x2 ->
+    (match_owner x1.owner x2)
+
+let {pub} same_same_client :
+  forall (x1 : slot) (x2 : nat) -> same_client x1 x2 = gen_same_client x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_is_held : held -> color :=
+  | x1 ->
+    (elim
+      (| (y : held) -> color)
+      red
+      (| (b4 : slot) -> green)
+      x1)
+
+let {pub} same_is_held :
+  forall (x1 : held) -> is_held x1 = gen_is_held x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_occupy_twice : store -> nat -> slot -> store :=
+  | x1 x2 x3 ->
+    (gen_occupy (gen_occupy x1 x2 x3) x2 x3)
+
+let {pub} same_occupy_twice :
+  forall (x1 : store) (x2 : nat) (x3 : slot) -> occupy_twice x1 x2 x3 = gen_occupy_twice x1 x2 x3 :=
+  opaque | x1 x2 x3 -> refl
+
+let {pub} gen_initial : store :=
+  (clock := 0, slots := (| (k : nat) -> vacant))
+
+let {pub} same_initial : initial = gen_initial := opaque refl
+
+let {pub} gen_first_color : color :=
+  red
+
+let {pub} same_first_color : first_color = gen_first_color := opaque refl
+
+let {pub} gen_second_color : color :=
+  (elim
+    (| (y : color) -> color)
+    blue
+    red
+    green
+    green)
+
+let {pub} same_second_color : second_color = gen_second_color := opaque refl

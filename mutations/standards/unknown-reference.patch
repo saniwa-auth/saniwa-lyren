@@ -1,0 +1,11 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
+--- a/spec/redemption.lyr
++++ b/spec/redemption.lyr
+@@ -180,6 +180,6 @@ let {pub} decide :
+         reject_grant
+       ) m
+     ) (
+-      // standards: invalid_client_error
++      // standards: invalid_client_errors
+       reject_client
+     ) c

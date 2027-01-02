@@ -94,7 +94,7 @@ let {pub} issue_at : issuance -> code_state -> outcome :=
 let {pub} issue_checked : issue_check -> verdict -> verdict :=
   | c v ->
     elim (| (y : issue_check) -> verdict) v (
-      // RFC 7636 section 4.4.1 reports a missing code challenge of a public client as invalid_request. Using the same error for confidential clients is our interpretation.
+      // standards: missing_challenge_error. Using the same error for confidential clients is our interpretation.
       (reply := invalid_request, outcome := no_event)
     ) c
 

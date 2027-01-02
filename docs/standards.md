@@ -6,7 +6,7 @@ This document explains what `standards/` declares, what its check confirms and h
 
 `standards/` declares in Lyren how this repository treats the requirements of the standards. A program generates a conformance table from these declarations. The table is available in [English](../generated/standards/conformance.md) and in [Japanese](../generated/standards/conformance.ja.md).
 
-So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares a few requirements of the OAuth 2.1 draft. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
+So far, `standards/` declares requirements of RFC 6749, RFC 7636, RFC 8252, RFC 8414, RFC 9700 and OpenID Connect Core 1.0 on the issuance and exchange of authorization codes. It also declares some of the requirements of the OAuth 2.1 draft on the same subject. For example, it does not declare the `iss` parameter of the authorization response, which section 4.1.2 of the draft describes. These are not all the requirements of the standards in scope. The rules in `spec/` remain authoritative, and `standards/` does not change them.
 
 ## Declarations
 
@@ -20,6 +20,7 @@ The files in `standards/` have the following roles:
 - `words.lyr` and `render.lyr`: the wording and the structure of the table
 - `emit.lyr`: the lists of identifiers, treatments and supports that the check reads
 - `main.lyr`: the program that prints the table and these lists
+- `uncited.txt`: the rules and theorems that no claim uses, each with the reason
 
 `standards/` does not build on its own. `render.lyr` imports the theorem names of the table from the module `cited`. `scripts/check-standards.sh` reads these names from the files in `standards/claims/` and generates `cited.lyr` in a temporary directory.
 
@@ -49,6 +50,7 @@ A requirement is one statement quoted from a document. `standards/requirements.l
 - the OAuth versions: `both_versions`, `only_2_0` or `only_2_1`
   - Declare `only_2_0` if a requirement of an RFC conflicts with the OAuth 2.1 draft. Describe how the draft treats the point in the explanation of the treatment. For example, `challenge_method_defaults_to_plain` is `only_2_0` because the draft prohibits `plain`.
   - Declare `both_versions` if the wording differs from the draft but the requirement does not conflict with the draft.
+  - Declare `only_2_1` for a requirement of the OAuth 2.1 draft that applies only to OAuth 2.1. For example, `plain_method_is_forbidden` is `only_2_1`. You may declare a requirement whose wording is specific to the draft, even if it overlaps with a requirement of an RFC. For example, `access_token_is_returned_once` overlaps with `code_reuse_denied`. If the draft repeats the wording of a requirement that is declared as `both_versions`, do not declare it again.
 
 The same branch gives each requirement one treatment. There are five treatments:
 
@@ -90,6 +92,17 @@ For each claim file, the table links to the file and lists theorems. `scripts/ch
 
 A theorem that the evidence uses only through another definition in the same file does not appear. Put such a helper lemma in `proofs/`.
 
+### References from the rules
+
+A comment in `spec/` names the declarations that a branch of a rule follows. It does not repeat the section or the text of the standard. The comment has the following form:
+
+```
+// standards: code_reuse_denied, code_reuse_revokes
+// standards: invalid_client_error. <a reason that the declaration does not give>
+```
+
+Each name is the identifier of a requirement, a design decision or an effect. Look up the name in the [conformance table](../generated/standards/conformance.md). If a requirement is not declared yet, a comment may still cite the standard directly.
+
 ### Design decisions
 
 A design decision is a judgment of this project, such as an interpretation of a standard. `standards/decisions.lyr` records the following items for each decision:
@@ -123,11 +136,36 @@ The only declared effect is the omission of `redirect_uri` in the token request.
 - The evidence in every claim file passes the type check.
 - The lists contain every identifier in `standards/ids.lyr` exactly once. This applies to documents, requirements, design decisions, effects, OAuth versions and parties. The check counts requirements document by document, so it also rejects a requirement whose document is missing from the list of documents.
 - The list of OAuth versions in `standards/ids.lyr` is the same as in `spec/redemption.lyr`. The program that generates the table cannot import `spec/`, so the list is written in both places.
+- Every name in a `// standards:` comment in `spec/` is the identifier of a requirement, a design decision or an effect, and the comment has the form that [References from the rules](#references-from-the-rules) describes.
+- Every definition in `spec/` and every public theorem in `proofs/` is used by a claim or listed in `standards/uncited.txt`. [Rules and theorems without a claim](#rules-and-theorems-without-a-claim) describes this check.
 - The tables in `generated/standards/` are identical to the output of the program.
 
-The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. Both stages cover requirements, design decisions and effects.
+The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `references` stage checks the `// standards:` comments in `spec/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. The `theorems` and `evidence` stages cover requirements, design decisions and effects. The `citations` stage finds the rules and theorems that no claim uses.
 
-The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
+The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files, `uncited.txt`, a rule or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
+
+### Rules and theorems without a claim
+
+A rule or a theorem that no claim uses can mean that a requirement or a design decision is not declared yet. The check therefore rejects it unless `standards/uncited.txt` lists it with a reason.
+
+A claim uses a definition if the proposition or the evidence names it, directly or through other definitions in `spec/`, `proofs/` and `standards/claims/`. The check compares names in the source text. It covers the following:
+
+- every top-level definition in `spec/`, including types
+- every theorem in `proofs/` that is declared with `{pub}` and `opaque`
+
+Each line of `uncited.txt` has one of the following forms:
+
+- `<module>.<name>: <reason>`: one rule or theorem. The theorems that it uses need no line of their own. A definition in `spec/` that only listed theorems use needs its own line.
+- `<module>.*: <reason>`: every rule and theorem of a module. Use this form only for a module that no claim uses, such as a module of new rules whose requirements are not declared yet.
+
+The check also rejects a line if a claim uses what the line names, or if the name does not exist. Remove the line in these cases.
+
+The check has the following limits:
+
+- It does not find a new branch in a function that a claim already uses.
+- It does not show that the claim says something about the definition. Almost every claim uses `rule`, and `rule` uses most of the definitions in `spec/`.
+- It counts a local variable as a use if a definition in the same module or an imported definition has the same name. It does not count field names, such as `client` in `p.client` and `client := 1`, or the names before the colon in `(w : world)`.
+- It does not confirm that a reason is correct.
 
 ## What the check does not confirm
 
@@ -138,6 +176,8 @@ A person has to review the following points:
 - Each proposition means what the quoted text, the design decision or the explanation of the effect says. A proposition that says nothing about it, such as `0 = 0`, also passes the type check.
 - Each design decision and explanation of an effect that has no proposition is correct.
 - Each explanation of a treatment or of what remains matches the proposition and the theorems.
+- Each reason in `standards/uncited.txt` is correct.
+- Each `// standards:` comment in `spec/` names the declaration that applies to the branch.
 
 ## Adding a requirement
 
@@ -223,6 +263,20 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - `wrong-effect-theorem.patch`: replaces a theorem in the evidence for an effect with one that does not prove the proposition
    - `drop-decision-evidence.patch`: deletes the claim file of a design decision
    - `extra-effect-evidence.patch`: adds a claim file for an explanation of an effect that is `unproven`
+
+   The following patches test the check of `uncited.txt`:
+
+   - `drop-uncited-entry.patch`: removes the line of a theorem that no claim uses
+   - `extra-uncited-entry.patch`: adds a line for a theorem that a claim uses
+   - `unknown-uncited-entry.patch`: adds a line for a theorem that does not exist
+   - `add-uncited-rule.patch`: adds a rule to `spec/issue.lyr` that no claim uses
+   - `add-rule-of-exception.patch`: adds a rule that only a theorem in `uncited.txt` uses
+   - `add-rule-named-as-field.patch`: adds a definition to `spec/model.lyr` with the name of a record field
+
+   The following patches test the check of the references from `spec/`:
+
+   - `unknown-reference.patch`: changes a name in a comment to one that is not declared
+   - `malformed-reference.patch`: removes the comma between two names
 
    Recreate each patch that the following command reports:
 

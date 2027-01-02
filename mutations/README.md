@@ -9,7 +9,7 @@ This directory contains small, deliberate mistakes. The check scripts apply each
 - `spec/`: mistakes in the rules. A theorem in `proofs/` must fail. This shows that the theorems are strong enough to rule out the mistake. Each `.patch` has a `.lyr` file of the same name with a counterexample, which proves that the changed rules really behave wrongly.
 - `readback/`: mistakes in how the generator reads the rules. The proof that compares the result with `spec/` must fail.
 - `typescript/` and `rust/`: mistakes in the generated code. The comparison with `spec/` must fail. Files that start with `rule-` or `apply-` change the state transitions. The other files change the individual decisions.
-- `standards/`: mistakes in the declarations in `standards/` and in the generated tables. `scripts/check-standards.sh` must fail.
+- `standards/`: mistakes in the declarations in `standards/` and in the generated tables, and a rule that no claim uses. `scripts/check-standards.sh` must fail.
 
 The mutations of the plugin model are in [`plugins/mutations/`](../plugins/mutations/).
 

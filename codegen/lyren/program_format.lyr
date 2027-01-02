@@ -1,0 +1,7 @@
+let env.core.(
+  text.(str),
+)
+
+// One token stands on each line, so no name needs quoting.
+let {pub} text_header : () -> str :=
+  | () -> "saniwa-program 1"

@@ -1,0 +1,311 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  map,
+  text,
+  host.(exit, failure, print, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.fixture.(fixture_program)
+let env.format.(allocated, check_names, layout, name_pool_of, quoted, value_name)
+let env.ids.(
+  constructor_name_of, constructor_view, field_name_of, function_view, node_id_of, record_name_of,
+  record_view, sum_name_of, sum_view,
+)
+let env.ir.(
+  constant_declared, declaration, expression, function_declared, program, record_declared,
+  successor, sum_declared, time_literal, value_type,
+)
+let env.model.(
+  constructor_in, describe, field_of, model, model_of, record_of, same_type, sum_of,
+  sum_of_constructor, table_of,
+)
+let env.representation.(
+  authorization_code, client_id, declared_representation, identified, meaning, time_meaning,
+  token_id,
+)
+let env.tables.(by_node, followed)
+let env.walk.(
+  fold_children, has_meaning, is_enumeration, meaning_name, number_repeated, pascal_name,
+  some_expression, used_meanings,
+)
+
+let joined : ref (list string) -> string / alloc, fail oom :=
+  | words -> text.join " " words
+
+let line : str -> string -> list string -> list string / alloc, fail oom :=
+  | key value made -> cons ("${key} ${value}", made)
+
+let truth : bool -> str :=
+  | true  -> "true"
+  | false -> "false"
+
+let names : list string -> list string / alloc, fail oom :=
+  | made -> (
+    let pascal := pascal_name "oauth_2_0";
+    let camel := value_name "check_redirect";
+    let marked := quoted "red";
+    let bases := text.parts " " "color held color";
+    let numbered := number_repeated (ref bases);
+    let shown := joined (ref numbered);
+    made
+      |> line "pascal" pascal
+      |> line "value" camel
+      |> line "quoted" marked
+      |> line "numbered" shown
+  )
+
+let counted : u32 -> ref expression -> u32 / diverge :=
+  | made held -> fold_children counted (made + 1) held
+
+let timed : ref expression -> bool :=
+  | (time_literal _) -> true
+  | (successor _)    -> true
+  | _                -> false
+
+let shape : ref expression -> (u32, bool) / diverge :=
+  | body -> (counted 0 body, some_expression timed body)
+
+let described : list string -> ref value_type -> list string / alloc, fail oom :=
+  | made held -> cons (describe held, made)
+
+let walked : list string -> ref (list declaration) -> list string / alloc, diverge, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> walked (declared made head) rest
+
+let declared : list string -> ref declaration -> list string / alloc, diverge, fail oom :=
+  | made (sum_declared held) -> (
+    let value := truth (is_enumeration held);
+    made |> line "enumeration" "${sum_view (ref held.name)} ${value}"
+  )
+  | made (record_declared held) -> (
+    let count := list.size (ref held.fields);
+    made |> line "fields" "${record_view (ref held.name)} ${count}"
+  )
+  | made (function_declared held) -> (
+    let types := list.reverse (list.look described nil (ref held.parameters));
+    let shown := joined (ref types);
+    let result := describe (ref held.result);
+    let (count, uses) := shape (ref held.body);
+    let flag := truth uses;
+    let name := function_view (ref held.name);
+    made
+      |> line "takes" "${name} ${shown} gives ${result}"
+      |> line "body" "${name} ${count} ${flag}"
+  )
+  | made (constant_declared held) -> (
+    let (count, uses) := shape (ref held.value);
+    let flag := truth uses;
+    let name := function_view (ref held.name);
+    let type := describe (ref held.type);
+    made
+      |> line "constant" "${name} ${type}"
+      |> line "body" "${name} ${count} ${flag}"
+  )
+  | made _ -> made
+
+let meanings_line : list string -> ref program -> list string / alloc, diverge, fail oom :=
+  | made held -> (
+    let used := used_meanings held;
+    let all := cons (
+      identified authorization_code,
+      cons (identified client_id, cons (identified token_id, cons (time_meaning, nil)))
+    );
+    let shown := listed_meanings nil (ref all) (ref used);
+    let words := joined (ref shown);
+    made |> line "meanings" words
+  )
+
+let listed_meanings : list string -> ref (list meaning) -> ref (list meaning) ->
+    list string / alloc, fail oom :=
+  | made nil _ -> list.reverse made
+  | made (cons (head, rest)) used -> match has_meaning head used with
+    | true  -> listed_meanings (cons ("${meaning_name head}", made)) rest used
+    | false -> listed_meanings made rest used
+
+let looked_up : list string -> ref model ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | made held -> (
+    let held_name := sum_name_of "held";
+    let found := sum_of (ref held_name) held;
+    let constructors := list.size (ref found.constructors);
+    let store_name := record_name_of "store";
+    let store := record_of (ref store_name) held;
+    let fields := list.size (ref store.fields);
+    let slots_name := field_name_of "slots";
+    let table := table_of (ref store_name) (ref slots_name) held;
+    let occupied := constructor_name_of "occupied";
+    let owner := match sum_of_constructor (ref occupied) held with
+      | none     -> "none"
+      | some sum -> "${sum_view (ref sum.name)}";
+    let argument := match constructor_in (ref occupied) (ref found.constructors) with
+      | none        -> "none"
+      | some wanted -> match ref wanted.argument with
+        | none      -> "none"
+        | some type -> describe type;
+    let slot_name := record_name_of "slot";
+    let slot := record_of (ref slot_name) held;
+    let color_name := field_name_of "color";
+    let color := match field_of (ref color_name) slot with
+      | none       -> "none"
+      | some field -> describe (ref field.type);
+    let same := match field_of (ref color_name) slot with
+      | none       -> "none"
+      | some field -> truth (same_type (ref field.type) (ref table.value));
+    made
+      |> line "sum_of" "held ${constructors}"
+      |> line "record_of" "store ${fields}"
+      |> line "table_of" "store.slots ${constructor_view (ref table.empty)}"
+      |> line "sum_of_constructor" owner
+      |> line "constructor_in" argument
+      |> line "field_of" color
+      |> line "same_type" "${same}"
+  )
+
+let missing_sum : ref model -> () / alloc, diverge, fail oom, fail codegen_error :=
+  | held -> (
+    let name := sum_name_of "nope";
+    let _ := sum_of (ref name) held;
+    ()
+  )
+
+let missing_record : ref model -> () / alloc, diverge, fail oom, fail codegen_error :=
+  | held -> (
+    let name := record_name_of "nope";
+    let _ := record_of (ref name) held;
+    ()
+  )
+
+let missing_table : ref model -> () / alloc, diverge, fail oom, fail codegen_error :=
+  | held -> (
+    let name := record_name_of "store";
+    let field := field_name_of "nope";
+    let _ := table_of (ref name) (ref field) held;
+    ()
+  )
+
+let reserved_name : () -> () / alloc, fail oom, fail codegen_error :=
+  | () -> (
+    let pairs := cons (("${"a"}", "${"in"}"), nil);
+    let reserved := text.parts " " "in";
+    check_names "type" (ref pairs) (ref reserved)
+  )
+
+let repeated_name : () -> () / alloc, fail oom, fail codegen_error :=
+  | () -> (
+    let first := ("${"a_b"}", "${"AB"}");
+    let second := ("${"a__b"}", "${"AB"}");
+    let pairs := cons (first, cons (second, nil));
+    let reserved := nil;
+    check_names "type" (ref pairs) (ref reserved)
+  )
+
+let refusal : (() -> () / e) -> list string -> list string / alloc, fail oom, e :=
+  | act made -> (
+    act ();
+    made
+  )
+
+let refusals : list string -> ref model -> list string / alloc, diverge, fail oom :=
+  | made held -> (
+    let first := with attempt codegen_error
+      missing_sum held;
+    let second := with attempt codegen_error
+      missing_record held;
+    let third := with attempt codegen_error
+      missing_table held;
+    let fourth := with attempt codegen_error
+      reserved_name ();
+    let fifth := with attempt codegen_error
+      repeated_name ();
+    made |> refused first |> refused second |> refused third |> refused fourth |> refused fifth
+  )
+
+let refused : result () codegen_error -> list string -> list string / alloc, fail oom :=
+  | (ok _) made    -> cons ("accepted", made)
+  | (err cause) made -> cons ("${error_text (ref cause)}", made)
+
+let fresh : list string -> list string / alloc, fail oom :=
+  | made -> (
+    let pool := name_pool_of (text.parts " " "color color2");
+    let (first, after) := allocated "color" pool;
+    let (second, last) := allocated "held" after;
+    let (third, _) := allocated "held" last;
+    made |> line "allocated" "${first} ${second} ${third}"
+  )
+
+let laid : str -> bool -> str -> list string -> str -> str -> str -> list string ->
+    list string / alloc, fail oom :=
+  | step hugs open items close padding indent made ->
+    cons (layout step hugs open (ref items) close padding indent, made)
+
+let layouts : list string -> list string / alloc, fail oom :=
+  | made -> (
+    let long := "a_long_item_that_does_not_fit_on_one_line_together_with_the_other_one_of_the_pair";
+    let nested := "X {\n        a,\n    }";
+    made
+      |> laid "    " true "f(" (text.parts " " "a b") ")" "" ""
+      |> laid "  " false "{" (cons ("${long}", cons ("b: second_item", nil))) "}" " " "  "
+      |> laid "    " true "Ok(" (cons ("${nested}", nil)) ")" "" "    "
+      |> laid "    " false "Ok(" (cons ("${nested}", nil)) ")" "" "    "
+  )
+
+let shared_data : list string -> list string / alloc, fail oom :=
+  | made -> (
+    let numbers := nil |> followed 1 |> followed 2 |> followed 3;
+    let order := match numbers with
+      | (cons (a, cons (b, cons (c, nil)))) -> "${a} ${b} ${c}"
+      | _                                   -> "wrong";
+    let key := node_id_of 7;
+    let held := map.put by_node (node_id_of 7) 70 (map.empty ());
+    let got := match map.get by_node (ref key) (ref held) with
+      | none       -> "none"
+      | some value -> "found";
+    made
+      |> line "followed" order
+      |> line "by_node" "${got}"
+  )
+
+let represented : list string -> list string / alloc, fail oom :=
+  | made -> (
+    let full := declared_representation ();
+    let records := list.size (ref full.records);
+    let primitives := list.size (ref full.primitives);
+    let generated := list.size (ref full.generated);
+    let helpers := list.size (ref full.helpers);
+    made |> line "representation" "${records} ${primitives} ${generated} ${helpers}"
+  )
+
+let main : () -> exit / io, alloc, diverge, fail oom, state :=
+  | () -> (
+    let held := fixture_program ();
+    let indexed := model_of (ref held);
+    let started := represented (shared_data (layouts (fresh (names nil))));
+    let walking := walked (meanings_line started (ref held)) (ref held.declarations);
+    let outcome := with attempt codegen_error
+      looked_up walking (ref indexed);
+    match outcome with
+      | err cause -> (
+        let text_value := "${error_text (ref cause)}\n";
+        let _ := print (ref text_value);
+        failure 1
+      )
+      | ok looked -> (
+        let lines := list.reverse (refusals looked (ref indexed));
+        let body := text.join "\n" (ref lines);
+        let output := "${body}\n";
+        match print (ref output) with
+          | ok _  -> success
+          | err _ -> failure 1
+      )
+  )

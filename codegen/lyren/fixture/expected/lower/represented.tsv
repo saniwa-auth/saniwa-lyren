@@ -1,0 +1,21 @@
+the_exchange_export_with_its_representation	exchange.exp	standard.exp	ok	exchange.txt	69	0
+a_record_without_a_declaration	exchange.exp	standard.exp	refused	line 3916: record "verdict" is not declared in the representation in "def 3912 3914 verdict"	39	27
+a_declared_record_that_the_export_does_not_have	exchange.exp	standard.exp	refused	record "ledger" is declared but is not in the export	42	27
+a_record_with_a_missing_field	exchange.exp	standard.exp	refused	line 3853: field "authentication" of record "presentation" does not have the declared type in "def 3838 3851 presentation"	28	40
+a_field_that_the_representation_adds	exchange.exp	standard.exp	refused	line 4936: field "owner" of record "grant" is not at the declared position in "def 4927 4934 representation_field_0_4"	5	64
+an_accessor_that_reads_another_position	exchange.exp	standard.exp	refused	line 4898: field "client" of record "grant" is not at the declared position in "def 4892 4896 representation_field_0_0"	69	0	4896	proj 4894 0	proj 4894 1
+a_field_declared_with_another_type	exchange.exp	standard.exp	refused	line 3809: field "codes" of record "state" does not have the declared type in "def 3796 3807 state"	15	53
+a_time_declared_as_an_identifier	exchange.exp	standard.exp	refused	in "apply": line 3961: expected "token_id" but found "time" in "proj 3959 0"	2	66
+a_table_keyed_by_another_identifier	exchange.exp	standard.exp	refused	in "apply": line 4001: expected "client_id" but found "token_id" in "proj 3998 1"	16	52
+a_function_without_a_declaration	exchange.exp	standard.exp	refused	line 4375: "numbered" is not declared as generated, primitive or helper in "def 4368 4373 numbered"	61	7
+a_declaration_of_a_function_that_does_not_exist	exchange.exp	standard.exp	refused	"refresh" is declared but is not a function or constant in the export	69	0
+a_function_declared_twice	exchange.exp	standard.exp	refused	"rule" is declared more than once	69	0
+a_natural_number_parameter_without_a_meaning	exchange.exp	standard.exp	refused	line 4251: "judge" has a natural number parameter without a declared meaning in "def 4171 4249 judge"	56	12
+a_meaning_without_a_natural_number_parameter	exchange.exp	standard.exp	refused	line 3934: "revoke" has fewer natural numbers than declared in "def 3917 3932 revoke"	68	0
+a_comparison_of_another_kind_of_identifier	exchange.exp	standard.exp	refused	in "present_at": argument 1 of "ruled": argument 1 of "check_client": argument 1 of "match_client": line 4479: expected "token_id" but found "client_id" in "proj 4471 0"	42	26
+a_primitive_with_constructors_of_another_type	exchange.exp	standard.exp	refused	line 4163: primitive "timeliness_at" does not have the declared operation in "def 4114 4161 timeliness_at"	43	25
+a_table_update_that_is_left_expanded	exchange.exp	standard.exp	refused	in "apply": line 3982: a constant table of "state.codes" must give "absent" for every key in "lam 3946 3441 3980"	44	0
+a_time_comparison_that_is_not_a_primitive	exchange.exp	standard.exp	refused	in "timeliness_at": line 4161: function "timeliness_at" does not have one lambda per parameter in "elim_nat 4121 4134 4158 4159"	43	0
+tables_without_an_initial_constant	exchange.exp	standard.exp	refused	the table "state" field 1 has no value for missing keys, there is no initial constant	45	23
+a_constant_declared_as_a_helper	mixed.exp	empty.exp	refused	line 47: "fallback" is declared as helper but is a constant in "def 38 45 fallback"	0	0
+a_table_update_declared_on_another_function	exchange.exp	standard.exp	refused	line 3934: primitive "revoke" does not have the declared operation in "def 3917 3932 revoke"	44	0

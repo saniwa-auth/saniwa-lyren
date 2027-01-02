@@ -1,0 +1,47 @@
+the_redemption_export_in_declaration_order	redemption.exp	-	ok	lower/the_redemption_export_in_declaration_order.txt
+the_mixed_export_in_declaration_order	mixed.exp	-	ok	lower/the_mixed_export_in_declaration_order.txt
+an_applied_constructor_and_the_binder_of_its_method	mixed.exp	-	ok	lower/the_mixed_export_in_declaration_order.txt
+restores_a_call_to_an_earlier_function	mixed.exp	-	ok	lower/the_mixed_export_in_declaration_order.txt
+a_sum_with_parameters	mixed.exp	-	refused	line 4: sum "side" has parameters in "sum 1 2 side"	4	sum 0 2 side	sum 1 2 side
+a_sum_whose_type_is_not_a_universe	mixed.exp	-	refused	line 4: node 1 must be "univ" but is "lconst" in "sum 0 1 side"	4	sum 0 2 side	sum 0 1 side
+a_mutual_sum_group	mixed.exp	-	refused	line 14: mutual or empty sum groups are not supported in "sumgroup 2 9 3 1 12"	14	sumgroup 1 9 1 12	sumgroup 2 9 3 1 12
+a_sum_without_constructors	mixed.exp	-	refused	line 7: sum "side" has no constructors in "sumgroup 1 3 0"	7	sumgroup 1 3 2 4 5	sumgroup 1 3 0
+a_sum_in_two_sum_groups	mixed.exp	-	refused	line 14: sum "side" is in more than one sumgroup in "sumgroup 1 3 2 4 5"	14	sumgroup 1 9 1 12	sumgroup 1 3 2 4 5
+a_sum_outside_any_sum_group	mixed.exp	-	refused	line 10: sum "box" is not in any sumgroup in "sum 0 8 box"	14	sumgroup 1 9 1 12	lconst 0	104	end 102 11	end 102 10
+a_constructor_outside_any_sum_group	mixed.exp	-	refused	line 6: ctor "right" is not in any sumgroup in "ctor 3 3 right"	7	sumgroup 1 3 2 4 5	sumgroup 1 3 1 4
+a_constructor_listed_twice	mixed.exp	-	refused	line 7: constructor "left" is listed more than once in "sumgroup 1 3 2 4 4"	7	sumgroup 1 3 2 4 5	sumgroup 1 3 2 4 4
+a_constructor_of_another_sum	redemption.exp	-	refused	line 85: constructor "reject_grant" belongs to another sum in "ctor 3 80 reject_grant"	85	ctor 80 80 reject_grant	ctor 3 80 reject_grant
+a_constructor_whose_type_is_not_its_sum	redemption.exp	-	refused	line 85: constructor "reject_grant" does not have its sum as type in "ctor 80 3 reject_grant"	85	ctor 80 80 reject_grant	ctor 80 3 reject_grant
+a_constructor_argument_binder_with_non_zero_flags	mixed.exp	-	refused	line 13: constructor "boxed" has an argument binder whose flags are not 0 in "ctor 9 11 boxed"	11	key 0	key 2
+a_constructor_that_does_not_return_its_sum	mixed.exp	-	refused	line 13: constructor "boxed" does not return its sum in "ctor 9 11 boxed"	12	pi 10 3 9	pi 10 3 3
+a_recursive_constructor	mixed.exp	-	refused	line 13: constructor "boxed" is recursive, which is not supported in "ctor 9 11 boxed"	12	pi 10 3 9	pi 10 9 9
+a_constructor_argument_that_is_not_a_sum_type	mixed.exp	-	refused	line 13: constructor "boxed" takes a type that is not a supported sum or record type declared earlier in "ctor 9 11 boxed"	12	pi 10 3 9	pi 10 1 9
+a_constructor_that_takes_a_function	a_constructor_that_takes_a_function.exp	-	refused	line 15: constructor "hold" takes a function, which is not supported in "ctor 9 13 hold"
+a_constructor_with_two_arguments	a_constructor_with_two_arguments.exp	-	refused	line 15: constructor "hold" takes more than one argument in "ctor 9 13 hold"
+an_application_of_something_that_is_not_a_constructor	mixed.exp	-	refused	in "default_box": line 15: only a constructor or a table can be applied in "app 3 4"	15	app 12 4	app 3 4
+an_application_of_a_constructor_without_an_argument	an_application_of_a_constructor_without_an_argument.exp	-	refused	in "bad": line 8: constructor "left" takes no argument in "app 4 5"
+an_application_argument_of_another_type	mixed.exp	-	refused	in "default_box": line 13: constructor "boxed" is used without its argument in "ctor 9 11 boxed"	15	app 12 4	app 12 12
+a_constructor_with_an_argument_that_is_not_applied	mixed.exp	-	refused	in "default_box": line 13: constructor "boxed" is used without its argument in "ctor 9 11 boxed"	16	def 9 14 default_box	def 9 12 default_box
+a_constant_whose_value_has_another_type	mixed.exp	-	refused	in "default_box": line 15: expected "side" but found "box" in "app 12 4"	16	def 9 14 default_box	def 3 14 default_box
+a_constant_that_is_not_closed	a_constant_that_is_not_closed.exp	-	refused	in "bad": line 9: variable is not bound in "var 7"
+a_method_that_is_not_a_lambda	mixed.exp	-	refused	in "unbox": line 24: method for "boxed" must be a lambda in "var 22"	26	elim_sum 19 1 9 21 1 24	elim_sum 19 1 9 21 1 23
+a_method_that_binds_another_type	mixed.exp	-	refused	in "unbox": line 25: lambda binds another type than the one it receives in "lam 22 9 23"	25	lam 22 3 23	lam 22 9 23
+an_implicit_method_binder	mixed.exp	-	refused	in "unbox": line 23: a value binder must not be implicit in "key 1"	23	key 0	key 1
+a_method_binder_that_is_bound_twice	mixed.exp	-	refused	in "unbox": line 25: binder key is bound twice in "lam 18 3 23"	25	lam 22 3 23	lam 18 3 23
+a_use_of_a_bound_value_outside_its_method	mixed.exp	-	refused	in "unbox": line 24: variable is not bound in "var 22"	27	lam 18 9 25	lam 18 9 23
+a_computed_value_of_another_type	mixed.exp	-	refused	in "open_flipped": argument 1 of "flip": line 32: expected "side" but found "choice" in "ctor 30 30 nothing"	100	elim_sum 96 1 3 98 2 5 4	elim_sum 31 1 3 98 2 5 4
+an_implicit_parameter_binder	redemption.exp	-	refused	in "decide": line 191: a value binder must not be implicit in "key 1"	191	key 0	key 1
+a_lambda_that_differs_from_the_parameter_type	redemption.exp	-	refused	in "decide": line 229: lambda binds another type than the one it receives in "lam 190 9 227"	229	lam 190 22 227	lam 190 9 227
+a_value_with_fewer_lambdas_than_parameters	redemption.exp	-	refused	in "decide": line 223: function "decide" does not have one lambda per parameter in "elim_sum 196 1 22 198 2 221 83"	230	def 189 228 decide	def 189 222 decide
+an_unbound_variable	redemption.exp	-	refused	in "decide": line 197: variable is not bound in "var 178"	197	var 190	var 178
+a_variable_of_another_type	redemption.exp	-	refused	in "decide": line 197: expected "redemption" but found "client_check" in "var 190"	215	elim_sum 211 1 74 213 2 81 84	elim_sum 211 1 74 213 2 81 196
+a_branch_with_a_constructor_of_another_type	redemption.exp	-	refused	in "decide": line 76: expected "redemption" but found "timeliness" in "ctor 74 74 in_time"	215	elim_sum 211 1 74 213 2 81 84	elim_sum 211 1 74 213 2 81 75
+a_method_count_that_differs_from_the_constructor_count	redemption.exp	-	refused	in "decide": line 215: match on "timeliness" must have 2 methods in "elim_sum 211 1 74 213 1 81"	215	elim_sum 211 1 74 213 2 81 84	elim_sum 211 1 74 213 1 81
+two_motives	mixed.exp	-	refused	in "unbox": line 26: match must have exactly one motive in "elim_sum 19 2 9 21 9 21 1 24"	26	elim_sum 19 1 9 21 1 24	elim_sum 19 2 9 21 9 21 1 24
+a_motive_that_returns_another_type	mixed.exp	-	refused	in "unbox": line 22: motive must return "side" in "lam 20 9 9"	22	lam 20 9 3	lam 20 9 9
+a_motive_over_another_type	mixed.exp	-	refused	in "unbox": line 26: motive does not take the matched type "box" in "elim_sum 19 1 9 21 1 24"	22	lam 20 9 3	lam 20 3 3
+an_unsupported_expression	redemption.exp	-	refused	in "decide": line 80: unsupported expression "univ" in "univ 78"	215	elim_sum 211 1 74 213 2 81 84	elim_sum 211 1 74 213 2 81 79
+a_duplicate_constructor_name	redemption.exp	-	refused	line 85: duplicate name "redeem" in "ctor 80 80 redeem"	85	ctor 80 80 reject_grant	ctor 80 80 redeem
+a_function_named_like_a_type	redemption.exp	-	refused	line 230: duplicate name "timeliness" in "def 189 228 timeliness"	230	def 189 228 decide	def 189 228 timeliness
+a_name_outside_the_accepted_pattern	redemption.exp	-	refused	line 230: invalid name "Decide" in "def 189 228 Decide"	230	def 189 228 decide	def 189 228 Decide
+an_anonymous_declaration	an_anonymous_declaration.exp	-	refused	line 4: invalid name "_" in "sum 0 2 _"
