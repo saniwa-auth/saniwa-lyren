@@ -207,15 +207,23 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 
 ## `spec/` に関数を追加する場合
 
-生成対象の関数を追加する場合は、次の順にファイルを変更します。
+どの関数を追加する場合も、次の2つの手順が必要です。
 
-1. `spec/`: 関数を追加します。
-2. `codegen/lyren/representation.lyr`: 宣言を追加します。生成の起点にする関数は `generated` に、起点から呼び出される関数は `helpers` に追加します。自然数の引数を持つ関数は、`judge` と同じように数の種類も宣言します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
-3. `generated/` と `codegen/testdata/`: `sh scripts/codegen.sh generate` を実行します。このコマンドは [生成されるファイル](#生成されるファイル) を出力します。
-4. `codegen/cases.ts`: 関数の比較ケースを追加します。このケースは TypeScript・Rust・Blood の検査で共通です。この手順が必要なのは、生成コードに独立した関数として出力される関数だけです。`judge` のように呼び出し元に展開される関数では不要です。
-5. `mutations/`: `mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/` のすべてのパッチが新しい生成コードに適用できることを確認します。適用できないパッチは作り直してください。検査スクリプトはパッチを `git apply` で適用するため、適用できないパッチがあると検査が失敗します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることも確認します。適用できないと `scripts/check.sh` が停止します。
+1. `spec/`: 関数を追加します。生成器は、プリミティブと展開する関数を除く `spec/` の公開する関数と定数をすべて生成します。
+2. `generated/` と `codegen/testdata/`: `sh scripts/codegen.sh generate` を実行します。このコマンドは [生成されるファイル](#生成されるファイル) を出力します。
 
-新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は、手順3の前に生成器を変更します。
+次の変更は、各項目の条件に当てはまる場合だけ必要です。`codegen/lyren/representation.lyr` は `generate` の実行前に変更します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
+
+- 数値のフィールドか表のフィールドに新しい名前を使う場合は、意味を `number_meanings` か `key_meanings` に宣言します。
+- 関数が数値の引数を持つ場合は、引数の意味を `measured_functions` に宣言します。
+- `judge` のように呼び出し元に展開する関数を追加する場合は、生成器と検査の両方の一覧に追加します。生成器の一覧は `codegen/lyren/representation.lyr` の `expanded_functions` です。検査の一覧は `codegen/inventory.ts` の `EXPANDED` です。
+- 新しい種類の識別子や数値を追加する場合は、`codegen/samples.ts` の `NUMBERS` にも1行を追加します。`codegen/lyren/` の生成器と `codegen/` の検査のプログラムは、ほかにも複数の箇所で種類を列挙しています。識別子の場合は、`codegen/lyren/blood.lyr` の `identifiers_of` もその1つです。変更する箇所は、`session_id` などの既存の種類を検索して特定します。
+- [代表的な入力](code-generation.md#代表的な入力) が分岐に届かない場合か、誤りの検出を強めたい場合は、`codegen/cases.ts` に入力を手書きします。TypeScript の分岐のうち入力が実行しないものは、`codegen/coverage.test.ts` が報告します。
+- `codegen/cases.ts` の手書きの入力が型に合わなくなる場合は、入力を更新します。手書きの入力が作るレコードにフィールドを追加する場合が該当します。ただし、引数を持たないコンストラクターだけの直和型のフィールドは除きます。手書きの入力が列挙する直和型にコンストラクターを追加する場合も該当します。
+- `generated/blood/exchange_tests.blood` が作るレコードにフィールドを追加する場合は、このファイルのレコードのリテラルを更新します。このファイルは手書きであり、照合の検査はこのファイルをコンパイルしません。
+- `mutations/` のパッチが適用できなくなる場合は、パッチを作り直します。検査スクリプトは、`mutations/typescript/`・`mutations/rust/`・`mutations/blood/`・`mutations/readback/` のパッチを `git apply` で新しい生成コードに適用します。`spec/` の変更箇所が `mutations/spec/` のパッチの対象に近い場合は、そのパッチを適用できることを確認します。適用できないと `scripts/check.sh` が停止します。
+
+新しい規則の形に生成器が対応していない場合、`generate` はエラーを報告してリポジトリを変更しません。この場合は生成器を変更してから、`generate` を再び実行します。
 
 - `codegen/lyren/lower_*.lyr` と `restore.lyr`: エクスポートから中間表現への変換を拡張
 - `codegen/lyren/ir.lyr` と `program_text.lyr` と `program_read.lyr`: 中間表現に新しい形が必要な場合に変更
@@ -236,4 +244,4 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - 生成器は公開する名前を宣言しないモジュールを拒否
 - `generate` が個別の JSON ファイルを出力するのは `spec/redemption.lyr` と `spec/issue.lyr` だけ
 
-変更後は、`sh scripts/codegen.sh check` と [`scripts/check.sh`](../../README.ja.md#証明の検査) と `pnpm typecheck` と Blood の [照合の実行](code-generation-blood.md#照合の実行) を実行してください。Cargo がない場合は、Rust の [照合の実行](code-generation-rust.md#照合の実行) を CI が実行します。
+変更後は、`sh scripts/codegen.sh check` と [`scripts/check.sh`](../../README.ja.md#証明の検査) と `pnpm typecheck` と Blood の [照合の実行](code-generation-blood.md#照合の実行) と Blood の [パッケージの検査](code-generation-blood.md#パッケージの検査) を実行してください。Cargo がない場合は、Rust の [照合の実行](code-generation-rust.md#照合の実行) を CI が実行します。

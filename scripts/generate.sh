@@ -46,7 +46,7 @@ cp "$work/representation_base.exp" "$out/codegen/testdata/standard.exp"
 cp "$work/redemption.exp" "$out/codegen/testdata/redemption.exp"
 
 echo "== generate" >&2
-run lower "$work/representation_fields.exp" "$work/representation_base.exp" >"$build/exchange.txt"
+run lower "$work/representation_fields.exp" "$work/representation_base.exp" "$root/spec" >"$build/exchange.txt"
 run typescript "$build/exchange.txt" >"$out/generated/typescript/exchange.ts"
 run rust "$build/exchange.txt" >"$out/generated/rust/src/exchange.rs"
 run blood "$build/exchange.txt" >"$out/generated/blood/exchange.blood"

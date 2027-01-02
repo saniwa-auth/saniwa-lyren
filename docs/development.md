@@ -207,15 +207,23 @@ GitHub Actions runs the following ten jobs on every pull request and every push 
 
 ## Adding a function to `spec/`
 
-To add a function that will be generated, change the files in the following order:
+Every new function needs the following two steps:
 
-1. `spec/`: add the function.
-2. `codegen/lyren/representation.lyr`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. A function with a natural number parameter also declares the kind of that number, as `judge` does. See [Representation declarations](code-generation.md#representation-declarations).
-3. `generated/` and `codegen/testdata/`: run `sh scripts/codegen.sh generate`. The command writes the [generated files](#generated-files).
-4. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks, the Rust checks and the Blood checks share these cases. Only a function that appears in the generated code as its own function needs this step. A function that is expanded into its callers, such as `judge`, does not need it.
-5. `mutations/`: confirm that every patch in `mutations/typescript/`, `mutations/rust/`, `mutations/blood/` and `mutations/readback/` still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
+1. `spec/`: add the function. The generator generates every public function and constant of `spec/`, except the primitives and the expanded functions.
+2. `generated/` and `codegen/testdata/`: run `sh scripts/codegen.sh generate`. The command writes the [generated files](#generated-files).
 
-If the generator does not handle the form of the new rule, `generate` reports an error and does not change the repository. In that case, change the generator before step 3:
+The following changes are needed only under the stated conditions. Change `codegen/lyren/representation.lyr` before you run `generate`. See [Representation declarations](code-generation.md#representation-declarations).
+
+- A numeric field or a table field has a new name: declare its kind in `number_meanings` or `key_meanings`.
+- A function has numeric parameters: declare their kinds in `measured_functions`.
+- A function is to be expanded into its callers, such as `judge`: add it to `expanded_functions` in `codegen/lyren/representation.lyr` and to `EXPANDED` in `codegen/inventory.ts`. The generator and the check each have their own list.
+- You add a new kind of identifier or number: also add a line to `NUMBERS` in `codegen/samples.ts`. The generator in `codegen/lyren/` and the check programs in `codegen/` list the kinds in several more places. For an identifier, one of them is `identifiers_of` in `codegen/lyren/blood.lyr`. Search for an existing kind, such as `session_id`, to find them.
+- The [representative inputs](code-generation.md#representative-inputs) do not reach a branch, or you want to detect more errors: write inputs in `codegen/cases.ts`. `codegen/coverage.test.ts` reports the branches that the inputs do not run in TypeScript.
+- The hand-written inputs in `codegen/cases.ts` no longer match a type: update them. This happens when a record that they build gets a field, unless the type of the field is a sum type whose constructors have no arguments. This also happens when a sum type that they list gets a constructor.
+- A record that `generated/blood/exchange_tests.blood` builds gets a field: update the record literals in that file. The file is written by hand, and the comparison checks do not compile it.
+- A patch in `mutations/` no longer applies: recreate it. The check scripts apply the patches in `mutations/typescript/`, `mutations/rust/`, `mutations/blood/` and `mutations/readback/` to the new generated code with `git apply`. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
+
+If the generator does not handle the form of the new rule, `generate` reports an error and does not change the repository. In that case, change the generator before you run `generate` again:
 
 - `codegen/lyren/lower_*.lyr` and `restore.lyr`: extend the conversion from the export into the intermediate representation
 - `codegen/lyren/ir.lyr`, `program_text.lyr` and `program_read.lyr`: change these files if the intermediate representation needs a new form
@@ -236,4 +244,4 @@ The generator reads every `.lyr` file in `spec/`, so you do not list a new modul
 - The generator refuses a module that declares no public name.
 - `generate` writes a separate JSON file only for `spec/redemption.lyr` and `spec/issue.lyr`.
 
-Then run `sh scripts/codegen.sh check`, [`scripts/check.sh`](../README.md#check-the-proofs), `pnpm typecheck` and the [Blood comparison checks](code-generation-blood.md#comparison-checks). If Cargo is not available, CI runs the [Rust comparison checks](code-generation-rust.md#comparison-checks).
+Then run `sh scripts/codegen.sh check`, [`scripts/check.sh`](../README.md#check-the-proofs), `pnpm typecheck`, the [Blood comparison checks](code-generation-blood.md#comparison-checks) and the [Blood package checks](code-generation-blood.md#package-checks). If Cargo is not available, CI runs the [Rust comparison checks](code-generation-rust.md#comparison-checks).

@@ -8,12 +8,15 @@ let env.core.(
 )
 let env.std.(
   fs,
+  list.(list),
   host.(argument, exit),
 )
 let env.errors.(codegen_error, error_text)
 let env.export.(export_file, parse_export, parse_message)
 let env.ir.(program)
-let env.representation.(declared_representation)
+let env.derived.(derived_representation)
+let env.modules.(spec_module)
+let env.spec_dir.(spec_of)
 let env.lower_program.(lower, lower_standalone)
 let env.program_text.(program_text)
 let env.cli.(printed, refused, source_of)
@@ -33,15 +36,20 @@ let loaded : str -> result export_file string / fs.read, alloc, fail oom, state 
       | err cause -> err (parse_message (ref cause))
       | ok file -> ok file
 
-let lowered : str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
-  | fields_path base_path -> match loaded fields_path with
+let represented : ref export_file -> ref export_file -> ref (list spec_module) ->
+    exit / io, alloc, diverge, fail oom, state :=
+  | nodes standard modules -> match derived_representation modules with
+    | err message -> refused (string.view message)
+    | ok held     -> shown (lower nodes standard (ref held))
+
+let lowered : str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | fields_path base_path spec -> match loaded fields_path with
     | err message -> refused (string.view message)
     | ok nodes -> match loaded base_path with
       | err message -> refused (string.view message)
-      | ok standard -> (
-        let held := declared_representation ();
-        shown (lower (ref nodes) (ref standard) (ref held))
-      )
+      | ok standard -> match spec_of spec with
+        | err message -> refused (string.view message)
+        | ok modules  -> represented (ref nodes) (ref standard) (ref modules)
 
 let alone : str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
   | path -> match loaded path with
@@ -49,7 +57,8 @@ let alone : str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
     | ok nodes    -> shown (lower_standalone (ref nodes))
 
 let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
-  | () -> match (argument 0, argument 1, argument 2) with
-    | (some path, none, none) -> alone (string.view path)
-    | (some first, some second, none) -> lowered (string.view first) (string.view second)
-    | _ -> refused "usage: lyren-lower EXPORT [BASE]"
+  | () -> match (argument 0, argument 1, argument 2, argument 3) with
+    | (some path, none, none, none) -> alone (string.view path)
+    | (some first, some second, some third, none) ->
+      lowered (string.view first) (string.view second) (string.view third)
+    | _ -> refused "usage: lyren-lower EXPORT [BASE SPEC]"
