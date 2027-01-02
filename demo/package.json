@@ -12,7 +12,7 @@
     "verify:plugin": "node scripts/verify-plugin.ts",
     "check:deploy": "wrangler deploy --dry-run --config worker/wrangler.jsonc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/flow.test.ts test/entry.test.ts test/client.test.ts test/language.test.ts test/session.test.ts test/password.test.ts test/limits.test.ts test/logout.test.ts test/client-session.test.ts test/issuance.test.ts test/redemption.test.ts",
+    "test": "node --test test/flow.test.ts test/entry.test.ts test/client.test.ts test/language.test.ts test/session.test.ts test/password.test.ts test/limits.test.ts test/logout.test.ts test/client-session.test.ts test/issuance.test.ts test/redemption.test.ts test/signout.test.ts",
     "test:workerd": "node --test test/workerd.test.ts"
   },
   "dependencies": {

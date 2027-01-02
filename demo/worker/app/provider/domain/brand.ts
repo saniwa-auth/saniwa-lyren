@@ -1,14 +1,18 @@
 import {
   authorizationCode,
+  browserId,
   clientId,
   duration,
+  logoutId,
   sessionId,
   time,
   tokenId,
   userId,
   type AuthorizationCode,
+  type BrowserId,
   type ClientId,
   type Duration,
+  type LogoutId,
   type Parsed,
   type SessionId,
   type Time,
@@ -28,6 +32,8 @@ export type Nonce = Brand<string, "Nonce">;
 export type Scope = Brand<string, "Scope">;
 export type SessionKey = Brand<string, "SessionKey">;
 export type SecretDigest = Brand<string, "SecretDigest">;
+export type KeyId = Brand<string, "KeyId">;
+export type ClientState = Brand<string, "ClientState">;
 export type Seconds = Brand<number, "Seconds">;
 
 const spelled =
@@ -47,6 +53,8 @@ export const Nonce = spelled<Nonce>(filled);
 export const Scope = spelled<Scope>(filled);
 export const SessionKey = spelled<SessionKey>(digest);
 export const SecretDigest = spelled<SecretDigest>(digest);
+export const KeyId = spelled<KeyId>(filled);
+export const ClientState = spelled<ClientState>(filled);
 
 export const Seconds = (value: number): Seconds => Math.max(0, Math.floor(value)) as Seconds;
 
@@ -66,6 +74,12 @@ export const sessionOf = (value: unknown): SessionId | undefined =>
 
 export const userOf = (value: unknown): UserId | undefined =>
   typeof value === "string" ? accepted(userId(value)) : undefined;
+
+export const logoutOf = (value: unknown): LogoutId | undefined =>
+  typeof value === "string" ? accepted(logoutId(value)) : undefined;
+
+export const browserOf = (value: unknown): BrowserId | undefined =>
+  typeof value === "string" ? accepted(browserId(value)) : undefined;
 
 export const timeOf = (value: unknown): Time | undefined =>
   typeof value === "number" ? accepted(time(value)) : undefined;

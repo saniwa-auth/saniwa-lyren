@@ -5,6 +5,7 @@ export type Registration = Readonly<{
   id: ClientId;
   application: ApplicationType;
   redirectUri: (issuer: Issuer) => RedirectUri;
+  postLogoutRedirectUri: (issuer: Issuer) => RedirectUri;
   version: OauthVersion;
   kind: ClientKind;
   codeLifetime: Seconds;
@@ -23,10 +24,17 @@ const callbackOf = (issuer: Issuer): RedirectUri => {
   return uri;
 };
 
+const signedOutOf = (issuer: Issuer): RedirectUri => {
+  const uri = RedirectUri(`${issuer}/client/signed-out`);
+  if (uri === undefined) throw new Error("the demo client has no post-logout redirect URI");
+  return uri;
+};
+
 export const demoClient: Registration = {
   id: identifier(),
   application: "web_application",
   redirectUri: callbackOf,
+  postLogoutRedirectUri: signedOutOf,
   version: "oauth_2_1",
   kind: "confidential",
   codeLifetime: Seconds(60),
