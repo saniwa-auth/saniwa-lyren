@@ -27,6 +27,10 @@ observe() {
     >"$2/proof/observed.lyr"
 }
 
+proved() {
+  sed -n 's/^let {pub} same_\([a-z0-9_]*\) .*/\1/p' "$1"
+}
+
 only_error() {
   grep -q "error\[$1\]" "$2" || return 1
   ! grep 'error\[' "$2" | grep -qv "error\[$1\]"
@@ -49,10 +53,17 @@ for file in $written; do
 done
 
 echo "== read-back proof"
-proved=$(sed -n 's/^let {pub} same_\([a-z_]*\).*/\1/p' "$work/base/work/readback.lyr")
-defined=$(sed -n 's/^let {pub} gen_\([a-z_]*\).*/\1/p' "$work/base/work/readback.lyr")
-[ -n "$proved" ] || fail "the read-back has no proof"
-[ "$proved" = "$defined" ] || fail "the read-back does not prove every generated definition"
+node -e '
+  const { declarations } = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  for (const { kind, name } of declarations) {
+    if (kind === "function" || kind === "constant") console.log(name);
+  }
+' "$root/generated/program/exchange.json" >"$work/declared"
+[ -s "$work/declared" ] || fail "exchange.json declares no function or constant"
+proved "$work/base/work/readback.lyr" >"$work/proved"
+diff "$work/declared" "$work/proved" ||
+  fail "the read-back does not prove every function and constant of exchange.json"
+echo "proved: $(wc -l <"$work/proved") functions and constants"
 (cd "$work/base/work" && lyr check --dependent readback.lyr)
 
 for patch in "$root"/mutations/readback/*.patch; do
@@ -65,6 +76,7 @@ for patch in "$root"/mutations/readback/*.patch; do
     swap-field) lemma=same_exchange_with ;;
     change-reply) lemma=same_reply_for ;;
     drop-lifetime) lemma=same_check_lifetime ;;
+    drop-declaration) lemma= ;;
     *) fail "$name: no proof is expected to fail" ;;
   esac
   mkdir "$dir"
@@ -76,6 +88,15 @@ for patch in "$root"/mutations/readback/*.patch; do
   status=0
   (cd "$dir" && lyr check --dependent readback.lyr) >"$log" 2>&1 || status=$?
   cat "$log"
+  if [ "$name" = drop-declaration ]; then
+    [ "$status" -eq 0 ] || fail "$name: the remaining read-back proofs exited with $status"
+    proved "$dir/readback.lyr" >"$dir/proved"
+    missing=$(diff "$work/declared" "$dir/proved") && fail "$name: no proof is missing"
+    [ "$(echo "$missing" | sed -n 's/^[<>] //p')" = initial ] ||
+      fail "$name: other proofs differ: $missing"
+    echo "rejected: $name (initial)"
+    continue
+  fi
   [ "$status" -eq 1 ] || fail "$name: the read-back proof exited with $status"
   only_error E38 "$log" || fail "$name: the read-back proof failed for another reason"
   line=$(sed -n 's/^readback\.lyr:\([0-9]*\):.*error\[E38\].*/\1/p' "$log" | head -n 1)
