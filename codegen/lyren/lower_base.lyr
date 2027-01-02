@@ -118,7 +118,6 @@ let numbered : u32 -> bytes -> bool :=
 
 let prefix_length : u32 := 21
 
-// The accessor names of the module that states the fields, as /^representation_field_[0-9]+_[0-9]+$/ does.
 let {pub} is_accessor : str -> bool :=
   | name -> match text.starts "representation_field_" name with
     | true  -> numbered prefix_length (str.bytes name)
@@ -127,7 +126,6 @@ let {pub} is_accessor : str -> bool :=
 let {pub} accessor_name : u32 -> u32 -> string / alloc, fail oom :=
   | record field -> "representation_field_${record}_${field}"
 
-// env.std.map costs more of the step limit of the checker than the whole program has left.
 let {pub} indexed := (
   name : string,
   number : u32,

@@ -53,7 +53,6 @@ let {pub} world := (
   memo : restorer,
 )
 
-// added holds the callables reached since the queue last took them, the newest first.
 let {pub} progress := (
   bindings : u32,
   reached : list u32,
@@ -77,7 +76,6 @@ let {pub} slot_in : u32 -> ref (list u32) -> bool :=
     | true  -> true
     | false -> slot_in wanted rest
 
-// A primitive is declared as it is, so only the other callables are lowered once reached.
 let {pub} reach : u32 -> ref callable -> progress -> progress / alloc, fail oom :=
   | slot found made -> match ref found.operation with
     | some _ -> made
@@ -105,7 +103,6 @@ let {pub} fits : ref callable -> ref (option value_type) -> bool / alloc, fail o
     | none      -> is_table wanted
     | some held -> same_type (ref held.result) wanted
 
-// The generator runs out of fuel when these checks and the restoration stand in one function.
 let admitted : ref callable -> ref (option value_type) -> u32 -> bool / alloc, fail oom :=
   | found expected limit -> match node_number (ref found.id) < limit with
     | false -> false
@@ -220,7 +217,6 @@ let {pub} takes_none : ref entry -> str -> codegen_error / alloc, fail oom :=
 let {pub} refused_application : () -> str :=
   | () -> "only a constructor or a table can be applied"
 
-// The sides stand from the one applied first, which is the innermost projection.
 let {pub} projected_from : ref node_id -> list u64 -> ref export_file ->
     (list u64, node_id) / alloc, diverge, fail oom, fail codegen_error :=
   | id made file -> (
@@ -320,11 +316,9 @@ let {pub} lower_empty : ref entry -> ref node_id -> ref (option value_type) -> r
     )
     | none -> fail (refused_function found)
 
-let {pub} is_time : ref value_type -> bool / alloc, fail oom :=
-  | type -> (
-    let wanted := number_type time_meaning;
-    same_type type (ref wanted)
-  )
+let {pub} is_time : ref value_type -> bool :=
+  | (number_type time_meaning) -> true
+  | _                          -> false
 
 let {pub} refused_number : ref entry -> str -> codegen_error / alloc, fail oom :=
   | found use -> (
@@ -383,7 +377,6 @@ let {pub} receives : ref value_type -> ref node_id -> ref world -> ref export_fi
         | some seen -> same_type (ref seen) type
   )
 
-// The scope inside a lambda, which has one variable more than the scope around it.
 let {pub} bind : ref entry -> ref node_id -> ref node_id -> ref value_type -> ref (list variable) ->
     origin -> ref world -> ref export_file ->
     list variable / alloc, diverge, fail oom, fail codegen_error :=
@@ -602,7 +595,6 @@ let {pub} require_readable : ref entry -> ref node_id -> ref export_file ->
       | false -> fail (at_node found (refused_application ()))
   )
 
-// The types of the key and of the value of the table that is read.
 let {pub} read_types : ref entry -> ref value_type -> ref world ->
     (value_type, value_type) / alloc, diverge, fail oom, fail codegen_error :=
   | _ (table_type (record, field)) held -> (
@@ -623,9 +615,12 @@ let {pub} require_one : ref entry -> ref node_id -> ref export_file ->
     | false -> fail (at_node found "only adding 1 to a time is supported")
 
 let {pub} require_time : ref entry -> ref value_type -> () / alloc, fail oom, fail codegen_error :=
-  | found type -> match is_time type with
-    | true  -> ()
-    | false -> fail (refused_successor found type)
+  | found type -> (
+    let wanted := number_type time_meaning;
+    match same_type type (ref wanted) with
+      | true  -> ()
+      | false -> fail (refused_successor found type)
+  )
 
 let {pub} lambda_parts : ref entry -> ref constructor_name ->
     (node_id, node_id, node_id) / alloc, fail oom, fail codegen_error :=
@@ -658,7 +653,6 @@ let matched_sum : ref entry -> ref node_id -> ref world -> ref export_file ->
     | some name -> copy_sum_name name
     | none      -> fail (unmatched found sum file)
 
-// The sum that a match takes and the type that it returns.
 let {pub} motive_types : ref entry -> ref motive -> ref (option value_type) -> ref world ->
     ref export_file -> (sum_name, value_type) / alloc, fail oom, fail codegen_error :=
   | found only expected held file -> (

@@ -49,8 +49,6 @@ let {pub} callable := (
   operation : option operation,
 )
 
-// restorable holds the slots of the callables in the order in which their patterns are tried.
-// The generator runs out of fuel for a vec of callables, so a slot is a position in the list.
 let {pub} calls := (
   callables : list callable,
   restorable : list u32,
@@ -255,7 +253,6 @@ let constant_of : ref constructor_name -> ref (list constructor) -> bool :=
       | none   -> true
       | some _ -> false
 
-// The sum that the two values must make up, both of them constructors without an argument.
 let chooses : ref value_type -> ref constructor_name -> ref constructor_name -> ref model ->
     bool / diverge, fail codegen_error, alloc, fail oom :=
   | (sum_type name) first second held -> (
@@ -380,7 +377,6 @@ let implicit_count : ref (list binder) -> u32 -> u32 :=
     | true  -> implicit_count rest (made + 1)
     | false -> implicit_count rest made
 
-// The binders give way to the lambdas one by one, and a lambda past the last binder is a value.
 let holes : u32 -> ref (list binder) -> node_id -> list node_id -> list node_id -> ref export_file ->
     (node_id, list node_id, list node_id) /
       alloc, diverge, fail oom, fail codegen_error :=
@@ -433,7 +429,6 @@ let added : callable -> built -> built / alloc, fail oom :=
     built (names := names, callables := cons (found, callables),)
   )
 
-// What building the callables reads.
 let sources := (
   roles : list assigned,
   known : known_types,
@@ -626,7 +621,6 @@ let slots_by_name : ref (list callable) -> u32 -> list indexed ->
   | (cons (head, rest)) slot made ->
     slots_by_name rest (slot + 1) (cons (slot_entry (ref head.name) slot, made))
 
-// The names that the types declared come first, so that a function cannot take one of them.
 let {pub} collect_calls : ref representation -> ref (list definition) -> list string ->
     known_types -> ref model -> ref restorer -> ref export_file ->
     (calls, known_types) / alloc, diverge, fail oom, fail codegen_error, state :=

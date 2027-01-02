@@ -36,7 +36,6 @@ let env.lower_base.(
   node_at, number_of, same_node, stopped, valid_name,
 )
 
-// A function or a constant, or the definition of a record type.
 let {pub} definition := (
   id : node_id,
   type : node_id,
@@ -54,7 +53,6 @@ let {pub} record_entry := (
   name : record_name,
 )
 
-// The lists by node answer what codegen/lower.ts keeps in sums, recordNodes and constructorsById.
 let {pub} known_types := (
   sum_at : list sum_entry,
   record_at : list record_entry,
@@ -98,7 +96,6 @@ let {pub} resolve_type : ref node_id -> ref known_types -> option value_type / a
       | some name -> some (record_type (record_name_of "${record_view name}"))
       | none      -> none
 
-// Names of the export, which declarationNames of codegen/lower.ts counts.
 let named_entry : list string -> ref entry -> list string / alloc, fail oom :=
   | made held -> match ref held.content with
     | (def_node (_, _, name))    -> cons ("${name_view name}", made)
@@ -224,7 +221,6 @@ let check_unused : ref entry -> str -> ref (list string) -> () / alloc, fail oom
       | false -> ()
   )
 
-// ids holds the node of each type name, which is what nodeOfType of codegen/lower.ts looks for.
 let named_records := (
   names : list string,
   ids : list indexed,
@@ -568,7 +564,6 @@ let ungrouped : ref (list u32) -> () -> ref entry -> () / alloc, fail oom, fail 
     | (ctor_node (_, _, name)) -> in_a_group held (name_view name) grouped
     | _                        -> ()
 
-// What the fields of the records are checked against.
 let shape := (
   known : known_types,
   ids : list indexed,
@@ -693,7 +688,6 @@ let initial_definition : ref function_name -> ref {r} (list definition) ->
       | true  -> some head
       | false -> initial_definition name rest
 
-// The label of the table that an error of the initial constant names.
 let table_label : str -> u32 -> string / alloc, fail oom :=
   | record position -> "the table \"${record}\" field ${position}"
 
@@ -783,7 +777,6 @@ let empty_of : str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_fi
         )
   )
 
-// The record whose fields are read, and the position it has in the representation.
 let reading := (
   node : node_id,
   name : record_name,
@@ -872,7 +865,6 @@ let field_value : ref entry -> ref node_id -> ref field -> str -> u32 -> ref rea
       (type, some made)
     )
 
-// The node of the field at a position, and what is left of the record after it.
 let field_node : ref entry -> ref node_id -> bool -> ref export_file ->
     (node_id, node_id) / alloc, fail oom, fail codegen_error :=
   | found rest last file -> (
@@ -895,7 +887,6 @@ let check_declared : ref entry -> str -> ref node_id -> ref field_type -> ref sh
       fail (at_node found (string.view message))
     )
 
-// What is read of a record so far.
 let read_fields := (
   fields : list record_field,
   tables : list table,
@@ -908,7 +899,6 @@ let read_field := (
   rest : node_id,
 )
 
-// The checks of one field, apart from the loop, which would hold what is read so far while they fail.
 let one_field : ref field -> ref entry -> u32 -> ref node_id -> ref (list string) -> ref reading ->
     ref shape -> ref export_file -> read_field / alloc, diverge, fail oom, fail codegen_error :=
   | head found position rest seen record held file -> (
@@ -941,8 +931,6 @@ let noted_field : read_field -> str -> read_fields -> read_fields / alloc, fail 
     )
   )
 
-// The loop keeps nothing of the field that was read, since the generator runs out of fuel for a
-// recursive call with such a value in scope.
 let field_step : ref field -> ref entry -> u32 -> ref node_id -> ref reading -> ref shape ->
     ref export_file -> read_fields -> (read_fields, node_id) /
     alloc, diverge, fail oom, fail codegen_error :=
