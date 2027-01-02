@@ -486,6 +486,19 @@ describe("the end session endpoint", () => {
     await assertRefused(await confirm(asked, session), "a sign-out after the cancel");
   });
 
+  test("canceling with an ongoing session never shows the page without a session", async () => {
+    const { session, id_token } = await signedIn();
+    for (const parameters of [{}, full(id_token)]) {
+      const asked = await confirmation(await leave(parameters, session));
+      for (let press = 0; press < 2; press++) {
+        const html = await (await confirm(asked, session, "cancel")).text();
+        assert.match(html, /<h1>Sign-out canceled<\/h1><p>You are still signed in to the IdP\.<\/p>/);
+        assert.doesNotMatch(html, noSession);
+      }
+      assert.equal(rowOf(session)?.["status"], "ongoing");
+    }
+  });
+
   test("a user who changed meanwhile is asked about before anything ends", async () => {
     const hanako = await signedIn("hanako");
     const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
