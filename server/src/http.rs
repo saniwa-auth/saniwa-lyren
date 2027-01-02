@@ -17,6 +17,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 
 use crate::domain::route::{
     ContentLengthField, RequestBody, RequestMethod, RequestPath, Route, TransferEncodingField,
@@ -67,8 +68,14 @@ pub async fn serve(
             accepted = listener.accept(), if connections.len() < limits.max_connections => match accepted {
                 Ok((stream, _)) => {
                     let jwks = jwks.clone();
+                    let last_reuse = Instant::now() + limits.connection_lifetime;
                     let service = service_fn(move |request: Request<Incoming>| {
-                        let response = respond(&request, &jwks);
+                        let mut response = respond(&request, &jwks);
+                        if Instant::now() >= last_reuse {
+                            response
+                                .headers_mut()
+                                .insert(CONNECTION, HeaderValue::from_static("close"));
+                        }
                         async move { Ok::<_, Infallible>(response) }
                     });
                     let connection = builder.serve_connection(TokioIo::new(stream), service);
@@ -76,9 +83,10 @@ pub async fn serve(
                     connections.spawn(async move {
                         let mut connection = pin!(connection);
                         // The header timeout does not run while a client leaves a response unread.
+                        let end = last_reuse + limits.shutdown_timeout;
                         tokio::select! {
                             _ = connection.as_mut() => return,
-                            () = tokio::time::sleep(limits.connection_lifetime) => {}
+                            () = tokio::time::sleep_until(end) => {}
                             _ = stopped.changed() => {}
                         }
                         connection.as_mut().graceful_shutdown();
