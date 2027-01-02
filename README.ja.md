@@ -40,16 +40,13 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ## しくみ
 
-```mermaid
-flowchart LR
-  spec["Lyren の規則<br>spec/"]
-  proofs["証明<br>proofs/"]
-  generator["生成器<br>codegen/"]
-  code["TypeScript と Rust<br>generated/"]
-  proofs -->|性質を証明| spec
-  spec --> generator --> code
-  code -.->|規則と比較| spec
-```
+![コード生成と検証の流れ。人が標準仕様と命題を比較し、Lyren は規則の証明が命題を示すことを検査する。生成器は規則から TypeScript と Rust を生成し、Lyren は生成器の読み取り結果と生成コードの出力を規則と照合する。](docs/images/flow.ja.svg)
+
+`spec/` の規則が正本です。生成器は規則からコードを生成し、Lyren は結果を規則と照合します。
+
+- **標準仕様への適合:** 命題は標準仕様の要求を表し、証明は規則が命題を満たすことを示します。現在の命題は、どれも要求の一部だけを対象にします。命題と標準仕様は人が比較します。詳細は[標準仕様の宣言](docs/ja/standards.md)で説明しています。
+- **読み取りの検査:** 生成器が読み取った規則と `spec/` の規則が等しいことを、Lyren で証明します。
+- **出力の検査:** 生成コードの実行結果と規則を、Lyren で比較します。詳細は[コード生成](docs/ja/code-generation.md)で説明しています。
 
 ## 証明の検査
 
@@ -77,6 +74,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
 - [検証](docs/ja/verification.md): 規則の検査と変異テスト
 - [プラグインの検証](docs/ja/plugin-verification.md): 保存方式のモデル・要件・定理
+- [標準仕様の宣言](docs/ja/standards.md): 標準仕様の要求・命題・対応表
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成
