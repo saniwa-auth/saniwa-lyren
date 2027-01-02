@@ -843,6 +843,36 @@ describe("the end session endpoint", () => {
   });
 });
 
+describe("an old tab after a sign-out in another tab", () => {
+  const signedOutElsewhere = async () => {
+    const { started, session } = await signIn();
+    const asked = await confirmation(await leave({}, session));
+    assert.equal((await confirm(asked, session)).status, 200);
+    assert.equal(rowOf(session)?.["status"], "ended");
+    return { started, rows: stored("session") };
+  };
+
+  test("the same password sent again opens no session", async () => {
+    const { started, rows } = await signedOutElsewhere();
+    const repeated = await client.login(send, started);
+    assert.equal(repeated.status, 400);
+    assert.equal(sessionSet(repeated), undefined);
+    assert.deepEqual(stored("session"), rows);
+  });
+
+  for (const decision of ["allow", "deny"]) {
+    test(`${decision} on the old consent screen and the same password after it open no session`, async () => {
+      const { started, rows } = await signedOutElsewhere();
+      const logins = stored("login");
+      assert.equal((await client.consent(send, started, decision, started.cookie)).status, 400);
+      assert.deepEqual(stored("login"), logins);
+      assert.equal((await client.login(send, started)).status, 400);
+      assert.deepEqual(stored("session"), rows);
+      assert.deepEqual(stored("code"), []);
+    });
+  }
+});
+
 describe("a sign-in that was sent twice", () => {
   const twice = async (previous?: string) => {
     const started = await client.start(send, { prompt: "login" });

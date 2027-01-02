@@ -266,6 +266,18 @@ let {pub} guarded_login : number_match -> timeliness -> login_verdict -> login_v
       elim (| (z : timeliness) -> login_verdict) v (unchanged_with stale_login) t
     ) (unchanged_with stale_login) m
 
+let {pub} unless_over : session_slot -> login_verdict -> login_verdict :=
+  | x v ->
+    elim (| (y : session_slot) -> login_verdict) (unchanged_with stale_login) (
+      | (held : session_record) -> v
+    ) (unchanged_with stale_login) x
+
+let {pub} while_opened_runs : opened_session -> login_state -> login_verdict -> login_verdict :=
+  | o b v ->
+    elim (| (y : opened_session) -> login_verdict) v (
+      | (k : nat) -> unless_over (b.sessions k) v
+    ) o
+
 let {pub} placing : type 0 := (
   before : login_state,
   current : session_slot,
@@ -487,7 +499,7 @@ let {pub} sign_in_to :
     elim (| (y : login_slot) -> login_verdict) (unchanged_with stale_login) (
       | (held : login_record) ->
         guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-          progress_sign_in held.progress now limits b q held
+          while_opened_runs held.opened b (progress_sign_in held.progress now limits b q held)
         )
     ) x
 
@@ -578,7 +590,7 @@ let {pub} consent_to :
     elim (| (y : login_slot) -> login_verdict) (unchanged_with stale_login) (
       | (held : login_record) ->
         guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-          progress_consent held.progress now b limits q held
+          while_opened_runs held.opened b (progress_consent held.progress now b limits q held)
         )
     ) x
 
