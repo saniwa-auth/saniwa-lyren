@@ -1,0 +1,281 @@
+let env.core.(
+  array.(vec),
+  bool.(bool, decide_bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  num.(u32, u64),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(str, string),
+)
+// Prints every answer of restore.lyr, to compare with the answers of codegen/restore.ts.
+let env.std.(
+  fs,
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+  host.(argument, exit, failure, print, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.export.(
+  app_node, def_node, entry_at, export_file, key_node, lam_node, opaque_node, parse_export, pi_node,
+)
+let env.ids.(copy_node_id, flags_value, node_id, node_id_of, node_number)
+let env.restore.(
+  applied_count_of, pattern, restore, restorer, restorer_for, restorer_of, size_of, tree_size,
+  tree_size_value,
+)
+
+let shown_ids : list string -> ref (list node_id) -> string / alloc, fail oom :=
+  | made nil -> text.join "," (ref (list.reverse made))
+  | made (cons (head, rest)) -> shown_ids (cons ("${node_number head}", made)) rest
+
+let line_out : ref string -> () / io, alloc :=
+  | line -> match print line with
+    | ok _  -> ()
+    | err _ -> ()
+
+let flushed : list string -> () / io, alloc, fail oom :=
+  | made -> match made with
+    | nil -> ()
+    | (cons (head, rest)) -> (
+      let lines := list.reverse (cons (head, rest));
+      let body := text.join "\n" (ref lines);
+      let output := "${body}\n";
+      line_out (ref output)
+    )
+
+let present : u32 -> ref export_file -> bool :=
+  | number file -> match entry_at (ref (node_id_of number)) file with
+    | none   -> false
+    | some _ -> true
+
+let node_total : u32 -> ref export_file -> u32 / diverge :=
+  | count file -> match present (count + 1) file with
+    | false -> count
+    | true  -> node_total (count + 1) file
+
+let tried : ref pattern -> u32 -> ref restorer -> ref export_file -> list string ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | wanted term memo file made -> match restore wanted (node_id_of term) memo file with
+    | none        -> made
+    | some values -> (
+      let joined := shown_ids nil (ref values);
+      cons ("${term}:${joined}", made)
+    )
+
+let every_term : ref pattern -> u32 -> u32 -> ref restorer -> ref export_file -> list string ->
+    list string / alloc, diverge, fail oom, fail codegen_error :=
+  | wanted term total memo file made when term ≤ total -> (
+    let next := tried wanted term memo file made;
+    every_term wanted (term + 1) total memo file next
+  )
+  | _ _ _ _ _ made -> made
+
+let described : str -> ref pattern -> string / alloc, fail oom :=
+  | title wanted -> (
+    let types := shown_ids nil (ref wanted.type_holes);
+    let lambdas := shown_ids nil (ref wanted.lambda_holes);
+    let size := tree_size_value (ref wanted.size);
+    match ref wanted.applied_holes with
+      | (applied_count_of count) ->
+        "${title} body=${node_number (ref wanted.body)} types=${types} lambdas=${lambdas} applied=${count} size=${size}"
+  )
+
+let flags_at : ref node_id -> ref export_file -> u64 :=
+  | id file -> match entry_at id file with
+    | none       -> 0
+    | some found -> match ref found.content with
+      | (key_node flags) -> flags_value flags
+      | _                -> 0
+
+let implicits : ref node_id -> ref export_file -> list bool -> list bool / alloc, diverge, fail oom :=
+  | type file made -> match entry_at type file with
+    | none       -> list.reverse made
+    | some found -> match ref found.content with
+      | (pi_node (key, _, codomain)) -> (
+        let implicit := decide_bool (flags_at key file & 1 = 1);
+        implicits codomain file (cons (implicit, made))
+      )
+      | _ -> list.reverse made
+
+let implicit_total : u32 -> ref (list bool) -> u32 :=
+  | made nil -> made
+  | made (cons (head, rest)) -> match head with
+    | true  -> implicit_total (made + 1) rest
+    | false -> implicit_total made rest
+
+let implicit_at : u32 -> ref (list bool) -> bool :=
+  | _ nil -> false
+  | 0 (cons (true, _)) -> true
+  | 0 (cons _) -> false
+  | at (cons (_, rest)) -> implicit_at (at - 1) rest
+
+let opened : u32 -> u32 -> node_id -> ref (list bool) -> ref export_file -> list node_id ->
+    list node_id -> (node_id, list node_id, list node_id) / alloc, diverge, fail oom :=
+  | at arity body binders file types lambdas when at < arity -> (
+    match entry_at (ref body) file with
+      | none       -> (body, list.reverse types, list.reverse lambdas)
+      | some found -> (
+        match ref found.content with
+          | (lam_node (key, _, inner)) -> (
+            let (next_types, next_lambdas) :=
+              grouped (implicit_at at binders) (copy_node_id key) types lambdas;
+            opened (at + 1) arity (copy_node_id inner) binders file next_types next_lambdas
+          )
+          | _ -> (body, list.reverse types, list.reverse lambdas)
+      )
+  )
+  | _ _ body _ _ types lambdas -> (body, list.reverse types, list.reverse lambdas)
+
+let grouped : bool -> node_id -> list node_id -> list node_id ->
+    (list node_id, list node_id) / alloc, fail oom :=
+  | true  key types lambdas -> (cons (key, types), lambdas)
+  | false key types lambdas -> (types, cons (key, lambdas))
+
+let defined_pattern : u32 -> u32 -> u32 -> ref node_id -> ref node_id -> ref restorer ->
+    ref export_file -> u32 -> () / io, alloc, diverge, fail oom, fail codegen_error :=
+  | number operands total type value memo file at -> (
+    let binders := implicits type file nil;
+    let arity := match operands < 1 with
+      | true  -> u32 (list.size (ref binders))
+      | false -> implicit_total 0 (ref binders) + operands;
+    let (body, types, lambdas) := opened 0 arity (copy_node_id value) (ref binders) file nil nil;
+    let found := u32 (list.size (ref types)) + u32 (list.size (ref lambdas));
+    let missing := match found < arity with
+      | true  -> arity - found
+      | false -> 0;
+    let size := size_of (ref body) memo;
+    let wanted := pattern (
+      body := body,
+      type_holes := types,
+      lambda_holes := lambdas,
+      applied_holes := applied_count_of missing,
+      size := size,
+    );
+    let title := "pattern ${number} ${operands}";
+    let header := described (string.view title) (ref wanted);
+    let matches := every_term (ref wanted) 1 total memo file (cons (header, nil));
+    flushed matches
+  )
+
+let definitions : u32 -> u32 -> ref restorer -> ref export_file ->
+    () / io, alloc, diverge, fail oom, fail codegen_error :=
+  | number total memo file when number ≤ total -> (
+    match entry_at (ref (node_id_of number)) file with
+      | none       -> ()
+      | some found -> (
+        match ref found.content with
+          | (def_node (type, value, _)) -> (
+            defined_pattern number 0 total type value memo file 0;
+            defined_pattern number 2 total type value memo file 0;
+            defined_pattern number 3 total type value memo file 0
+          )
+          | (opaque_node (type, value, _)) -> (
+            defined_pattern number 0 total type value memo file 0;
+            defined_pattern number 2 total type value memo file 0;
+            defined_pattern number 3 total type value memo file 0
+          )
+          | _ -> ()
+      );
+    definitions (number + 1) total memo file
+  )
+  | _ _ _ _ -> ()
+
+// A sample of terms: the neighbors of the body and every 32nd node.
+let sampled : u32 -> u32 -> bool :=
+  | body term -> match decide_bool (body & 31 = term & 31) with
+    | true  -> true
+    | false -> body < term + 12 && term < body + 12
+
+let applied_to : u32 -> u32 -> ref export_file -> bool :=
+  | body term file -> match entry_at (ref (node_id_of term)) file with
+    | none       -> false
+    | some found -> match ref found.content with
+      | (app_node (function, _)) -> sampled body (node_number function)
+      | _                        -> false
+
+let some_terms : ref pattern -> u32 -> u32 -> u32 -> u32 -> ref restorer -> ref export_file ->
+    list string -> list string / alloc, diverge, fail oom, fail codegen_error :=
+  | wanted body peels term total memo file made when term ≤ total -> (
+    let picked := match peels < 1 with
+      | true  -> sampled body term
+      | false -> applied_to body term file;
+    let next := match picked with
+      | true  -> tried wanted term memo file made
+      | false -> made;
+    some_terms wanted body peels (term + 1) total memo file next
+  )
+  | _ _ _ _ _ _ _ made -> made
+
+let free_of : u32 -> ref restorer -> list node_id / alloc, fail oom :=
+  | number (restorer_of summaries) -> match vec.at (number - 1) summaries with
+    | none       -> nil
+    | some found -> copied nil (ref found.free)
+
+let copied : list node_id -> ref (list node_id) -> list node_id / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> copied (cons (copy_node_id head, made)) rest
+
+let dropped_first : list node_id -> list node_id :=
+  | nil -> nil
+  | (cons (_, rest)) -> rest
+
+let swept_pattern : str -> u32 -> list node_id -> list node_id -> u32 -> u32 -> ref restorer ->
+    ref export_file -> () / io, alloc, diverge, fail oom, fail codegen_error :=
+  | title number types lambdas peels total memo file -> (
+    let size := size_of (ref (node_id_of number)) memo;
+    let wanted := pattern (
+      body := node_id_of number,
+      type_holes := types,
+      lambda_holes := lambdas,
+      applied_holes := applied_count_of peels,
+      size := size,
+    );
+    let header := described title (ref wanted);
+    let matches := some_terms (ref wanted) number peels 1 total memo file (cons (header, nil));
+    flushed matches
+  )
+
+let swept : u32 -> u32 -> ref restorer -> ref export_file ->
+    () / io, alloc, diverge, fail oom, fail codegen_error :=
+  | number total memo file when number ≤ total -> (
+    swept_pattern "holes" number nil (free_of number memo) 0 total memo file;
+    swept_pattern "alpha" number nil nil 0 total memo file;
+    swept_pattern "applied" number nil (dropped_first (free_of number memo)) 1 total memo file;
+    swept_pattern "typed" number (free_of number memo) nil 2 total memo file;
+    swept (number + 1) total memo file
+  )
+  | _ _ _ _ -> ()
+
+let checked : ref export_file -> () / io, alloc, diverge, fail oom, fail codegen_error, state :=
+  | file -> (
+    let total := node_total 0 file;
+    let memo := restorer_for file;
+    definitions 1 total (ref memo) file;
+    swept 1 total (ref memo) file
+  )
+
+let shown : ref string -> exit / io, alloc, diverge, fail oom, state :=
+  | source -> match parse_export (string.view source) with
+    | err _   -> failure 1
+    | ok file -> (
+      let outcome := with attempt codegen_error
+        checked (ref file);
+      match outcome with
+        | ok _      -> success
+        | err cause -> (
+          let message := "${error_text (ref cause)}\n";
+          line_out (ref message);
+          failure 1
+        )
+    )
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match argument 0 with
+    | none      -> failure 2
+    | some path -> match fs.read_to_string (ref path) with
+      | err _     -> failure 1
+      | ok source -> shown (ref source)
