@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -438,7 +438,7 @@
+                     .WithNonce => IssueCheck.IssueAllowed,
+                     .WithoutNonce => IssueCheck.ChallengeMissing,
+                 },
+-                .Public => IssueCheck.ChallengeMissing,
++                .Public => IssueCheck.IssueAllowed,
+             },
+             .Oauth21 => IssueCheck.ChallengeMissing,
+         },

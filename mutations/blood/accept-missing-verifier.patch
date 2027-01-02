@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -379,7 +379,7 @@
+         .WithChallenge => match verifier_match {
+             .VerifierMatches => VerifierCheck.VerifierAllowed,
+             .VerifierDiffers => VerifierCheck.VerifierMismatch,
+-            .NoVerifier => VerifierCheck.VerifierMismatch,
++            .NoVerifier => VerifierCheck.VerifierAllowed,
+         },
+         .WithoutChallenge => match verifier_match {
+             .VerifierMatches => VerifierCheck.VerifierUnpaired,

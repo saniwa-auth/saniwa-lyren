@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -424,7 +424,7 @@
+     table: Map<SessionId, SessionStatus>,
+     key: SessionId,
+ ) -> SessionStatus {
+-    table.get_cloned(key) ?? SessionStatus.UnknownSession
++    table.get_cloned(key) ?? SessionStatus.SessionOngoing
+ }
+ 
+ pub fn check_redirect(oauth_version: OauthVersion, redirect_match: RedirectMatch) -> RedirectCheck {

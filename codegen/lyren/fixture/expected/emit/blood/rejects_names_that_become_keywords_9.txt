@@ -1,0 +1,13 @@
+saniwa-program 1
+1
+record
+pair
+2
+view
+number
+time
+other
+number
+time
+0
+end

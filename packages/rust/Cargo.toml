@@ -1,0 +1,17 @@
+[package]
+name = "saniwa-oauth"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+description = "OAuth rules for authorization codes and access tokens, generated from a specification with machine-checked proofs"
+license = "MIT"
+repository = "https://github.com/saniwa-auth/saniwa-lyren"
+readme = "README.md"
+keywords = ["oauth", "oauth2", "authorization", "pkce"]
+categories = ["authentication"]
+include = ["/src/**/*.rs", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+publish = ["crates-io"]
+
+[dependencies]
+
+[workspace]

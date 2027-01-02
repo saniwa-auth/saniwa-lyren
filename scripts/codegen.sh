@@ -45,7 +45,7 @@ check() {
   lyren sh scripts/check-codegen.sh
   lyren sh scripts/check-codegen-rules.sh correct
   lyren sh scripts/check-codegen-rules.sh mutations
-  for part in export rust typescript json readback modules text lower lower-cases \
+  for part in export rust typescript blood json readback modules text lower lower-cases \
     lower-unsupported shared; do
     lyren sh scripts/check-lyren-generator.sh "$part"
   done

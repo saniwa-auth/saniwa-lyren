@@ -1,0 +1,15 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -643,7 +643,11 @@
+                                                 .Expired => Redemption.RejectGrant,
+                                             }
+                                         },
+-                                        .VerifierMismatch => Redemption.RejectGrant,
++                                        .VerifierMismatch => match presentation.verifier {
++                                            .NoVerifier => Redemption.Redeem,
++                                            .VerifierMatches => Redemption.RejectGrant,
++                                            .VerifierDiffers => Redemption.RejectGrant,
++                                        },
+                                         .VerifierUnpaired => Redemption.RejectRequest,
+                                     }
+                                 },

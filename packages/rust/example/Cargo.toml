@@ -1,0 +1,10 @@
+[package]
+name = "saniwa-oauth-example"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+saniwa-oauth = { path = "../package" }
+
+[workspace]

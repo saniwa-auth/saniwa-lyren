@@ -1,0 +1,11 @@
+saniwa-program 1
+1
+type
+side
+2
+a_b
+none
+a__b
+none
+0
+end

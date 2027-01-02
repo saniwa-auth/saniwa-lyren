@@ -1,11 +1,13 @@
 import {
   authorizationCode,
   clientId,
+  sessionId,
   time,
   tokenId,
   type AuthorizationCode,
   type ClientId,
   type Parsed,
+  type SessionId,
   type Time,
   type TokenId,
 } from "./rules.ts";
@@ -48,6 +50,9 @@ export const codeOf = (value: unknown): AuthorizationCode | undefined =>
 
 export const tokenOf = (value: unknown): TokenId | undefined =>
   typeof value === "string" ? accepted(tokenId(value)) : undefined;
+
+export const sessionOf = (value: unknown): SessionId | undefined =>
+  typeof value === "string" ? accepted(sessionId(value)) : undefined;
 
 export const timeOf = (value: unknown): Time | undefined =>
   typeof value === "number" ? accepted(time(value)) : undefined;

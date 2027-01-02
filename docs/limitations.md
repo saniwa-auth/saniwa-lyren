@@ -55,6 +55,7 @@ The project also does not verify the string comparisons of the host.
 The following documents describe the limitations of their own subjects:
 
 - [Rust code generation](code-generation-rust.md#limitations): the generated Rust and its checks
+- [Blood code generation](code-generation-blood.md#limitations): the generated Blood and its checks
 - [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
 - [Plugin verification](plugin-verification.md#limitations): the model of storage methods
 - [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`

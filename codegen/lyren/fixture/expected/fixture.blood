@@ -1,0 +1,275 @@
+// Generated from spec/ by codegen/lyren/main_blood.lyr. Do not edit.
+
+namespace saniwa_lyren_exchange
+
+@derive(Eq, Hash)
+pub struct AuthorizationCode {
+    priv text: str,
+}
+
+pub fn AuthorizationCode.new(text: str) -> AuthorizationCode fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    AuthorizationCode { text: text.clone() }
+}
+
+pub fn AuthorizationCode.as_str(identifier: AuthorizationCode) -> view str {
+    identifier.text
+}
+
+impl std.Show for AuthorizationCode {
+    fn show(identifier: AuthorizationCode, mut out: str) {
+        out.push("AuthorizationCode(..)")
+    }
+}
+
+@derive(Eq, Hash)
+pub struct ClientId {
+    priv text: str,
+}
+
+pub fn ClientId.new(text: str) -> ClientId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    ClientId { text: text.clone() }
+}
+
+pub fn ClientId.as_str(identifier: ClientId) -> view str {
+    identifier.text
+}
+
+impl std.Show for ClientId {
+    fn show(identifier: ClientId, mut out: str) {
+        out.push("ClientId(..)")
+    }
+}
+
+@derive(Eq, Hash)
+pub struct TokenId {
+    priv text: str,
+}
+
+pub fn TokenId.new(text: str) -> TokenId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    TokenId { text: text.clone() }
+}
+
+pub fn TokenId.as_str(identifier: TokenId) -> view str {
+    identifier.text
+}
+
+impl std.Show for TokenId {
+    fn show(identifier: TokenId, mut out: str) {
+        out.push("TokenId(..)")
+    }
+}
+
+@derive(Copy, Eq, Ord, Show)
+pub struct Time {
+    priv value: u64,
+}
+
+pub fn Time.new(value: u64) -> Time {
+    Time { value }
+}
+
+pub fn Time.get(time: Time) -> u64 {
+    time.value
+}
+
+@derive(Copy, Eq, Show)
+pub struct EmptyIdentifier {}
+
+@derive(Copy, Eq, Show)
+pub struct TimeOverflow {}
+
+@derive(Copy, Eq, Show)
+pub enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+@derive(Eq, Show)
+pub enum Held {
+    Vacant,
+    Occupied(Slot),
+}
+
+@derive(Eq, Show)
+pub enum Wrapped {
+    Wrap(Color),
+}
+
+@derive(Copy, Eq, Show)
+pub enum OwnerMatch {
+    SameOwner,
+    DifferentOwner,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Timeliness {
+    InTime,
+    Expired,
+}
+
+@derive(Eq, Show)
+pub struct Slot {
+    pub owner: ClientId,
+    pub issued: TokenId,
+    pub expires_at: Time,
+    pub color: Color,
+}
+
+@derive(Eq, Show)
+pub struct Store {
+    pub clock: Time,
+    pub slots: Map<AuthorizationCode, Held>,
+}
+
+priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
+    let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Time { value }
+}
+
+pub fn store_slots_at(table: Map<AuthorizationCode, Held>, key: AuthorizationCode) -> Held {
+    table.get_cloned(key) ?? Held.Vacant
+}
+
+pub fn match_owner(client1: ClientId, client2: ClientId) -> OwnerMatch {
+    if client1 == client2 {
+        OwnerMatch.SameOwner
+    } else {
+        OwnerMatch.DifferentOwner
+    }
+}
+
+pub fn timeliness_at(current_time: Time, limit: Time) -> Timeliness {
+    if current_time < limit {
+        Timeliness.InTime
+    } else {
+        Timeliness.Expired
+    }
+}
+
+pub fn put<
+    Key: std.Eq + std.Hash + std.Clone + std.Storable,
+    Value: std.Clone + std.Storable,
+>(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
+    let updated = table.clone()
+    updated.insert(key.clone(), value.clone())
+    updated
+}
+
+pub fn paint(color: Color) -> Color {
+    match color {
+        .Red => Color.Green,
+        .Green => Color.Blue,
+        .Blue => Color.Red,
+    }
+}
+
+pub fn unwrapped(wrapped: Wrapped) -> Color {
+    match wrapped {
+        .Wrap(color) => color,
+    }
+}
+
+pub fn take_slot(held: Held, color: Color) -> Color {
+    match held {
+        .Vacant => color,
+        .Occupied(slot) => slot.color,
+    }
+}
+
+pub fn lookup(store: Store, code: AuthorizationCode) -> Held {
+    store_slots_at(store.slots, code)
+}
+
+pub fn occupy(store: Store, code: AuthorizationCode, slot: Slot) -> Store fails { TimeOverflow } {
+    Store {
+        clock: next_time(store.clock)?,
+        slots: put(store.slots, code, Held.Occupied(slot.clone())),
+    }
+}
+
+pub fn release(store: Store, code: AuthorizationCode) -> Store {
+    Store { clock: store.clock, slots: put(store.slots, code, Held.Vacant) }
+}
+
+pub fn expire(store: Store, code: AuthorizationCode) -> Color {
+    let held = lookup(store, code)
+    match held {
+        .Vacant => Color.Blue,
+        .Occupied(slot) => {
+            let timeliness = timeliness_at(store.clock, slot.expires_at)
+            match timeliness {
+                .InTime => slot.color,
+                .Expired => Color.Red,
+            }
+        },
+    }
+}
+
+pub fn repaint(color: Color) -> Color {
+    let color2 = match color {
+        .Red => Color.Green,
+        .Green => Color.Green,
+        .Blue => color,
+    }
+    paint(color2)
+}
+
+pub fn rematch(color1: Color, color2: Color) -> Color {
+    let color = match color1 {
+        .Red => color2,
+        .Green => Color.Red,
+        .Blue => Color.Green,
+    }
+    match color {
+        .Red => Color.Blue,
+        .Green => color2,
+        .Blue => Color.Red,
+    }
+}
+
+pub fn same_client(slot: Slot, client: ClientId) -> OwnerMatch {
+    match_owner(slot.owner, client)
+}
+
+pub fn is_held(held: Held) -> Color {
+    match held {
+        .Vacant => Color.Red,
+        .Occupied(_) => Color.Green,
+    }
+}
+
+pub fn occupy_twice(
+    store: Store,
+    code: AuthorizationCode,
+    slot: Slot,
+) -> Store fails { TimeOverflow } {
+    occupy(occupy(store, code, slot)?, code, slot)?
+}
+
+pub fn initial() -> Store {
+    Store { clock: Time.new(0), slots: Map.new() }
+}
+
+pub fn first_color() -> Color {
+    Color.Red
+}
+
+pub fn second_color() -> Color {
+    match Color.Green {
+        .Red => Color.Blue,
+        .Green => Color.Red,
+        .Blue => Color.Green,
+    }
+}

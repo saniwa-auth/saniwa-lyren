@@ -1,0 +1,12 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -326,7 +326,8 @@
+     Value: std.Clone + std.Storable,
+ >(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
+     let updated = table.clone()
+-    updated.insert(key.clone(), value.clone())
++    let other = table.keys().get_cloned(0) ?? key.clone()
++    updated.insert(other, value.clone())
+     updated
+ }
+ 

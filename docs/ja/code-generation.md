@@ -12,10 +12,11 @@
 2. Blood
 3. TypeScript
 
-Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript と Rust です。Blood には未対応です。言語ごとの内容は次の文書で説明します。
+Go と Java への対応は後の課題です。現時点で生成できる言語は TypeScript・Rust・Blood です。言語ごとの内容は次の文書で説明します。
 
 - [TypeScript のコード生成](code-generation-typescript.md)
 - [Rust のコード生成](code-generation-rust.md)
+- [Blood のコード生成](code-generation-blood.md)
 
 ## 全体の流れ
 
@@ -24,7 +25,7 @@ flowchart TD
     spec["spec/ の規則"] -->|検査してエクスポート| terms["検査済みの項"]
     terms --> generator["生成器 codegen/lyren/"]
     declarations["codegen/lyren/representation.lyr の宣言"] --> generator
-    generator --> output["生成コード<br>TypeScript と Rust"]
+    generator --> output["生成コード<br>TypeScript・Rust・Blood"]
     generator --> program["宣言の JSON<br>generated/program/"]
     generator --> readback["Lyren に逆変換した規則"]
     readback --> reading["読み取りの検査: spec/ と等しいことを証明"]
@@ -34,11 +35,11 @@ flowchart TD
     spec --> comparison
 ```
 
-2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。コマンドは [開発](development.md) で説明します。
+2つの検査の合否は、どちらも Lyren の型検査器が判定します。`scripts/check-codegen.sh` は読み取りの検査を実行し、生成した TypeScript の `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide` を全入力で比較します。代表的な入力での TypeScript の比較は `scripts/check-codegen-rules.sh` が実行します。Rust の出力の検査は `scripts/observe-rust.sh` と `scripts/check-rust.sh` が実行します。Blood の出力の検査は `scripts/observe-blood.sh` と `scripts/check-blood.sh` が実行します。コマンドは [開発](development.md) で説明します。
 
 ## 生成器の入力と出力
 
-生成器は Lyren で書いたプログラムです。生成器は Lyren の型検査器のエクスポートを読み取り、Rust と TypeScript と JSON を出力します。生成には Node.js が不要です。
+生成器は Lyren で書いたプログラムです。生成器は Lyren の型検査器のエクスポートを読み取り、TypeScript・Rust・Blood・JSON を出力します。生成には Node.js が不要です。
 
 Lyren の型検査器は、検査済みの項を `lyr check --dependent --export` でエクスポートします。項は、規則の定義を構成する式です。生成器が Lyren のソースコードから読み取る内容は次の4つだけです。
 
@@ -53,6 +54,7 @@ Lyren の型検査器は、検査済みの項を `lyr check --dependent --export
 - `main_lower.lyr EXPORT [BASE SPEC]`: 中間表現を標準出力に出力。`BASE` と `SPEC` を指定した場合は、`SPEC` のソースの定義と `codegen/lyren/representation.lyr` の宣言を使用。`BASE` は `representation_base.lyr` のエクスポート。省略した場合は、この定義と宣言を使わずに1つのエクスポートを読み取り
 - `main_rust.lyr PROGRAM`: Rust を標準出力に出力
 - `main_typescript.lyr PROGRAM`: TypeScript を標準出力に出力
+- `main_blood.lyr PROGRAM`: Blood を標準出力に出力
 - `main_json.lyr PROGRAM`: 宣言を JSON として標準出力に出力
 - `main_readback.lyr SPEC WORK PROGRAM`: 生成器が読み取った規則を Lyren に逆変換して `WORK` の `readback.lyr` に出力
 
@@ -165,9 +167,9 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 結果の表に、検査が比較しないキーがある場合も、検査は失敗します。TypeScript では、関数の呼び出しが入力を変更した場合も検査は失敗します。
 
-`scripts/check-codegen.sh` は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。`scripts/check-codegen-rules.sh` と `scripts/observe-rust.sh` はコミットしたこのファイルを読み、生成器を実行しません。
+`scripts/check-codegen.sh` は、`generated/typescript/exchange.ts`・`generated/rust/src/exchange.rs`・`generated/blood/exchange.blood` が生成器の出力と完全に一致することも確認します。`scripts/check-codegen-rules.sh` と `scripts/observe-rust.sh` と `scripts/observe-blood.sh` はコミットしたこれらのファイルを読み、生成器を実行しません。
 
-`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。
+`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 ### 代表的な入力
 
@@ -193,8 +195,9 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 
 - TypeScript: JSON が宣言していない値をモジュールが export している場合、検査は失敗します。識別子と時刻の作成関数は例外です
 - Rust: JSON が宣言していない公開関数、関数・構造体・列挙型以外の公開項目、未知の公開メソッドのどれかがコードにある場合、検査は失敗します。関数が `Result` を返すかどうかがコードと JSON で異なる場合も、検査は失敗します
+- Blood: JSON が宣言していない公開関数か未知の形の項目がコードにある場合、検査は失敗します。識別子と時刻の作成関数と値を読む関数は例外です。関数が失敗しうるかどうかがコードと JSON で異なる場合も、検査は失敗します。失敗しうる関数は、コードでは `fails` を持ちます
 
-この2つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。そのため、JSON が宣言していない公開の構造体か列挙型があっても、Rust の検査は失敗しません。
+この3つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。そのため、JSON が宣言していない公開の構造体か列挙型があっても、Rust の検査は失敗しません。
 
 代表的な入力を比較するプログラムは、`spec/` のソースも自分で読み取ります。型でない公開の定義が `exchange.json` にない場合、検査は失敗します。例外は `choose` と `judge` だけです。この2つは `codegen/inventory.ts` の一覧にあります。
 

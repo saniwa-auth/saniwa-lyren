@@ -12,10 +12,11 @@ The target languages are planned in this order:
 2. Blood
 3. TypeScript
 
-Go and Java are left for later work. So far, TypeScript and Rust can be generated. Blood is not supported yet. The following documents describe each language:
+Go and Java are left for later work. So far, TypeScript, Rust and Blood can be generated. The following documents describe each language:
 
 - [TypeScript code generation](code-generation-typescript.md)
 - [Rust code generation](code-generation-rust.md)
+- [Blood code generation](code-generation-blood.md)
 
 ## Overview
 
@@ -24,7 +25,7 @@ flowchart TD
     spec["Rules in spec/"] -->|check and export| terms["Checked terms"]
     terms --> generator["Generator codegen/lyren/"]
     declarations["Declarations in codegen/lyren/representation.lyr"] --> generator
-    generator --> output["Generated code<br>TypeScript and Rust"]
+    generator --> output["Generated code<br>TypeScript, Rust and Blood"]
     generator --> program["Declarations in JSON<br>generated/program/"]
     generator --> readback["Rules written back into Lyren"]
     readback --> reading["Reading check: prove equality with spec/"]
@@ -34,11 +35,11 @@ flowchart TD
     spec --> comparison
 ```
 
-The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. See [Development](development.md) for the commands.
+The Lyren checker decides whether each of the two checks passes. `scripts/check-codegen.sh` runs the reading check and compares `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide` of the generated TypeScript on all inputs. `scripts/check-codegen-rules.sh` compares the generated TypeScript on representative inputs. `scripts/observe-rust.sh` and `scripts/check-rust.sh` run the output check of Rust. `scripts/observe-blood.sh` and `scripts/check-blood.sh` run the output check of Blood. See [Development](development.md) for the commands.
 
 ## Generator input and output
 
-The generator is a program written in Lyren. It reads the export of the Lyren checker and writes Rust, TypeScript and JSON. Generation does not need Node.js.
+The generator is a program written in Lyren. It reads the export of the Lyren checker and writes TypeScript, Rust, Blood and JSON. Generation does not need Node.js.
 
 The Lyren checker exports the checked terms through `lyr check --dependent --export`. The terms are the expressions that make up the definitions of the rules. From the Lyren sources, the generator reads only the names of public declarations, the imports, the definitions of the records and the type names of the constants.
 
@@ -48,6 +49,7 @@ Each stage of the generator is a separate executable. `main_lower.lyr` writes an
 - `main_lower.lyr EXPORT [BASE SPEC]`: writes the intermediate representation to standard output. With `BASE` and `SPEC`, it uses the definitions in the sources in `SPEC` and the declarations in `codegen/lyren/representation.lyr`. `BASE` is the export of `representation_base.lyr`. Without `BASE` and `SPEC`, it reads one export without these definitions and declarations
 - `main_rust.lyr PROGRAM`: writes Rust to standard output
 - `main_typescript.lyr PROGRAM`: writes TypeScript to standard output
+- `main_blood.lyr PROGRAM`: writes Blood to standard output
 - `main_json.lyr PROGRAM`: writes the declarations to standard output as JSON
 - `main_readback.lyr SPEC WORK PROGRAM`: writes the rules that the generator has read back into Lyren, as `readback.lyr` in `WORK`
 
@@ -160,9 +162,9 @@ The check fails if the comparison omits any function, constant or primitive that
 
 The check also fails if a table in a result has a key that the check does not compare. For TypeScript, the check also fails if a call changes its input.
 
-`scripts/check-codegen.sh` also confirms that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. `scripts/check-codegen-rules.sh` and `scripts/observe-rust.sh` read these committed files and do not run the generator.
+`scripts/check-codegen.sh` also confirms that `generated/typescript/exchange.ts`, `generated/rust/src/exchange.rs` and `generated/blood/exchange.blood` are identical to the generator output. `scripts/check-codegen-rules.sh`, `scripts/observe-rust.sh` and `scripts/observe-blood.sh` read these committed files and do not run the generator.
 
-Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
+Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand. Developers also write `package.blood` and `exchange_tests.blood` in `generated/blood/` by hand.
 
 ### Representative inputs
 
@@ -188,6 +190,7 @@ The generator could omit a declaration from the JSON. The programs for the compa
 
 - TypeScript: the check fails if the module exports a value that the JSON does not declare. The functions that create identifiers and times are exceptions
 - Rust: the check fails if the code has a public function that the JSON does not declare, a public item other than a function, a struct or an enum, or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
+- Blood: the check fails if the code has a public function that the JSON does not declare or an item of an unknown form. The functions that create identifiers and times and the functions that read their values are exceptions. The check also fails if the code and the JSON disagree on whether a function can fail, which the code expresses with `fails`
 
 These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code. A public struct or enum that the JSON does not declare therefore does not make the Rust check fail.
 

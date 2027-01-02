@@ -15,7 +15,7 @@ else
   out=$1
 fi
 mkdir -p "$out/work" "$out/codegen/testdata" "$out/generated/typescript" \
-  "$out/generated/rust/src" "$out/generated/program"
+  "$out/generated/rust/src" "$out/generated/blood" "$out/generated/program"
 out=$(cd "$out" && pwd)
 work="$out/work"
 
@@ -31,7 +31,7 @@ export_module() {
 
 echo "== build the generator" >&2
 cp "$root"/codegen/lyren/*.lyr "$build/"
-for name in modules lower typescript rust json readback; do
+for name in modules lower typescript rust blood json readback; do
   (cd "$build" && lyr check --dialect full "main_$name.lyr") >&2
   (cd "$build" && lyr build --dialect full --memory 256 "main_$name.lyr" --out "main_$name") >&2
 done
@@ -49,6 +49,7 @@ echo "== generate" >&2
 run lower "$work/representation_fields.exp" "$work/representation_base.exp" "$root/spec" >"$build/exchange.txt"
 run typescript "$build/exchange.txt" >"$out/generated/typescript/exchange.ts"
 run rust "$build/exchange.txt" >"$out/generated/rust/src/exchange.rs"
+run blood "$build/exchange.txt" >"$out/generated/blood/exchange.blood"
 run json "$build/exchange.txt" >"$out/generated/program/exchange.json"
 for module in redemption issue; do
   run lower "$work/$module.exp" >"$build/$module.txt"
