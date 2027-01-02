@@ -1,0 +1,11 @@
+let env.core.num.(nat)
+let env.logout.(logout_state)
+let env.browser_requests.(arrival, arrive, by_login, by_logout, sent_has)
+let env.browser_ended.(ended)
+let env.browser_ended_login.(login_keeps)
+let env.browser_ended_logout.(logout_keeps)
+
+let {pub} arrive_keeps : forall (s : nat) (o : logout_state) (a : arrival) -> ended s o -> ended s (arrive o a) :=
+  opaque
+    | s o a held ->
+      sent_has (ended s) (by_login o a) (by_logout o a) (login_keeps s o a held) (logout_keeps s o a held) a.sent

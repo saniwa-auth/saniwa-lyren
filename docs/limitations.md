@@ -101,6 +101,17 @@ The rules for sign-in and sign-out also assume that the host does the following:
 - calls `sign_out` only after the user has confirmed the sign-out, because `sign_out` does not check the confirmation
 - passes to `sign_out` only a session number that the user may end, because `sign_out` does not check the Cookie secret
 
+The [threat model](threat-model.md) also assumes that the host does the following:
+
+- chooses numbers that cannot be guessed for access tokens, and never uses a number twice
+- takes the session number and the browser number from Cookies, and never from a form
+- uses the `__Host-` prefix in the names of its Cookies, so that another subdomain cannot write them
+- refuses `plain` as `code_challenge_method`, because the rules do not record the method
+- issues a code with the `code_challenge` and the `nonce` of the authorization request for which `login_rule` allowed the code
+- uses `judge_bearer` to accept an access token
+
+We recommend that the lifetime of an access token is shorter than the idle time of a session. A sign-out after the expiry of a session does not end the session, and its tokens stay valid until their own expiry time.
+
 The host must run `issue_code` only when `login_rule` allows a code. The host must use the same code number and the client recorded in the binding of the code. No rule connects `login_rule` with `issue_code`. `exchange_for_user` and `judge_bearer` refuse the exchange and the tokens of a code without a binding.
 
 The rules for the limit on sign-in attempts assume that the host does the following:

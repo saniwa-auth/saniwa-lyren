@@ -95,6 +95,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [Libraries](docs/libraries.md): the packages of the generated code, their versions and how to publish them
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Server design](docs/server.md): the proposed design of the authorization server and its implementation order
+- [Threat model](docs/threat-model.md): design of a model of attackers, browsers and several tabs
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

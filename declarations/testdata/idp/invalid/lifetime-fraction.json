@@ -4,5 +4,8 @@
     "2.1"
   ],
   "authorization_code_lifetime_seconds": 60.5,
-  "access_token_lifetime_seconds": 3600
+  "access_token_lifetime_seconds": 3600,
+  "id_token_lifetime_seconds": 300,
+  "session_idle_lifetime_seconds": 3600,
+  "session_lifetime_seconds": 43200
 }
