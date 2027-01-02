@@ -1,15 +1,19 @@
 import {
   authorizationCode,
   clientId,
+  duration,
   sessionId,
   time,
   tokenId,
+  userId,
   type AuthorizationCode,
   type ClientId,
+  type Duration,
   type Parsed,
   type SessionId,
   type Time,
   type TokenId,
+  type UserId,
 } from "./rules.ts";
 
 declare const brand: unique symbol;
@@ -23,6 +27,7 @@ export type Subject = Brand<string, "Subject">;
 export type Nonce = Brand<string, "Nonce">;
 export type Scope = Brand<string, "Scope">;
 export type SessionKey = Brand<string, "SessionKey">;
+export type SecretDigest = Brand<string, "SecretDigest">;
 export type Seconds = Brand<number, "Seconds">;
 
 const spelled =
@@ -41,6 +46,7 @@ export const Subject = spelled<Subject>(/^[\x20-\x7e]{1,255}$/);
 export const Nonce = spelled<Nonce>(filled);
 export const Scope = spelled<Scope>(filled);
 export const SessionKey = spelled<SessionKey>(digest);
+export const SecretDigest = spelled<SecretDigest>(digest);
 
 export const Seconds = (value: number): Seconds => Math.max(0, Math.floor(value)) as Seconds;
 
@@ -58,7 +64,15 @@ export const tokenOf = (value: unknown): TokenId | undefined =>
 export const sessionOf = (value: unknown): SessionId | undefined =>
   typeof value === "string" ? accepted(sessionId(value)) : undefined;
 
+export const userOf = (value: unknown): UserId | undefined =>
+  typeof value === "string" ? accepted(userId(value)) : undefined;
+
 export const timeOf = (value: unknown): Time | undefined =>
   typeof value === "number" ? accepted(time(value)) : undefined;
 
-export const timeAfter = (at: Time, lifetime: Seconds): Time | undefined => accepted(time(at + lifetime));
+export const durationOf = (value: unknown): Duration | undefined =>
+  typeof value === "number" ? accepted(duration(value)) : undefined;
+
+export const timeAfter = (at: Time, lifetime: Seconds | Duration): Time | undefined => accepted(time(at + lifetime));
+
+export const timeBefore = (at: Time, lifetime: Duration): Time | undefined => accepted(time(at - lifetime));

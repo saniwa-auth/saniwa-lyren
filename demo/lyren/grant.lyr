@@ -1,18 +1,8 @@
 let env.core.(
-  effect.(fail),
-  failure.(oom),
-  mem.(alloc, ref),
-  option.(none, option, some),
+  option.(option),
 )
 let env.ids.(
-  client_id, copy_subject, instant, nonce, session_key, subject,
-)
-let env.session
-let env.session.(owned, ownership)
-
-let {pub} access := (
-  subject : subject,
-  session : option session_key,
+  client_id, instant, nonce, session_key, subject,
 )
 
 let {pub} claims := (
@@ -24,16 +14,3 @@ let {pub} claims := (
   auth_time  : instant,
   session    : option session_key,
 )
-
-let {pub} ruling := (
-  | token_accepted
-  | token_refused
-)
-
-// The rules in spec/ do not know the users, so their agreement is checked here.
-let {pub} holder : ref access -> ruling -> ownership -> option subject / alloc, fail oom :=
-  | held token_accepted owned -> some (copy_subject (ref held.subject))
-  | _ _ _                     -> none
-
-let {pub} restore : subject -> option session_key -> access :=
-  | who from -> access (subject := who, session := from,)

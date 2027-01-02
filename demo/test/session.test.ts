@@ -3,6 +3,13 @@ import { createHash, createPrivateKey, generateKeyPairSync, sign as rsaSign, typ
 import { beforeEach, describe, test } from "node:test";
 import { handleClient, type Context } from "../worker/app/client/app.ts";
 import { sessionCookiePrefix } from "../worker/app/cookies.ts";
+import { SecretDigest, sessionOf, timeOf } from "../worker/app/provider/domain/brand.ts";
+import {
+  Session,
+  type EndedSession,
+  type RunningSession,
+  type UnreadableSession,
+} from "../worker/app/provider/domain/session.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
 import { enter } from "../worker/app/entry.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
@@ -835,5 +842,77 @@ describe("the session in the demo client", () => {
       assert.ok(!cookie?.includes("__Host-lyren_session") && !cookie?.includes("__Host-lyren_login_"), `${cookie}`);
     }
     for (const cookie of seenByProvider) assert.ok(!cookie?.includes("__Host-lyren_client_"), `${cookie}`);
+  });
+});
+
+describe("the row of a session in the domain", () => {
+  const id = sessionOf("session-1");
+  const secret = SecretDigest("s".repeat(43));
+  const ongoing = {
+    status: "ongoing",
+    subject: "hanako",
+    auth_time: 1000,
+    used_at: 2000,
+    expires_at: 605_800,
+    clients: [client.clientId],
+  };
+  const restored = (row: unknown): Session | null => {
+    assert.ok(id !== undefined);
+    return Session.restore(id, row);
+  };
+
+  test("a row that has expired is read as running and written back as it was", () => {
+    for (const row of [ongoing, { ...ongoing, secret }]) {
+      const session = restored(row);
+      assert.ok(session?.kind === "running");
+      assert.equal(Session.slot(session).kind, "session_running");
+      assert.deepEqual(Session.row(session), { table: "session", key: id, value: row, expires_at: 89_060 });
+    }
+  });
+
+  test("a secret is proven by the same one, and a row without one by a cookie without one", () => {
+    const other = SecretDigest("o".repeat(43));
+    assert.ok(secret !== undefined && other !== undefined);
+    const kept = restored({ ...ongoing, secret });
+    assert.equal(Session.proof(kept, secret), "session_proven");
+    assert.equal(Session.proof(kept, other), "session_unproven");
+    assert.equal(Session.proof(kept, null), "session_unproven");
+    assert.equal(Session.proof(restored(ongoing), null), "session_proven");
+    assert.equal(Session.proof(restored(ongoing), secret), "session_unproven");
+    assert.equal(Session.proof(null, null), "session_unproven");
+  });
+
+  test("an ended session is kept as long as its tokens can live", () => {
+    const now = timeOf(3000);
+    const running = restored(ongoing);
+    assert.ok(running?.kind === "running" && now !== undefined);
+    const ended = Session.ended(running, now);
+    assert.ok(ended.kind === "ok");
+    const row = { status: "ended", expires_at: 3660 };
+    assert.deepEqual(Session.row(ended.value), { table: "session", key: id, value: row, expires_at: 3660 });
+    assert.deepEqual(restored(row), ended.value);
+    assert.equal(Session.slot(ended.value).kind, "session_finished");
+    assert.equal(Session.proof(ended.value, null), "session_unproven");
+  });
+
+  test("only a running session can be ended", () => {
+    type Source = Parameters<typeof Session.ended>[0];
+    const refused: readonly [
+      RunningSession extends Source ? true : never,
+      EndedSession extends Source ? never : true,
+      UnreadableSession extends Source ? never : true,
+      null extends Source ? never : true,
+    ] = [true, true, true, true];
+    assert.equal(refused.length, 4);
+  });
+
+  test("no row is no session, and a row that cannot be read is a finished one", () => {
+    assert.equal(restored(null), null);
+    assert.equal(Session.slot(null).kind, "no_session");
+    const broken = ["text", {}, { ...ongoing, used_at: undefined }, { ...ongoing, secret: 1 }, { status: "ended" }];
+    for (const row of broken) {
+      assert.deepEqual(restored(row), { kind: "unreadable", id });
+      assert.equal(Session.slot(restored(row)).kind, "session_finished");
+    }
   });
 });

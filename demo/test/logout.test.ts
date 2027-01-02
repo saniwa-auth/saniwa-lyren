@@ -313,19 +313,19 @@ describe("the tokens of a session that was signed out", () => {
     assert.equal(await userinfoStatus(access_token), 401);
   });
 
-  test("a token without the key of a session is refused, and a code without it is still exchanged", async () => {
+  test("a token without the key of a session is refused, and so is a code without it", async () => {
     const { session, access_token } = await signedIn();
     const pending = await reissued(session);
     without("code", "session");
     without("token", "session");
     await signOut(session);
     assert.equal(await userinfoStatus(access_token), 401);
-    const later = await tokens(pending.code, pending.verifier);
-    assert.equal(claims(later.id_token)["sid"], undefined);
-    assert.equal(await userinfoStatus(later.access_token), 401);
+    const later = await exchanged(pending.code, pending.verifier);
+    assert.equal(later.status, 400);
+    assert.deepEqual(await later.json(), { error: "invalid_grant" });
   });
 
-  test("the rows of the version before are read, and only their tokens are refused", async () => {
+  test("the rows of the version before are read, and only their codes and tokens are refused", async () => {
     const { session, access_token } = await signedIn();
     const pending = await reissued(session);
     const waiting = await client.start(send, { prompt: "login" });
@@ -334,7 +334,7 @@ describe("the tokens of a session that was signed out", () => {
     }
     sql.all("UPDATE rows SET expires_at = expires_at - 660 WHERE tbl = 'session'");
     assert.equal(await userinfoStatus(access_token), 401);
-    assert.equal((await exchanged(pending.code, pending.verifier)).status, 200);
+    assert.equal((await exchanged(pending.code, pending.verifier)).status, 400);
     assert.equal(await answered(idOnly(session)), "code");
     assert.equal((await client.login(send, waiting)).status, 200);
   });

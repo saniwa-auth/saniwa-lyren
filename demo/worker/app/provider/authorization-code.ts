@@ -2,7 +2,7 @@ import { Judgement, type HostError } from "../../../../plugins/typescript/contra
 import type { Operations } from "../../../../plugins/typescript/contract/plugin.ts";
 import { ExchangeWrite, RevocationWrite } from "../../../../plugins/typescript/contract/storage.ts";
 import { readToken, STORE_FULL, type Context } from "../../plugins/authorization-code.ts";
-import { StoreFull } from "../../plugins/store.ts";
+import { readRow, StoreFull } from "../../plugins/store.ts";
 import { codeOf, timeOf, tokenOf } from "./domain/brand.ts";
 import { Code, type UnusedCode, type UsedCode } from "./domain/code.ts";
 import { issueCode, IssueRequest, type IssueFailure } from "./domain/issuance.ts";
@@ -74,7 +74,12 @@ export const exchangeAuthorizationCode = (
   const settled = codes.exchange<{ code: typeof key }, Unanswered>(context, { code: key }, (_, found) => {
     const code = found.kind === "absent" ? null : found.value;
     const spent = Code.spentToken(code);
-    const rows = { fresh: readToken(context, token), spent: spent === null ? null : readToken(context, spent) };
+    const named = code?.session ?? null;
+    const rows = {
+      fresh: readToken(context, token),
+      spent: spent === null ? null : readToken(context, spent),
+      session: named === null ? null : readRow(context.sql, "session", named),
+    };
     const redeemed = redeemCode(presented.value, key, code, token, rows, at);
     if (redeemed.kind === "err") return Judgement.refuse({ kind: "failed", error: redeemed.error });
     const { value } = redeemed;

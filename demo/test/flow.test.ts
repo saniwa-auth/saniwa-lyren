@@ -1067,6 +1067,7 @@ describe("the host", () => {
       lookups: [
         { table: "token", digest: 0 },
         { table: "session", row: 0, field: "session" },
+        { table: "code", row: 0, field: "code" },
       ],
     });
   });
