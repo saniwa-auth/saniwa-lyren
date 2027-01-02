@@ -40,12 +40,12 @@ The Lyren checker decides whether each of the two checks passes. `scripts/check-
 
 The generator is a program written in Lyren. It reads the export of the Lyren checker and writes Rust, TypeScript and JSON. Generation does not need Node.js.
 
-The Lyren checker exports the checked terms through `lyr check --dependent --export`. The terms are the expressions that make up the definitions of the rules. From the Lyren source, the generator reads only the names of public declarations and imports.
+The Lyren checker exports the checked terms through `lyr check --dependent --export`. The terms are the expressions that make up the definitions of the rules. From the Lyren sources, the generator reads only the names of public declarations, the imports, the definitions of the records and the type names of the constants.
 
 Each stage of the generator is a separate executable. `main_lower.lyr` writes an intermediate representation as text, and the later stages read this text. The source of each executable is in `codegen/lyren/`. `SPEC` is the directory of the rules, `WORK` is a working directory and `PROGRAM` is a file that holds the intermediate representation.
 
 - `main_modules.lyr SPEC WORK`: prepares in `WORK` the modules that are passed to the checker
-- `main_lower.lyr EXPORT [BASE]`: writes the intermediate representation to standard output. With `BASE`, it uses the declarations in `codegen/lyren/representation.lyr`. Without `BASE`, it reads one export without these declarations
+- `main_lower.lyr EXPORT [BASE SPEC]`: writes the intermediate representation to standard output. With `BASE` and `SPEC`, it uses the definitions in the sources in `SPEC` and the declarations in `codegen/lyren/representation.lyr`. `BASE` is the export of `representation_base.lyr`. Without `BASE` and `SPEC`, it reads one export without these definitions and declarations
 - `main_rust.lyr PROGRAM`: writes Rust to standard output
 - `main_typescript.lyr PROGRAM`: writes TypeScript to standard output
 - `main_json.lyr PROGRAM`: writes the declarations to standard output as JSON
@@ -66,17 +66,23 @@ Each stage of the generator is a separate executable. `main_lower.lyr` writes an
 
 ## Representation declarations
 
-The Lyren rules represent identifiers, times and durations as natural numbers. A natural number alone does not show which kind of value it is, so `codegen/lyren/representation.lyr` declares the kinds.
+The Lyren rules represent identifiers, times and durations as natural numbers. A natural number alone does not show which kind of value it is. The generator therefore combines the definitions in the sources in `spec/` with the declarations in `codegen/lyren/representation.lyr`.
 
-The file declares the following:
+The generator reads the name of each record and the names, order and types of its fields from the sources in `spec/`. It accepts only the following field types:
 
-- `records`: the type of each record field
-- `generated`: the functions and constants from which generation starts
-- `helpers`: the functions that those call
+- `nat`: a number
+- a name: a value of the type with that name
+- `nat -> name`: a table from a number to a value of the type with that name
+
+A person writes the following five declarations in `codegen/lyren/representation.lyr`:
+
+- `number_meanings`: the kind of each numeric field, by field name
+- `key_meanings`: the kind of the keys of each table field, by field name
 - `primitives`: the functions that the generator replaces with fixed implementations
-- `initial`: the constants of the initial states. Each record that has tables needs exactly one such constant, which gives the value for missing keys
+- `measured_functions`: the kinds of the parameters of the functions that take numbers
+- `expanded_functions`: the functions that the generator expands into their callers
 
-A numeric record field or function parameter has one of the following kinds:
+Fields with the same name have the same kind in all records. A number has one of the following kinds:
 
 - `authorization_code`
 - `client_id`
@@ -91,10 +97,18 @@ The generator treats the following functions as primitives:
 - `timeliness_at`: compares times
 - `put`: updates a table
 
-A developer who adds a public function, constant or record to `spec/` must also declare it in this file. The generator reports an error in the following cases:
+The generator derives the following from `spec/`, so `representation.lyr` does not list them:
 
-- A declaration is missing.
-- The file declares something that `spec/` does not contain.
+- the functions and constants to generate: every public function and constant, except the primitives and the expanded functions
+- the initial states: the public constants whose type is a record that has tables. The initial state gives the value for missing keys. Each record that has tables needs exactly one such constant
+
+The generator reports an error in the following cases:
+
+- A numeric field, a table field or a numeric parameter has no declared kind.
+- A record field has a type that the generator does not accept.
+- `number_meanings` or `key_meanings` has an entry that no record uses.
+- `representation.lyr` names a function that `spec/` does not contain.
+- A record that has tables has no initial constant, or more than one.
 - A rule compares identifiers of different kinds.
 - A rule orders identifiers or calculates with them.
 - A rule uses a time as a duration, or a duration as a time.
@@ -129,6 +143,8 @@ The generator writes the rules that it has read back into Lyren. The Lyren check
 
 The three primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
+The proofs do not confirm that the declared kinds of numbers are correct. See [Limitations](limitations.md#what-the-checks-do-not-guarantee).
+
 Each patch in `mutations/readback/` breaks the rules that were written back. `scripts/check-codegen.sh` confirms that the proof chosen for each patch fails. For the patch that leaves out a constant and its proof, it confirms that the comparison of the names reports that constant.
 
 ## Output check
@@ -138,7 +154,7 @@ The Lyren checker compares the run results of the generated code with `spec/`. T
 - `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide`: all inputs
 - other functions and constants derived from `spec/`: representative inputs
 
-`codegen/cases.ts` defines the representative inputs, which all languages share.
+All languages share the [representative inputs](#representative-inputs).
 
 The check fails if the comparison omits any function, constant or primitive that the JSON declares. `judge` and `choose` of `spec/` are expanded into their callers, so the check does not compare them by name.
 
@@ -147,6 +163,17 @@ The check also fails if a table in a result has a key that the check does not co
 `scripts/check-codegen.sh` also confirms that `generated/typescript/exchange.ts` and `generated/rust/src/exchange.rs` are identical to the generator output. `scripts/check-codegen-rules.sh` and `scripts/observe-rust.sh` read these committed files and do not run the generator.
 
 Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` in `generated/rust/` by hand.
+
+### Representative inputs
+
+`codegen/samples.ts` creates the representative inputs from the types and signatures in `generated/program/exchange.json`. It takes the sample numbers of each kind from `NUMBERS`, so a new kind of identifier or number needs a line there.
+
+The automatic inputs of a function combine the chosen values of its parameters as follows:
+
+- All combinations, if there are 64 or fewer, or if every parameter is a sum type whose constructors take no argument
+- Otherwise, combinations that contain every pair of values of two parameters at least once
+
+`codegen/cases.ts` can give hand-written inputs for a function or a table. They replace the automatic inputs of that function or table. Write them only when the automatic inputs do not reach a branch, or to detect more errors. To keep the automatic inputs too, include the result of `automaticCases(program)(name)` in the entry.
 
 ### Declarations in JSON
 
@@ -163,6 +190,8 @@ The generator could omit a declaration from the JSON. The programs for the compa
 - Rust: the check fails if the code has a public function that the JSON does not declare, a public item other than a function, a struct or an enum, or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
 
 These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code. A public struct or enum that the JSON does not declare therefore does not make the Rust check fail.
+
+The programs for the comparison on representative inputs also read the sources in `spec/` themselves. The check fails if `exchange.json` lacks a public definition of `spec/` that is not a type. The only exceptions are `choose` and `judge`, which `codegen/inventory.ts` lists.
 
 See [Generating and checking code](development.md#generating-and-checking-code) for the command that regenerates these files.
 

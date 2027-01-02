@@ -285,6 +285,12 @@ check_readback() {
   refuses 'usage: lyren-readback SPEC WORK PROGRAM' "$src/main_readback"
 }
 
+# meant FUNCTION: the field names that representation.lyr gives a meaning
+meant() {
+  sed -n "/^let {pub} $1 /,/^\$/s/.*(meant \"\([a-z0-9_]*\)\".*/\1/p" \
+    "$root/codegen/lyren/representation.lyr"
+}
+
 check_modules() {
   build main_modules
   mkdir "$out" "$work/reserved" "$work/unnamed"
@@ -294,9 +300,19 @@ check_modules() {
   refuses 'module "a" declares no public name' "$src/main_modules" "$work/unnamed" "$out"
   refuses 'usage: lyren-modules SPEC WORK' "$src/main_modules"
 
+  numbers=$(meant number_meanings | sed 's/$/ : nat/' | paste -s -d , -)
+  keys=$(meant key_meanings | sed 's/$/ : nat -> side/' | paste -s -d , -)
+  [ -n "$numbers" ] && [ -n "$keys" ] || fail "no meaning is found in representation.lyr"
+
   records="$expected/records"
-  writes /dev/null "$src/main_modules" "$records/spec" "$out"
-  cmp "$records/representation_fields.lyr" "$out/representation_fields.lyr" ||
+  mkdir "$work/records"
+  cp "$records/spec/records.lyr" "$work/records/"
+  # Every meaning has to be used, so this record has all of them.
+  printf 'let {pub} every : type 0 := (%s)\n' "$numbers,$keys" >"$work/records/rest.lyr"
+  writes /dev/null "$src/main_modules" "$work/records" "$out"
+  grep '^let {pub} representation_field_[01]_' "$out/representation_fields.lyr" \
+    >"$work/accessors.lyr" || fail "main_modules writes no accessor"
+  cmp "$records/accessors.lyr" "$work/accessors.lyr" ||
     fail "the accessors of $records/spec differ"
   echo "read: records over several lines with comments"
 
@@ -310,8 +326,7 @@ check_modules() {
     'field "holders" of record "bad" is a table whose keys have no declared meaning'
   refuses_record 'client : nat, other : side' \
     'a meaning is declared for the natural number field "code", which no record has'
-  numbers='client : nat, code : nat, token : nat, session : nat, expires_at : nat, clock : nat'
-  refuses_record "$numbers, longest : nat" \
+  refuses_record "$numbers" \
     'a meaning is declared for the table field "codes", which no record has'
 }
 

@@ -31,8 +31,7 @@ let env.model.(
   sum_of_constructor, table_of,
 )
 let env.representation.(
-  authorization_code, client_id, expanded_functions, identified, key_meanings, meaning,
-  measured_functions, number_meanings, primitives, time_meaning, token_id,
+  authorization_code, client_id, identified, meaning, time_meaning, token_id,
 )
 let env.tables.(by_node, followed)
 let env.walk.(
@@ -277,23 +276,11 @@ let shared_data : list string -> list string / alloc, fail oom :=
       |> line "by_node" "${got}"
   )
 
-let represented : list string -> list string / alloc, fail oom :=
-  | made -> (
-    let numbers := number_meanings ();
-    let keys := key_meanings ();
-    let replaced := primitives ();
-    let measured := measured_functions ();
-    let expanded := expanded_functions ();
-    let first := "${list.size (ref numbers)} ${list.size (ref keys)} ${list.size (ref replaced)}";
-    let second := "${list.size (ref measured)} ${list.size (ref expanded)}";
-    made |> line "representation" "${first} ${second}"
-  )
-
 let main : () -> exit / io, alloc, diverge, fail oom, state :=
   | () -> (
     let held := fixture_program ();
     let indexed := model_of (ref held);
-    let started := represented (shared_data (layouts (fresh (names nil))));
+    let started := shared_data (layouts (fresh (names nil)));
     let walking := walked (meanings_line started (ref held)) (ref held.declarations);
     let outcome := with attempt codegen_error
       looked_up walking (ref indexed);

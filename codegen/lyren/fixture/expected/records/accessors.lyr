@@ -1,7 +1,3 @@
-let env.core.num.(nat)
-let env.records.(
-  status, state, grant,
-)
 let {pub} representation_field_0_0 : state -> nat := | r -> r.clock
 let {pub} representation_field_0_1 : state -> nat -> code_state := | r -> r.codes
 let {pub} representation_field_0_2 : state -> nat -> token_slot := | r -> r.tokens
