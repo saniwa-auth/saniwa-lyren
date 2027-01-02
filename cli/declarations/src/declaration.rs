@@ -406,7 +406,11 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
                 );
                 require_one_or_two(value, name, "must contain 1 or 2 versions", &mut problems);
             }
-            "authorization_code_lifetime_seconds" | "access_token_lifetime_seconds" => {
+            "authorization_code_lifetime_seconds"
+            | "access_token_lifetime_seconds"
+            | "id_token_lifetime_seconds"
+            | "session_idle_lifetime_seconds"
+            | "session_lifetime_seconds" => {
                 if !matches!(value, Json::Integer(1..=MAX_SAFE_INTEGER)) {
                     problems.push(FieldProblem::at(
                         name,
@@ -425,6 +429,9 @@ pub fn read_idp(document: &Json) -> Result<IdpDeclaration, Vec<FieldProblem>> {
             "allowed_oauth_versions",
             "authorization_code_lifetime_seconds",
             "access_token_lifetime_seconds",
+            "id_token_lifetime_seconds",
+            "session_idle_lifetime_seconds",
+            "session_lifetime_seconds",
         ],
         &mut problems,
     );

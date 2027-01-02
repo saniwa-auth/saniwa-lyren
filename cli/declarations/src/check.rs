@@ -4,6 +4,7 @@ use std::collections::btree_map::Entry;
 use crate::declaration::{
     self, ClientDeclaration, ClientId, FieldProblem, IdpDeclaration, SecretRef,
 };
+use crate::digest::{ClientDigest, Digests, digest};
 use crate::json::{self, Document};
 use crate::rules::{self, Finding, Level};
 
@@ -45,6 +46,8 @@ pub struct ClientReport {
 pub struct Report {
     pub problems: Vec<Problem>,
     pub clients: Vec<ClientReport>,
+    // Absent if there is a problem, because the declarations are then incomplete.
+    pub digests: Option<Digests>,
 }
 
 impl Report {
@@ -60,7 +63,8 @@ impl Report {
 
 pub fn check(idp: &Source, clients: &[Source]) -> Report {
     let mut problems = Vec::new();
-    let idp = check_idp(idp, &mut problems);
+    let (idp, idp_digest) = check_idp(idp, &mut problems).unzip();
+    let mut client_digests = Vec::new();
     let mut reports = Vec::new();
     let mut first_files: BTreeMap<ClientId, &str> = BTreeMap::new();
     let mut secret_owners: BTreeMap<SecretRef, SecretOwner> = BTreeMap::new();
@@ -90,12 +94,18 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
             // Which of two equal member names was meant is unknown, so nothing is judged.
             Ok(_) if !document.duplicates.is_empty() => {}
             Ok(client) => match rules::judge(&client, idp.as_ref()) {
-                Ok(findings) => reports.push(ClientReport {
-                    file: source.file.clone(),
-                    client_id: client.client_id().clone(),
-                    verdict: verdict(&findings),
-                    findings,
-                }),
+                Ok(findings) => {
+                    client_digests.push(ClientDigest {
+                        client_id: client.client_id().as_str().to_owned(),
+                        digest: digest(&document.value),
+                    });
+                    reports.push(ClientReport {
+                        file: source.file.clone(),
+                        client_id: client.client_id().clone(),
+                        verdict: verdict(&findings),
+                        findings,
+                    });
+                }
                 Err(rules::Disagreement) => problems.push(Problem {
                     file: source.file.clone(),
                     field: None,
@@ -106,7 +116,10 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
         }
     }
 
-    Report { problems, clients: reports }
+    let digests = idp_digest
+        .filter(|_| problems.is_empty())
+        .map(|idp_digest| Digests::of(idp_digest, client_digests));
+    Report { problems, clients: reports, digests }
 }
 
 struct SecretOwner<'a> {
@@ -144,10 +157,12 @@ fn check_secret_refs<'a>(
     }
 }
 
-fn check_idp(source: &Source, problems: &mut Vec<Problem>) -> Option<IdpDeclaration> {
+fn check_idp(source: &Source, problems: &mut Vec<Problem>) -> Option<(IdpDeclaration, String)> {
     let document = load(source, problems)?;
     match declaration::read_idp(&document.value) {
-        Ok(idp) => document.duplicates.is_empty().then_some(idp),
+        Ok(idp) => {
+            document.duplicates.is_empty().then(|| (idp, digest(&document.value)))
+        }
         Err(found) => {
             extend(problems, source, found);
             None
