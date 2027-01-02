@@ -471,17 +471,16 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
       }),
     );
   const verified = hinted("signature_verified");
+  const logoutRecord = (progress: string, target: number): Datum =>
+    one("logout_record", {
+      browser: n(1),
+      target: n(target),
+      leaving: [tagged("returns_to", natural(1))],
+      expires_at: n(3),
+      progress: [tagged(progress)],
+    });
   const logoutOf = (progress: string, target: number): Datum =>
-    tagged(
-      "logout_of",
-      one("logout_record", {
-        browser: n(1),
-        target: n(target),
-        leaving: [tagged("returns_to", natural(1))],
-        expires_at: n(3),
-        progress: [tagged(progress)],
-      }),
-    );
+    tagged("logout_of", logoutRecord(progress, target));
   const logoutState = (sessions: Entries, held?: Datum): Datum =>
     one("logout_state", {
       login: [loginState(sessions)],
@@ -564,6 +563,50 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
     logoutRule(2, logoutState(running12), answerLogout(confirmed)),
     logoutRule(2, logoutState(running12, waiting), requestLogout(verified, 1, proven)),
   ];
+  const recorded = [
+    logoutRule(2, logoutState([[1, live]], waiting), answerLogout(confirmed, { cookie: 2 })),
+    logoutRule(
+      2,
+      logoutState(
+        [
+          [1, live],
+          [2, finished],
+        ],
+        waiting,
+      ),
+      answerLogout(confirmed, { cookie: 2 }),
+    ),
+    logoutRule(
+      2,
+      logoutState(
+        [
+          [1, finished],
+          [2, others],
+        ],
+        waiting,
+      ),
+      answerLogout(confirmed, { cookie: 2, proof: unproven }),
+    ),
+  ];
+  const signedOut = [
+    tagged("logout_unchanged"),
+    tagged(
+      "logout_stored",
+      one("stored_logout", { logout: n(1), record: [logoutRecord("logout_done", 1)] }),
+    ),
+  ].flatMap((change) =>
+    [1, 2].map((closed) =>
+      call(
+        "apply_logout",
+        logoutState(running12, waiting),
+        one("logout_verdict", {
+          reply: [tagged("logout_complete", tagged("stays"))],
+          closing: [stored(closed)],
+          change: [change],
+        }),
+      ),
+    ),
+  );
 
   const automatic = automaticCases(program);
   const added = (name: string, cases: readonly Case[]): readonly [string, readonly Case[]] => [
@@ -575,7 +618,15 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
     added("presence_at", presence),
     added("login_rule", [...atDeadlines, ...resent, ...taken, ...closingBoth, ...agreement]),
     added("apply_login", applied),
-    added("logout_rule", [...requests, ...answers, ...oldPages, ...targets, ...guarded]),
+    added("apply_logout", signedOut),
+    added("logout_rule", [
+      ...requests,
+      ...answers,
+      ...oldPages,
+      ...targets,
+      ...guarded,
+      ...recorded,
+    ]),
     added("exchange_for_user", exchanged),
     added(
       "judge_bearer",
