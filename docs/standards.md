@@ -143,7 +143,7 @@ A claim uses a definition if the proposition or the evidence names it, directly 
 
 Each line of `uncited.txt` has one of the following forms:
 
-- `<module>.<name>: <reason>`: one rule or theorem. The theorems and the rules that it uses need no line of their own.
+- `<module>.<name>: <reason>`: one rule or theorem. The theorems that it uses need no line of their own. A definition in `spec/` that only listed theorems use needs its own line.
 - `<module>.*: <reason>`: every rule and theorem of a module. Use this form only for a module that no claim uses, such as a module of new rules whose requirements are not declared yet.
 
 The check also rejects a line if a claim uses what the line names, or if the name does not exist. Remove the line in these cases.
@@ -152,7 +152,7 @@ The check has the following limits:
 
 - It does not find a new branch in a function that a claim already uses.
 - It does not show that the claim says something about the definition. Almost every claim uses `rule`, and `rule` uses most of the definitions in `spec/`.
-- It counts a local name that equals the name of a definition as a use.
+- It counts a local variable as a use if a definition in the same module or an imported definition has the same name. It does not count field names, such as `client` in `p.client` and `client := 1`, or the names before the colon in `(w : world)`.
 - It does not confirm that a reason is correct.
 
 ## What the check does not confirm
@@ -257,6 +257,8 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - `extra-uncited-entry.patch`: adds a line for a theorem that a claim uses
    - `unknown-uncited-entry.patch`: adds a line for a theorem that does not exist
    - `add-uncited-rule.patch`: adds a rule to `spec/issue.lyr` that no claim uses
+   - `add-rule-of-exception.patch`: adds a rule that only a theorem in `uncited.txt` uses
+   - `add-rule-named-as-field.patch`: adds a definition to `spec/model.lyr` with the name of a record field
 
    Recreate each patch that the following command reports:
 

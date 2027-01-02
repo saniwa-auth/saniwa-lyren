@@ -141,20 +141,42 @@ list_theorems() {
   ' "$out/claim_names" "$@" >"$out/cited.lyr"
 }
 
-# Over-approximates use: a local name that equals a definition counts as a use of it.
+# Over-approximates use: a local variable that is named like a definition counts as a use of it.
 check_citations() {
   awk '
-    function add(node) { if (!(node in body)) { order[++total] = node; body[node] = ""; home[node] = module } }
-    function visit(start,   stack, top, node, i, count, word, next_node) {
+    function add(node) { if (!(node in body)) { order[++total] = node; body[node] = ""; home[node] = module; place[node] = folder } }
+    function read_uses(node,   text, token, after_dot, depth, pending, waiting, i) {
+      text = source[node]
+      while (match(text, /[A-Za-z0-9_]+|[^A-Za-z0-9_ \t]/)) {
+        token = substr(text, RSTART, RLENGTH)
+        text = substr(text, RSTART + RLENGTH)
+        if (token ~ /^[A-Za-z0-9_]/) {
+          if (!after_dot) pending[++waiting] = token
+          after_dot = 0
+          continue
+        }
+        # Inside parentheses, the names before a colon are field labels or bound variables.
+        if (token != ":" || depth == 0) for (i = 1; i <= waiting; i++) body[node] = body[node] " " pending[i]
+        waiting = 0
+        after_dot = token == "."
+        if (token == "(") depth++
+        if (token == ")") depth--
+      }
+      for (i = 1; i <= waiting; i++) body[node] = body[node] " " pending[i]
+    }
+    # An exception covers no definition in spec/ that it uses, so that each unused rule needs its own reason.
+    function visit(start, excepted,   stack, top, node, i, count, word, next_node) {
       stack[top = 1] = start
       while (top > 0) {
         node = stack[top--]
         if (node in reached) continue
         reached[node] = 1
+        if (node in source) read_uses(node)
         count = split(body[node], word, " ")
         for (i = 1; i <= count; i++) {
           next_node = ((home[node], word[i]) in from ? from[home[node], word[i]] : home[node]) "." word[i]
-          if (next_node in body && !(next_node in reached)) stack[++top] = next_node
+          if (!(next_node in body) || next_node in reached) continue
+          if (!excepted || place[next_node] != "spec") stack[++top] = next_node
         }
       }
     }
@@ -216,18 +238,17 @@ check_citations() {
     node != "" {
       if (/(^|[^A-Za-z0-9_])opaque($|[^A-Za-z0-9_])/ && node in candidate) checked[node] = 1
       if (enumeration && $1 == "|") { add(module "." $2); body[module "." $2] = name }
-      count = split($0, word, /[^A-Za-z0-9_]+/)
-      for (i = 1; i <= count; i++) if (word[i] != "" && word[i] != name) body[node] = body[node] " " word[i]
+      source[node] = source[node] " " $0
     }
     END {
-      for (i = 1; i <= starts; i++) visit(roots[i])
+      for (i = 1; i <= starts; i++) visit(roots[i], 0)
       for (i = 1; i <= listed; i++) {
         if (entries[i] ~ /\*$/) whole_module(entries[i])
         else if (!(entries[i] in checked)) problem("standards/uncited.txt lists " entries[i] ", which is no rule or public theorem")
         else if (entries[i] in reached) problem("standards/uncited.txt lists " entries[i] ", but a claim uses it")
       }
-      for (i = 1; i <= listed; i++) if (entries[i] in checked) visit(entries[i])
-      for (i = 1; i <= members; i++) visit(member[i])
+      for (i = 1; i <= listed; i++) if (entries[i] in checked) visit(entries[i], 1)
+      for (i = 1; i <= members; i++) visit(member[i], 1)
       for (i = 1; i <= total; i++) if (order[i] in checked) {
         seen++
         if (!(order[i] in reached)) problem(order[i] " is used by no claim and is not in standards/uncited.txt")
@@ -428,6 +449,12 @@ for patch in "$root"/mutations/standards/*.patch; do
     add-uncited-rule)
       stage=citations errors=0
       message='FAIL: issue.accept_every_issue is used by no claim' cause='is not in standards/uncited.txt' ;;
+    add-rule-of-exception)
+      stage=citations errors=0
+      message='FAIL: issue.accept_every_issue is used by no claim' cause='is not in standards/uncited.txt' ;;
+    add-rule-named-as-field)
+      stage=citations errors=0
+      message='FAIL: model.client is used by no claim' cause='is not in standards/uncited.txt' ;;
     add-version)
       stage=versions errors=0
       message='FAIL: oauth_version differs' cause='standards/ids.lyr' ;;
