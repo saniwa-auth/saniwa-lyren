@@ -17,8 +17,17 @@ let after : attempt_command -> attempt_state :=
     )
 
 let {pub} the_first_attempt_is_counted_on_both_sides :
-  (after (reserve_attempt (source := 1, pair := 2))).pairs 2 =
-    tally_held (made := 1, until := 10, round := 0) := opaque refl
+  (
+    first : (after (reserve_attempt (source := 1, pair := 2))).sources 1 =
+      tally_held (made := 1, until := 10, round := 0),
+    second : (after (reserve_attempt (source := 1, pair := 2))).pairs 2 =
+      tally_held (made := 1, until := 10, round := 0)
+  ) := opaque (first := refl, second := refl)
 
 let {pub} a_source_and_a_pair_with_one_number_stay_apart :
-  (after (reserve_attempt (source := 1, pair := 2))).pairs 1 = no_tally := opaque refl
+  (
+    first : (after (reserve_attempt (source := 1, pair := 2))).sources 1 =
+      tally_held (made := 1, until := 10, round := 0),
+    second : (after (reserve_attempt (source := 1, pair := 2))).pairs 1 = no_tally,
+    third : (after (reserve_attempt (source := 1, pair := 2))).sources 2 = no_tally
+  ) := opaque (first := refl, second := refl, third := refl)

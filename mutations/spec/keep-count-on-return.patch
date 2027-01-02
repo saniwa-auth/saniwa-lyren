@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -153,7 +153,7 @@
+     )
+
+ let {pub} taken_back : attempt_tally -> attempt_tally :=
+-  | held -> (made := one_fewer held.made, until := held.until, round := held.round)
++  | held -> (made := held.made, until := held.until, round := held.round)
+
+ let {pub} return_one : nat -> attempt_tally -> attempt_verdict :=
+   | pair held ->

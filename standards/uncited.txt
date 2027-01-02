@@ -108,6 +108,7 @@ attempts_links.*: Part of the limit on sign-in attempts of this project. No decl
 attempts_numbers.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_properties.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_return_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+attempts_returns.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_rounds.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_rule_examples.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_rules.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.

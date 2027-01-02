@@ -14,7 +14,7 @@ let env.attempts.(
 let env.reachable.(absurd, at_put, put_here)
 let env.attempts_numbers.(at_most_chain)
 let env.attempts_rules.(
-  a_return_counts_only_in_its_own_window, another_round_takes_nothing_back, judged_cases,
+  a_return_counts_only_in_its_own_window, another_round_is_not_matched, judged_cases,
   pair_now, slot_round, source_now,
 )
 let env.attempts_properties.(running_cases)
@@ -165,7 +165,7 @@ let {pub} nothing_is_returned_after_a_clear :
     ) limits (return_attempt q) = return_none :=
   opaque
     | clearing last a limits moments n q t stored older ->
-      another_round_takes_nothing_back last.clock q (
+      another_round_is_not_matched last.clock q (
         (attempts_from (
           apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
         ) limits moments n).pairs q.pair

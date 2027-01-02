@@ -177,17 +177,27 @@ let {pub} a_limit_of_zero_admits_nothing :
     | w a limits q zero admitted ->
       below_zero (source_now w a limits q).made limits.source_limit zero (
         room_is_under (source_now w a limits q).made limits.source_limit (
-          an_admission_needs_room_on_both_sides limits q (source_now w a limits q) (
-            pair_now w a limits q
-          ) admitted
+          an_admission_needs_room_on_both_sides w a limits q admitted
         ).first
+      )
+
+let {pub} a_pair_limit_of_zero_admits_nothing :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    limits.pair_limit = 0 ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted -> 1 <= 0 :=
+  opaque
+    | w a limits q zero admitted ->
+      below_zero (pair_now w a limits q).made limits.pair_limit zero (
+        room_is_under (pair_now w a limits q).made limits.pair_limit (
+          an_admission_needs_room_on_both_sides w a limits q admitted
+        ).second
       )
 
 let below_zero : forall (made bound : nat) -> bound = 0 -> made + 1 <= bound -> 1 <= 0 :=
   opaque
     | made bound zero under -> at_most_chain (made + 1) bound 0 under (at_most zero)
 
-let {pub} an_admitted_attempt_writes_both_records :
+let admitted_verdict :
   forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
     (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
     attempt_rule w a limits (reserve_attempt q) =
@@ -195,14 +205,70 @@ let {pub} an_admitted_attempt_writes_both_records :
   opaque
     | w a limits q admitted ->
       room_on_both_sides_is_admitted limits q (source_now w a limits q) (pair_now w a limits q) (
-        an_admission_needs_room_on_both_sides limits q (source_now w a limits q) (
-          pair_now w a limits q
-        ) admitted
-      ).first (
-        an_admission_needs_room_on_both_sides limits q (source_now w a limits q) (
-          pair_now w a limits q
-        ) admitted
-      ).second
+        an_admission_needs_room_on_both_sides w a limits q admitted
+      ).first (an_admission_needs_room_on_both_sides w a limits q admitted).second
+
+let {pub} an_admitted_attempt_writes_both_records :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (
+      first : (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).sources q.source =
+        tally_held (
+          made := (source_now w a limits q).made + 1,
+          until := (source_now w a limits q).until,
+          round := (source_now w a limits q).round
+        ),
+      second : (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).pairs q.pair =
+        tally_held (
+          made := (pair_now w a limits q).made + 1,
+          until := (pair_now w a limits q).until,
+          round := (pair_now w a limits q).round
+        )
+    ) :=
+  opaque
+    | w a limits q admitted ->
+      (
+        first := trans (
+          cong (| (v : attempt_verdict) -> (apply_attempt a v).sources q.source) (
+            admitted_verdict w a limits q admitted
+          )
+        ) (put_here a.sources q.source (tally_held (counted_once (source_now w a limits q)))),
+        second := trans (
+          cong (| (v : attempt_verdict) -> (apply_attempt a v).pairs q.pair) (
+            admitted_verdict w a limits q admitted
+          )
+        ) (put_here a.pairs q.pair (tally_held (counted_once (pair_now w a limits q))))
+      )
+
+let {pub} a_first_attempt_of_a_source_starts_its_window :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    a.sources q.source = no_tally ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).sources q.source =
+      tally_held (made := 1, until := w.clock + limits.window, round := 0) :=
+  opaque
+    | w a limits q missing admitted ->
+      trans (an_admitted_attempt_writes_both_records w a limits q admitted).first (
+        cong (
+          | (x : tally_slot) ->
+            tally_held (counted_once (running_tally w.clock limits.window x))
+        ) missing
+      )
+
+let {pub} a_first_attempt_of_a_pair_starts_its_window :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    a.pairs q.pair = no_tally ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).pairs q.pair =
+      tally_held (made := 1, until := w.clock + limits.window, round := 0) :=
+  opaque
+    | w a limits q missing admitted ->
+      trans (an_admitted_attempt_writes_both_records w a limits q admitted).second (
+        cong (
+          | (x : tally_slot) ->
+            tally_held (counted_once (running_tally w.clock limits.window x))
+        ) missing
+      )
 
 let {pub} an_admission_counts_one_at_the_source :
   forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request)
@@ -214,7 +280,7 @@ let {pub} an_admission_counts_one_at_the_source :
     | w a limits q t admitted stored early some ->
       trans (
         cong (| (v : attempt_verdict) -> (apply_attempt a v).sources q.source) (
-          an_admitted_attempt_writes_both_records w a limits q admitted
+          admitted_verdict w a limits q admitted
         )
       ) (
         trans (
@@ -236,7 +302,7 @@ let {pub} an_admission_counts_one_at_the_pair :
     | w a limits q t admitted stored early some ->
       trans (
         cong (| (v : attempt_verdict) -> (apply_attempt a v).pairs q.pair) (
-          an_admitted_attempt_writes_both_records w a limits q admitted
+          admitted_verdict w a limits q admitted
         )
       ) (
         trans (put_here a.pairs q.pair (tally_held (counted_once (pair_now w a limits q)))) (
