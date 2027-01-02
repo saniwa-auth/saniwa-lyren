@@ -1,0 +1,23 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(client_kind, code_challenge, public, without_challenge)
+let env.issue.(check_issue)
+let env.model.(invalid_request, issuance, issue_code)
+let env.history.(world)
+let env.pkce.(missing_challenge_issues_nothing, public_client_issue_requires_challenge)
+let env.vocabulary.(refused_with)
+
+let {pub} native_app_without_pkce_is_rejected_claim : type 0 :=
+  forall (w : world) (i : issuance) -> i.kind = public -> i.challenge = without_challenge ->
+    refused_with w (issue_code i) invalid_request
+
+let {pub} native_app_without_pkce_is_rejected_evidence :
+  native_app_without_pkce_is_rejected_claim :=
+  | w i is_public none ->
+    missing_challenge_issues_nothing w.current i (
+      trans (cong (| (c : code_challenge) -> check_issue i.version i.kind c i.nonce) none) (
+        trans (
+          cong (| (k : client_kind) -> check_issue i.version k without_challenge i.nonce) is_public
+        ) (public_client_issue_requires_challenge i.version i.nonce)
+      )
+    )
