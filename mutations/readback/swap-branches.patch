@@ -1,13 +1,13 @@
 --- a/readback.lyr
 +++ b/readback.lyr
-@@ -330,8 +330,8 @@
+@@ -342,8 +342,8 @@
    | x1 x2 ->
      (elim
        (| (y : code_state) -> outcome)
 -      (happened (code_issued x1))
--      (| (b15 : grant) -> no_event)
+-      (| (b161 : grant) -> no_event)
 +      no_event
-+      (| (b15 : grant) -> (happened (code_issued x1)))
-       (| (b16 : spent) -> no_event)
++      (| (b161 : grant) -> (happened (code_issued x1)))
+       (| (b162 : spent) -> no_event)
        x2)
  

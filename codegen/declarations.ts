@@ -5,6 +5,9 @@ export const IDENTIFIER_MEANINGS = [
   "client_id",
   "token_id",
   "session_id",
+  "user_id",
+  "login_id",
+  "browser_id",
 ] as const;
 export const NUMBER_MEANINGS = ["time", "duration"] as const;
 export const MEANINGS = [...IDENTIFIER_MEANINGS, ...NUMBER_MEANINGS] as const;

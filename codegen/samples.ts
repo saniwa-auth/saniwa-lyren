@@ -17,6 +17,9 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
   client_id: [2, 1],
   token_id: [1, 2],
   session_id: [2, 1],
+  user_id: [1, 2],
+  login_id: [2, 1],
+  browser_id: [1, 2],
   time: [3, 0, 1, 2],
   duration: [0, 1, 2],
 };

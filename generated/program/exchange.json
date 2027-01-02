@@ -1580,6 +1580,3446 @@
         "name": "state"
       },
       "fallible": true
+    },
+    {
+      "kind": "type",
+      "name": "number_match",
+      "constructors": [
+        {
+          "name": "numbers_match",
+          "argument": null
+        },
+        {
+          "name": "numbers_differ",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_proof",
+      "constructors": [
+        {
+          "name": "session_proven",
+          "argument": null
+        },
+        {
+          "name": "session_unproven",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "consent_mark",
+      "constructors": [
+        {
+          "name": "not_consented",
+          "argument": null
+        },
+        {
+          "name": "consented",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "session_limits",
+      "fields": [
+        {
+          "name": "idle",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        },
+        {
+          "name": "longest",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        },
+        {
+          "name": "login_lifetime",
+          "type": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "session_record",
+      "fields": [
+        {
+          "name": "user",
+          "type": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        },
+        {
+          "name": "signed_in_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "idle_until",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "consents",
+          "type": {
+            "kind": "table",
+            "record": "session_record",
+            "field": "consents"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_slot",
+      "constructors": [
+        {
+          "name": "no_session",
+          "argument": null
+        },
+        {
+          "name": "session_running",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        },
+        {
+          "name": "session_finished",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "presence",
+      "constructors": [
+        {
+          "name": "nobody",
+          "argument": null
+        },
+        {
+          "name": "signed_in",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_session",
+      "fields": [
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "session_change",
+      "constructors": [
+        {
+          "name": "session_unchanged",
+          "argument": null
+        },
+        {
+          "name": "session_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_session"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "closing",
+      "constructors": [
+        {
+          "name": "closes_nothing",
+          "argument": null
+        },
+        {
+          "name": "closes_session",
+          "argument": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "primitive",
+      "name": "match_number",
+      "operation": {
+        "kind": "same_kind_match",
+        "same": "numbers_match",
+        "different": "numbers_differ"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "status_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_status"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "start_session",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "touch_session",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "add_consent",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "session_record"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "session_record"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "both_in_time",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "session_standing",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presented_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_proof"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_within",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_of",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "presence_at",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "session_proof"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "presence"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "finished_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "session_slot"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "demand",
+      "constructors": [
+        {
+          "name": "demanded",
+          "argument": null
+        },
+        {
+          "name": "undemanded",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "prompt",
+      "constructors": [
+        {
+          "name": "silent",
+          "argument": null
+        },
+        {
+          "name": "ask_sign_in",
+          "argument": null
+        },
+        {
+          "name": "ask_consent",
+          "argument": null
+        },
+        {
+          "name": "ask_nothing",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "prompt_reading",
+      "constructors": [
+        {
+          "name": "prompt_conflict",
+          "argument": null
+        },
+        {
+          "name": "prompt_read",
+          "argument": {
+            "kind": "sum",
+            "name": "prompt"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "expected_user",
+      "constructors": [
+        {
+          "name": "anyone",
+          "argument": null
+        },
+        {
+          "name": "only_user",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "age_limit",
+      "constructors": [
+        {
+          "name": "any_age",
+          "argument": null
+        },
+        {
+          "name": "at_most",
+          "argument": {
+            "kind": "number",
+            "meaning": "duration"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "reuse",
+      "constructors": [
+        {
+          "name": "not_reusable",
+          "argument": null
+        },
+        {
+          "name": "reusable",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "step",
+      "constructors": [
+        {
+          "name": "demand_sign_in",
+          "argument": null
+        },
+        {
+          "name": "demand_consent",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        },
+        {
+          "name": "proceed",
+          "argument": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        },
+        {
+          "name": "sign_in_required",
+          "argument": null
+        },
+        {
+          "name": "consent_required",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "prompt_asked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "prompt"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "read_alone",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "prompt_reading"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "read_prompt",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        },
+        {
+          "kind": "sum",
+          "name": "demand"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "prompt_reading"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "match_expected",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "expected_user"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "within_age",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "recency",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "age_limit"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "timeliness"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "reuse_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reuse"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "reuse_recent",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "sum",
+          "name": "expected_user"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reuse"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "reuse_of",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "age_limit"
+        },
+        {
+          "kind": "sum",
+          "name": "expected_user"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "reuse"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "silent_consented",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "consent_mark"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "silent_step",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "reuse"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "consent_step",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "reuse"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "nothing_consented",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "consent_mark"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "nothing_step",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "reuse"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "choose_step",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "prompt"
+        },
+        {
+          "kind": "sum",
+          "name": "reuse"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "step"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "record",
+      "name": "sign_in_mark",
+      "fields": [
+        {
+          "name": "user",
+          "type": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        },
+        {
+          "name": "at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "login_progress",
+      "constructors": [
+        {
+          "name": "awaiting_user",
+          "argument": null
+        },
+        {
+          "name": "awaiting_consent",
+          "argument": {
+            "kind": "record",
+            "name": "sign_in_mark"
+          }
+        },
+        {
+          "name": "login_done",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "opened_session",
+      "constructors": [
+        {
+          "name": "none_opened",
+          "argument": null
+        },
+        {
+          "name": "opened_as",
+          "argument": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "login_record",
+      "fields": [
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "expected",
+          "type": {
+            "kind": "sum",
+            "name": "expected_user"
+          }
+        },
+        {
+          "name": "opened",
+          "type": {
+            "kind": "sum",
+            "name": "opened_session"
+          }
+        },
+        {
+          "name": "progress",
+          "type": {
+            "kind": "sum",
+            "name": "login_progress"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "login_slot",
+      "constructors": [
+        {
+          "name": "no_login",
+          "argument": null
+        },
+        {
+          "name": "login_of",
+          "argument": {
+            "kind": "record",
+            "name": "login_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "code_binding",
+      "fields": [
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "user",
+          "type": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "signed_in_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "binding_slot",
+      "constructors": [
+        {
+          "name": "no_binding",
+          "argument": null
+        },
+        {
+          "name": "bound_to",
+          "argument": {
+            "kind": "record",
+            "name": "code_binding"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "login_state",
+      "fields": [
+        {
+          "name": "sessions",
+          "type": {
+            "kind": "table",
+            "record": "login_state",
+            "field": "sessions"
+          }
+        },
+        {
+          "name": "logins",
+          "type": {
+            "kind": "table",
+            "record": "login_state",
+            "field": "logins"
+          }
+        },
+        {
+          "name": "bindings",
+          "type": {
+            "kind": "table",
+            "record": "login_state",
+            "field": "bindings"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial_login",
+      "type": {
+        "kind": "record",
+        "name": "login_state"
+      }
+    },
+    {
+      "kind": "type",
+      "name": "password_result",
+      "constructors": [
+        {
+          "name": "password_wrong",
+          "argument": null
+        },
+        {
+          "name": "password_of",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "consent_decision",
+      "constructors": [
+        {
+          "name": "consent_allowed",
+          "argument": null
+        },
+        {
+          "name": "consent_denied",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "login_request",
+      "fields": [
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "kind": "sum",
+            "name": "session_proof"
+          }
+        },
+        {
+          "name": "client",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "prompt",
+          "type": {
+            "kind": "sum",
+            "name": "prompt"
+          }
+        },
+        {
+          "name": "age",
+          "type": {
+            "kind": "sum",
+            "name": "age_limit"
+          }
+        },
+        {
+          "name": "expected",
+          "type": {
+            "kind": "sum",
+            "name": "expected_user"
+          }
+        },
+        {
+          "name": "login",
+          "type": {
+            "kind": "number",
+            "meaning": "login_id"
+          }
+        },
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "sign_in_request",
+      "fields": [
+        {
+          "name": "login",
+          "type": {
+            "kind": "number",
+            "meaning": "login_id"
+          }
+        },
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "password",
+          "type": {
+            "kind": "sum",
+            "name": "password_result"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "kind": "sum",
+            "name": "session_proof"
+          }
+        },
+        {
+          "name": "candidate",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "spare",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "consent_request",
+      "fields": [
+        {
+          "name": "login",
+          "type": {
+            "kind": "number",
+            "meaning": "login_id"
+          }
+        },
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "decision",
+          "type": {
+            "kind": "sum",
+            "name": "consent_decision"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "kind": "sum",
+            "name": "session_proof"
+          }
+        },
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "login_command",
+      "constructors": [
+        {
+          "name": "request_login",
+          "argument": {
+            "kind": "record",
+            "name": "login_request"
+          }
+        },
+        {
+          "name": "sign_in",
+          "argument": {
+            "kind": "record",
+            "name": "sign_in_request"
+          }
+        },
+        {
+          "name": "answer_consent",
+          "argument": {
+            "kind": "record",
+            "name": "consent_request"
+          }
+        },
+        {
+          "name": "sign_out",
+          "argument": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_login",
+      "fields": [
+        {
+          "name": "login",
+          "type": {
+            "kind": "number",
+            "meaning": "login_id"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "login_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "login_change",
+      "constructors": [
+        {
+          "name": "login_unchanged",
+          "argument": null
+        },
+        {
+          "name": "login_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_login"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_binding",
+      "fields": [
+        {
+          "name": "code",
+          "type": {
+            "kind": "number",
+            "meaning": "authorization_code"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "code_binding"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "binding_change",
+      "constructors": [
+        {
+          "name": "code_unbound",
+          "argument": null
+        },
+        {
+          "name": "code_bound",
+          "argument": {
+            "kind": "record",
+            "name": "stored_binding"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "login_effect",
+      "fields": [
+        {
+          "name": "session",
+          "type": {
+            "kind": "sum",
+            "name": "session_change"
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "kind": "sum",
+            "name": "closing"
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "sum",
+            "name": "closing"
+          }
+        },
+        {
+          "name": "login",
+          "type": {
+            "kind": "sum",
+            "name": "login_change"
+          }
+        },
+        {
+          "name": "binding",
+          "type": {
+            "kind": "sum",
+            "name": "binding_change"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "no_effect",
+      "type": {
+        "kind": "record",
+        "name": "login_effect"
+      }
+    },
+    {
+      "kind": "type",
+      "name": "login_reply",
+      "constructors": [
+        {
+          "name": "sign_in_page",
+          "argument": null
+        },
+        {
+          "name": "consent_page",
+          "argument": null
+        },
+        {
+          "name": "code_allowed",
+          "argument": null
+        },
+        {
+          "name": "login_required",
+          "argument": null
+        },
+        {
+          "name": "consent_needed",
+          "argument": null
+        },
+        {
+          "name": "access_denied",
+          "argument": null
+        },
+        {
+          "name": "wrong_password",
+          "argument": null
+        },
+        {
+          "name": "stale_login",
+          "argument": null
+        },
+        {
+          "name": "number_in_use",
+          "argument": null
+        },
+        {
+          "name": "signed_out",
+          "argument": null
+        },
+        {
+          "name": "not_signed_in",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "login_verdict",
+      "fields": [
+        {
+          "name": "reply",
+          "type": {
+            "kind": "sum",
+            "name": "login_reply"
+          }
+        },
+        {
+          "name": "effect",
+          "type": {
+            "kind": "record",
+            "name": "login_effect"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "unchanged_with",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_reply"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "when_login_free",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_slot"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "when_code_free",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "new_login",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        },
+        {
+          "kind": "sum",
+          "name": "login_progress"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_record"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "ask_user",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "ask_agreement",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "issue_directly",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "decide_request",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "step"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        },
+        {
+          "kind": "sum",
+          "name": "login_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "request_at",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_request"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "moved_login",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "sum",
+          "name": "login_progress"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_record"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "guarded_login",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "record",
+      "name": "placing",
+      "fields": [
+        {
+          "name": "before",
+          "type": {
+            "kind": "record",
+            "name": "login_state"
+          }
+        },
+        {
+          "name": "current",
+          "type": {
+            "kind": "sum",
+            "name": "session_slot"
+          }
+        },
+        {
+          "name": "cookie",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "candidate",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "spare",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "opening",
+          "type": {
+            "kind": "record",
+            "name": "session_record"
+          }
+        },
+        {
+          "name": "earlier",
+          "type": {
+            "kind": "sum",
+            "name": "opened_session"
+          }
+        },
+        {
+          "name": "now",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "targeted",
+      "fields": [
+        {
+          "name": "number",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "sum",
+            "name": "session_change"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "target",
+      "constructors": [
+        {
+          "name": "no_target",
+          "argument": null
+        },
+        {
+          "name": "target_at",
+          "argument": {
+            "kind": "record",
+            "name": "targeted"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "placed_session",
+      "fields": [
+        {
+          "name": "number",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "sum",
+            "name": "session_change"
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "kind": "sum",
+            "name": "closing"
+          }
+        },
+        {
+          "name": "second",
+          "type": {
+            "kind": "sum",
+            "name": "closing"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "placement",
+      "constructors": [
+        {
+          "name": "not_placed",
+          "argument": null
+        },
+        {
+          "name": "placed",
+          "argument": {
+            "kind": "record",
+            "name": "placed_session"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "placing_of",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_request"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "placing"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "stored_at",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "open_spare",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "open_candidate",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "open_new",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "enter_live",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "enter_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "enter_current",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "enter_session",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "kept_at",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_number",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_live",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_slot",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_opened",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "keep_session",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "target"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "closing_unless",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "closing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "close_earlier",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "closing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "close_cookie",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "closing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "settle",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "target"
+        },
+        {
+          "kind": "record",
+          "name": "placing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "placement"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "admitted",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "placement"
+        },
+        {
+          "kind": "number",
+          "meaning": "login_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "sum",
+          "name": "login_progress"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "turned_away",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "placement"
+        },
+        {
+          "kind": "number",
+          "meaning": "login_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "expected_sign_in",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "placement"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        },
+        {
+          "kind": "number",
+          "meaning": "login_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "first_sign_in",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "password_result"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "same_user_sign_in",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "placement"
+        },
+        {
+          "kind": "number",
+          "meaning": "login_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_mark"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "resent_sign_in",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "password_result"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_mark"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "progress_sign_in",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_progress"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "sign_in_to",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_request"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "close_beside",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "opened_session"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "closing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "deny_consent",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "consent_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "sign_in_again",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "login_id"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "issue_consented",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "consent_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "record",
+          "name": "session_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "consenting_user",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "allow_consent",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "consent_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        },
+        {
+          "kind": "record",
+          "name": "sign_in_mark"
+        },
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "decided_consent",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "consent_decision"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        },
+        {
+          "kind": "record",
+          "name": "login_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "progress_consent",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_progress"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "consent_request"
+        },
+        {
+          "kind": "record",
+          "name": "login_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "consent_to",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "login_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "record",
+          "name": "consent_request"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "sign_out_of",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "login_rule",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "session_limits"
+        },
+        {
+          "kind": "sum",
+          "name": "login_command"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "store_session",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "sum",
+          "name": "session_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "close_session",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "sum",
+          "name": "closing"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "store_login",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "sum",
+          "name": "login_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "store_binding",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "sum",
+          "name": "binding_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "written_state",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply_login",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_effect"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "login_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
+      "name": "backing",
+      "constructors": [
+        {
+          "name": "backed",
+          "argument": null
+        },
+        {
+          "name": "unbacked",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "bearer",
+      "constructors": [
+        {
+          "name": "bearer_refused",
+          "argument": null
+        },
+        {
+          "name": "bearer_user",
+          "argument": {
+            "kind": "number",
+            "meaning": "user_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "backing_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backing_session",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backing_of",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        },
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "backing"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "backed_verdict",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "backing"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_event",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "event"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_exchange",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "outcome"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        },
+        {
+          "kind": "record",
+          "name": "verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "checked_verdict",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "verdict"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "authorization_code"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "exchange_for_user",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "presentation"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "access_view",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "access_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_backed",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "backing"
+        },
+        {
+          "kind": "number",
+          "meaning": "user_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_session",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "bearer"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_terms",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "code_binding"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_binding",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "binding_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "backing"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_token",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "token_slot"
+        },
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "bearer_checked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "access_reply"
+        },
+        {
+          "kind": "sum",
+          "name": "bearer"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_recorded",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "terms_slot"
+        },
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "judge_bearer",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "access_state"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "token_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "bearer"
+      },
+      "fallible": false
     }
   ],
   "tables": [
@@ -1622,6 +5062,46 @@
         "name": "session_status"
       },
       "empty": "unknown_session"
+    },
+    {
+      "record": "session_record",
+      "field": "consents",
+      "key": "client_id",
+      "value": {
+        "kind": "sum",
+        "name": "consent_mark"
+      },
+      "empty": "not_consented"
+    },
+    {
+      "record": "login_state",
+      "field": "sessions",
+      "key": "session_id",
+      "value": {
+        "kind": "sum",
+        "name": "session_slot"
+      },
+      "empty": "no_session"
+    },
+    {
+      "record": "login_state",
+      "field": "logins",
+      "key": "login_id",
+      "value": {
+        "kind": "sum",
+        "name": "login_slot"
+      },
+      "empty": "no_login"
+    },
+    {
+      "record": "login_state",
+      "field": "bindings",
+      "key": "authorization_code",
+      "value": {
+        "kind": "sum",
+        "name": "binding_slot"
+      },
+      "empty": "no_binding"
     }
   ]
 }

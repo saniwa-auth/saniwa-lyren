@@ -63,6 +63,12 @@ const adapter = (program: Program, generated: Generated) => {
         return accept(generated.tokenId(identifier(number)));
       case "session_id":
         return accept(generated.sessionId(identifier(number)));
+      case "user_id":
+        return accept(generated.userId(identifier(number)));
+      case "login_id":
+        return accept(generated.loginId(identifier(number)));
+      case "browser_id":
+        return accept(generated.browserId(identifier(number)));
       case "time":
         return accept(generated.time(number));
       case "duration":
