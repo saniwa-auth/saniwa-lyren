@@ -1,5 +1,5 @@
 import { constantNamed, natural, record, table, tagged, type Datum } from "./data.ts";
-import type { Declaration, Program } from "./ir.ts";
+import type { Declaration, Program } from "./declarations.ts";
 
 export type TableName = "codes" | "tokens";
 

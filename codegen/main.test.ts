@@ -52,6 +52,22 @@ test("generates the committed TypeScript from the exchange export", () => {
   assert.equal(result.stdout, committed("../generated/typescript/exchange.ts"));
 });
 
+test("generates the committed program from the exchange export", () => {
+  const result = main("program", directory("program"));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, committed("../generated/program/exchange.json"));
+});
+
+test("generates the committed program from a standalone export", () => {
+  const result = spawnSync(
+    process.execPath,
+    [file("main.ts"), "standalone", file("testdata/redemption.exp")],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, committed("../generated/program/redemption.json"));
+});
+
 test("writes a proof for every generated function and constant", () => {
   const work = directory("readback");
   const result = main("readback", work);

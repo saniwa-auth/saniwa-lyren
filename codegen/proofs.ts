@@ -2,8 +2,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROBES, type Case } from "./cases.ts";
 import type { Datum } from "./data.ts";
-import type { Declaration, Program, Table, Type } from "./ir.ts";
-import { scanSpec } from "./modules.ts";
+import type { Declaration, Program, Table, Type } from "./declarations.ts";
+import { specModules } from "./spec-modules.ts";
 
 const MODULE_CAPACITY = 100;
 const WEIGHTS: ReadonlyMap<string, number> = new Map([
@@ -232,7 +232,7 @@ export const writeModules = (
   proofs: readonly Proof[],
 ): string => {
   const moduleOf = new Map(
-    scanSpec(spec).flatMap(({ name, names }) => names.map((declared) => [declared, name] as const)),
+    specModules(spec).flatMap(({ name, names }) => names.map((declared) => [declared, name] as const)),
   );
   for (const declaration of program.declarations) {
     if (declaration.kind !== "type") continue;
