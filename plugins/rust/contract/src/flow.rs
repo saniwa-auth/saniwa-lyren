@@ -112,13 +112,27 @@ pub(crate) enum Step<W, R> {
     Done(Result<Settled<W>, HostError>),
 }
 
-fn retried(budget: Budget, error: &StorageError) -> Option<Budget> {
-    match error {
-        StorageError::Serialization => budget.retries.checked_sub(1).map(|retries| Budget {
-            rounds: budget.rounds,
+impl Budget {
+    fn retry(self) -> Option<Self> {
+        self.retries.checked_sub(1).map(|retries| Self {
+            rounds: self.rounds,
             retries,
-        }),
-        StorageError::Failed(_) | StorageError::ConnectionLost => None,
+        })
+    }
+
+    fn after_failed_write(self, error: &StorageError) -> Option<Self> {
+        match error {
+            StorageError::Serialization => self.retry(),
+            StorageError::Failed(_) | StorageError::ConnectionLost => None,
+        }
+    }
+
+    /// A lookup has no effect and a revocation is idempotent, so a lost connection is retried.
+    fn after_failed_lookup_or_revocation(self, error: &StorageError) -> Option<Self> {
+        match error {
+            StorageError::Serialization | StorageError::ConnectionLost => self.retry(),
+            StorageError::Failed(_) => None,
+        }
     }
 }
 
@@ -147,7 +161,7 @@ impl Finding {
     }
 
     pub(crate) fn failed<W, R>(self, error: StorageError) -> Step<W, R> {
-        match retried(self.budget, &error) {
+        match self.budget.after_failed_lookup_or_revocation(&error) {
             Some(budget) => Step::Find(Self {
                 budget,
                 token: self.token,
@@ -182,7 +196,7 @@ impl<W> Writing<W> {
     }
 
     pub(crate) fn failed<R>(self, error: StorageError) -> Step<W, R> {
-        match retried(self.budget, &error) {
+        match self.budget.after_failed_write(&error) {
             Some(budget) => Step::Write(Self {
                 budget,
                 record: self.record,
@@ -205,7 +219,7 @@ impl<R> Revoking<R> {
     }
 
     pub(crate) fn failed<W>(self, error: StorageError) -> Step<W, R> {
-        match retried(self.budget, &error) {
+        match self.budget.after_failed_lookup_or_revocation(&error) {
             Some(budget) => Step::Revoke(Self {
                 budget,
                 record: self.record,

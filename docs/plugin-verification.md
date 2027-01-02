@@ -177,6 +177,13 @@ A plugin implements the four operations `issue`, `find`, `exchange` and `revoke`
 
 The host calls `rule` for every request, so the generated rules make every decision. `rule` also calls `check_issue`, and the host refuses an issue without a required `code_challenge` with `invalid_request`.
 
+The host repeats a storage operation up to five times per request in the following cases:
+
+- The database aborted the operation with a serialization failure.
+- The connection was lost during `find` or `revoke`. `find` only reads, and a second `revoke` of the same token has the same result as the first.
+
+The host does not repeat `issue` or `exchange` after a lost connection, because the result of the write is unknown. The host then returns an error.
+
 The provider accepts a plugin only with a verification record for the current sources and for the same storage type and codec type. `scripts/verify-plugin.sh` writes the record only if the build, the tests, the Kani harnesses and the conformance tests all pass. The conformance tests run against a real database and include the following:
 
 - the results of the four operations
@@ -217,7 +224,7 @@ The build script of the plugin calculates the digest again with `cargo tree`. Ca
 
 The PostgreSQL plugin stores each identifier as bytes. The key of a row is the SHA-256 hash of the identifier, and every lookup also compares the identifier itself. `create_tables` takes an advisory lock, so several processes can call it at the same time.
 
-If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin does not run the operation again. The next operation opens a new connection. If the plugin cannot open the new connection, the operation did not run, and the plugin returns the error of the connection.
+If the PostgreSQL plugin loses its connection, the operation returns `ConnectionLost`, and the result of a write is unknown. The plugin itself does not run the operation again. The next operation opens a new connection. If the plugin cannot open the new connection, the operation did not run, and the plugin returns the error of the connection.
 
 ### Checks of the PostgreSQL plugin
 

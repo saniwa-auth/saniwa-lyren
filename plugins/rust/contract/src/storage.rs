@@ -24,6 +24,7 @@ pub enum StorageError {
     Failed(Cause),
     /// The connection was lost, so the result of a write is unknown. The next operation connects again.
     /// If that connection cannot be opened, the operation did not run and returns `Failed`.
+    /// The host repeats `find` and `revoke`, but never a write.
     ConnectionLost,
 }
 
@@ -60,5 +61,6 @@ pub trait Storage {
     fn exchange(&mut self, record: &ExchangeRecord) -> Result<Exchanged, StorageError>;
 
     /// Revokes the token that the exchange of this code recorded.
+    /// Revoking a revoked token again also returns `Revoked`.
     fn revoke(&mut self, record: &ReplayRecord) -> Result<Revocation, StorageError>;
 }

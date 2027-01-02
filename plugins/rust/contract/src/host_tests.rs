@@ -13,6 +13,7 @@ use crate::storage::{Cause, Exchanged, Issued, Revocation, Storage, StorageError
 #[derive(Default)]
 struct Scripted {
     codes: BTreeMap<AuthorizationCode, CodeState>,
+    failed_finds: VecDeque<StorageError>,
     exchanges: VecDeque<Result<Exchanged, StorageError>>,
     revocations: VecDeque<Result<Revocation, StorageError>>,
     revoked: u32,
@@ -26,6 +27,9 @@ impl Storage for Scripted {
     }
 
     fn find(&mut self, code: &AuthorizationCode) -> Result<CodeState, StorageError> {
+        if let Some(error) = self.failed_finds.pop_front() {
+            return Err(error);
+        }
         Ok(self.codes.get(code).cloned().unwrap_or(CodeState::Absent))
     }
 
@@ -97,6 +101,10 @@ fn serializations<T: Clone>(count: usize) -> VecDeque<Result<T, StorageError>> {
     std::iter::repeat_n(Err(StorageError::Serialization), count).collect()
 }
 
+fn lost_connections(count: usize) -> VecDeque<StorageError> {
+    std::iter::repeat_n(StorageError::ConnectionLost, count).collect()
+}
+
 const REFUSED: Result<Exchange, HostError> = Ok(Exchange::Refused(Refusal::InvalidGrant));
 
 fn revoke_failure(error: StorageError) -> Result<Exchange, HostError> {
@@ -131,6 +139,49 @@ fn a_revocation_that_keeps_failing_is_an_error() {
 
     storage.revocations = [Ok(Revocation::TokenNotRecorded)].into();
     assert_eq!(present(&mut storage), Err(HostError::RevocationNotRecorded));
+}
+
+#[test]
+fn a_revocation_on_a_lost_connection_is_repeated() {
+    let mut storage = spent();
+    storage.revocations = lost_connections(5).into_iter().map(Err).collect();
+    assert_eq!(present(&mut storage), REFUSED);
+    assert_eq!(storage.revoked, 1);
+
+    storage.revocations = lost_connections(6).into_iter().map(Err).collect();
+    assert_eq!(
+        present(&mut storage),
+        revoke_failure(StorageError::ConnectionLost)
+    );
+    assert_eq!(storage.revoked, 1);
+}
+
+#[test]
+fn a_lookup_on_a_lost_connection_is_repeated() {
+    let mut storage = issued();
+    storage.failed_finds = lost_connections(6);
+    assert_eq!(
+        present(&mut storage),
+        Err(HostError::Storage {
+            stage: Stage::Find,
+            error: StorageError::ConnectionLost,
+        })
+    );
+    assert!(storage.failed_finds.is_empty());
+
+    storage.failed_finds = lost_connections(5);
+    assert!(matches!(present(&mut storage), Ok(Exchange::Granted(_))));
+}
+
+#[test]
+fn lookups_and_revocations_share_the_limit_of_retries() {
+    let mut storage = spent();
+    storage.failed_finds = lost_connections(3);
+    storage.revocations = lost_connections(3).into_iter().map(Err).collect();
+    assert_eq!(
+        present(&mut storage),
+        revoke_failure(StorageError::ConnectionLost)
+    );
 }
 
 #[test]

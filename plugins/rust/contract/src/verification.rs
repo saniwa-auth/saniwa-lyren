@@ -211,6 +211,13 @@ fn one_step_of_each_state() {
     };
     assert!(!answered(&writing().lost::<bool>(lost)));
     assert!(!answered(&writing().failed::<bool>(any_error())));
+    assert!(
+        matches!(
+            writing().failed::<bool>(StorageError::ConnectionLost),
+            Step::Done(Err(_))
+        ),
+        "a write with an unknown result is never repeated"
+    );
 
     let refusal = any_refusal();
     let revoking = || Revoking {
