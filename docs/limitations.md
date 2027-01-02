@@ -12,7 +12,7 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
 - `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`. The host must reject such a request, as described in [Responsibilities of the host](rules.md#responsibilities-of-the-host).
-- The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`. The host must set it to its own issuer identifier. No theorem covers this claim, or the conversion of the user, the time and the session to the values of `sub`, `auth_time` and `sid`.
+- The rules for [ID Tokens](rules.md#id-tokens) do not decide `iss`. The host must set it to its own issuer identifier. No theorem covers this claim, or the conversion of the user, the time and the session to the values of `sub`, `auth_time` and `sid`. The rules for [Discovery](rules.md#discovery) do not return `issuer` either, so no theorem shows that the published `issuer` equals this claim.
 - The function `rule` alone does not check the sign-in of a code. It accepts the exchange of a code without a binding, a code whose binding names another client, and a code whose session has ended or belongs to another user. The host must respond to an exchange only with the result of [`respond`](rules.md#id-tokens) or [`exchange_for_user`](rules.md#users-of-codes-and-tokens), which refuse these exchanges.
 - The rules for ID Tokens do not record whether the authorization request used `max_age` or requested `auth_time`. They always return the time of the authentication.
 - The rules for ID Tokens do not cover the signature, the algorithm and the keys. The host must sign each ID Token.
@@ -35,6 +35,8 @@ This document lists what the model does not cover and what the checks do not gua
 - Only `request_login` checks `max_age` and `prompt`. `answer_consent` does not check them again.
 - A user may sign in again while the session of the Cookie is ongoing and within its deadlines. The rules then start a new session with the same number, and the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in. After a deadline, the sign-in ends the previous session, so the rules refuse its codes and tokens.
 - A sign-in does not end a session that another sign-in flow opened unless the Cookie of that session is verified in the browser. A consent answer ends only the session that its own sign-in flow opened earlier.
+- The rules for [Discovery](rules.md#discovery) restrict the published values with types that have only the supported values. No theorem shows that the implementation of the host supports the published capabilities. No theorem shows that the list of claims matches the fields of an ID Token either.
+- The rules for [UserInfo](rules.md#userinfo) return no claim other than `sub`. They do not support a signed or encrypted UserInfo response.
 
 ## Values supplied by the host
 
@@ -72,6 +74,7 @@ This document lists what the model does not cover and what the checks do not gua
 - the numbers of the source and of the pair of a sign-in attempt
 - the window and the limits of sign-in attempts
 - the end and the round of a returned attempt
+- whether the server accepts `client_secret_basic` and whether it accepts the authentication method `none` of public clients, which are the two inputs of [`metadata_of`](rules.md#discovery). The host must pass values that match the methods that it actually accepts, and the rules do not check this match
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -91,7 +94,7 @@ The rules for sign-in and sign-out also assume that the host does the following:
 - passes as `registered` the client whose registration it used to compare the URI of a logout request
 - uses `logout_rule` to ask the user to confirm a sign-out
 - includes in the confirmation page the session number that `confirmation_page` holds and passes it with the answer as `shown`, because the rules cannot check which session the answered page showed
-- stores the state, and reads and changes it in one transaction
+- stores the state, and reads and changes it in one transaction. The theorems about the operations for [UserInfo](properties.md#userinfo) also assume this, because each operation applies to a state the result that it computed from that state
 - passes as the expected user the user of a verified `id_token_hint`
 - calls `read_prompt` and rejects `prompt_conflict`
 - uses `respond` for an exchange request of OpenID Connect, and `exchange_for_user` for any other exchange request

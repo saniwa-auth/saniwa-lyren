@@ -23,6 +23,8 @@
 - `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
 - `loginRule` と `applyLogin` と `initialLogin`: ログインと同意の規則の判定、その結果の適用、初期状態
 - `exchangeForUser` と `judgeBearer`: 利用者がセッションと一致しないコードとトークンを拒否する関数
+- `answerUserinfo`: UserInfo の応答を決定する関数
+- `metadataOf`: 公開するメタデータを決定する関数
 - `issueNoted` と `applyNoted`: nonce を伴うコードの発行の判定と、その結果の適用
 - `respond` と `applyResponse`: 交換に対する ID トークンのクレームを決定する関数と、その結果の適用
 - `initialIdentity`: nonce がない初期状態
