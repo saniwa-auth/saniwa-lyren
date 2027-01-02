@@ -22,7 +22,8 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 - **動作する認可サーバー。** 現時点では、saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
 - ID トークンなど、OpenID Connect に固有の証明付きの規則
 - 認可リクエスト・セッション・ログイン・ログアウトの証明付きの規則
-- 生成コードのライブラリと、検証用の CLI
+- 生成コードのライブラリの公開。[ライブラリ](docs/ja/libraries.md)は準備済みですが未公開のため、まだ導入できません
+- 検証用の CLI
 - Blood の生成コード
 
 予定している作業とその順序は[ロードマップ](https://github.com/saniwa-auth/saniwa-lyren/issues/27)に記載しています。
@@ -85,6 +86,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成
+- [ライブラリ](docs/ja/libraries.md): 生成コードのパッケージ・版・公開の手順
 - [デモ](docs/ja/demo.md): OpenID Provider のデモ・実行方法・検証の範囲
 - [制限事項](docs/ja/limitations.md): モデルと検査の対象外となる事項
 - [開発](docs/ja/development.md): ディレクトリ構成・コマンド・CI

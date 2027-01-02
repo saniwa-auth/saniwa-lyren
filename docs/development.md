@@ -13,6 +13,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
+- `packages/`: hand-written parts of the Rust and npm packages. See [Libraries](libraries.md)
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
@@ -21,7 +22,7 @@ This document explains the directory layout and how to run the checks. It also l
   - the generated TypeScript
   - the generated Rust
   - the declarations in `standards/` and the tables generated from them
-- `scripts/`: check scripts and generation scripts
+- `scripts/`: scripts for the checks, the generation and the packages
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 - `docs/`: detailed documentation
 - `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers. See [Demo](demo.md)
@@ -176,7 +177,7 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 
 ## CI
 
-GitHub Actions runs the following six jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following eight jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
@@ -185,6 +186,9 @@ GitHub Actions runs the following six jobs on every pull request and every push 
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
+- `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
+
+`.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 
 ## Adding a function to `spec/`
 

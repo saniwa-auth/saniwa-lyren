@@ -22,7 +22,8 @@ Planned, but not available yet:
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for authorization requests, sessions, sign-in and logout
-- Libraries of the generated code, and a CLI for verification
+- Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
+- A CLI for verification
 - Generated code for Blood
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
@@ -85,6 +86,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
+- [Libraries](docs/libraries.md): the packages of the generated code, their versions and how to publish them
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI

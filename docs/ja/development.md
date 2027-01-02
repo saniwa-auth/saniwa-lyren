@@ -13,6 +13,7 @@
 - `generated/`: 生成した TypeScript と、生成した Rust を含むクレート
 - `generated/program/`: 生成器が書き出して出力の検査が読む、宣言の JSON。詳しくは [コード生成](code-generation.md#宣言の-json) で説明します
 - `generated/standards/`: `standards/` から生成した対応表
+- `packages/`: Rust と npm のパッケージの手書きの部分。詳しくは [ライブラリ](libraries.md) で説明します
 - `conformance/`: 生成した TypeScript の `decide` の表と `spec/` の一致を示す証明
 - `plugins/`: 保存方式のモデル・要件・定理・例と、モデルに誤りを加えるパッチ。`plugins/rust/` には Rust の契約、PostgreSQL のプラグイン、それらの変異パッチがある
 - `mutations/`: 誤りを加えるパッチと、誤りを加えた規則に対する反例。詳しくは [変異テスト](../../mutations/README.ja.md) で説明します。パッチの対象は次のとおり
@@ -21,7 +22,7 @@
   - 生成した TypeScript
   - 生成した Rust
   - `standards/` の宣言と、そこから生成した対応表
-- `scripts/`: 検査スクリプトと生成スクリプト
+- `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト
 - `docs/`: 詳しい説明の文書
 - `demo/`: Lyren を Wasm にコンパイルして Cloudflare Workers で動かす OpenID Provider のデモ。詳しくは [デモ](demo.md) で説明します
@@ -176,7 +177,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の6つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の8つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックとテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
@@ -185,6 +186,9 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行
 - `plugins-rust`: Rust と Kani をインストールして PostgreSQL を起動し、`scripts/check-plugins-rust.sh` を実行
+- `packages`: Node.js 24 で依存パッケージをインストールし、Rust もインストール。`scripts/check-published.ts` で公開済みの版を読み取り、その後 `scripts/build-packages.sh` と `scripts/check-packages.sh` を実行。Release の実行では、検査済みのパッケージを `publish.yml` 向けに保存
+
+`.github/workflows/publish.yml` は、人が GitHub の Release を公開して承認した後にライブラリを公開します。詳しくは [ライブラリ](libraries.md#公開の流れ) で説明します。
 
 ## `spec/` に関数を追加する場合
 
