@@ -1,0 +1,23 @@
+let env.core.num.(nat)
+let env.model.(issued_token, state, token_of)
+let env.access.(access_state)
+let env.session.(session_finished)
+let env.login.(bound_to, code_binding)
+let env.logout.(logout_state)
+let env.ownership.(bearer_refused, judge_bearer)
+let env.ownership_refusals.(finished_session_bearer_is_refused)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_ended_sessions.(ended_session_never_resumes)
+
+let {pub} ended_session_bearer_is_always_refused :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (n : nat) (w : state) (a : access_state)
+    (t : nat) (r : issued_token) (k : code_binding) ->
+    folded logout_state arrival arrive o arrivals n = last ->
+    o.login.sessions k.session = session_finished -> w.tokens t = token_of r ->
+    last.login.bindings r.code = bound_to k -> judge_bearer w a last.login t = bearer_refused :=
+  opaque
+    | o last arrivals n w a t r k reached over issued bound ->
+      finished_session_bearer_is_refused w a last.login t r k issued bound (
+        ended_session_never_resumes o last arrivals k.session n reached over
+      )

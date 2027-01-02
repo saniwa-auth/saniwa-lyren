@@ -1,0 +1,19 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+
+let {pub} folded : forall (carrier item : type 0) -> (carrier -> item -> carrier) -> carrier -> (nat -> item) -> nat -> carrier :=
+  | carrier item next first items k ->
+    elim (| (j : nat) -> carrier) first (| (j : nat) (s : carrier) -> next s (items j)) k
+
+let {pub} steps_keep :
+  forall (carrier item : type 0) (next : carrier -> item -> carrier) (goal : carrier -> type 0) ->
+    (forall (s : carrier) (m : item) -> goal s -> goal (next s m)) ->
+    forall (first : carrier) (items : nat -> item) (k : nat) -> goal first ->
+      goal (folded carrier item next first items k) :=
+  opaque
+    | carrier item next goal keeps first items k base ->
+      elim (| (i : nat) -> goal (folded carrier item next first items i)) base (
+        | (i : nat) (r : goal (folded carrier item next first items i)) ->
+          keeps (folded carrier item next first items i) (items i) r
+      ) k
