@@ -16,7 +16,7 @@ pkce.public_client_requires_pkce: Claims state this in two parts: no code is iss
 properties.replayed_tokens_are_revoked: The claim of code_reuse_revokes states this with always_good and good_stopped.
 replies.authenticated_client_is_accepted: Shows when the premise about the client check in the claims holds.
 replies.public_client_is_accepted: Shows when the premise about the client check in the claims holds.
-registration.authentication_method: The input of check_method, which no claim states yet.
+registration.authentication_method:The input of check_method, which no claim states yet.
 registration.check_method: No claim states it yet. RFC 6749 section 10.1, which forbids issuing a secret to a native application, is not declared. Refusing to register a confidential client without an authentication method is a design decision of this project.
 registration.check_pkce: No declared requirement covers refusing or warning about a client registration because of its PKCE setting.
 registration.client_declaration: The input of judge_client, which no claim states yet.
@@ -53,3 +53,8 @@ request_refusals.repeated_client_id_is_refused: RFC 6749 section 3.1, which forb
 request_refusals.repeated_redirect_uri_is_refused: RFC 6749 section 3.1, which forbids a repeated parameter, is not declared.
 request_refusals.same_uri_may_redirect: Shows that the request rules do not refuse every request. No declared requirement requires this redirection.
 request_refusals.unknown_client_id_is_refused: RFC 6749 section 4.1.2.1, which forbids a redirection when the client identifier is missing or invalid, is not declared.
+access.*:The rules for accepting an access token. The declarations cover the issuance and exchange of codes, and no requirement of RFC 6750 is declared yet.
+access_examples.*: Examples of the rules in spec/access.lyr, for which no requirement is declared yet.
+access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
+access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
+access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.

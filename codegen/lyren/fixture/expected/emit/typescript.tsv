@@ -1,0 +1,16 @@
+numbers_all_parameters_that_share_a_type_1	ok	numbers_all_parameters_that_share_a_type_1.ts.txt
+omits_the_unexpected_helper_when_nothing_matches_1	ok	omits_the_unexpected_helper_when_nothing_matches_1.ts.txt
+omits_identifier_and_time_types_that_nothing_uses_1	ok	omits_identifier_and_time_types_that_nothing_uses_1.ts.txt
+rejects_an_unused_parameter_1	refused	function "pick" has an unused parameter "side2"
+rejects_a_parameter_matched_twice_1	refused	function "pick" has the same value matched twice
+rejects_a_parameter_matched_again_inside_a_computed_value_1	refused	function "pick" has the same value matched twice
+rejects_a_field_of_a_parameter_matched_twice_1	refused	function "pick" has the same value matched twice
+rejects_a_bound_value_matched_twice_1	refused	function "pick" has the same value matched twice
+rejects_types_that_convert_to_the_same_name_1	refused	types "client_match" and "client__match" both become "ClientMatch"
+rejects_functions_that_convert_to_the_same_name_1	refused	values "pick_1" and "pick1" both become "pick1"
+rejects_a_constant_and_a_function_that_convert_to_the_same_name_1	refused	values "pick_1" and "pick1" both become "pick1"
+rejects_parameters_that_convert_to_the_same_name_1	refused	parameter of "pick" with types "a" and "a1" both become "a1"
+rejects_a_function_named_with_a_reserved_word_1	refused	value "delete" becomes "delete", which is reserved
+rejects_a_function_named_unexpected_1	refused	value "unexpected" becomes "unexpected", which is reserved
+rejects_a_parameter_that_becomes_a_reserved_word_1	refused	parameter of "pick" with type "default" becomes "default", which is reserved
+rejects_a_parameter_that_becomes_unexpected_1	refused	parameter of "pick" with type "unexpected" becomes "unexpected", which is reserved

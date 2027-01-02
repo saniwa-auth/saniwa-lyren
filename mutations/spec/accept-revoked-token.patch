@@ -1,0 +1,20 @@
+--- a/spec/access.lyr
++++ b/spec/access.lyr
+@@ -2,7 +2,7 @@
+ let env.core.proof.(elim)
+ let env.core.universe.(type)
+ let env.redemption.(timeliness)
+-let env.model.(issued_token, state, token_slot, token_status)
++let env.model.(active, issued_token, state, token_slot, token_status)
+ let env.rules.(timeliness_at)
+ let env.maps.(put)
+ 
+@@ -123,7 +123,7 @@
+ let {pub} judge_token : state -> access_state -> terms_slot -> token_slot -> access_reply :=
+   | w a x v ->
+     elim (| (y : token_slot) -> access_reply) invalid_token (
+-      | (r : issued_token) -> judge_terms w a r.status x
++      | (r : issued_token) -> judge_terms w a active x
+     ) v
+ 
+ let {pub} judge_access : state -> access_state -> nat -> access_reply :=

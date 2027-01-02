@@ -1,0 +1,11 @@
+--- a/spec/access.lyr
++++ b/spec/access.lyr
+@@ -84,7 +84,7 @@
+   access_grant -> session_status -> lifetime_check -> terms_slot -> grant_outcome :=
+   | q s c x ->
+     elim (| (y : terms_slot) -> grant_outcome) (grant_for q s c) (
+-      | (held : token_terms) -> nothing_granted
++      | (held : token_terms) -> grant_for q s c
+     ) x
+ 
+ let {pub} grant_access : state -> access_state -> access_grant -> grant_outcome :=

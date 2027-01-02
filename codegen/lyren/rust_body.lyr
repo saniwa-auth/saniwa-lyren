@@ -22,7 +22,7 @@ let env.ids.(
 let env.ir.(
   applied, argument_read, bound_read, branch, called, constructed, empty_table, expression,
   field_read, matched, number_type, record_field, record_made, record_type, successor,
-  sum_definition, sum_type, table_read, table_type, time_literal, value_type,
+  sum_definition, sum_type, table_read, table_type, time_after, time_literal, value_type,
 )
 let env.model.(constructor_in, copy_type, field_of, model, record_of, sum_of, table_of)
 let env.representation.(time_meaning)
@@ -136,6 +136,7 @@ let type_of : ref expression -> ref context -> ref scope ->
     table_type (copy_record_name record, copy_field_name field)
   | (time_literal _) _ _                -> number_type time_meaning
   | (successor _) _ _                   -> number_type time_meaning
+  | (time_after _) _ _                  -> number_type time_meaning
   | read around _                       -> field_type read around
 
 // The lines before an expression are kept last first, and level is the indent they are written at.
@@ -213,6 +214,12 @@ let failing_source : ref expression -> ref context -> ref scope -> str -> str ->
     let items := cons (text, nil);
     (called_source "next_time" (ref items) indent, next, after)
   )
+  | (time_after (start, duration)) around held indent level pool lines -> (
+    let (first, next, after) := borrowed_item start around held indent level pool lines;
+    let (second, last, all) := borrowed_item duration around held indent level next after;
+    let items := cons (first, cons (second, nil));
+    (called_source "time_after" (ref items) indent, last, all)
+  )
   | (called (callee, arguments, _)) around held indent level pool lines ->
     call_source (function_view callee) arguments around held indent level pool lines
   | _ _ _ _ _ _ _ -> fail (codegen_error_of "the expression cannot fail")
@@ -279,6 +286,8 @@ let shaped_operand : bool -> ref expression -> ref context -> ref scope -> str -
     (temporary (time_source (time_number time)) copy, pool, lines)
   | _ (successor _) _ _ _ _ _ _ ->
     fail (codegen_error_of "the next time is always computed by a function")
+  | _ (time_after _) _ _ _ _ _ _ ->
+    fail (codegen_error_of "a later time is always computed by a function")
   | copy (matched (target, sum, result, branches)) around held _ level pool lines -> (
     let base := variable_of result;
     let (name, taken) := allocated (string.view base) pool;

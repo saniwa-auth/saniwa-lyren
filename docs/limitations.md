@@ -9,7 +9,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
-- The model does not support an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
+- The model does not handle an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
+- The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
+- No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 - The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
 - `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`.
 - The model does not handle refresh tokens.
@@ -33,6 +35,8 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
+- the session of an access token and the status of each session
+- the longest lifetime of an access token
 
 The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
 
@@ -49,9 +53,9 @@ The project also does not verify the string comparisons of the host.
 
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
-- The checks compare the generated `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
-- The only evidence for the generated code that matches identifiers, compares times and updates tables is the comparison on combinations of small numbers.
-- The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
+- The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
+- The checks cannot confirm that `codegen/lyren/representation.lyr` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
 The following documents describe the limitations of their own subjects:
@@ -63,7 +67,9 @@ The following documents describe the limitations of their own subjects:
 
 ## Assumptions of the checks
 
-- `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` trust the programs in `codegen/` that read the export, write the output and the [declarations in JSON](code-generation.md#declarations-in-json), and compare the results. The scripts also trust Node.js.
+- `scripts/check-codegen.sh` trusts the generator in `codegen/lyren/` to read the export and to write the output, the rules written back into Lyren and the [declarations in JSON](code-generation.md#declarations-in-json). It also trusts the Lyren compiler for the full dialect, which builds the generator.
+- No proof shows that the generator is correct. The checks examine its output with proofs about the rules written back into Lyren and proofs about the run results.
+- `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` trust the programs in `codegen/` that run the generated TypeScript and compare the results. The scripts also trust Node.js.
 - The programs that compare the results take the types, signatures and tables from the JSON files that the generator writes. The scripts therefore trust that the JSON files declare them correctly. The comparison of the JSON files with the generator output does not detect an error of the generator.
 
 ## Constraints of the checker and the generator
@@ -74,8 +80,9 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
+- The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
 - The generator does not support `spec/registration.lyr` and `spec/request.lyr` yet. Neither the generated code nor the demo contains `judge_client`, `judge_uri` or `check_request`.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
-- The Lyren export identifies a record field by its position. The generator takes field names from `codegen/representation.ts`. To find each position, the generator has the Lyren checker export a function that reads the field.
+- The Lyren export identifies a record field by its position. The generator takes field names from `codegen/lyren/representation.lyr`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.
 - The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function.

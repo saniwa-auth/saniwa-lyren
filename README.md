@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, and the judgement of client registrations and of the redirect of an authorization request. Generated code does not include the last two judgements yet. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. Generated code does not include the last two judgements yet. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token.
 
 Available now:
 
@@ -35,6 +35,7 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - When a replay of a used code is recorded, every token issued from that code is revoked.
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
+- An access token that is revoked, has expired or belongs to an ended session is refused.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 
@@ -42,9 +43,9 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in TypeScript, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
-The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+The rules in `spec/` are the source of truth. The generator in `codegen/lyren/` is a program written in Lyren. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
 
 The results are checked as follows:
 

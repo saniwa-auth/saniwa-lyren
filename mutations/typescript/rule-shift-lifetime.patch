@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -216,7 +216,7 @@
+ const nextTime = (previous: Time): Time => requireTime(previous + 1);
+ 
+ const timeAfter = (start: Time, duration: Duration): Time =>
+-  requireTime(start + duration);
++  requireTime(start + duration + 1);
+ 
+ export const stateCodesAt = (
+   table: ReadonlyMap<AuthorizationCode, CodeState>,

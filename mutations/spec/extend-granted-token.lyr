@@ -1,0 +1,24 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.model.(active, initial, state, token_of, token_status)
+let env.access.(
+  access_granted, access_state, grant_access, initial_access, session_ongoing, terms_of,
+)
+
+let at_time : nat -> token_status -> state :=
+  | now s -> (
+    clock := now,
+    codes := initial.codes,
+    tokens := put initial.tokens 1 (token_of (code := 0, client := 1, status := s))
+  )
+
+let recorded : access_state := (
+  terms := put initial_access.terms 1 (terms_of (token := 1, session := 5, expires_at := 4)),
+  sessions := put initial_access.sessions 5 session_ongoing
+)
+
+let {pub} lifetime_is_extended :
+  grant_access (at_time 3 active) recorded (
+    token := 1, session := 5, expires_at := 6, longest := 3
+  ) = access_granted (token := 1, session := 5, expires_at := 6) := opaque refl

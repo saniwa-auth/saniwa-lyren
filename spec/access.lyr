@@ -1,0 +1,130 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(timeliness)
+let env.model.(issued_token, state, token_slot, token_status)
+let env.rules.(timeliness_at)
+let env.maps.(put)
+
+// No unit of time is fixed here, so the host supplies the longest lifetime in the unit of its clock.
+let {pub} access_grant : type 0 := (
+  token : nat,
+  session : nat,
+  expires_at : nat,
+  longest : nat
+)
+
+let {pub} token_terms : type 0 := (token : nat, session : nat, expires_at : nat)
+
+let {pub} terms_slot : type 0 := (
+  | no_terms
+  | terms_of token_terms
+)
+
+let {pub} session_status : type 0 := (
+  | unknown_session
+  | session_ongoing
+  | session_ended
+)
+
+let {pub} access_state : type 0 := (
+  terms : nat -> terms_slot,
+  sessions : nat -> session_status
+)
+
+let {pub} initial_access : access_state := (
+  terms := | (t : nat) -> no_terms,
+  sessions := | (s : nat) -> unknown_session
+)
+
+let {pub} lifetime_check : type 0 := (
+  | lifetime_allowed
+  | lifetime_empty
+  | lifetime_too_long
+)
+
+let {pub} grant_outcome : type 0 := (
+  | nothing_granted
+  | access_granted token_terms
+)
+
+// RFC 6750 section 3.1 gives an expired, a revoked and an otherwise invalid token the same error.
+let {pub} access_reply : type 0 := (
+  | access_accepted
+  | invalid_token
+)
+
+let {pub} lifetime_within : timeliness -> lifetime_check :=
+  | beyond ->
+    elim (| (y : timeliness) -> lifetime_check) (
+      // RFC 6750 section 5.2: the lifetime of the token must be limited.
+      lifetime_too_long
+    ) lifetime_allowed beyond
+
+let {pub} check_lifetime : nat -> nat -> nat -> lifetime_check :=
+  | now expires_at longest ->
+    elim (| (y : timeliness) -> lifetime_check) (
+      lifetime_within (timeliness_at (now + longest) expires_at)
+    ) lifetime_empty (timeliness_at now expires_at)
+
+let {pub} grant_checked : access_grant -> lifetime_check -> grant_outcome :=
+  | q c ->
+    elim (| (y : lifetime_check) -> grant_outcome) (
+      access_granted (token := q.token, session := q.session, expires_at := q.expires_at)
+    ) nothing_granted nothing_granted c
+
+let {pub} grant_for : access_grant -> session_status -> lifetime_check -> grant_outcome :=
+  | q s c ->
+    elim (| (y : session_status) -> grant_outcome) nothing_granted (grant_checked q c) (
+      nothing_granted
+    ) s
+
+// A second grant for the same token would extend its lifetime.
+let {pub} grant_at :
+  access_grant -> session_status -> lifetime_check -> terms_slot -> grant_outcome :=
+  | q s c x ->
+    elim (| (y : terms_slot) -> grant_outcome) (grant_for q s c) (
+      | (held : token_terms) -> nothing_granted
+    ) x
+
+let {pub} grant_access : state -> access_state -> access_grant -> grant_outcome :=
+  | w a q ->
+    grant_at q (a.sessions q.session) (check_lifetime w.clock q.expires_at q.longest) (
+      a.terms q.token
+    )
+
+let {pub} apply_grant : access_state -> grant_outcome -> access_state :=
+  | a o ->
+    elim (| (y : grant_outcome) -> access_state) a (
+      | (g : token_terms) -> (
+        terms := put a.terms g.token (terms_of g),
+        sessions := a.sessions
+      )
+    ) o
+
+let {pub} decide_access : token_status -> timeliness -> session_status -> access_reply :=
+  | s t x ->
+    elim (| (s0 : token_status) -> access_reply) (
+      elim (| (t0 : timeliness) -> access_reply) (
+        // No standard requires this. Refusing the tokens of an ended or unknown session is our decision.
+        elim (| (x0 : session_status) -> access_reply) invalid_token access_accepted (
+          invalid_token
+        ) x
+      ) invalid_token t
+    ) invalid_token s
+
+let {pub} judge_terms : state -> access_state -> token_status -> terms_slot -> access_reply :=
+  | w a s x ->
+    elim (| (y : terms_slot) -> access_reply) invalid_token (
+      | (g : token_terms) ->
+        decide_access s (timeliness_at w.clock g.expires_at) (a.sessions g.session)
+    ) x
+
+let {pub} judge_token : state -> access_state -> terms_slot -> token_slot -> access_reply :=
+  | w a x v ->
+    elim (| (y : token_slot) -> access_reply) invalid_token (
+      | (r : issued_token) -> judge_terms w a r.status x
+    ) v
+
+let {pub} judge_access : state -> access_state -> nat -> access_reply :=
+  | w a t -> judge_token w a (a.terms t) (w.tokens t)
