@@ -75,6 +75,7 @@ for patch in "$root"/mutations/readback/*.patch; do
     swap-branches) lemma=same_issue_at ;;
     swap-field) lemma=same_exchange_with ;;
     change-reply) lemma=same_reply_for ;;
+    drop-lifetime) lemma=same_check_lifetime ;;
     drop-declaration) lemma= ;;
     *) fail "$name: no proof is expected to fail" ;;
   esac

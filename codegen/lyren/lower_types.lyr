@@ -570,7 +570,7 @@ let shape := (
   argless : list u32,
   accessors : list indexed,
   definitions : list definition,
-  initial : option function_name,
+  initial : list function_name,
 )
 
 // Node 0 does not exist, so it stands for a name that no type has.
@@ -754,24 +754,63 @@ let starting : ref definition -> str -> u32 -> u32 -> ref value_type -> ref shap
       )
   )
 
+let first_defined : ref (list function_name) -> ref {r} (list definition) ->
+    option (ref {r} definition) :=
+  | nil _ -> none
+  | (cons (name, rest)) definitions -> match initial_definition name definitions with
+    | some found -> some found
+    | none       -> first_defined rest definitions
+
+let holds_record : str -> ref definition -> ref shape -> bool :=
+  | record found held -> match record_at_node (ref found.type) (ref held.known) with
+    | some name -> text.equal (record_view name) record
+    | none      -> false
+
+let initial_for : str -> ref (list function_name) -> ref {r} shape ->
+    option (ref {r} definition) :=
+  | _ nil _ -> none
+  | record (cons (name, rest)) held ->
+    match initial_definition name (ref held.definitions) with
+      | none       -> initial_for record rest held
+      | some found -> match holds_record record found held with
+        | true  -> some found
+        | false -> initial_for record rest held
+
+// Two initial constants of one record could give different values for missing keys.
+let only_initial : str -> ref function_name -> ref (list function_name) -> ref shape ->
+    ref export_file -> () / alloc, fail oom, fail codegen_error :=
+  | _ _ nil _ _ -> ()
+  | record chosen (cons (name, rest)) held file -> (
+    match text.equal (function_view chosen) (function_view name) with
+      | true  -> only_initial record chosen rest held file
+      | false -> match initial_definition name (ref held.definitions) with
+        | none       -> only_initial record chosen rest held file
+        | some found -> match holds_record record found held with
+          | false -> only_initial record chosen rest held file
+          | true  -> (
+            let declared := node_at (ref found.id) file;
+            let message := "the record \"${record}\" has more than one initial constant";
+            fail (at_node declared (string.view message))
+          )
+  )
+
 let empty_of : str -> u32 -> u32 -> ref value_type -> ref shape -> ref export_file ->
     string / alloc, diverge, fail oom, fail codegen_error :=
   | record position length value held file -> (
     let label := table_label record position;
-    let found := match ref held.initial with
-      | none      -> none
-      | some name -> initial_definition name (ref held.definitions);
-    match found with
+    match first_defined (ref held.initial) (ref held.definitions) with
       | none -> (
         let message :=
           "${label} has no value for missing keys, there is no initial constant";
         fail (stopped (string.view message))
       )
-      | some initial -> match record_at_node (ref initial.type) (ref held.known) with
-        | some name when text.equal (record_view name) record ->
+      | some first -> match initial_for record (ref held.initial) held with
+        | some initial -> (
+          only_initial record (ref initial.name) (ref held.initial) held file;
           starting initial (string.view label) position length value held file
-        | _ -> (
-          let declared := node_at (ref initial.id) file;
+        )
+        | none -> (
+          let declared := node_at (ref first.id) file;
           let message := "${label} is not a table of the initial constant";
           fail (at_node declared (string.view message))
         )
@@ -1027,9 +1066,11 @@ let counts_of : ref export_file -> ref export_file -> counts / alloc, diverge, f
     whole := fold_entries named_entry nil file,
   )
 
-let copied_initial : ref (option function_name) -> option function_name / alloc, fail oom :=
-  | none        -> none
-  | (some name) -> some (function_name_of "${function_view name}")
+let copied_initial : list function_name -> ref (list function_name) ->
+    list function_name / alloc, fail oom :=
+  | made nil                 -> list.reverse made
+  | made (cons (name, rest)) ->
+    copied_initial (cons (function_name_of "${function_view name}", made)) rest
 
 let counted_accessors : ref (list indexed) -> ref (list record_representation) ->
     () / fail codegen_error, alloc, fail oom :=
@@ -1060,7 +1101,7 @@ let assembled : shape -> list string -> list u32 -> list declaration -> list u32
   )
 
 let finished : ref (list record_representation) -> list definition -> list definition ->
-    list indexed -> collecting -> ref (option function_name) -> ref export_file ->
+    list indexed -> collecting -> ref (list function_name) -> ref export_file ->
     collected / alloc, diverge, fail oom, fail codegen_error :=
   | records record_definitions definitions accessors made initial file -> (
     let collecting (
@@ -1069,7 +1110,7 @@ let finished : ref (list record_representation) -> list definition -> list defin
     ) := made;
     let held := shape (
       known := known, ids := ids, argless := argless, accessors := accessors,
-      definitions := definitions, initial := copied_initial initial,
+      definitions := definitions, initial := copied_initial nil initial,
     );
     let (record_ids, record_declarations, tables) :=
       all_fields (ref record_definitions) records (ref held) file nil nil nil;
@@ -1079,7 +1120,7 @@ let finished : ref (list record_representation) -> list definition -> list defin
 
 // The checks run in the order of codegen/lower.ts, which fixes the error that is reported first.
 let {pub} collect_types : ref export_file -> ref export_file ->
-    ref (list record_representation) -> ref (option function_name) ->
+    ref (list record_representation) -> ref (list function_name) ->
     collected / alloc, diverge, fail oom, fail codegen_error :=
   | file base records initial -> (
     let seen := counts_of file base;

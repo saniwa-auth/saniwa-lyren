@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -817,7 +817,7 @@
+ ): LifetimeCheck => {
+   switch (timeliness) {
+     case "in_time":
+-      return "lifetime_too_long";
++      return "lifetime_allowed";
+     case "expired":
+       return "lifetime_allowed";
+     default:

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -945,7 +945,7 @@
+               return unexpected(sessionStatus, "SessionStatus");
+           }
+         case "expired":
+-          return "invalid_token";
++          return "access_accepted";
+         default:
+           return unexpected(timeliness, "Timeliness");
+       }

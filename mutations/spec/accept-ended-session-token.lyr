@@ -1,0 +1,24 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.model.(active, initial, state, token_of, token_status)
+let env.access.(
+  access_accepted, access_state, initial_access, judge_access, session_ended, session_status,
+  terms_of,
+)
+
+let at_time : nat -> token_status -> state :=
+  | now s -> (
+    clock := now,
+    codes := initial.codes,
+    tokens := put initial.tokens 1 (token_of (code := 0, client := 1, status := s))
+  )
+
+let recorded : session_status -> access_state :=
+  | s -> (
+    terms := put initial_access.terms 1 (terms_of (token := 1, session := 5, expires_at := 4)),
+    sessions := put initial_access.sessions 5 s
+  )
+
+let {pub} token_is_accepted_after_logout :
+  judge_access (at_time 1 active) (recorded session_ended) 1 = access_accepted := opaque refl
