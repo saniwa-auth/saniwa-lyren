@@ -13,15 +13,16 @@ let env.prompts.(match_expected)
 let env.login.(
   admitted, awaiting_consent, enter_current, enter_live, enter_matching, enter_session,
   expected_sign_in, first_sign_in, keep_live, keep_matching, keep_number, keep_opened, keep_session,
-  keep_slot, login_of, login_progress, login_record, login_slot, login_state, moved_login, no_login,
+  keep_slot, login_of, login_progress, login_record, login_slot, login_state, login_verdict, moved_login, no_login,
   no_target, not_placed, number_in_use, open_candidate, open_new, open_spare, opened_as, opened_session,
   password_result, placed, placed_session, placement, placing, placing_of, progress_sign_in,
   resent_sign_in, same_user_sign_in, settle, sign_in_mark, sign_in_request, sign_in_to, stale_login,
-  target, target_at, targeted, turned_away, login_done, wrong_password,
+  standing_of, target, target_at, targeted, turned_away, unless_over, login_done, wrong_password,
 )
 let env.login_effects.(
   guarded_fits, held_record_fits, reply_fits, running_fits, slot_fits, store_fits, verdict_fits,
 )
+let env.login_guard.(guard_holds)
 let env.numbers.(matched_is_same)
 let env.reachable.(absurd, one_not_zero, zero)
 
@@ -329,6 +330,10 @@ let {pub} sign_in_fits :
       ) (
         | (held : login_record) (found : b.logins q.login = login_of held) ->
           guarded_fits b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
-            progress_sign_in held.progress now limits b q held
-          ) (progress_fits held.progress now limits b q held found)
+            unless_over (standing_of held.opened b) (progress_sign_in held.progress now limits b q held)
+          ) (
+            guard_holds (| (v : login_verdict) -> verdict_fits b v) (standing_of held.opened b) (
+              progress_sign_in held.progress now limits b q held
+            ) (reply_fits b stale_login) (progress_fits held.progress now limits b q held found)
+          )
       ) x
