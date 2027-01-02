@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions and sign-in with consent, and the generator also generates code for these parts.
+The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions, sign-in with consent and sign-out, and the generator also generates code for these parts.
 
 Available now:
 
@@ -23,8 +23,7 @@ Planned, but not available yet:
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for the rest of authorization requests
-- Use of the rules for sessions and sign-in in the demo. The rules themselves are already defined
-- Rules with proofs for the destination after logout and for the logout confirmation page
+- Use of the rules for sessions, sign-in and sign-out in the demo, including the rules for the destination after sign-out and the confirmation page. The rules are already defined, and code is generated from them
 - Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
 - Releases of the CLI, and CLI commands that verify storage plugins and other implementations
 

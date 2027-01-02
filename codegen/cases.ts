@@ -458,6 +458,113 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
     return { access, held, terms: termsOf(terms) };
   });
 
+  const hinted = (signature: string): Datum =>
+    tagged(
+      "readable_hint",
+      one("hint_claims", {
+        signature: [tagged(signature)],
+        algorithm: [tagged("expected_algorithm")],
+        key: [tagged("own_key")],
+        issuer: [tagged("own_issuer")],
+        subject: [tagged("with_subject")],
+        audience: [tagged("single_audience", natural(1))],
+      }),
+    );
+  const verified = hinted("signature_verified");
+  const logoutOf = (progress: string, target: number): Datum =>
+    tagged(
+      "logout_of",
+      one("logout_record", {
+        browser: n(1),
+        target: n(target),
+        leaving: [tagged("returns_to", natural(1))],
+        expires_at: n(3),
+        progress: [tagged(progress)],
+      }),
+    );
+  const logoutState = (sessions: Entries, held?: Datum): Datum =>
+    one("logout_state", {
+      login: [loginState(sessions)],
+      logouts: [table(held === undefined ? [] : [[1, held]])],
+    });
+  const requestLogout = (hint: Datum, registered: number, proof: Datum): Datum =>
+    tagged(
+      "request_logout",
+      one("logout_request", {
+        departure: [
+          one("departure_request", {
+            hint: [hint],
+            asked: [tagged("client_omitted")],
+            registered: n(registered),
+            uri: [tagged("return_uri_registered")],
+          }),
+        ],
+        session: n(1),
+        proof: [proof],
+        logout: n(1),
+        browser: n(1),
+      }),
+    );
+  const answerLogout = (
+    decision: string,
+    { cookie = 1, shown = 1, browser = 1, proof = proven } = {},
+  ): Datum =>
+    tagged(
+      "answer_logout",
+      one("logout_answer", {
+        logout: n(1),
+        browser: n(browser),
+        shown: n(shown),
+        decision: [tagged(decision)],
+        session: n(cookie),
+        proof: [proof],
+      }),
+    );
+  const logoutRule = (clock: number, held: Datum, command: Datum): Case =>
+    call("logout_rule", stateAt(clock), held, natural(2), command);
+
+  const running12: Entries = [
+    [1, live],
+    [2, others],
+  ];
+  const confirmed = "logout_confirmed";
+  const departures = [
+    [verified, 1],
+    [verified, 2],
+    [hinted("signature_unverified"), 1],
+    [tagged("no_hint"), 1],
+  ] as const;
+  const requests = departures.flatMap(([hint, registered]) =>
+    [proven, unproven].map((proof) =>
+      logoutRule(1, logoutState(running12), requestLogout(hint, registered, proof)),
+    ),
+  );
+  const answers = ["awaiting_answer", "logout_done", "kept_signed_in"].flatMap((progress) =>
+    [confirmed, "logout_canceled"].flatMap((decision) =>
+      [{}, { cookie: 2 }, { proof: unproven }].map((cookie) =>
+        logoutRule(2, logoutState(running12, logoutOf(progress, 1)), answerLogout(decision, cookie)),
+      ),
+    ),
+  );
+  const waiting = logoutOf("awaiting_answer", 1);
+  // After the target moved to session 2, a page that showed session 1 is an old one.
+  const oldPages = [{ cookie: 2 }, { cookie: 2, shown: 2 }, { proof: unproven }].map((sent) =>
+    logoutRule(
+      2,
+      logoutState(running12, logoutOf("awaiting_answer", 2)),
+      answerLogout(confirmed, sent),
+    ),
+  );
+  const targets = [none, finished, expired].map((target) =>
+    logoutRule(2, logoutState([[1, target]], waiting), answerLogout(confirmed)),
+  );
+  const guarded = [
+    logoutRule(3, logoutState(running12, waiting), answerLogout(confirmed)),
+    logoutRule(2, logoutState(running12, waiting), answerLogout(confirmed, { browser: 2 })),
+    logoutRule(2, logoutState(running12), answerLogout(confirmed)),
+    logoutRule(2, logoutState(running12, waiting), requestLogout(verified, 1, proven)),
+  ];
+
   const automatic = automaticCases(program);
   const added = (name: string, cases: readonly Case[]): readonly [string, readonly Case[]] => [
     name,
@@ -468,6 +575,7 @@ const sessionCases = (program: Program): readonly (readonly [string, readonly Ca
     added("presence_at", presence),
     added("login_rule", [...atDeadlines, ...resent, ...taken, ...closingBoth, ...agreement]),
     added("apply_login", applied),
+    added("logout_rule", [...requests, ...answers, ...oldPages, ...targets, ...guarded]),
     added("exchange_for_user", exchanged),
     added(
       "judge_bearer",

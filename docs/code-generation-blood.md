@@ -14,7 +14,7 @@ The package in `generated/blood/` is named `saniwa_oauth`. The package has no de
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
@@ -40,9 +40,11 @@ The functions generated from the rules return new values. The functions do not c
 - `match_number` takes two identifiers of one type that implements the trait `Identifier` and returns a `NumberMatch`.
 - `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`.
 - `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
+- `logout_rule` takes a state, a sign-out state, the lifetime of a sign-out confirmation and a sign-out command and returns a `LogoutVerdict`. `logout_rule` fails with `TimeOverflow` when a time would exceed the maximum value of `u64`.
+- `apply_logout` takes a sign-out state and a `LogoutVerdict` and returns a new sign-out state.
 - `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 
-The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule` and the functions of the sign-in rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
+The `new` functions of the identifiers can fail. `apply`, `check_lifetime`, `grant_access`, `login_rule`, `logout_rule` and the functions of the sign-in and sign-out rules that add to a time can also fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
 
 ### Example
 

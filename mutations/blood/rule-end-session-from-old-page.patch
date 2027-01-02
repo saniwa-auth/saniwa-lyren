@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -4501,7 +4501,7 @@
+ ) -> LogoutVerdict {
+     match number_match {
+         .NumbersMatch => confirm_shown(presence, session_slot, logout_answer, logout_record),
+-        .NumbersDiffer => ask_unshown(presence, logout_answer, logout_record),
++        .NumbersDiffer => confirm_shown(presence, session_slot, logout_answer, logout_record),
+     }
+ }
+ 

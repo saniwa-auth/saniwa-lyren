@@ -14,7 +14,7 @@ The model starts from an empty state and runs one command at a time. There are t
 
 Apart from the state, the proofs keep a history of the exchanges and replays of each code. [`proofs/history.lyr`](../proofs/history.lyr) defines this history. The rules cannot read it.
 
-Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in and the users of codes and tokens also hold in any state. The [examples of sign-in](#examples-of-sign-in) are theorems about specific states and values.
+Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state. The general theorems about sessions, sign-in, sign-out and the users of codes and tokens also hold in any state. The exception is `session_that_was_never_shown_is_not_closed`, which is about a sequence of logout commands that starts with an empty `logouts`. The [examples of sign-in](#examples-of-sign-in) and the [examples of sign-out](#examples-of-sign-out) are theorems about specific states and values.
 
 ## Terms
 
@@ -23,6 +23,9 @@ Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `rep
 - Replay: a presentation of a used code
 - Terms: the session and the expiry time recorded for an access token
 - Binding: the client, the user, the session and the sign-in time that `login_rule` records for a code
+- Hint: the `id_token_hint` of a logout request
+- Trusted hint: a hint that passes the [checks of `id_token_hint`](rules.md#checks-of-id_token_hint)
+- Valid session: a session with which the rules treat the user as signed in
 
 ## Theorems
 
@@ -188,6 +191,66 @@ The theorems do not cover a code that the host issues without checking its bindi
 - `replay_is_unchanged`: If `rule` records a replay, `exchange_for_user` returns the same result as `rule`.
   - Proof: [`proofs/ownership_refusals.lyr`](../proofs/ownership_refusals.lyr)
 
+### Destination after sign-out
+
+[Rules](rules.md#destination-after-sign-out) describes `choose_departure`. The theorems hold for every `departure_request` that satisfies the stated conditions.
+
+- `unverified_hint_is_refused`, `hint_of_other_algorithm_is_refused`, `hint_of_other_key_is_refused` and `hint_of_other_issuer_is_refused`: `choose_departure` refuses a request whose readable hint has an unverified signature, another algorithm, another key or another issuer.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `unreadable_hint_is_refused`: `choose_departure` refuses a request with an unreadable hint.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `unregistered_uri_is_refused`: `choose_departure` refuses a request whose URI is `return_uri_unregistered`.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `other_client_id_is_refused`: `choose_departure` refuses a request with a trusted hint whose `client_id` differs from the audience of the hint.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `uri_of_other_client_is_refused`: `choose_departure` refuses a request with a trusted hint and a registered URI when `registered` differs from the audience of the hint.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `only_the_named_client_is_returned_to`: If `choose_departure` returns the user to a client, the request has a trusted hint and that client is its audience.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `request_without_hint_never_returns`: A request with `no_hint` never returns the user to a client.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+- `registered_uri_of_named_client_is_returned_to`: The rules return the user to the audience of a trusted hint if `client_id` is omitted or equals the audience, `registered` is the audience and the URI is `return_uri_registered`. The rules therefore do not refuse every return.
+  - Proof: [`proofs/logout_departures.lyr`](../proofs/logout_departures.lyr)
+
+No theorem covers a hint without `sub` or with `unusable_audience`.
+
+### Confirmation of sign-out
+
+[Rules](rules.md#sign-out) describes `logout_rule`. In these theorems, a "record" is the record in `logouts` for the number of the logout request in the command.
+
+- `request_closes_no_session`: A `request_logout` never ends a session.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `refused_request_changes_nothing`: When `choose_departure` refuses a logout request, `logout_rule` returns `logout_refused` and changes nothing.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `signed_in_user_is_asked`: When `choose_departure` accepts a logout request, the request has a valid session and no record exists, `logout_rule` returns `confirmation_page` with the session of the request. This holds with or without a hint.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `request_without_user_completes`: When `choose_departure` accepts a logout request and the request has no valid session, `logout_rule` returns `logout_complete` with the destination and changes nothing.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `answer_to_unknown_request_changes_nothing`: An answer without a record gets `stale_logout` and changes nothing.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `answer_from_other_browser_changes_nothing`: An answer whose browser differs from the browser of the record gets `stale_logout` and changes nothing.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `answer_after_expiry_changes_nothing`: An answer after the current time has reached the expiry time of the record gets `stale_logout` and changes nothing.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `canceled_logout_closes_no_session` and `canceled_logout_never_returns`: An answer with `logout_canceled` ends no session and never returns the user to a client.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `changed_session_closes_no_session`: When a record exists and the answer has a valid session other than the session of the record, the answer ends no session.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `changed_session_is_asked_about`: The rules return `confirmation_page` again, with the session of the answer, when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The answer has a valid session other than the session of the record.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `only_the_target_is_closed`: When a record exists, the only session that an answer can end is the session of the record.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `only_the_shown_session_is_closed`: In any state, the only session that an answer can end is the session in `shown`.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `session_that_was_never_shown_is_not_closed`: In any sequence of logout commands, the rules never end a session that they have not shown on a confirmation page. The sequence starts with an empty `logouts` and uses one lifetime of a confirmation. The time and the state of sign-in may change in any way between the steps. The theorem assumes that `shown` of every answer is a session of a confirmation page that the rules returned in an earlier step. This assumption is about the browser of the user, and the rules do not check it.
+  - Proof: [`proofs/logout_history.lyr`](../proofs/logout_history.lyr)
+- `confirmed_logout_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The session number in the answer is the session of the record.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `confirmed_logout_without_user_finishes_the_session`: A confirmation finishes the session of the record when all of the following are true. The record is in `awaiting_answer` and has not expired. The answer is `logout_confirmed` from the browser of the record. The session of the record is `session_running`. `shown` is the session of the record. The answer has no valid session.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+- `finished_session_stays_finished_after_logout`: A finished session stays finished when the result of any command of `logout_rule` is applied with `apply_logout`.
+  - Proof: [`proofs/logout_answers.lyr`](../proofs/logout_answers.lyr)
+
 ### Examples of sign-in
 
 These theorems state the results of `login_rule` and `read_prompt` for specific states and values. They are not general properties.
@@ -218,6 +281,25 @@ These theorems state the results of `login_rule` and `read_prompt` for specific 
   - Proof: [`proofs/login_examples.lyr`](../proofs/login_examples.lyr)
 - `consent_allowed_on_another_session_closes_the_earlier_one` and `consent_denied_on_another_session_closes_the_earlier_one`: The consent answer arrives with the Cookie of another ongoing session than the one that the sign-in opened. Both when the user allows and when the user denies consent, the rules end the earlier session.
   - Proof: [`proofs/login_consent_examples.lyr`](../proofs/login_consent_examples.lyr)
+
+### Examples of sign-out
+
+These theorems state the results of `logout_rule` for specific states and values. They are not general properties.
+
+- `request_shows_the_confirmation_page`, `confirmation_returns_to_the_client` and `confirmation_ends_the_session`: A request with a trusted hint and a valid session leads to the confirmation page. The confirmation returns the user to the client and ends the session.
+  - Proof: [`proofs/logout_examples.lyr`](../proofs/logout_examples.lyr)
+- `request_without_session_returns_at_once` and `request_without_hint_stays`: Without a session, a request with a trusted hint returns the user to the client at once. A request without a hint gets `stays`.
+  - Proof: [`proofs/logout_examples.lyr`](../proofs/logout_examples.lyr)
+- `request_with_a_used_number_is_refused`: A second request with the same number and a valid session gets `logout_number_in_use`.
+  - Proof: [`proofs/logout_examples.lyr`](../proofs/logout_examples.lyr)
+- `cancel_shows_the_cancel_page` and `cancel_without_a_proven_session_stays`: A cancellation leads to the cancel page. A cancellation with `session_unproven` gets `stays`.
+  - Proof: [`proofs/logout_examples.lyr`](../proofs/logout_examples.lyr)
+- `confirmation_sent_twice_returns_again` and `confirmation_sent_twice_with_another_session_is_stale`: After a confirmation has ended the session, a second confirmation returns the user to the client again. With another valid session it gets `stale_logout`.
+  - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)
+- `old_page_does_not_end_the_other_session`, `old_page_is_answered_with_the_new_page` and `new_page_ends_the_other_session`: Suppose that the rules have asked again about another session. A second confirmation from the old page with that session ends no session and gets the confirmation page for that session. A confirmation from the new page ends that session.
+  - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)
+- `cancel_after_the_confirmation_is_stale` and `confirmation_after_the_cancel_is_stale`: A cancellation after a confirmation and a confirmation after a cancellation get `stale_logout`.
+  - Proof: [`proofs/logout_repeats.lyr`](../proofs/logout_repeats.lyr)
 
 ### Client registration
 

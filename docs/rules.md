@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, sessions, sign-in and consent. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests, the use of access tokens, sessions, sign-in, consent and sign-out. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -18,10 +18,12 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/prompts.lyr`](../spec/prompts.lyr): the [decision for a request](#decision-for-a-request)
 - [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
 - [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
+- [`spec/departure.lyr`](../spec/departure.lyr): the function `choose_departure` for the [destination after sign-out](#destination-after-sign-out)
+- [`spec/logout.lyr`](../spec/logout.lyr): the function `logout_rule` for [sign-out](#sign-out)
 - [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
 - [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
-The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
+The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr`, `spec/ownership.lyr`, `spec/departure.lyr` and `spec/logout.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 
@@ -357,6 +359,113 @@ The expiry of a session alone does not make these functions refuse a token. A to
 A user may sign in again with the Cookie of their session. Within the deadlines of the session, the number stays the same, so the sign-in does not make these functions refuse the earlier codes and tokens. After a deadline, the sign-in ends the previous session, so the functions refuse them.
 
 `grant_access` takes an `access_state`, so the host passes it the result of `access_view` for the session of the grant.
+
+## Sign-out
+
+The rules for sign-out judge a logout request, ask the user to confirm the sign-out and end a session. [`spec/departure.lyr`](../spec/departure.lyr) defines the function `choose_departure`, which decides whether the rules accept a request and where the user goes afterwards. [`spec/logout.lyr`](../spec/logout.lyr) defines the function `logout_rule`, which handles a logout request and the answer on the confirmation page.
+
+[`login_rule`](#sign-in-and-consent) still has the command `sign_out`. `sign_out` ends a session without checking that the user has confirmed the sign-out. The host therefore uses `logout_rule` to ask the user for this confirmation.
+
+### State
+
+The type `logout_state` has two fields. The first state is `initial_logout`.
+
+- `login`: the state of sign-in, `login_state`. `logout_rule` reads and ends the sessions in this field, so the host does not keep the sessions twice.
+- `logouts`: a table of the logout requests that led to the confirmation page
+
+A record in `logouts` holds the browser, the session to end, the destination, the expiry time of the confirmation and the progress. The progress is `awaiting_answer`, `logout_done` or `kept_signed_in`. The session to end is the session that the latest `confirmation_page` for the logout request showed.
+
+`logout_rule` takes the state of `rule`, a `logout_state`, the lifetime of a confirmation and a command. It reads only the current time from the state of `rule`. It returns a reply, the session to end and a change to `logouts`. `apply_logout` applies the session to end and the change.
+
+`logout_rule` has two commands, `request_logout` and `answer_logout`. It returns these replies:
+
+- `logout_refused`: the rules refuse the logout request
+- `logout_complete`: the host sends the user to the destination in the reply. The destination is `stays`, a page of the provider, or `returns_to` with a client
+- `confirmation_page`: the host shows the confirmation page for a session. The reply holds the number of that session. The host includes the number in the page and receives it with the answer
+- `cancel_page`: the host shows the page for a canceled sign-out
+- `stale_logout`: the rules do not accept the answer
+- `logout_number_in_use`: the number of the logout request is already in use
+
+### Checks of `id_token_hint`
+
+The host reports `id_token_hint` as `no_hint`, `unreadable_hint` or `readable_hint`. With `readable_hint`, the host supplies six facts. The rules trust the hint only if all of the following are true:
+
+- The signature is verified: `signature_verified`.
+- The signature algorithm is the expected one: `expected_algorithm`.
+- The key is a key of the provider: `own_key`.
+- The issuer is the provider: `own_issuer`.
+- The hint has `sub`: `with_subject`.
+- The audience identifies one client: `single_audience`, not `unusable_audience`.
+
+If any of these is false, or the hint is unreadable, `choose_departure` returns `departure_refused`. The rules then refuse the whole logout request.
+
+The rules do not refuse an expired hint. RP-Initiated Logout 1.0 section 2 says that the provider should accept an expired ID Token of a recent session. The facts about a hint therefore contain no expiry time. The rules do not check that the session of the hint is recent.
+
+### Destination after sign-out
+
+`choose_departure` takes a `departure_request` with four fields:
+
+- `hint`: the facts about `id_token_hint`
+- `asked`: `client_id`. The values are `client_omitted` and `client_asked` with a client.
+- `registered`: the client whose registration the host used to compare the URI
+- `uri`: the result of the comparison. The values are `return_uri_absent`, `return_uri_registered` and `return_uri_unregistered`.
+
+The function returns `departure_refused`, or `departure_allowed` with `stays` or `returns_to`.
+
+The rules return the user to a client only if all of the following are true:
+
+- The request has a trusted hint.
+- `client_id` is omitted or equals the audience of the hint.
+- The URI is `return_uri_registered`.
+- `registered` is the audience of the hint.
+
+Besides an untrusted hint, the rules refuse a request in these cases:
+
+- The URI is `return_uri_unregistered`.
+- The request has a trusted hint, and `client_id` differs from its audience.
+- The request has a trusted hint and a registered URI, but `registered` differs from the audience.
+- The request has no hint, and `client_id` differs from `registered`.
+
+In every other case the user stays on a page of the provider. This includes a request with a registered URI and no hint, because RP-Initiated Logout 1.0 section 3 does not allow a redirect without a hint or another proof of the target.
+
+Without a hint, the rules compare `client_id` with `registered` even if the request has no URI. The host must therefore pass the client of `client_id` as `registered` in this case too.
+
+### Logout request
+
+With `request_logout`, the host supplies the `departure_request`, the session number in the Cookie, `session_proof`, a number for the logout request and the number of the browser. A valid session is a session with which the rules treat the user as signed in, as described in [Deadlines](#deadlines).
+
+`logout_rule` decides in this order:
+
+1. If `choose_departure` refuses the request, the reply is `logout_refused`.
+2. If there is no valid session, the reply is `logout_complete` with the destination. The rules ask no question and end no session.
+3. If the number of the logout request is in use, the reply is `logout_number_in_use`.
+4. Otherwise the reply is `confirmation_page` with the session of the request. The rules record the browser, the session, the destination and the expiry time. The expiry time is the current time plus the lifetime of a confirmation.
+
+With a valid session, the rules always ask the user, with or without a hint. RP-Initiated Logout 1.0 requires the question in cases such as a request without a hint. Asking even for a hint of the current session is a decision of this project. A logout request alone never ends a session.
+
+### Answer to the confirmation page
+
+With `answer_logout`, the host supplies the number of the logout request, the number of the browser, `shown`, the decision, the session number in the Cookie and `session_proof`. `shown` is the number of the session that the answered confirmation page showed. The decision is `logout_confirmed` or `logout_canceled`.
+
+The reply is `stale_logout` and nothing changes in these cases:
+
+- No record has the number of the logout request.
+- The answer comes from another browser.
+- The current time has reached the expiry time of the confirmation.
+
+For a record in `awaiting_answer`, the rules handle `logout_confirmed` as follows:
+
+- If `shown` differs from the recorded session, no session ends and the rules return `confirmation_page` again. If the answer has a valid session, the rules record that session as the session to end and the page shows it. Otherwise the page shows the recorded session. The expiry time does not change.
+- If `shown` is the recorded session and the answer has a valid session other than the recorded one, no session ends. The rules record the session of the answer as the session to end and return `confirmation_page` for that session. The expiry time does not change.
+- Otherwise the rules end the recorded session if it is ongoing, even past its deadlines. They return `logout_complete` with the recorded destination. This also applies without the Cookie of that session, because the browser proved the session when the rules asked.
+
+For a record in `awaiting_answer`, `logout_canceled` ends no session and never returns the user to a client. With a valid session the reply is `cancel_page`. Without one the reply is `logout_complete` with `stays`.
+
+A browser may send an answer again before the confirmation expires:
+
+- After a confirmation, a second confirmation gets `logout_complete` with the same destination if it has no valid session. With a valid session it gets `stale_logout`.
+- After a cancellation, a second cancellation gets `cancel_page` with a valid session and `logout_complete` with `stays` without one.
+- An answer with the opposite decision gets `stale_logout`.
 
 ## Client registration
 

@@ -1,0 +1,11 @@
+--- a/spec/departure.lyr
++++ b/spec/departure.lyr
+@@ -103,7 +103,7 @@
+           ) i
+         ) untrusted k
+       ) untrusted g
+-    ) untrusted s
++    ) (trust_audience a) s
+ 
+ let {pub} trust_claims : hint_claims -> hint_trust :=
+   | h -> trust_parts h.signature h.algorithm h.key h.issuer h.subject h.audience

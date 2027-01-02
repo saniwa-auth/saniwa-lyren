@@ -24,7 +24,7 @@ let env.ids.(
 let env.ir.(constructor, number_type, sum_type, value_type)
 let env.representation.(
   authorization_code, browser_id, client_id, function_representation, identified, identifier_match,
-  identifier_meaning, login_id, meaning, operation, primitive_representation, representation,
+  identifier_meaning, login_id, logout_id, meaning, operation, primitive_representation, representation,
   same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
 )
 let env.model.(constructor_in, model, sum_of)
@@ -230,6 +230,7 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | session_id         -> session_id
   | user_id            -> user_id
   | login_id           -> login_id
+  | logout_id          -> logout_id
   | browser_id         -> browser_id
 
 let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=

@@ -1583,6 +1583,484 @@
     },
     {
       "kind": "type",
+      "name": "hint_signature",
+      "constructors": [
+        {
+          "name": "signature_verified",
+          "argument": null
+        },
+        {
+          "name": "signature_unverified",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "algorithm_match",
+      "constructors": [
+        {
+          "name": "expected_algorithm",
+          "argument": null
+        },
+        {
+          "name": "other_algorithm",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "key_match",
+      "constructors": [
+        {
+          "name": "own_key",
+          "argument": null
+        },
+        {
+          "name": "other_key",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "issuer_match",
+      "constructors": [
+        {
+          "name": "own_issuer",
+          "argument": null
+        },
+        {
+          "name": "other_issuer",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "subject_presence",
+      "constructors": [
+        {
+          "name": "with_subject",
+          "argument": null
+        },
+        {
+          "name": "without_subject",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "hint_audience",
+      "constructors": [
+        {
+          "name": "single_audience",
+          "argument": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "unusable_audience",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "hint_claims",
+      "fields": [
+        {
+          "name": "signature",
+          "type": {
+            "kind": "sum",
+            "name": "hint_signature"
+          }
+        },
+        {
+          "name": "algorithm",
+          "type": {
+            "kind": "sum",
+            "name": "algorithm_match"
+          }
+        },
+        {
+          "name": "key",
+          "type": {
+            "kind": "sum",
+            "name": "key_match"
+          }
+        },
+        {
+          "name": "issuer",
+          "type": {
+            "kind": "sum",
+            "name": "issuer_match"
+          }
+        },
+        {
+          "name": "subject",
+          "type": {
+            "kind": "sum",
+            "name": "subject_presence"
+          }
+        },
+        {
+          "name": "audience",
+          "type": {
+            "kind": "sum",
+            "name": "hint_audience"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_hint",
+      "constructors": [
+        {
+          "name": "no_hint",
+          "argument": null
+        },
+        {
+          "name": "unreadable_hint",
+          "argument": null
+        },
+        {
+          "name": "readable_hint",
+          "argument": {
+            "kind": "record",
+            "name": "hint_claims"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "hint_trust",
+      "constructors": [
+        {
+          "name": "names_nobody",
+          "argument": null
+        },
+        {
+          "name": "names_client",
+          "argument": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "untrusted",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "asked_client",
+      "constructors": [
+        {
+          "name": "client_omitted",
+          "argument": null
+        },
+        {
+          "name": "client_asked",
+          "argument": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "return_uri",
+      "constructors": [
+        {
+          "name": "return_uri_absent",
+          "argument": null
+        },
+        {
+          "name": "return_uri_registered",
+          "argument": null
+        },
+        {
+          "name": "return_uri_unregistered",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "departure_request",
+      "fields": [
+        {
+          "name": "hint",
+          "type": {
+            "kind": "sum",
+            "name": "logout_hint"
+          }
+        },
+        {
+          "name": "asked",
+          "type": {
+            "kind": "sum",
+            "name": "asked_client"
+          }
+        },
+        {
+          "name": "registered",
+          "type": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        },
+        {
+          "name": "uri",
+          "type": {
+            "kind": "sum",
+            "name": "return_uri"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "departure",
+      "constructors": [
+        {
+          "name": "stays",
+          "argument": null
+        },
+        {
+          "name": "returns_to",
+          "argument": {
+            "kind": "number",
+            "meaning": "client_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "departure_check",
+      "constructors": [
+        {
+          "name": "departure_refused",
+          "argument": null
+        },
+        {
+          "name": "departure_allowed",
+          "argument": {
+            "kind": "sum",
+            "name": "departure"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "trust_audience",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "hint_audience"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "hint_trust"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "trust_parts",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "hint_signature"
+        },
+        {
+          "kind": "sum",
+          "name": "algorithm_match"
+        },
+        {
+          "kind": "sum",
+          "name": "key_match"
+        },
+        {
+          "kind": "sum",
+          "name": "issuer_match"
+        },
+        {
+          "kind": "sum",
+          "name": "subject_presence"
+        },
+        {
+          "kind": "sum",
+          "name": "hint_audience"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "hint_trust"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "trust_claims",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "hint_claims"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "hint_trust"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "trust_hint",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_hint"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "hint_trust"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "match_asked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "asked_client"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "client_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "depart_unnamed",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "return_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "departure_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "depart_registered",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "departure_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "depart_named",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "number",
+          "meaning": "client_id"
+        },
+        {
+          "kind": "sum",
+          "name": "return_uri"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "departure_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "depart",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "hint_trust"
+        },
+        {
+          "kind": "record",
+          "name": "departure_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "departure_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "choose_departure",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "departure_request"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "departure_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
       "name": "number_match",
       "constructors": [
         {
@@ -4609,6 +5087,1019 @@
     },
     {
       "kind": "type",
+      "name": "logout_progress",
+      "constructors": [
+        {
+          "name": "awaiting_answer",
+          "argument": null
+        },
+        {
+          "name": "logout_done",
+          "argument": null
+        },
+        {
+          "name": "kept_signed_in",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "logout_record",
+      "fields": [
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "target",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "leaving",
+          "type": {
+            "kind": "sum",
+            "name": "departure"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": {
+            "kind": "number",
+            "meaning": "time"
+          }
+        },
+        {
+          "name": "progress",
+          "type": {
+            "kind": "sum",
+            "name": "logout_progress"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_slot",
+      "constructors": [
+        {
+          "name": "no_logout",
+          "argument": null
+        },
+        {
+          "name": "logout_of",
+          "argument": {
+            "kind": "record",
+            "name": "logout_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "logout_state",
+      "fields": [
+        {
+          "name": "login",
+          "type": {
+            "kind": "record",
+            "name": "login_state"
+          }
+        },
+        {
+          "name": "logouts",
+          "type": {
+            "kind": "table",
+            "record": "logout_state",
+            "field": "logouts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "initial_logout",
+      "type": {
+        "kind": "record",
+        "name": "logout_state"
+      }
+    },
+    {
+      "kind": "record",
+      "name": "logout_request",
+      "fields": [
+        {
+          "name": "departure",
+          "type": {
+            "kind": "record",
+            "name": "departure_request"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "kind": "sum",
+            "name": "session_proof"
+          }
+        },
+        {
+          "name": "logout",
+          "type": {
+            "kind": "number",
+            "meaning": "logout_id"
+          }
+        },
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_decision",
+      "constructors": [
+        {
+          "name": "logout_confirmed",
+          "argument": null
+        },
+        {
+          "name": "logout_canceled",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "logout_answer",
+      "fields": [
+        {
+          "name": "logout",
+          "type": {
+            "kind": "number",
+            "meaning": "logout_id"
+          }
+        },
+        {
+          "name": "browser",
+          "type": {
+            "kind": "number",
+            "meaning": "browser_id"
+          }
+        },
+        {
+          "name": "shown",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "decision",
+          "type": {
+            "kind": "sum",
+            "name": "logout_decision"
+          }
+        },
+        {
+          "name": "session",
+          "type": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "proof",
+          "type": {
+            "kind": "sum",
+            "name": "session_proof"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_command",
+      "constructors": [
+        {
+          "name": "request_logout",
+          "argument": {
+            "kind": "record",
+            "name": "logout_request"
+          }
+        },
+        {
+          "name": "answer_logout",
+          "argument": {
+            "kind": "record",
+            "name": "logout_answer"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_reply",
+      "constructors": [
+        {
+          "name": "logout_refused",
+          "argument": null
+        },
+        {
+          "name": "logout_complete",
+          "argument": {
+            "kind": "sum",
+            "name": "departure"
+          }
+        },
+        {
+          "name": "confirmation_page",
+          "argument": {
+            "kind": "number",
+            "meaning": "session_id"
+          }
+        },
+        {
+          "name": "cancel_page",
+          "argument": null
+        },
+        {
+          "name": "stale_logout",
+          "argument": null
+        },
+        {
+          "name": "logout_number_in_use",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "stored_logout",
+      "fields": [
+        {
+          "name": "logout",
+          "type": {
+            "kind": "number",
+            "meaning": "logout_id"
+          }
+        },
+        {
+          "name": "record",
+          "type": {
+            "kind": "record",
+            "name": "logout_record"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "logout_change",
+      "constructors": [
+        {
+          "name": "logout_unchanged",
+          "argument": null
+        },
+        {
+          "name": "logout_stored",
+          "argument": {
+            "kind": "record",
+            "name": "stored_logout"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "logout_verdict",
+      "fields": [
+        {
+          "name": "reply",
+          "type": {
+            "kind": "sum",
+            "name": "logout_reply"
+          }
+        },
+        {
+          "name": "closing",
+          "type": {
+            "kind": "sum",
+            "name": "closing"
+          }
+        },
+        {
+          "name": "change",
+          "type": {
+            "kind": "sum",
+            "name": "logout_change"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "reply_only",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_reply"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "ask_logout",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "record",
+          "name": "logout_request"
+        },
+        {
+          "kind": "sum",
+          "name": "departure"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "when_logout_free",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "request_as",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "departure"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "record",
+          "name": "logout_request"
+        },
+        {
+          "kind": "sum",
+          "name": "logout_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "request_checked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "departure_check"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "record",
+          "name": "logout_request"
+        },
+        {
+          "kind": "sum",
+          "name": "logout_slot"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "moved_logout",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "logout_record"
+        },
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "sum",
+          "name": "departure"
+        },
+        {
+          "kind": "sum",
+          "name": "logout_progress"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_record"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "answered",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_reply"
+        },
+        {
+          "kind": "sum",
+          "name": "closing"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "complete_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "closing"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "finish_target",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "ask_again",
+      "parameters": [
+        {
+          "kind": "number",
+          "meaning": "session_id"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "finish_matching",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "confirm_shown",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "ask_unshown",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "confirm_checked",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "confirm_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "cancel_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "repeat_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide_waiting",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_decision"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide_done",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_decision"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide_kept",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_decision"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "number",
+          "meaning": "logout_id"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "progress_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_progress"
+        },
+        {
+          "kind": "sum",
+          "name": "presence"
+        },
+        {
+          "kind": "sum",
+          "name": "session_slot"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        },
+        {
+          "kind": "record",
+          "name": "logout_record"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "guarded_logout",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        },
+        {
+          "kind": "record",
+          "name": "logout_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "answer_to",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "logout_slot"
+        },
+        {
+          "kind": "number",
+          "meaning": "time"
+        },
+        {
+          "kind": "record",
+          "name": "login_state"
+        },
+        {
+          "kind": "record",
+          "name": "logout_answer"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "logout_rule",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "state"
+        },
+        {
+          "kind": "record",
+          "name": "logout_state"
+        },
+        {
+          "kind": "number",
+          "meaning": "duration"
+        },
+        {
+          "kind": "sum",
+          "name": "logout_command"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_verdict"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "close_target",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "logout_state"
+        },
+        {
+          "kind": "sum",
+          "name": "closing"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "store_logout",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "logout_state"
+        },
+        {
+          "kind": "sum",
+          "name": "logout_change"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "apply_logout",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "logout_state"
+        },
+        {
+          "kind": "record",
+          "name": "logout_verdict"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "logout_state"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "type",
       "name": "backing",
       "constructors": [
         {
@@ -5911,6 +7402,16 @@
         "name": "binding_slot"
       },
       "empty": "no_binding"
+    },
+    {
+      "record": "logout_state",
+      "field": "logouts",
+      "key": "logout_id",
+      "value": {
+        "kind": "sum",
+        "name": "logout_slot"
+      },
+      "empty": "no_logout"
     }
   ]
 }

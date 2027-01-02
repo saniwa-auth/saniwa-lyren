@@ -1,0 +1,105 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.maps.(put)
+let env.model.(state)
+let env.session.(closes_session, closing)
+let env.departure.(departure)
+let env.login.(login_state)
+let env.logout.(
+  answer_logout, apply_logout, confirmation_page, initial_logout, logout_answer, logout_command, logout_reply,
+  logout_request, logout_rule, logout_slot, logout_state, logout_verdict, request_logout,
+)
+let env.logout_answers.(only_the_shown_session_is_closed, request_closes_no_session)
+let env.reachable.(absurd, one_not_zero)
+
+let {pub} sight : type 0 := (
+  | never_shown
+  | shown_before
+)
+
+let {pub} past : type 0 := (logouts : nat -> logout_slot, seen : nat -> sight)
+
+let {pub} see : logout_reply -> (nat -> sight) -> nat -> sight :=
+  | r seen ->
+    elim (| (y : logout_reply) -> nat -> sight) seen (| (d : departure) -> seen) (
+      | (s : nat) -> put seen s shown_before
+    ) seen seen seen r
+
+// Sign-in, consent and the clock may change between two steps in any way, so each step has its own.
+let {pub} moment : type 0 := (world : state, login : login_state, command : logout_command)
+
+let {pub} joined : moment -> past -> logout_state :=
+  | m h -> (login := m.login, logouts := h.logouts)
+
+let {pub} verdict_at : nat -> moment -> past -> logout_verdict :=
+  | lifetime m h -> logout_rule m.world (joined m h) lifetime m.command
+
+let {pub} next : nat -> moment -> past -> past :=
+  | lifetime m h ->
+    (
+      logouts := (apply_logout (joined m h) (verdict_at lifetime m h)).logouts,
+      seen := see (verdict_at lifetime m h).reply h.seen
+    )
+
+let {pub} past_at : nat -> (nat -> moment) -> nat -> past :=
+  | lifetime moments n ->
+    elim (| (k : nat) -> past) (
+      logouts := initial_logout.logouts,
+      seen := | (s : nat) -> never_shown
+    ) (| (k : nat) (h : past) -> next lifetime (moments k) h) n
+
+// The premise is about the browser: a user answers only a page that the provider showed, perhaps an old one.
+let {pub} answers_shown_pages : nat -> (nat -> moment) -> type 0 :=
+  | lifetime moments ->
+    forall (n : nat) (q : logout_answer) ->
+      (moments n).command = answer_logout q -> (past_at lifetime moments n).seen q.shown = shown_before
+
+let closing_rank : closing -> nat :=
+  | c -> elim (| (y : closing) -> nat) 0 (| (k : nat) -> 1) c
+
+let closing_is_answered :
+  forall (w : state) (o : logout_state) (lifetime : nat) (c : logout_command) (s : nat)
+    (p : type 0) ->
+    (logout_rule w o lifetime c).closing = closes_session s ->
+    (forall (q : logout_answer) -> c = answer_logout q -> s = q.shown -> p) -> p :=
+  opaque
+    | w o lifetime c s p ->
+      elim (
+        | (y : logout_command) ->
+          (logout_rule w o lifetime y).closing = closes_session s ->
+            (forall (q : logout_answer) -> y = answer_logout q -> s = q.shown -> p) -> p
+      ) (
+        | (q : logout_request)
+          (closed : (logout_rule w o lifetime (request_logout q)).closing = closes_session s)
+          (f : forall (a : logout_answer) -> request_logout q = answer_logout a -> s = a.shown -> p) ->
+          absurd p (
+            one_not_zero (
+              trans (symm (cong closing_rank closed)) (
+                cong closing_rank (request_closes_no_session w o lifetime q)
+              )
+            )
+          )
+      ) (
+        | (q : logout_answer)
+          (closed : (logout_rule w o lifetime (answer_logout q)).closing = closes_session s)
+          (f : forall (a : logout_answer) -> answer_logout q = answer_logout a -> s = a.shown -> p) ->
+          f q refl (only_the_shown_session_is_closed w o lifetime q s closed)
+      ) c
+
+let {pub} session_that_was_never_shown_is_not_closed :
+  forall (lifetime : nat) (moments : nat -> moment) (n s : nat) ->
+    answers_shown_pages lifetime moments ->
+    (verdict_at lifetime (moments n) (past_at lifetime moments n)).closing = closes_session s ->
+    (past_at lifetime moments n).seen s = shown_before :=
+  opaque
+    | lifetime moments n s honest closed ->
+      closing_is_answered (moments n).world (
+        joined (moments n) (past_at lifetime moments n)
+      ) lifetime (moments n).command s (
+        (past_at lifetime moments n).seen s = shown_before
+      ) closed (
+        | (q : logout_answer) (sent : (moments n).command = answer_logout q) (same : s = q.shown) ->
+          trans (cong (past_at lifetime moments n).seen same) (honest n q sent)
+      )
