@@ -217,7 +217,7 @@ let {pub} basic : str -> option (string, string) / alloc, fail oom :=
           | (some client, some word) -> some (client, word)
           | _                        -> none
 
-let {pub} from_base64 : base64.form -> str -> option string / alloc :=
+let {pub} from_base64 : base64.form -> str -> option string / alloc, fail oom :=
   | form signs -> (
     let read := with attempt base64.problem
       base64.text form signs;

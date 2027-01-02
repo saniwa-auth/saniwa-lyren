@@ -1,0 +1,69 @@
+let env.core.(
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  list,
+  list.(cons, list, nil),
+  host.(argument, exit, reason, success),
+)
+let env.ids.(module_view)
+let env.modules.(base_module, base_name, field_module, fields_name, spec_module)
+let env.representation.(declared_representation)
+let env.cli.(refused)
+let env.spec_dir.(spec_of)
+
+let copied : str -> str -> ref (list spec_module) ->
+    result () string / alloc, diverge, fail oom, fs.read, fs.write :=
+  | _ _ nil -> ok ()
+  | spec work (cons (head, rest)) -> (
+    let from := "${spec}/${module_view (ref head.name)}.lyr";
+    let to := "${work}/${module_view (ref head.name)}.lyr";
+    match fs.copy (ref from) (ref to) with
+      | err cause -> err "cannot copy ${from} to ${to}: ${reason cause}"
+      | ok _      -> copied spec work rest
+  )
+
+let saved : str -> str -> ref string -> result () string / alloc, fail oom, fs.write :=
+  | work name output -> (
+    let path := "${work}/${name}.lyr";
+    match fs.write_text (ref path) output with
+      | err cause -> err "cannot write ${path}: ${reason cause}"
+      | ok _      -> ok ()
+  )
+
+let generated : str -> ref (list spec_module) ->
+    result () string / alloc, diverge, fail oom, fs.write :=
+  | work modules -> (
+    let declared := declared_representation ();
+    let fields := field_module modules (ref declared);
+    match saved work (fields_name ()) (ref fields) with
+      | err message -> err message
+      | ok _ -> (
+        let base := base_module modules;
+        saved work (base_name ()) (ref base)
+      )
+  )
+
+let written : str -> str -> ref (list spec_module) ->
+    exit / alloc, diverge, fail oom, fs.read, fs.write, io :=
+  | spec work modules -> match copied spec work modules with
+    | err message -> refused (string.view message)
+    | ok _ -> match generated work modules with
+      | err message -> refused (string.view message)
+      | ok _        -> success
+
+let run : str -> str -> exit / alloc, diverge, fail oom, fs.read, fs.write, io :=
+  | spec work -> match spec_of spec with
+    | err message -> refused (string.view message)
+    | ok modules  -> written spec work (ref modules)
+
+let main : () -> exit / fs.read, fs.write, io, alloc, diverge, fail oom :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some spec, some work, none) -> run (string.view spec) (string.view work)
+    | _                            -> refused "usage: lyren-modules SPEC WORK"

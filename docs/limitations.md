@@ -10,11 +10,17 @@ This document lists what the model does not cover and what the checks do not gua
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
 - The model does not handle an authorization request without `redirect_uri`.
+- The model does not handle refresh tokens.
+- The rules take the expiry time of a code from the host and do not limit the lifetime.
+- The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
 
 ## Values supplied by the host
 
 [Rules](rules.md#host) describes the host and the values that the host supplies. The project does not verify how the host determines the following values:
 
+- the client that receives a code and the client that sends an exchange request
+- the expiry time of a code
+- the clock in the state
 - the OAuth version of a code
 - the client kind
 - whether the authorization request contained `code_challenge`
@@ -37,7 +43,13 @@ The project also does not verify the string comparisons of the host.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
-See [Rust code generation](code-generation-rust.md#limitations) for the limitations specific to Rust, and [Blood code generation](code-generation-blood.md#limitations) for the limitations specific to Blood.
+The following documents describe the limitations of their own subjects:
+
+- [Rust code generation](code-generation-rust.md#limitations): the generated Rust and its checks
+- [Blood code generation](code-generation-blood.md#limitations): the generated Blood and its checks
+- [Standards](standards.md#what-the-check-does-not-confirm): the points about the declarations of the standards that a person has to review
+- [Plugin verification](plugin-verification.md#limitations): the model of storage methods
+- [Demo](demo.md#scope-of-verification): the parts of the demo that no check compares with `spec/`
 
 ## Assumptions of the checks
 

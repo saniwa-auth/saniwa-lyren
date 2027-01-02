@@ -1,0 +1,7 @@
+let {pub} color := ()
+let {pub} held := ()
+let {pub} wrapped := ()
+let {pub} owner_match := ()
+let {pub} timeliness := ()
+let {pub} slot := ()
+let {pub} store := ()

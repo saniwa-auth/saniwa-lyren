@@ -1,0 +1,33 @@
+--- a/plugins/rust/postgres/src/storage.rs
++++ b/plugins/rust/postgres/src/storage.rs
+@@ -170,16 +170,23 @@
+                 .isolation_level(IsolationLevel::ReadCommitted)
+                 .start()
+                 .map_err(failure)?;
+-            let claimed = transaction
+-                .execute(
+-                    "UPDATE saniwa_lyren_codes SET used_by = $2 \
++            let unused = transaction
++                .query_opt(
++                    "SELECT code FROM saniwa_lyren_codes \
+                      WHERE code_hash = sha256($1) AND code = $1 AND used_by IS NULL",
+-                    &[&code, &token],
+-                )
+-                .map_err(failure)?;
+-            if claimed != 1 {
++                    &[&code],
++                )
++                .map_err(failure)?;
++            if unused.is_none() {
+                 return Ok(Exchanged::CodeNotUnused);
+             }
++            transaction
++                .execute(
++                    "UPDATE saniwa_lyren_codes SET used_by = $2 \
++                     WHERE code_hash = sha256($1) AND code = $1",
++                    &[&code, &token],
++                )
++                .map_err(failure)?;
+             let recorded = transaction
+                 .execute(
+                     "INSERT INTO saniwa_lyren_tokens (token, code, client_id, status) \

@@ -1,0 +1,73 @@
+let env.core.universe.(type)
+let env.redemption.(
+  authenticated, confidential, different_redirect_uri, no_redirect_uri, oauth_2_0, verifier_matches,
+  with_challenge,
+)
+let env.issue.(without_nonce)
+let env.model.(
+  command, exchange_code, grant, invalid_grant, invalid_request, issue_code, presentation,
+)
+let env.history.(run, start, world)
+let env.examples.(oauth_2_0_requires_redirect, oauth_2_1_checks_a_sent_redirect)
+let env.refusals.(unchanged_is_not_accepted)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(
+  owner_omitted_redirect_changes_nothing, owner_wrong_redirect_changes_nothing,
+)
+let env.vocabulary.(
+  changes_nothing, code_was_issued_as, example_confidential_issue, never, not_accepted, refused_with,
+)
+
+let example_oauth_2_0_issue : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := with_challenge, kind := confidential, nonce := without_nonce
+  )
+
+let example_exchange_without_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := no_redirect_uri, verifier := verifier_matches
+  )
+
+let example_exchange_with_different_redirect : command :=
+  exchange_code (
+    code := 0, client := 1, token := 1, authentication := authenticated,
+    redirect := different_redirect_uri, verifier := verifier_matches
+  )
+
+let {pub} openid_redirect_uri_is_identical_claim : type 0 := (
+  different_redirect_is_not_accepted :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> p.redirect = different_redirect_uri ->
+      not_accepted w p,
+  omitted_redirect_is_not_accepted :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> g.version = oauth_2_0 -> p.redirect = no_redirect_uri ->
+      not_accepted w p,
+  issued_oauth_2_0_code_example :
+    refused_with (run start example_oauth_2_0_issue) example_exchange_without_redirect
+      invalid_request,
+  issued_oauth_2_1_code_example :
+    refused_with (run start example_confidential_issue) example_exchange_with_different_redirect
+      invalid_grant
+)
+
+let {pub} openid_redirect_uri_is_identical_evidence : openid_redirect_uri_is_identical_claim := (
+  different_redirect_is_not_accepted := | w p g issued differs ->
+    unchanged_is_not_accepted w p (owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_wrong_redirect_changes_nothing w p g issued own differs
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    )),
+  omitted_redirect_is_not_accepted := | w p g issued old omitted ->
+    unchanged_is_not_accepted w p (owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_omitted_redirect_changes_nothing w p g issued own old omitted
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    )),
+  issued_oauth_2_0_code_example := oauth_2_0_requires_redirect,
+  issued_oauth_2_1_code_example := oauth_2_1_checks_a_sent_redirect
+)

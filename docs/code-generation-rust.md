@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-rust.md)
 
 The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for Rust and TypeScript. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
 
-The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
+The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`. The crate also makes public the functions that `rule` and `apply` use and the implementations of the primitives.
 
 The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish the crate to crates.io.
 
@@ -180,6 +180,6 @@ The container mounts only the repository and Lyren, both read-only. The output d
 
 - The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The checks do not measure whether the representative inputs run every branch of the Rust. For TypeScript, `codegen/coverage.test.ts` measures the branches.
-- The checks trust `codegen/observe-rust.ts`, `codegen/observe-native.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust `codegen/inventory.ts`, the declarations in `generated/program/exchange.json`, the representative inputs and `rustc`.
+- The checks trust `codegen/observe-rust.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust the other files in `codegen/` that these two programs import, the declarations in `generated/program/exchange.json`, the representative inputs and `rustc`.
 - The comparison of identifiers does not run in constant time.
 - `apply` copies both tables in full for every event.

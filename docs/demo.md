@@ -4,7 +4,7 @@ English | [日本語](ja/demo.md)
 
 ## Overview
 
-The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The rules of the provider are hand-written Lyren in `demo/lyren/`. The build compiles these files to Wasm. For the issue and the exchange of an authorization code, the provider uses TypeScript that is generated from `spec/` to judge the request and to update the state. The provider also uses this TypeScript to revoke a token when a client presents a used code again.
+The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The demo is for evaluation. You cannot use it for production authentication. The rules of the provider are hand-written Lyren in `demo/lyren/`. The build compiles these files to Wasm. For the issue and the exchange of an authorization code, the provider uses TypeScript that is generated from `spec/` to judge the request and to update the state. The provider also uses this TypeScript to revoke a token when a client presents a used code again.
 
 ## Scope of verification
 
@@ -14,14 +14,37 @@ Checks confirm that the generated TypeScript agrees with `spec/`. See [Code gene
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
-No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
+No check compares the rules that remain in Wasm with the proofs about `spec/`. These rules cover the authorization request, login, consent, sessions, the ID token, logout and other processing. Paths that start with `app/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
 
+- passing the code, the time and the new token to the generated functions, and applying the writes: `app/provider/provider.ts`
 - building the inputs of `rule`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts` and `app/provider/domain/token.ts`
 - comparing `redirect_uri` and `code_verifier`: `app/provider/domain/redemption.ts`
 - restoring a code or a token from a row and converting it to a row: `app/provider/domain/code.ts`, `app/provider/domain/token.ts` and `app/provider/authorization-code.ts`
-- the lifetimes of a code and a token and the other registered values of the demo client: `app/provider/domain/registration.ts`
+- the OAuth version, the client kind and the lifetimes of a code and a token that are registered for the demo client: `app/provider/domain/registration.ts`
+- the identifier and the `redirect_uri` of the demo client: `demo/lyren/registry.lyr`
 - judging the client authentication: `demo/lyren/main.lyr`
 - the condition that rejects a code whose session has ended: `demo/lyren/main.lyr` and `app/provider/domain/redemption.ts`
+
+## Running the demo
+
+The demo requires Node.js 24 or later and pnpm. The build also requires Lyren, which you install as shown in [Check the proofs](../README.md#check-the-proofs). The build uses `lyr` if it is on `PATH`. Otherwise, it runs Lyren in Docker and reads the directory of Lyren from `LYREN_DIST`.
+
+Run the following commands in `demo/`:
+
+```sh
+pnpm install --frozen-lockfile
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" pnpm build
+pnpm dev
+```
+
+`pnpm dev` starts the provider and the demo client at `http://localhost:8787`.
+
+After the build, the following commands check the demo:
+
+- `pnpm typecheck`: the type check
+- `pnpm test`: the tests on Node.js
+- `pnpm test:workerd`: the test on workerd
+- `pnpm check:deploy`: the check of the deployment settings. It does not deploy the demo
 
 ## Layout of `demo/worker/`
 

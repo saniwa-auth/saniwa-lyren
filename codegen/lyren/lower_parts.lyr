@@ -1,0 +1,664 @@
+let env.core.(
+  bool.(bool, decide_bool, false, true),
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32, u64),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(
+  codegen_error, error_text,
+)
+let env.export.(
+  motive, app_node, ctor_node, entry, export_file, lam_node, nat_node, node, num_nat_node, pair_node,
+  proj_node, sum_node, var_node,
+)
+let env.ids.(
+  binding_id_of, constructor_name, constructor_name_of, constructor_view, copy_field_name,
+  copy_function_name, copy_node_id, copy_record_name, copy_sum_name, field_name, field_name_of,
+  field_view, function_name, function_view, name_view, natural, natural_value, node_id,
+  node_number, parameter_index_of, record_name, record_name_of, record_view, side_value,
+  sum_name, sum_name_of, sum_view, time_value_of,
+)
+let env.ir.(
+  argument_read, bound_read, branch, constant, constant_declared, constructed, constructor,
+  declaration, empty_table, expression, field_read, function_declared, function_definition,
+  number_type, record_made, record_type, sum_type, table, table_read, table_type, time_literal,
+  value_type,
+)
+let env.model.(
+  constructor_in, copy_type, describe, model, record_of, same_type, sum_of, table_of,
+)
+let env.representation.(time_meaning)
+let env.restore.(restore, restorer)
+let env.walk.(copy_meaning)
+let env.lower_base.(
+  at_node, expected_kind, flags_at, marks_implicit, node_at, same_node, stopped,
+)
+let env.lower_types.(
+  constructor_sum, known_types, resolve_type, sum_at_node,
+)
+let env.lower_calls.(callable, calls)
+
+let {pub} world := (
+  known : known_types,
+  model : model,
+  calls : calls,
+  memo : restorer,
+)
+
+let {pub} progress := (
+  bindings : u32,
+  reached : list u32,
+  added : list u32,
+)
+
+let {pub} origin := (
+  | from_argument u32
+  | from_binding  u32
+)
+
+let {pub} variable := (
+  key : u32,
+  origin : origin,
+  type : value_type,
+)
+
+let {pub} slot_in : u32 -> ref (list u32) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match decide_bool (head = wanted) with
+    | true  -> true
+    | false -> slot_in wanted rest
+
+let {pub} reach : u32 -> ref callable -> progress -> progress / alloc, fail oom :=
+  | slot found made -> match ref found.operation with
+    | some _ -> made
+    | none   -> match slot_in slot (ref made.reached) with
+      | true  -> made
+      | false -> (
+        let progress (bindings := bindings, reached := reached, added := added,) := made;
+        progress (
+          bindings := bindings, reached := cons (slot + 0, reached), added := cons (slot, added),
+        )
+      )
+
+let {pub} reach_at : u32 -> u32 -> ref (list callable) -> progress -> progress / alloc, fail oom :=
+  | _ _ nil made -> made
+  | 0 slot (cons (head, _)) made -> reach slot head made
+  | left slot (cons (_, rest)) made -> reach_at (left - 1) slot rest made
+
+let {pub} is_table : ref value_type -> bool :=
+  | (table_type _) -> true
+  | _              -> false
+
+let {pub} fits : ref callable -> ref (option value_type) -> bool / alloc, fail oom :=
+  | _ none -> true
+  | found (some wanted) -> match ref found.signature with
+    | none      -> is_table wanted
+    | some held -> same_type (ref held.result) wanted
+
+let admitted : ref callable -> ref (option value_type) -> u32 -> bool / alloc, fail oom :=
+  | found expected limit -> match node_number (ref found.id) < limit with
+    | false -> false
+    | true  -> fits found expected
+
+let tried : ref callable -> ref node_id -> ref (option value_type) -> u32 -> ref world ->
+    ref export_file -> option (list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | found id expected limit held file -> match admitted found expected limit with
+    | false -> none
+    | true  -> restore (ref found.pattern) (copy_node_id id) (ref held.memo) file
+
+let tried_at : u32 -> ref (list callable) -> ref node_id -> ref (option value_type) -> u32 ->
+    ref world -> ref export_file ->
+    option (list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ nil _ _ _ _ _ -> none
+  | 0 (cons (head, _)) id expected limit held file -> tried head id expected limit held file
+  | left (cons (_, rest)) id expected limit held file ->
+    tried_at (left - 1) rest id expected limit held file
+
+let {pub} matching_call : ref (list u32) -> ref node_id -> ref (option value_type) -> u32 ->
+    ref world -> ref export_file ->
+    option (u32, list node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ _ _ _ _ -> none
+  | (cons (slot, rest)) id expected limit held file ->
+    match tried_at (slot + 0) (ref held.calls.callables) id expected limit held file with
+      | none       -> matching_call rest id expected limit held file
+      | some terms -> some (slot + 0, terms)
+
+let {pub} checked : ref entry -> ref (option value_type) -> ref value_type ->
+    () / alloc, fail oom, fail codegen_error :=
+  | _ none _ -> ()
+  | found (some wanted) type -> match same_type wanted type with
+    | true  -> ()
+    | false -> (
+      let first := describe wanted;
+      let second := describe type;
+      let message := "expected \"${first}\" but found \"${second}\"";
+      fail (at_node found (string.view message))
+    )
+
+let {pub} updated_table : ref entry -> ref function_name -> ref value_type -> ref {r} world ->
+    ref {r} table / diverge, fail codegen_error, alloc, fail oom :=
+  | found name (table_type (record, field)) held -> table_of record field (ref held.model)
+  | found name _ _ -> (
+    let message := "\"${function_view name}\" updates a value that is not a table";
+    fail (at_node found (string.view message))
+  )
+
+let {pub} copy_origin : ref origin -> origin / alloc, fail oom :=
+  | (from_argument number) -> from_argument (number + 0)
+  | (from_binding number)  -> from_binding (number + 0)
+
+let {pub} read_of : ref origin -> expression / alloc, fail oom :=
+  | (from_argument number) -> argument_read (parameter_index_of (number + 0))
+  | (from_binding number)  -> bound_read (binding_id_of (number + 0))
+
+let {pub} bound_in : u32 -> ref {r} (list variable) -> option (ref {r} variable) :=
+  | _ nil -> none
+  | key (cons (head, rest)) -> match decide_bool (head.key = key) with
+    | true  -> some head
+    | false -> bound_in key rest
+
+let {pub} unsupported : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found what -> (
+    let message := "unsupported expression \"${what}\"";
+    at_node found (string.view message)
+  )
+
+let {pub} lower_variable : ref entry -> ref node_id -> ref (option value_type) -> ref (list variable) ->
+    progress -> (expression, value_type, progress) / alloc, fail oom, fail codegen_error :=
+  | found key expected scope made -> match bound_in (node_number key) scope with
+    | none -> fail (at_node found "variable is not bound")
+    | some held -> (
+      checked found expected (ref held.type);
+      (read_of (ref held.origin), copy_type (ref held.type), made)
+    )
+
+let {pub} unsupported_constructor : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "constructor \"${name}\" is not of a supported type";
+    at_node found (string.view message)
+  )
+
+let {pub} lower_constructor : ref entry -> str -> ref (option value_type) -> ref world -> progress ->
+    (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found name expected held made -> match constructor_sum (ref found.id) (ref held.known) with
+    | none -> fail (unsupported_constructor found name)
+    | some owner -> (
+      let sum := sum_of owner (ref held.model);
+      let wanted := constructor_name_of "${name}";
+      match constructor_in (ref wanted) (ref sum.constructors) with
+        | none -> fail (unsupported_constructor found name)
+        | some constructor -> match ref constructor.argument with
+          | some _ -> (
+            let message := "constructor \"${name}\" is used without its argument";
+            fail (at_node found (string.view message))
+          )
+          | none -> (
+            let type := sum_type (sum_name_of "${sum_view owner}");
+            checked found expected (ref type);
+            let expression := constructed (sum_name_of "${sum_view owner}", wanted);
+            (expression, type, made)
+          )
+    )
+
+let {pub} takes_none : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "constructor \"${name}\" takes no argument";
+    at_node found (string.view message)
+  )
+
+let {pub} refused_application : () -> str :=
+  | () -> "only a constructor or a table can be applied"
+
+let {pub} projected_from : ref node_id -> list u64 -> ref export_file ->
+    (list u64, node_id) / alloc, diverge, fail oom, fail codegen_error :=
+  | id made file -> (
+    let found := node_at id file;
+    match ref found.content with
+      | (proj_node (target, side)) -> projected_from target (cons (side_value side, made)) file
+      | _                          -> (made, copy_node_id id)
+  )
+
+let {pub} ones : u32 -> u32 -> list u64 -> (u32, list u64) / alloc, fail oom :=
+  | position last (cons (head, rest)) when position < last -> (
+    match decide_bool (head = 1) with
+      | true  -> ones (position + 1) last rest
+      | false -> (position, cons (head, rest))
+  )
+  | position _ path -> (position, path)
+
+let {pub} past_field : ref entry -> str -> u32 -> u32 -> list u64 ->
+    list u64 / alloc, fail oom, fail codegen_error :=
+  | found name position last path -> match decide_bool (position = last) with
+    | true  -> path
+    | false -> match path with
+      | (cons (head, rest)) when decide_bool (head = 0) -> rest
+      | _ -> (
+        let message := "a part of record \"${name}\" is used";
+        fail (at_node found (string.view message))
+      )
+
+let {pub} fields_read : ref entry -> list u64 -> expression -> value_type -> ref world ->
+    (expression, value_type) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ nil read type _ -> (read, type)
+  | found path read type held -> match ref type with
+    | (record_type name) -> (
+      let record := record_of name (ref held.model);
+      let last := list.size (ref record.fields) - 1;
+      let (position, after) := ones 0 last path;
+      let title := "${record_view name}";
+      let rest := past_field found (string.view title) position last after;
+      match list.at position (ref record.fields) with
+        | none -> (
+          let message := "record \"${title}\" has no field ${position}";
+          fail (at_node found (string.view message))
+        )
+        | some field -> (
+          let next := field_read (
+            read, record_name_of "${title}", field_name_of "${field_view (ref field.name)}"
+          );
+          fields_read found rest next (copy_type (ref field.type)) held
+        )
+    )
+    | _ -> fail (at_node found "projection of a value that is no record")
+
+let {pub} pair_halves : ref entry -> ref node_id -> ref export_file ->
+    (node_id, node_id) / alloc, fail oom, fail codegen_error :=
+  | found rest file -> (
+    let pair := expected_kind found rest "pair" file;
+    match ref pair.content with
+      | (pair_node (first, second, _)) -> (copy_node_id first, copy_node_id second)
+      | _                              -> (copy_node_id rest, copy_node_id rest)
+  )
+
+let {pub} refused_pair : ref entry -> codegen_error / alloc, fail oom :=
+  | found -> at_node found "a pair is only supported as a record"
+
+let {pub} refused_function : ref entry -> codegen_error / alloc, fail oom :=
+  | found -> at_node found "a function value is only supported as a table"
+
+let {pub} constant_table : ref entry -> ref node_id -> ref value_type -> ref world -> ref export_file ->
+    expression / alloc, diverge, fail oom, fail codegen_error :=
+  | found body (table_type (record, field)) held file -> (
+    let table := table_of record field (ref held.model);
+    let target := node_at body file;
+    let given := match ref target.content with
+      | (ctor_node (_, _, name)) ->
+        text.equal (name_view name) (constructor_view (ref table.empty))
+      | _ -> false;
+    match given with
+      | true -> empty_table (
+        record_name_of "${record_view record}", field_name_of "${field_view field}"
+      )
+      | false -> (
+        let place := "${record_view record}.${field_view field}";
+        let message :=
+          "a constant table of \"${place}\" must give \"${constructor_view (ref table.empty)}\" for every key";
+        fail (at_node found (string.view message))
+      )
+  )
+  | found _ _ _ _ -> fail (refused_function found)
+
+let {pub} lower_empty : ref entry -> ref node_id -> ref (option value_type) -> ref world ->
+    ref export_file -> progress ->
+    (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | found body expected held file made -> match expected with
+    | some wanted -> (
+      let expression := constant_table found body wanted held file;
+      (expression, copy_type wanted, made)
+    )
+    | none -> fail (refused_function found)
+
+let {pub} is_time : ref value_type -> bool :=
+  | (number_type time_meaning) -> true
+  | _                          -> false
+
+let {pub} refused_number : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found use -> (
+    let message := "a number is only supported as a time, not as ${use}";
+    at_node found (string.view message)
+  )
+
+let {pub} lower_number : ref entry -> ref natural -> ref (option value_type) -> progress ->
+    (expression, value_type, progress) / alloc, fail oom, fail codegen_error :=
+  | found value expected made -> match expected with
+    | none -> fail (refused_number found "an unknown type")
+    | some wanted -> match is_time wanted with
+      | false -> (
+        let use := describe wanted;
+        fail (refused_number found (string.view use))
+      )
+      | true -> (
+        let number := natural_value value;
+        (time_literal (time_value_of (number + 0)), number_type time_meaning, made)
+      )
+
+let {pub} adds_one : ref node_id -> ref export_file -> bool / alloc, fail oom, fail codegen_error :=
+  | id file -> (
+    let step := node_at id file;
+    match ref step.content with
+      | (num_nat_node value) -> decide_bool (natural_value value = 1)
+      | _                    -> false
+  )
+
+let {pub} copy_scope : ref (list variable) -> list variable -> list variable / alloc, fail oom :=
+  | nil made -> list.reverse made
+  | (cons (head, rest)) made -> (
+    let kept := variable (
+      key := head.key + 0,
+      origin := copy_origin (ref head.origin),
+      type := copy_type (ref head.type),
+    );
+    copy_scope rest (cons (kept, made))
+  )
+
+let {pub} receives : ref value_type -> ref node_id -> ref world -> ref export_file ->
+    bool / alloc, fail oom, fail codegen_error :=
+  | type domain held file -> (
+    let natural := match ref type with
+      | (number_type _) -> (
+        let found := node_at domain file;
+        match ref found.content with
+          | nat_node -> true
+          | _        -> false
+      )
+      | _ -> false;
+    match natural with
+      | true  -> true
+      | false -> match resolve_type domain (ref held.known) with
+        | none      -> false
+        | some seen -> same_type (ref seen) type
+  )
+
+let {pub} bind : ref entry -> ref node_id -> ref node_id -> ref value_type -> ref (list variable) ->
+    origin -> ref world -> ref export_file ->
+    list variable / alloc, diverge, fail oom, fail codegen_error :=
+  | lambda key domain type scope from held file -> (
+    let binder := expected_kind lambda key "key" file;
+    let flags := flags_at lambda key file;
+    match marks_implicit flags with
+      | true  -> fail (at_node binder "a value binder must not be implicit")
+      | false -> match receives type domain held file with
+        | false -> fail (
+          at_node lambda "lambda binds another type than the one it receives"
+        )
+        | true -> match bound_in (node_number key) scope with
+          | some _ -> fail (at_node lambda "binder key is bound twice")
+          | none -> (
+            let next := variable (
+              key := node_number key + 0, origin := from, type := copy_type type,
+            );
+            cons (next, copy_scope scope nil)
+          )
+  )
+
+let {pub} next_binding : progress -> (u32, progress) :=
+  | made -> (
+    let progress (bindings := bindings, reached := reached, added := added,) := made;
+    let number := bindings + 1;
+    (number, progress (bindings := number + 0, reached := reached, added := added,))
+  )
+
+let {pub} refused_method : ref entry -> ref constructor_name -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "method for \"${constructor_view name}\" must be a lambda";
+    at_node found (string.view message)
+  )
+
+let {pub} refused_motive : ref entry -> ref (option value_type) -> codegen_error / alloc, fail oom :=
+  | motive_entry expected -> (
+    let name := match expected with
+      | none        -> "${"a sum or record type"}"
+      | some wanted -> describe wanted;
+    let message := "motive must return \"${name}\"";
+    at_node motive_entry (string.view message)
+  )
+
+let {pub} agrees : ref (option value_type) -> ref value_type -> bool / alloc, fail oom :=
+  | none _             -> true
+  | (some wanted) type -> same_type wanted type
+
+let {pub} returned_type : ref entry -> ref node_id -> ref (option value_type) -> ref world ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | motive_entry body expected held -> match resolve_type body (ref held.known) with
+    | none -> fail (refused_motive motive_entry expected)
+    | some type -> match agrees expected (ref type) with
+      | true  -> type
+      | false -> fail (refused_motive motive_entry expected)
+
+let {pub} unmatched : ref entry -> ref node_id -> ref export_file ->
+    codegen_error / alloc, fail oom, fail codegen_error :=
+  | found sum file -> (
+    let target := expected_kind found sum "sum" file;
+    match ref target.content with
+      | (sum_node (_, _, name)) -> (
+        match text.equal (name_view name) "decision" with
+          | true -> at_node found "a comparison of natural numbers is not a declared operation"
+          | false -> (
+            let message := "matched type \"${name_view name}\" is not supported";
+            at_node found (string.view message)
+          )
+      )
+      | _ -> at_node found "a matched type is not a sum"
+  )
+
+let {pub} referred : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "a reference to \"${name}\" is not supported";
+    at_node found (string.view message)
+  )
+
+let {pub} refused_primitive : ref entry -> str -> codegen_error / alloc, fail oom :=
+  | found tag -> match text.equal tag "elim_nat" with
+    | true  -> at_node found "recursion on natural numbers is not a declared operation"
+    | false -> unsupported found tag
+
+let {pub} copied_types : ref (list value_type) -> list value_type -> list value_type / alloc, fail oom :=
+  | nil made -> list.reverse made
+  | (cons (head, rest)) made -> copied_types rest (cons (copy_type head, made))
+
+let {pub} lacking : ref function_name -> codegen_error / alloc, fail oom :=
+  | name -> (
+    let message := "\"${function_view name}\" lacks an argument";
+    stopped (string.view message)
+  )
+
+let {pub} in_argument : u32 -> ref function_name -> ref codegen_error -> codegen_error / alloc, fail oom :=
+  | index name cause -> (
+    let number := index + 1;
+    let message := "argument ${number} of \"${function_view name}\": ${error_text cause}";
+    stopped (string.view message)
+  )
+
+let {pub} following : u32 -> u32 :=
+  | number -> number + 1
+
+let {pub} same_number : u32 -> u32 :=
+  | number -> number + 0
+
+let {pub} term_at : u32 -> ref {r} (list node_id) -> option (ref {r} node_id) :=
+  | index terms -> list.at index terms
+
+let {pub} values_in_order : list expression -> list expression / alloc, fail oom :=
+  | values -> list.reverse values
+
+let {pub} branches_in_order : list branch -> list branch / alloc, fail oom :=
+  | branches -> list.reverse branches
+
+let {pub} sum_named : ref sum_name -> value_type / alloc, fail oom :=
+  | name -> sum_type (copy_sum_name name)
+
+let {pub} record_named : ref record_name -> value_type / alloc, fail oom :=
+  | name -> record_type (copy_record_name name)
+
+let {pub} constructor_called : str -> constructor_name / alloc, fail oom :=
+  | name -> constructor_name_of "${name}"
+
+let {pub} read_from : ref value_type -> expression -> expression -> expression / alloc, fail oom :=
+  | (table_type (record, field)) subject key ->
+    table_read (copy_record_name record, copy_field_name field, subject, key)
+  | _ subject _ -> subject
+
+let {pub} record_of_values : ref record_name -> list expression -> expression / alloc, fail oom :=
+  | name values -> record_made (copy_record_name name, values)
+
+let {pub} refused_successor : ref entry -> ref value_type -> codegen_error / alloc, fail oom :=
+  | found type -> (
+    let use := describe type;
+    let message := "adding 1 to \"${use}\" is not supported";
+    at_node found (string.view message)
+  )
+
+let {pub} counts_match : ref (list node_id) -> ref (list constructor) -> bool :=
+  | methods constructors -> (
+    let length := list.size constructors;
+    decide_bool (list.size methods = length)
+  )
+
+let {pub} refused_methods : ref entry -> ref sum_name -> ref (list constructor) ->
+    codegen_error / alloc, fail oom :=
+  | found name constructors -> (
+    let length := list.size constructors;
+    let message := "match on \"${sum_view name}\" must have ${length} methods";
+    at_node found (string.view message)
+  )
+
+let {pub} refused_taking : ref entry -> ref sum_name -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "motive does not take the matched type \"${sum_view name}\"";
+    at_node found (string.view message)
+  )
+
+let {pub} refused_lambdas : ref entry -> ref function_name -> codegen_error / alloc, fail oom :=
+  | found name -> (
+    let message := "function \"${function_view name}\" does not have one lambda per parameter";
+    at_node found (string.view message)
+  )
+
+let {pub} function_of : ref function_name -> list value_type -> value_type -> expression ->
+    declaration / alloc, fail oom :=
+  | name parameters result body -> function_declared (
+    function_definition (
+      name := copy_function_name name, parameters := parameters, result := result, body := body,
+    )
+  )
+
+let {pub} constant_of : ref function_name -> value_type -> expression ->
+    declaration / alloc, fail oom :=
+  | name type value -> constant_declared (
+    constant (name := copy_function_name name, type := type, value := value,)
+  )
+
+let {pub} preceding : u32 -> u32 :=
+  | number -> number - 1
+
+let {pub} applied_argument : ref entry -> ref node_id -> str -> ref world ->
+    (sum_name, value_type) / alloc, diverge, fail oom, fail codegen_error :=
+  | found applied_to name held -> match constructor_sum applied_to (ref held.known) with
+    | none -> fail (takes_none found name)
+    | some owner -> (
+      let sum := sum_of owner (ref held.model);
+      let wanted := constructor_name_of "${name}";
+      (copy_sum_name owner, argument_in found name (ref wanted) (ref sum.constructors))
+    )
+
+let argument_in : ref entry -> str -> ref constructor_name -> ref (list constructor) ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | found name wanted constructors -> match constructor_in wanted constructors with
+    | none             -> fail (takes_none found name)
+    | some constructor -> taken_type found name (ref constructor.argument)
+
+let taken_type : ref entry -> str -> ref (option value_type) ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | found name none         -> fail (takes_none found name)
+  | found name (some taken) -> copy_type taken
+
+let readable : ref node -> bool :=
+  | (var_node _)  -> true
+  | (proj_node _) -> true
+  | (app_node _)  -> true
+  | _             -> false
+
+let {pub} require_readable : ref entry -> ref node_id -> ref export_file ->
+    () / alloc, fail oom, fail codegen_error :=
+  | found function file -> (
+    let target := node_at function file;
+    match readable (ref target.content) with
+      | true  -> ()
+      | false -> fail (at_node found (refused_application ()))
+  )
+
+let {pub} read_types : ref entry -> ref value_type -> ref world ->
+    (value_type, value_type) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ (table_type (record, field)) held -> (
+    let table := table_of record field (ref held.model);
+    (number_type (copy_meaning (ref table.key)), copy_type (ref table.value))
+  )
+  | found _ _ -> fail (at_node found (refused_application ()))
+
+let {pub} wanted_record : ref entry -> ref (option value_type) ->
+    record_name / alloc, fail oom, fail codegen_error :=
+  | _ (some (record_type name)) -> copy_record_name name
+  | found _                     -> fail (refused_pair found)
+
+let {pub} require_one : ref entry -> ref node_id -> ref export_file ->
+    () / alloc, fail oom, fail codegen_error :=
+  | found right file -> match adds_one right file with
+    | true  -> ()
+    | false -> fail (at_node found "only adding 1 to a time is supported")
+
+let {pub} require_time : ref entry -> ref value_type -> () / alloc, fail oom, fail codegen_error :=
+  | found type -> (
+    let wanted := number_type time_meaning;
+    match same_type type (ref wanted) with
+      | true  -> ()
+      | false -> fail (refused_successor found type)
+  )
+
+let {pub} lambda_parts : ref entry -> ref constructor_name ->
+    (node_id, node_id, node_id) / alloc, fail oom, fail codegen_error :=
+  | found name -> match ref found.content with
+    | (lam_node (key, domain, body)) ->
+      (copy_node_id key, copy_node_id domain, copy_node_id body)
+    | _ -> fail (refused_method found name)
+
+let {pub} require_methods : ref entry -> ref sum_name -> ref (list node_id) ->
+    ref (list constructor) -> () / alloc, fail oom, fail codegen_error :=
+  | found name methods constructors -> match counts_match methods constructors with
+    | true  -> ()
+    | false -> fail (refused_methods found name constructors)
+
+let motive_domain : ref entry -> ref node_id -> ref sum_name ->
+    ref entry -> (node_id) / alloc, fail oom, fail codegen_error :=
+  | found sum name motive_entry -> match ref motive_entry.content with
+    | (lam_node (_, domain, body)) -> motive_body found domain sum name body
+    | _ -> fail (at_node found "a motive is not a lambda")
+
+let motive_body : ref entry -> ref node_id -> ref node_id -> ref sum_name -> ref node_id ->
+    node_id / alloc, fail oom, fail codegen_error :=
+  | found domain sum name body -> match same_node domain sum with
+    | true  -> copy_node_id body
+    | false -> fail (refused_taking found name)
+
+let matched_sum : ref entry -> ref node_id -> ref world -> ref export_file ->
+    sum_name / alloc, fail oom, fail codegen_error :=
+  | found sum held file -> match sum_at_node sum (ref held.known) with
+    | some name -> copy_sum_name name
+    | none      -> fail (unmatched found sum file)
+
+let {pub} motive_types : ref entry -> ref motive -> ref (option value_type) -> ref world ->
+    ref export_file -> (sum_name, value_type) / alloc, fail oom, fail codegen_error :=
+  | found only expected held file -> (
+    let name := matched_sum found (ref only.sum) held file;
+    let motive_entry := expected_kind found (ref only.motive) "lam" file;
+    let body := motive_domain found (ref only.sum) (ref name) motive_entry;
+    let type := returned_type motive_entry (ref body) expected held;
+    (name, type)
+  )

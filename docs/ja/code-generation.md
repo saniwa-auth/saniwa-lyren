@@ -96,6 +96,7 @@ Lyren の規則は、識別子と時刻を自然数で表現します。自然�
 
 - コンストラクターの引数が0個または1個の直和型
 - レコード
+- レコードのフィールドとして持つ、数値から値への表
 - 関数
 - 場合分け
 - 定数
@@ -130,12 +131,16 @@ Lyren の型検査器は、生成したコードの実行結果を `spec/` と�
 
 JSON が宣言する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
 
+結果の表に、検査が比較しないキーがある場合も、検査は失敗します。TypeScript では、関数の呼び出しが入力を変更した場合も検査は失敗します。
+
 検査は、`generated/typescript/exchange.ts` と `generated/rust/src/exchange.rs` が生成器の出力と完全に一致することも確認します。確認するスクリプトは次のとおりです。
 
 - TypeScript: `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh`
 - Rust: `scripts/check-codegen.sh` と `scripts/observe-rust.sh`
 
 リポジトリには Blood の生成器がまだないため、`generated/blood/exchange.blood` が生成器の出力と完全に一致することはどのスクリプトも確認しません。`spec/` との比較は Blood に対しても実行します。
+
+`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 ### 宣言の JSON
 
@@ -153,13 +158,11 @@ JSON が宣言する関数・定数・プリミティブのうち1つでも比�
 生成器が JSON に宣言を書き漏らす可能性があります。そのため代表的な入力を比較するプログラムは、生成コードと `exchange.json` の対応も検査します。
 
 - TypeScript: JSON が宣言していない値をモジュールが export している場合、検査は失敗します。識別子と時刻の作成関数は例外です
-- Rust: JSON が宣言していない公開関数、未知の公開項目、未知の公開メソッドのどれかがコードにある場合、検査は失敗します。関数が `Result` を返すかどうかがコードと JSON で異なる場合も、検査は失敗します
+- Rust: JSON が宣言していない公開関数、関数・構造体・列挙型以外の公開項目、未知の公開メソッドのどれかがコードにある場合、検査は失敗します。関数が `Result` を返すかどうかがコードと JSON で異なる場合も、検査は失敗します
 - Blood: JSON が宣言していない公開関数か未知の形の項目がコードにある場合、検査は失敗します。識別子と時刻の作成関数と値を読む関数は例外です。関数が失敗しうるかどうかがコードと JSON で異なる場合も、検査は失敗します。失敗しうる関数は、コードでは `fails` を持ちます
 
-この3つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。
+この3つの検査は、JSON の型・コンストラクター・フィールド・引数の型を生成コードと比較しません。そのため、JSON が宣言していない公開の構造体か列挙型があっても、Rust の検査は失敗しません。
 
 コマンドは [宣言の JSON の再生成](development.md#宣言の-json-の再生成) で説明します。
-
-`generated/rust/` の `Cargo.toml`・`rust-toolchain.toml`・`src/lib.rs`・`tests/` は開発者が手書きします。`generated/blood/` の `package.blood` と `exchange_tests.blood` も開発者が手書きします。
 
 検査が保証しない範囲は [制限事項](limitations.md) で説明します。

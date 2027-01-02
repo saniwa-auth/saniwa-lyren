@@ -1,0 +1,32 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(argument, exit),
+)
+let env.ir.(program)
+let env.program_text.(program_text)
+let env.program_file.(program_of)
+let env.cli.(printed, refused)
+
+let rewritten : ref program -> exit / alloc, diverge, fail oom, io, state :=
+  | held -> (
+    let output := program_text held;
+    printed (ref output)
+  )
+
+let run : str -> exit / alloc, diverge, fail oom, fs.read, io, state :=
+  | path -> match program_of path with
+    | err message -> refused (string.view message)
+    | ok held     -> rewritten (ref held)
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1) with
+    | (some path, none) -> run (string.view path)
+    | _                 -> refused "usage: text_rewrite PROGRAM"

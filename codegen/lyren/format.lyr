@@ -1,0 +1,154 @@
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(u32),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  text.builder,
+  text.builder.(builder),
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.walk.(pascal_name)
+
+let {pub} width : u32 := 100
+
+// JSON.stringify for a name that the lowering admits, which holds nothing to escape.
+let {pub} quoted : str -> string / alloc, fail oom :=
+  | name -> "\"${name}\""
+
+let {pub} value_name : str -> string / alloc, fail oom :=
+  | name -> (
+    let pascal := pascal_name name;
+    lowered (string.view pascal)
+  )
+
+let lowered_byte : u32 -> bytes -> u32 :=
+  | at data when at < slice.len data -> (
+    let code := u32 data[at];
+    match code - 65 < 26 with
+      | true  -> code + 32
+      | false -> code
+  )
+  | _ _ -> 0
+
+let lowered : str -> string / alloc, fail oom :=
+  | pascal -> match str.len pascal < 1 with
+    | true  -> ""
+    | false -> (
+      let room := arena 4294967295;
+      let page := mut (builder.empty_in room);
+      builder.add_char (lowered_byte 0 (str.bytes pascal)) page;
+      match str.slice 1 (str.len pascal) pascal with
+        | ok rest -> builder.add rest page
+        | err _   -> ();
+      builder.text page
+    )
+
+let indented : str -> str -> list string -> ref string -> list string / alloc, fail oom :=
+  | indent step made item -> cons ("${indent}${step}${item},", made)
+
+let itemized : str -> str -> str -> ref (list string) -> str -> str ->
+    string / alloc, fail oom :=
+  | step open close items padding indent -> (
+    let lines := list.reverse (list.look (indented indent step) (cons ("${open}", nil)) items);
+    let closed := list.reverse (cons ("${indent}${close}", list.reverse lines));
+    text.join "\n" (ref closed)
+  )
+
+// rust.ts lets a single broken argument hang from the opening line, which typescript.ts does not.
+let hung : str -> str -> str -> ref (list string) -> option string / alloc, fail oom :=
+  | step open close (cons (only, nil)) when text.equal ")" close -> (
+    match text.has "\n" (string.view only) with
+      | true  -> (
+        let gap := "\n${step}";
+        let inner := text.replace (string.view gap) "\n" (string.view only);
+        some "${open}${inner}${close}"
+      )
+      | false -> none
+  )
+  | _ _ _ _ -> none
+
+// Lengths are in bytes, which equal the lengths that JavaScript counts for the ASCII names here.
+let {pub} layout : str -> bool -> str -> ref (list string) -> str -> str -> str ->
+    string / alloc, fail oom :=
+  | step hugs open items close padding indent -> (
+    let joined := text.join ", " items;
+    let single := "${open}${padding}${joined}${padding}${close}";
+    let fits := str.len indent + str.len (string.view single) ≤ width;
+    match fits && decide_bool (text.has "\n" (string.view single) = false) with
+      | true  -> single
+      | false -> (
+        let hanging := match hugs with
+          | true  -> hung step open close items
+          | false -> none;
+        match hanging with
+          | some made -> made
+          | none      -> itemized step open close items padding indent
+        )
+  )
+
+let has_text : str -> ref (list string) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (string.view head) with
+    | true  -> true
+    | false -> has_text wanted rest
+
+let original_of : str -> ref {r} (list (string, string)) -> option (ref {r} string) :=
+  | _ nil -> none
+  | wanted (cons ((original, converted), rest)) ->
+    match text.equal wanted (string.view converted) with
+      | true  -> some original
+      | false -> original_of wanted rest
+
+let checked : str -> list (string, string) -> ref (list (string, string)) -> ref (list string) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | _ _ nil _ -> ()
+  | scope seen (cons ((original, converted), rest)) reserved -> (
+    let view := string.view converted;
+    match has_text view reserved with
+      | true -> (
+        let message := "${scope} \"${original}\" becomes \"${converted}\", which is reserved";
+        fail (codegen_error_of message)
+      )
+      | false -> match original_of view (ref seen) with
+        | some previous -> (
+          let message := "${scope}s \"${previous}\" and \"${original}\" both become \"${converted}\"";
+          fail (codegen_error_of message)
+        )
+        | none -> checked scope (cons (("${original}", "${converted}"), seen)) rest reserved
+  )
+
+let {pub} check_names : str -> ref (list (string, string)) -> ref (list string) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | scope names reserved -> checked scope nil names reserved
+
+let {pub} name_pool := (
+  | name_pool_of (list string)
+)
+
+let suffixed : str -> u32 -> u32 -> ref (list string) -> string / alloc, fail oom :=
+  | base _ 0 _ -> "${base}"
+  | base suffix left used -> (
+    let name := "${base}${suffix}";
+    match has_text (string.view name) used with
+      | true  -> suffixed base (suffix + 1) (left - 1) used
+      | false -> name
+  )
+
+let {pub} allocated : str -> name_pool -> (string, name_pool) / alloc, fail oom :=
+  | base (name_pool_of used) -> (
+    let name := match has_text base (ref used) with
+      | true  -> suffixed base 2 4294967295 (ref used)
+      | false -> "${base}";
+    let taken := "${name}";
+    (name, name_pool_of (cons (taken, used)))
+  )

@@ -1,0 +1,16 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+)
+let env.std.(host.(exit))
+let env.fixture.(fixture_program)
+let env.program_text.(program_text)
+let env.cli.(printed)
+
+let main : () -> exit / io, alloc, diverge, fail oom, state :=
+  | () -> (
+    let held := fixture_program ();
+    let output := program_text (ref held);
+    printed (ref output)
+  )

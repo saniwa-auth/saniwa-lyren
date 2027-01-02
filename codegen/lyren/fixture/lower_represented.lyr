@@ -1,0 +1,497 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  list,
+  list.(cons, list, nil),
+  text,
+  host.(argument, exit),
+)
+let env.errors.(codegen_error, error_text)
+let env.export.(export_file, parse_export, parse_message)
+let env.ids.(
+  declaration_name_of, field_name_of, field_view, function_name, function_name_of, function_view,
+  name_view, record_name_of, record_view, constructor_name_of, constructor_view,
+)
+let env.ir.(program)
+let env.representation.(
+  authorization_code, client_id, declared_representation, field, field_type, function_representation,
+  identified, identifier_match, identifier_meaning, meaning, named_field, number_field, operation,
+  primitive_representation, record_representation, representation, standalone, table_field,
+  table_update, time_before, time_meaning, token_id,
+)
+let env.walk.(meaning_name)
+let env.lower_program.(lower)
+let env.program_text.(program_text)
+let env.cli.(printed, refused, source_of)
+
+let fields_without : str -> list field -> list field -> list field / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | name made (cons (head, rest)) -> match text.equal name (field_view (ref head.name)) with
+    | true  -> fields_without name made rest
+    | false -> fields_without name (cons (head, made)) rest
+
+let owner_field : () -> field / alloc, fail oom :=
+  | () -> field (
+    name := field_name_of "${"owner"}",
+    type := named_field (declaration_name_of "${"code_challenge"}"),
+  )
+
+let fields_with_owner : list field -> list field -> list field / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> match text.equal "challenge" (field_view (ref head.name)) with
+    | true  -> fields_with_owner (cons (owner_field (), cons (head, made))) rest
+    | false -> fields_with_owner (cons (head, made)) rest
+
+let retyped_one : str -> field_type -> field -> list field -> list field -> list field /
+    alloc, fail oom :=
+  | name type head made rest -> match text.equal name (field_view (ref head.name)) with
+    | true -> (
+      let field (name := kept, type := _,) := head;
+      list.append rest (list.reverse (cons (field (name := kept, type := type,), made)))
+    )
+    | false -> fields_retyped name type (cons (head, made)) rest
+
+let fields_retyped : str -> field_type -> list field -> list field -> list field /
+    alloc, fail oom :=
+  | _ _ made nil -> list.reverse made
+  | name type made (cons (head, rest)) -> retyped_one name type head made rest
+
+let change := (
+  | field_dropped str
+  | owner_added
+  | field_retyped (str, field_type)
+)
+
+let changed_fields : change -> list field -> list field / alloc, fail oom :=
+  | (field_dropped name) fields        -> fields_without name nil fields
+  | owner_added fields                 -> fields_with_owner nil fields
+  | (field_retyped (name, type)) fields -> fields_retyped name type nil fields
+
+let rewritten : change -> record_representation -> record_representation / alloc, fail oom :=
+  | change head -> (
+    let record_representation (name := name, fields := fields,) := head;
+    record_representation (name := name, fields := changed_fields change fields,)
+  )
+
+let record_changed_one : str -> change -> record_representation -> list record_representation ->
+    list record_representation -> list record_representation / alloc, fail oom :=
+  | wanted change head made rest -> match text.equal wanted (record_view (ref head.name)) with
+    | true -> list.append rest (list.reverse (cons (rewritten change head, made)))
+    | false -> record_changed wanted change (cons (head, made)) rest
+
+let record_changed : str -> change -> list record_representation -> list record_representation ->
+    list record_representation / alloc, fail oom :=
+  | _ _ made nil -> list.reverse made
+  | wanted change made (cons (head, rest)) -> record_changed_one wanted change head made rest
+
+let records_without : str -> list record_representation -> list record_representation ->
+    list record_representation / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | name made (cons (head, rest)) -> match text.equal name (record_view (ref head.name)) with
+    | true  -> records_without name made rest
+    | false -> records_without name (cons (head, made)) rest
+
+let primitives_without : str -> list primitive_representation -> list primitive_representation ->
+    list primitive_representation / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | name made (cons (head, rest)) -> match text.equal name (function_view (ref head.name)) with
+    | true  -> primitives_without name made rest
+    | false -> primitives_without name (cons (head, made)) rest
+
+let primitive_replaced_one : str -> primitive_representation -> primitive_representation ->
+    list primitive_representation -> list primitive_representation ->
+    list primitive_representation / alloc, fail oom :=
+  | name put head made rest -> match text.equal name (function_view (ref head.name)) with
+    | true  -> list.append rest (list.reverse (cons (put, made)))
+    | false -> primitive_replaced name put (cons (head, made)) rest
+
+let primitive_replaced : str -> primitive_representation -> list primitive_representation ->
+    list primitive_representation -> list primitive_representation / alloc, fail oom :=
+  | _ _ made nil -> list.reverse made
+  | name put made (cons (head, rest)) -> primitive_replaced_one name put head made rest
+
+let functions_without : str -> list function_representation -> list function_representation ->
+    list function_representation / alloc, fail oom :=
+  | _ made nil -> list.reverse made
+  | name made (cons (head, rest)) -> match text.equal name (function_view (ref head.name)) with
+    | true  -> functions_without name made rest
+    | false -> functions_without name (cons (head, made)) rest
+
+let function_replaced_one : str -> function_representation -> function_representation ->
+    list function_representation -> list function_representation ->
+    list function_representation / alloc, fail oom :=
+  | name put head made rest -> match text.equal name (function_view (ref head.name)) with
+    | true  -> list.append rest (list.reverse (cons (put, made)))
+    | false -> function_replaced name put (cons (head, made)) rest
+
+let function_replaced : str -> function_representation -> list function_representation ->
+    list function_representation -> list function_representation / alloc, fail oom :=
+  | _ _ made nil -> list.reverse made
+  | name put made (cons (head, rest)) -> function_replaced_one name put head made rest
+
+let appended : a -> list a -> list a / alloc, fail oom :=
+  | item items -> list.reverse (cons (item, list.reverse items))
+
+let helper : str -> list meaning -> function_representation / alloc, fail oom :=
+  | name naturals -> function_representation (
+    name := function_name_of "${name}",
+    naturals := naturals,
+  )
+
+let matched_as : str -> identifier_meaning -> str -> str -> primitive_representation /
+    alloc, fail oom :=
+  | name identifier same different -> primitive_representation (
+    name := function_name_of "${name}",
+    operation := identifier_match (
+      identifier, constructor_name_of "${same}", constructor_name_of "${different}"
+    ),
+  )
+
+let compared_as : str -> str -> str -> primitive_representation / alloc, fail oom :=
+  | name before otherwise -> primitive_representation (
+    name := function_name_of "${name}",
+    operation := time_before (
+      constructor_name_of "${before}", constructor_name_of "${otherwise}"
+    ),
+  )
+
+let updated_as : str -> primitive_representation / alloc, fail oom :=
+  | name -> primitive_representation (
+    name := function_name_of "${name}",
+    operation := table_update,
+  )
+
+let with_records : representation -> str -> change -> representation / alloc, fail oom :=
+  | held name change -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := record_changed name change nil records, primitives := primitives,
+      initial := initial, generated := generated, helpers := helpers,
+    )
+  )
+
+let helper_added : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := appended (helper name nil) helpers,
+    )
+  )
+
+let helper_set : str -> function_representation -> representation -> representation /
+    alloc, fail oom :=
+  | name put held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := function_replaced name put nil helpers,
+    )
+  )
+
+let helper_removed : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := functions_without name nil helpers,
+    )
+  )
+
+let primitive_set : str -> primitive_representation -> representation -> representation /
+    alloc, fail oom :=
+  | name put held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitive_replaced name put nil primitives,
+      initial := initial, generated := generated, helpers := helpers,
+    )
+  )
+
+let demoted : str -> list meaning -> representation -> representation / alloc, fail oom :=
+  | name naturals held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives_without name nil primitives,
+      initial := initial, generated := generated,
+      helpers := appended (helper name naturals) helpers,
+    )
+  )
+
+let without_initial : representation -> representation :=
+  | held -> (
+    let representation (
+      records := records, primitives := primitives, initial := _,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records, primitives := primitives, initial := none,
+      generated := generated, helpers := helpers,
+    )
+  )
+
+let record_removed : str -> representation -> representation / alloc, fail oom :=
+  | name held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    representation (
+      records := records_without name nil records, primitives := primitives,
+      initial := initial, generated := generated, helpers := helpers,
+    )
+  )
+
+let ledger_added : representation -> representation / alloc, fail oom :=
+  | held -> (
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := helpers,
+    ) := held;
+    let extra := record_representation (name := record_name_of "${"ledger"}", fields := nil,);
+    representation (
+      records := appended extra records, primitives := primitives,
+      initial := initial, generated := generated, helpers := helpers,
+    )
+  )
+
+let named_of : str -> function_name / alloc, fail oom :=
+  | name -> function_name_of "${name}"
+
+let constant_as_helper : () -> representation / alloc, fail oom :=
+  | () -> (
+    let names := cons (named_of "flip", cons (named_of "pick", cons (named_of "wrap",
+      cons (named_of "open_flipped", cons (named_of "default_box",
+      cons (named_of "unbox", nil))))));
+    let representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := _,
+    ) := standalone (ref names);
+    representation (
+      records := records, primitives := primitives, initial := initial,
+      generated := generated, helpers := cons (helper "fallback" nil, nil),
+    )
+  )
+
+let update_moved : () -> representation / alloc, fail oom :=
+  | () -> (
+    let held := primitive_set "put" (updated_as "revoke") (declared_representation ());
+    helper_added "put" (helper_removed "revoke" held)
+  )
+
+let token_identified : () -> field_type :=
+  | () -> number_field (identified token_id)
+
+let keyed : identifier_meaning -> str -> field_type / alloc, fail oom :=
+  | key value -> table_field (identified key, declaration_name_of "${value}")
+
+let of_records : str -> option representation / alloc, fail oom :=
+  | "the_exchange_export_with_its_representation" -> some (declared_representation ())
+  | "a_record_without_a_declaration" ->
+    some (record_removed "verdict" (declared_representation ()))
+  | "a_declared_record_that_the_export_does_not_have" ->
+    some (ledger_added (declared_representation ()))
+  | "a_record_with_a_missing_field" ->
+    some (with_records (declared_representation ()) "presentation" (field_dropped "token"))
+  | "a_field_that_the_representation_adds" ->
+    some (with_records (declared_representation ()) "grant" owner_added)
+  | "an_accessor_that_reads_another_position" -> some (declared_representation ())
+  | name -> of_types name
+
+let of_types : str -> option representation / alloc, fail oom :=
+  | "a_field_declared_with_another_type" -> (
+    let type := keyed authorization_code "token_slot";
+    some (with_records (declared_representation ()) "state" (field_retyped ("codes", type)))
+  )
+  | "a_time_declared_as_an_identifier" -> (
+    let type := token_identified ();
+    some (with_records (declared_representation ()) "grant" (field_retyped ("expires_at", type)))
+  )
+  | "a_table_keyed_by_another_identifier" -> (
+    let type := keyed client_id "token_slot";
+    some (with_records (declared_representation ()) "state" (field_retyped ("tokens", type)))
+  )
+  | name -> of_functions name
+
+let of_functions : str -> option representation / alloc, fail oom :=
+  | "a_function_without_a_declaration" ->
+    some (helper_removed "numbered" (declared_representation ()))
+  | "a_declaration_of_a_function_that_does_not_exist" ->
+    some (helper_added "refresh" (declared_representation ()))
+  | "a_function_declared_twice" -> some (helper_added "rule" (declared_representation ()))
+  | "a_natural_number_parameter_without_a_meaning" ->
+    some (helper_set "judge" (helper "judge" nil) (declared_representation ()))
+  | "a_meaning_without_a_natural_number_parameter" -> (
+    let put := helper "revoke" (cons (time_meaning, nil));
+    some (helper_set "revoke" put (declared_representation ()))
+  )
+  | name -> of_primitives name
+
+let of_primitives : str -> option representation / alloc, fail oom :=
+  | "a_comparison_of_another_kind_of_identifier" -> (
+    let put := matched_as "match_client" token_id "same_client" "different_client";
+    some (primitive_set "match_client" put (declared_representation ()))
+  )
+  | "a_primitive_with_constructors_of_another_type" -> (
+    let put := compared_as "timeliness_at" "same_client" "different_client";
+    some (primitive_set "timeliness_at" put (declared_representation ()))
+  )
+  | "a_table_update_that_is_left_expanded" ->
+    some (demoted "put" nil (declared_representation ()))
+  | "a_time_comparison_that_is_not_a_primitive" -> (
+    let naturals := cons (time_meaning, cons (time_meaning, nil));
+    some (demoted "timeliness_at" naturals (declared_representation ()))
+  )
+  | name -> of_others name
+
+let of_others : str -> option representation / alloc, fail oom :=
+  | "tables_without_an_initial_constant" -> some (without_initial (declared_representation ()))
+  | "a_constant_declared_as_a_helper" -> some (constant_as_helper ())
+  | "a_table_update_declared_on_another_function" -> some (update_moved ())
+  | _ -> none
+
+let typed : ref field_type -> string / alloc, fail oom :=
+  | (number_field held)        -> "number ${meaning_name held}"
+  | (named_field name)         -> "named ${name_view name}"
+  | (table_field (key, value)) -> "table ${meaning_name key} ${name_view value}"
+
+let fields_written : list string -> ref (list field) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let line := "field ${field_view (ref head.name)} ${typed (ref head.type)}";
+    fields_written (cons (line, made)) rest
+  )
+
+let records_written : list string -> ref (list record_representation) -> list string /
+    alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let line := "record ${record_view (ref head.name)}";
+    records_written (fields_written (cons (line, made)) (ref head.fields)) rest
+  )
+
+let identifier_name : ref identifier_meaning -> str :=
+  | authorization_code -> "authorization_code"
+  | client_id          -> "client_id"
+  | token_id           -> "token_id"
+
+let operated : ref operation -> string / alloc, fail oom :=
+  | (identifier_match (identifier, same, different)) -> (
+    let pair := "${constructor_view same} ${constructor_view different}";
+    "identifier_match ${identifier_name identifier} ${pair}"
+  )
+  | (time_before (before, otherwise)) ->
+    "time_before ${constructor_view before} ${constructor_view otherwise}"
+  | table_update -> "table_update"
+
+let primitives_written : list string -> ref (list primitive_representation) -> list string /
+    alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let line := "primitive ${function_view (ref head.name)} ${operated (ref head.operation)}";
+    primitives_written (cons (line, made)) rest
+  )
+
+let naturals_written : string -> ref (list meaning) -> string / alloc, fail oom :=
+  | line nil -> line
+  | line (cons (head, rest)) -> naturals_written ("${line} ${meaning_name head}") rest
+
+let functions_written : str -> list string -> ref (list function_representation) ->
+    list string / alloc, fail oom :=
+  | _ made nil -> made
+  | role made (cons (head, rest)) -> (
+    let line := naturals_written ("${role} ${function_view (ref head.name)}") (ref head.naturals);
+    functions_written role (cons (line, made)) rest
+  )
+
+let initial_line : ref (option function_name) -> string / alloc, fail oom :=
+  | none        -> "${"initial -"}"
+  | (some name) -> "initial ${function_view name}"
+
+let written : ref representation -> string / alloc, fail oom :=
+  | held -> (
+    let recorded := records_written nil (ref held.records);
+    let operations := primitives_written recorded (ref held.primitives);
+    let started := cons (initial_line (ref held.initial), operations);
+    let made := functions_written "generated" started (ref held.generated);
+    let lines := list.reverse (functions_written "helper" made (ref held.helpers));
+    let joined := text.join "\n" (ref lines);
+    "${joined}\n"
+  )
+
+let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom, state :=
+  | outcome -> match outcome with
+    | err cause -> refused (error_text (ref cause))
+    | ok held -> (
+      let output := program_text (ref held);
+      printed (ref output)
+    )
+
+let loaded : str -> result export_file string / fs.read, alloc, fail oom, state :=
+  | path -> match source_of path with
+    | err message -> err message
+    | ok source -> match parse_export (string.view source) with
+      | err cause -> err (parse_message (ref cause))
+      | ok file -> ok file
+
+let lowered : representation -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | held fields_path base_path -> match loaded fields_path with
+    | err message -> refused (string.view message)
+    | ok nodes -> match loaded base_path with
+      | err message -> refused (string.view message)
+      | ok standard -> shown (lower (ref nodes) (ref standard) (ref held))
+
+let described : representation -> exit / alloc, fail oom, io :=
+  | held -> (
+    let output := written (ref held);
+    printed (ref output)
+  )
+
+let unknown : str -> exit / io, alloc, fail oom :=
+  | name -> (
+    let message := "no case \"${name}\"";
+    refused (string.view message)
+  )
+
+let listed : str -> exit / io, alloc, fail oom :=
+  | name -> match of_records name with
+    | none      -> unknown name
+    | some held -> described held
+
+let run : str -> str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | name fields_path base_path -> match of_records name with
+    | none      -> unknown name
+    | some held -> lowered held fields_path base_path
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some name, none, none) -> listed (string.view name)
+    | (some name, some first, some second) ->
+      run (string.view name) (string.view first) (string.view second)
+    | _ -> refused "usage: lower_represented CASE [EXPORT BASE]"

@@ -49,6 +49,36 @@ jobs:
         run: sh scripts/check-codegen.sh
       - name: Check generated rules
         run: sh scripts/check-codegen-rules.sh
+  codegen-lyren:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - export
+          - rust
+          - typescript
+          - json
+          - readback
+          - modules
+          - text
+          - lower
+          - lower-cases
+          - lower-unsupported
+          - shared
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lyren
+        run: |
+          sh toolchain/install.sh "$RUNNER_TEMP/lyren"
+          echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
+      - name: Check the generator in Lyren
+        run: sh scripts/check-lyren-generator.sh "$PART"
+        env:
+          PART: ${{ matrix.part }}
   demo:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -156,3 +186,33 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check generated Blood
         run: sh scripts/check-blood.sh "$RUNNER_TEMP/observed"
+  plugins-rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16@sha256:f992505e18f114c1e5102ac4dcf00f791b44462f6a423d899320f0bbf80e386f
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        working-directory: plugins/rust
+        run: rustup toolchain install
+      - name: Install Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.69.0
+          cargo kani setup
+      - name: Check the Rust plugin contract and the PostgreSQL plugin
+        env:
+          SANIWA_LYREN_POSTGRES: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+        run: sh scripts/check-plugins-rust.sh
