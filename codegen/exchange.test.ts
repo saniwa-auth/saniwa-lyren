@@ -6,10 +6,14 @@ import {
   checkClient,
   checkRedirect,
   checkVerifier,
+  clearedTally,
   clientId,
+  count,
+  countedOnce,
   decide,
   initial,
   put,
+  round,
   rule,
   stateCodesAt,
   stateTokensAt,
@@ -57,6 +61,25 @@ test("a time rejects everything but a safe integer from 0", () => {
 test("passing time beyond the safe integers throws instead of rounding", () => {
   const last: State = { ...initial, clock: accept(time(Number.MAX_SAFE_INTEGER)) };
   assert.throws(() => apply(last, { kind: "time_passed" }), RangeError);
+});
+
+test("a count and a round reject everything but a safe integer from 0", () => {
+  for (const create of [count, round]) {
+    for (const value of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      assert.deepEqual(create(value), { kind: "rejected" });
+    }
+    for (const value of [0, Number.MAX_SAFE_INTEGER]) {
+      assert.deepEqual(create(value), { kind: "ok", value });
+    }
+  }
+});
+
+test("counting beyond the safe integers throws instead of rounding", () => {
+  const until = accept(time(1));
+  const full = { made: accept(count(Number.MAX_SAFE_INTEGER)), until, round: accept(round(0)) };
+  assert.throws(() => countedOnce(full), RangeError);
+  const last = { made: accept(count(0)), until, round: accept(round(Number.MAX_SAFE_INTEGER)) };
+  assert.throws(() => clearedTally(until, { kind: "tally_held", value: last }), RangeError);
 });
 
 test("a key that a table does not have reads as the initial value", () => {

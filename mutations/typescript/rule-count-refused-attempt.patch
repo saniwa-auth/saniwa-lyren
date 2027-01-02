@@ -1,0 +1,18 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2017,7 +2017,14 @@
+     case "room_left":
+       return admitBoth(attemptRequest, attemptTally1, attemptTally2);
+     case "no_room":
+-      return turnedDown(attemptTally2.until);
++      return {
++        reply: { kind: "attempt_limited", value: attemptTally2.until },
++        fromSource: {
++          kind: "source_stored",
++          value: { source: attemptRequest.source, record: countedOnce(attemptTally1) },
++        },
++        fromPair: { kind: "pair_unchanged" },
++      };
+     default:
+       return unexpected(roomCheck, "RoomCheck");
+   }

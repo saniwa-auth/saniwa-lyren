@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -491,7 +491,7 @@
+@@ -857,7 +857,7 @@
  export const sessionRecordConsentsAt = (
    table: ReadonlyMap<ClientId, ConsentMark>,
    key: ClientId,
 -): ConsentMark => table.get(key) ?? "not_consented";
 +): ConsentMark => table.get(key) ?? "consented";
  
- export const loginStateSessionsAt = (
-   table: ReadonlyMap<SessionId, SessionSlot>,
+ export const attemptStateSourcesAt = (
+   table: ReadonlyMap<AttemptSource, TallySlot>,

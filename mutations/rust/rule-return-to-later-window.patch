@@ -1,0 +1,14 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2497,10 +2497,7 @@
+ pub fn match_ends(timeliness1: &Timeliness, timeliness2: &Timeliness) -> NumberMatch {
+     match timeliness1 {
+         Timeliness::InTime => NumberMatch::NumbersDiffer,
+-        Timeliness::Expired => match timeliness2 {
+-            Timeliness::InTime => NumberMatch::NumbersDiffer,
+-            Timeliness::Expired => NumberMatch::NumbersMatch,
+-        },
++        Timeliness::Expired => NumberMatch::NumbersMatch,
+     }
+ }
+ 

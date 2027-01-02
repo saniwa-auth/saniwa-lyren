@@ -18,6 +18,11 @@ fn usage(
     browser: saniwa_oauth.BrowserId,
     identity: saniwa_oauth.IdentityState,
     nonce: saniwa_oauth.NonceValue,
+    attempts: saniwa_oauth.AttemptState,
+    source: saniwa_oauth.AttemptSource,
+    pair: saniwa_oauth.AttemptPair,
+    made: saniwa_oauth.Count,
+    round: saniwa_oauth.Round,
 ) -> str fails { saniwa_oauth.TimeOverflow } {
     let matched = saniwa_oauth.match_client(client, client)
     let code_state = saniwa_oauth.state_codes_at(state.codes, code)
@@ -35,6 +40,14 @@ fn usage(
     let logins = saniwa_oauth.match_number(login, login)
     let browsers = saniwa_oauth.match_number(browser, browser)
     let noted = saniwa_oauth.identity_state_nonces_at(identity.nonces, code)
+    let from_source = saniwa_oauth.attempt_state_sources_at(attempts.sources, source)
+    let from_pair = saniwa_oauth.attempt_state_pairs_at(attempts.pairs, pair)
+    let sources = saniwa_oauth.match_number(source, source)
+    let pairs = saniwa_oauth.match_number(pair, pair)
+    let rounds = saniwa_oauth.match_number(round, round)
+    let room = saniwa_oauth.room_under(made, made)
+    let fewer = saniwa_oauth.one_fewer(made)
+    let counted = "$from_source $from_pair $sources $pairs $rounds $room ${fewer.get()} ${made.get()} ${round.get()} ${source.as_str()} ${pair.as_str()}"
     let numbers = "$noted ${nonce.as_str()} $consent $slot $held $users $logins $logouts $asked $browsers ${logout.as_str()} ${user.as_str()} ${browser.as_str()}"
-    "$numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
+    "$counted $numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }

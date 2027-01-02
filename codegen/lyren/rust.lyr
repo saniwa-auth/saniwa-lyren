@@ -24,14 +24,16 @@ let env.ir.(
   function_declared, function_definition, primitive, primitive_declared, program, record_declared,
   record_definition, record_field, successor, sum_declared, sum_definition, sum_type, table,
   time_after, value_type,
+  number_next,
 )
 let env.model.(copy_type, model, model_of, sum_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
   identifier_meaning, login_id, logout_id, meaning, nonce_value, same_kind_match, session_id, table_update,
   time_before, time_meaning, token_id, user_id,
+  attempt_pair, attempt_source, count_below, count_meaning, count_previous, round_meaning,
 )
-let env.rust_body.(block_of, context, named, scope, variable_name_of)
+let env.rust_body.(block_of, context, named, next_name_of, scope, variable_name_of)
 let env.rust_names.(
   fallible_names, identifier_type_name, identifier_variable, listed_function, meaning_type, read_name,
   record_type_name, reserved, step, type_name, type_source, variable_of, variant_name,
@@ -289,6 +291,22 @@ let table_update_source : str -> string / alloc, fail oom :=
     "${head}${parameters}) -> BTreeMap<Key, Value> {\n${body}"
   )
 
+let below_block : ref primitive -> ref constructor_name -> ref constructor_name -> str ->
+    string / alloc, fail oom, fail codegen_error :=
+  | held below otherwise result -> (
+    let signature := pair_signature
+      (function_view (ref held.name)) "current_count" "limit" "Count" result;
+    let body := chosen held "current_count < limit" below otherwise;
+    "${signature}\n${body}"
+  )
+
+let previous_block : str -> string / alloc, fail oom :=
+  | name -> (
+    let parameters := cons ("${"previous: &Count"}", nil);
+    let signature := signature_source name (ref parameters) "Count" false;
+    "${signature}\n${step ()}Count(previous.0.saturating_sub(1))\n}"
+  )
+
 let primitive_result : ref primitive -> ref model ->
     string / alloc, diverge, fail oom, fail codegen_error :=
   | held around -> match ref held.result with
@@ -326,6 +344,9 @@ let primitive_block : ref primitive -> ref model ->
         "${signature}\n${body}"
       )
       | table_update -> table_update_source name
+      | (count_below (below, otherwise)) ->
+        below_block held below otherwise (string.view result)
+      | count_previous -> previous_block name
   )
 
 let read_block : ref table -> ref model ->
@@ -379,6 +400,21 @@ let next_time_source : () -> str :=
 let time_after_source : () -> str :=
   | () -> "fn time_after(start: &Time, duration: &Duration) -> Result<Time, TimeOverflow> {\n    start.0.checked_add(duration.0).map(Time).ok_or(TimeOverflow)\n}"
 
+let tally_step_source : ref meaning -> string / alloc, fail oom :=
+  | kind -> (
+    let type := meaning_type kind;
+    let name := next_name_of kind;
+    let opened := "fn ${name}(previous: &${type}) -> Result<${type}, TimeOverflow> {";
+    "${opened}\n    previous.0.checked_add(1).map(${type}).ok_or(TimeOverflow)\n}"
+  )
+
+let tally_blocks : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> (
+    let type := meaning_type head;
+    tally_blocks (cons (number_source (string.view type), made)) rest
+  )
+
 let adds_one : ref expression -> bool :=
   | (successor _) -> true
   | _             -> false
@@ -428,6 +464,8 @@ let copy_identifier : ref identifier_meaning ->
   | login_id           -> login_id
   | logout_id          -> logout_id
   | browser_id         -> browser_id
+  | attempt_source     -> attempt_source
+  | attempt_pair       -> attempt_pair
 
 // The order of the table of meanings in rust.ts, which is the order the identifiers are written in.
 let people_of : ref (list meaning) -> list string / alloc, fail oom :=
@@ -436,7 +474,11 @@ let people_of : ref (list meaning) -> list string / alloc, fail oom :=
     let login := login_id;
     let logout := logout_id;
     let browser := browser_id;
-    let last := used_identifier (ref browser) used nil;
+    let source := attempt_source;
+    let pair := attempt_pair;
+    let paired := used_identifier (ref pair) used nil;
+    let sourced := used_identifier (ref source) used paired;
+    let last := used_identifier (ref browser) used sourced;
     let middle := used_identifier (ref logout) used last;
     let first := used_identifier (ref login) used middle;
     used_identifier (ref user) used first
@@ -499,9 +541,9 @@ let marker_pairs : list (string, string) -> bool -> list (string, string) / allo
   | made false -> made
   | made true  -> same_pair (same_pair made "Identifier") "Id"
 
-let checked_types : ref (list declaration) -> ref (list string) -> ref (list string) -> bool -> bool ->
+let checked_types : ref (list declaration) -> ref (list string) -> ref (list string) -> ref (list string) -> bool -> bool ->
     bool -> bool -> () / alloc, fail oom, fail codegen_error :=
-  | declarations meanings errors timed measured shared tabled -> (
+  | declarations meanings tallies errors timed measured shared tabled -> (
     let declared := list.look type_pairs nil declarations;
     let first := same_pairs declared meanings;
     let second := match timed with
@@ -510,7 +552,7 @@ let checked_types : ref (list declaration) -> ref (list string) -> ref (list str
     let sized := match measured with
       | true  -> same_pair second "Duration"
       | false -> second;
-    let third := same_pairs sized errors;
+    let third := same_pairs (same_pairs sized tallies) errors;
     let all := match tabled with
       | true  -> same_pair third "BTreeMap"
       | false -> third;
@@ -537,8 +579,8 @@ let converted_names : list string -> ref (list (string, string)) ->
   | made nil -> made
   | made (cons ((_, converted), rest)) -> converted_names (cons ("${converted}", made)) rest
 
-let checked_values : ref program -> bool -> bool -> list string / alloc, fail oom, fail codegen_error :=
-  | held successive lasting -> (
+let checked_values : ref program -> bool -> bool -> ref (list string) -> list string / alloc, fail oom, fail codegen_error :=
+  | held successive lasting steps -> (
     let declared := list.look value_pairs nil (ref held.declarations);
     let read := list.look table_pairs declared (ref held.tables);
     let stepped := match successive with
@@ -547,7 +589,7 @@ let checked_values : ref program -> bool -> bool -> list string / alloc, fail oo
     let all := match lasting with
       | true  -> same_pair stepped "time_after"
       | false -> stepped;
-    let pairs := list.reverse all;
+    let pairs := list.reverse (same_pairs all steps);
     let scope := "${"value"}";
     checked (ref scope) (ref pairs);
     converted_names nil (ref pairs)
@@ -622,6 +664,52 @@ let errors_of : ref (list string) -> bool -> list string / alloc, fail oom :=
       | (cons _) -> cons ("${"EmptyIdentifier"}", overflow)
   )
 
+let counts_on : ref expression -> bool :=
+  | (number_next (count_meaning, _)) -> true
+  | _                                -> false
+
+let rounds_on : ref expression -> bool :=
+  | (number_next (round_meaning, _)) -> true
+  | _                                -> false
+
+let kept_kind : bool -> meaning -> list meaning -> list meaning / alloc, fail oom :=
+  | true kind made  -> cons (kind, made)
+  | false _ made    -> made
+
+let tallies_in : ref (list meaning) -> list meaning / alloc, fail oom :=
+  | used -> (
+    let count := count_meaning;
+    let round := round_meaning;
+    let later := kept_kind (has_meaning (ref round) used) round_meaning nil;
+    kept_kind (has_meaning (ref count) used) count_meaning later
+  )
+
+let stepped_tallies : ref (list declaration) -> list meaning / alloc, diverge, fail oom :=
+  | declarations -> (
+    let later := kept_kind (used_by rounds_on declarations) round_meaning nil;
+    kept_kind (used_by counts_on declarations) count_meaning later
+  )
+
+let tally_types : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> tally_types (cons (meaning_type head, made)) rest
+
+let step_names : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> step_names (cons (next_name_of head, made)) rest
+
+let step_blocks : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> step_blocks (cons (tally_step_source head, made)) rest
+
+let rounded : list string -> ref (list meaning) -> list string / alloc, fail oom :=
+  | made used -> (
+    let round := round_meaning;
+    match has_meaning (ref round) used with
+      | true  -> list.append (cons ("${"Round"}", nil)) made
+      | false -> made
+  )
+
 let written : ref program -> str ->
     string / alloc, diverge, fail oom, fail codegen_error, state :=
   | held source -> (
@@ -633,24 +721,29 @@ let written : ref program -> str ->
     let timed := has_meaning (ref time) (ref used);
     let duration := duration_meaning;
     let measured := has_meaning (ref duration) (ref used);
+    let tallies := tallies_in (ref used);
+    let stepping := stepped_tallies (ref held.declarations);
+    let tallied := tally_types nil (ref tallies);
+    let steps := step_names nil (ref stepping);
     let successive := used_by adds_one (ref held.declarations);
     let lasting := used_by adds_duration (ref held.declarations);
     let tabled := 0 < list.size (ref held.tables)
       || used_by makes_table (ref held.declarations)
       || updates (ref held.declarations);
-    let errors := errors_of (ref identifiers) (successive || lasting);
+    let errors := errors_of (ref identifiers) (successive || lasting || 0 < list.size (ref stepping));
     let shared := shares (ref held.declarations);
-    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed measured shared
+    checked_types (ref held.declarations) (ref identifiers) (ref tallied) (ref errors) timed measured shared
       tabled;
-    let taken := checked_values held successive lasting;
+    let taken := checked_values held successive lasting (ref steps);
     let opened := started source tabled;
     let named := identifier_blocks opened (ref identifiers);
     let sized := number_block "Duration" (number_block "Time" named timed) measured;
-    let clocked := error_blocks sized (ref errors);
-    let marked := marker_block clocked (ref identifiers) shared;
+    let clocked := error_blocks (tally_blocks sized (ref tallies)) (ref errors);
+    let markable := rounded identifiers (ref tallies);
+    let marked := marker_block clocked (ref markable) shared;
     let typed := type_blocks marked (ref held.declarations) (ref around.model);
     let stepped := after_block (next_block typed successive) lasting;
-    let read := read_blocks stepped (ref held.tables) (ref around.model);
+    let read := read_blocks (step_blocks stepped (ref stepping)) (ref held.tables) (ref around.model);
     let made := value_blocks read (ref held.declarations) (ref around) (ref taken);
     let blocks := list.reverse made;
     let joined := text.join "\n\n" (ref blocks);

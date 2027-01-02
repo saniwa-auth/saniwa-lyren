@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(attempt_admitted, return_none)
+
+let {pub} a_refused_return_admits_an_attempt :
+  return_none.reply = attempt_admitted := opaque refl

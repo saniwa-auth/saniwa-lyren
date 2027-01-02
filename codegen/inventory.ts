@@ -1,4 +1,10 @@
-import { IDENTIFIER_MEANINGS, MEANINGS, NUMBER_MEANINGS, type Program } from "./declarations.ts";
+import {
+  IDENTIFIER_MEANINGS,
+  MATCHED_MEANINGS,
+  MEANINGS,
+  NUMBER_MEANINGS,
+  type Program,
+} from "./declarations.ts";
 import {
   BLOOD_NAMESPACE,
   bloodReadName,
@@ -63,7 +69,7 @@ const markers = (program: Program, trait: string, typeName: (name: string) => st
   );
   return new Set(
     shared
-      ? [trait, ...IDENTIFIER_MEANINGS.map((name) => `impl Identifier for ${typeName(name)} {}`)]
+      ? [trait, ...MATCHED_MEANINGS.map((name) => `impl Identifier for ${typeName(name)} {}`)]
       : [],
   );
 };

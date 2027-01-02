@@ -18,6 +18,11 @@ pub fn usage(
     browser: &BrowserId,
     identity: &IdentityState,
     nonce: &NonceValue,
+    attempts: &AttemptState,
+    source: &AttemptSource,
+    pair: &AttemptPair,
+    made: &Count,
+    round: &Round,
 ) {
     let _ = match_client(client, client);
     let _ = state_codes_at(&state.codes, code);
@@ -36,4 +41,9 @@ pub fn usage(
     let _ = (match_number(user, user), match_number(login, login), match_number(browser, browser));
     let _ = (user.as_str(), login.as_str(), browser.as_str());
     let _ = (identity_state_nonces_at(&identity.nonces, code), nonce.as_str());
+    let _ = attempt_state_sources_at(&attempts.sources, source);
+    let _ = attempt_state_pairs_at(&attempts.pairs, pair);
+    let _ = (match_number(source, source), match_number(pair, pair), match_number(round, round));
+    let _ = (room_under(made, made), one_fewer(made));
+    let _ = (source.as_str(), pair.as_str(), made.get(), round.get());
 }
