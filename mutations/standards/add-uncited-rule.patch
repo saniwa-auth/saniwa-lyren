@@ -1,0 +1,12 @@
+diff --git a/spec/issue.lyr b/spec/issue.lyr
+--- a/spec/issue.lyr
++++ b/spec/issue.lyr
+@@ -12,6 +12,8 @@ let {pub} issue_check : type 0 := (
+   | challenge_missing
+ )
+ 
++let {pub} accept_every_issue : issue_check := issue_allowed
++
+ let {pub} check_issue :
+   oauth_version -> client_kind -> code_challenge -> nonce_presence -> issue_check :=
+   | o k c n ->
