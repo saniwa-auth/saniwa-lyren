@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2091,7 +2091,7 @@
+ ) -> Closing {
+     match session_slot {
+         .NoSession => Closing.ClosesNothing,
+-        .SessionRunning(_) => closing_unless(match_number(session1, session2), session1),
++        .SessionRunning(_) => Closing.ClosesNothing,
+         .SessionFinished => Closing.ClosesNothing,
+     }
+ }

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -1719,7 +1719,7 @@
+ #[must_use]
+ pub fn silent_consented(consent_mark: &ConsentMark, session_record: &SessionRecord) -> Step {
+     match consent_mark {
+-        ConsentMark::NotConsented => Step::ConsentRequired,
++        ConsentMark::NotConsented => Step::Proceed(session_record.clone()),
+         ConsentMark::Consented => Step::Proceed(session_record.clone()),
+     }
+ }

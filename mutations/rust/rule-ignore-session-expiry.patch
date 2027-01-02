@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -1555,7 +1555,7 @@
+ pub fn session_standing(current_time: &Time, session_record: &SessionRecord) -> Timeliness {
+     both_in_time(
+         &timeliness_at(current_time, &session_record.idle_until),
+-        &timeliness_at(current_time, &session_record.expires_at),
++        &Timeliness::InTime,
+     )
+ }
+ 

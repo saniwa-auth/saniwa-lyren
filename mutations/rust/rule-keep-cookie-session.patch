@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2215,7 +2215,7 @@
+     match session_slot {
+         SessionSlot::NoSession => Closing::ClosesNothing,
+         SessionSlot::SessionRunning(_) => {
+-            closing_unless(&match_number(session1, session2), session1)
++            Closing::ClosesNothing
+         }
+         SessionSlot::SessionFinished => Closing::ClosesNothing,
+     }

@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1479,7 +1479,7 @@
+ 
+ pub fn session_standing(current_time: Time, session_record: SessionRecord) -> Timeliness {
+     both_in_time(
+-        timeliness_at(current_time, session_record.idle_until),
++        Timeliness.InTime,
+         timeliness_at(current_time, session_record.expires_at),
+     )
+ }
