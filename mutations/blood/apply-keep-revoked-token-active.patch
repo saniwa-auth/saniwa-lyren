@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -455,7 +455,7 @@
+         .TokenOf(issued_token) => TokenSlot.TokenOf(IssuedToken {
+             code: issued_token.code.clone(),
+             client: issued_token.client.clone(),
+-            status: TokenStatus.Revoked,
++            status: issued_token.status,
+         }),
+     }
+ }

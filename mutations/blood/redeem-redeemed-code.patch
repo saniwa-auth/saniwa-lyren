@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -406,7 +406,7 @@
+                             .InTime => Redemption.Redeem,
+                             .Expired => Redemption.RejectGrant,
+                         },
+-                        .CodeRedeemed => Redemption.ReportReplay,
++                        .CodeRedeemed => Redemption.Redeem,
+                     },
+                     .VerifierMismatch => Redemption.RejectGrant,
+                     .VerifierUnpaired => Redemption.RejectRequest,

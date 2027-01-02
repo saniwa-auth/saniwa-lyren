@@ -1,4 +1,4 @@
-// Generated from spec/ by codegen/main.ts. Do not edit.
+// Generated from spec/ by codegen/lyren/main_rust.lyr. Do not edit.
 
 use std::collections::BTreeMap;
 

@@ -1,4 +1,4 @@
-// Generated from spec/ by codegen/main.ts. Do not edit.
+// Generated from spec/ by codegen/lyren/main_typescript.lyr. Do not edit.
 
 declare const brand: unique symbol;
 

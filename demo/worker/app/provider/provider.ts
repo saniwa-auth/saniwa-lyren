@@ -1,3 +1,4 @@
+import { accessTokenReply } from "./access-token.ts";
 import { authorizationCodeExchange, authorizationCodeWrite } from "./authorization-code.ts";
 import type { Core } from "./core.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
@@ -53,6 +54,7 @@ type Decision = {
     | Made
     | { readonly sign: string; readonly pending: unknown }
     | { readonly exchange: unknown }
+    | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
     | { readonly compute: unknown }
     | { readonly released: true };
@@ -146,6 +148,9 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
         applyWrites(host.sql, writes, host.maximumRows, now, site);
         return answered;
       }
+      if ("access" in made.result) {
+        return judge({ ruled: { reply: accessTokenReply(rows, digests[0], now) } }).result;
+      }
       const writes =
         made.issue === undefined
           ? made.writes
@@ -173,6 +178,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   const decision = plan.password === undefined ? decide({}) : await checked(plan.password);
   if ("compute" in decision || "released" in decision) throw new Error("the hash was asked for twice");
   if ("exchange" in decision) throw new Error("the exchange was asked for twice");
+  if ("access" in decision) throw new Error("the access was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);

@@ -41,6 +41,7 @@ sh "$root/scripts/generate.sh" "$work/base"
 written="codegen/testdata/exchange.exp
 codegen/testdata/redemption.exp
 codegen/testdata/standard.exp
+generated/blood/exchange.blood
 generated/program/exchange.json
 generated/program/issue.json
 generated/program/redemption.json

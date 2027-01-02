@@ -5,15 +5,14 @@ let env.core.(
   option.(none, option, some),
 )
 let env.ids.(
-  client_id, copy_subject, instant, lapsed, nonce, scope, session_key, standing_at,
-  subject, unexpired,
+  client_id, copy_subject, instant, nonce, session_key, subject,
 )
 let env.session
-let env.session.(backed, backing, unbacked)
+let env.session.(owned, ownership)
 
 let {pub} access := (
-  | active (client_id, subject, scope, instant, option session_key)
-  | revoked
+  subject : subject,
+  session : option session_key,
 )
 
 let {pub} claims := (
@@ -26,17 +25,15 @@ let {pub} claims := (
   session    : option session_key,
 )
 
-let {pub} holder :
-  ref access -> backing -> ref instant -> option subject / alloc, fail oom :=
-  | revoked _ _ -> none
-  | _ unbacked _ -> none
-  | (active (_, who, _, end, _)) backed now -> match standing_at now end with
-    | unexpired -> some (copy_subject who)
-    | lapsed    -> none
+let {pub} ruling := (
+  | token_accepted
+  | token_refused
+)
 
-let {pub} restore_active :
-  client_id -> subject -> scope -> instant -> option session_key -> access :=
-  | client who scope end from -> active (client, who, scope, end, from)
+// The rules in spec/ do not know the users, so their agreement is checked here.
+let {pub} holder : ref access -> ruling -> ownership -> option subject / alloc, fail oom :=
+  | held token_accepted owned -> some (copy_subject (ref held.subject))
+  | _ _ _                     -> none
 
-let {pub} restore_revoked : () -> access :=
-  | () -> revoked
+let {pub} restore : subject -> option session_key -> access :=
+  | who from -> access (subject := who, session := from,)

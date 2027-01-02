@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(text: str) -> str {
+    "${saniwa_lyren_exchange.AuthorizationCode { text: text.clone() }}"
+}

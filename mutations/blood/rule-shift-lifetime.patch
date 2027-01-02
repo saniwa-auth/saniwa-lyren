@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -399,7 +399,7 @@
+ }
+ 
+ priv fn time_after(start: Time, duration: Duration) -> Time fails { TimeOverflow } {
+-    let value = start.value.checked_add(duration.value) catch {
++    let value = start.value.checked_add(duration.value + 1) catch {
+         std.Overflow { .. } => fail TimeOverflow {},
+     }
+     Time { value }

@@ -214,7 +214,7 @@ The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draf
 
 ## Access tokens
 
-[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generated TypeScript and Rust contain them.
+[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generated TypeScript, Rust and Blood contain them.
 
 ### State
 
@@ -254,7 +254,7 @@ RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one
 
 ## Client registration
 
-The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings. The generated TypeScript and Rust contain these rules.
+The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings. The generated TypeScript, Rust and Blood contain these rules.
 
 ### Results
 
@@ -346,7 +346,7 @@ The following refusals are decisions of this project:
 
 ## Authorization request
 
-Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`. The generated TypeScript and Rust contain this rule.
+Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`. The generated TypeScript, Rust and Blood contain this rule.
 
 ### Results
 
