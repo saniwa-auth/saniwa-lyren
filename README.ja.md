@@ -43,7 +43,7 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ## しくみ
 
-![コード生成と検証の流れ。人が標準仕様と命題を比較し、Lyren は規則の証明が命題を示すことを検査する。Lyren で実装した生成器は規則から TypeScript と Rust を生成し、Lyren は生成器の読み取り結果と生成コードの出力を規則と照合する。](docs/images/flow.ja.svg)
+![コード生成と検証の流れ。人が標準仕様と命題を比較し、Lyren は規則の証明が命題を示すことを検査する。Lyren で実装した生成器は規則から TypeScript・Rust・Blood を生成し、Lyren は生成器の読み取り結果と生成コードの出力を規則と照合する。](docs/images/flow.ja.svg)
 
 `spec/` の規則が正本です。`codegen/lyren/` の生成器は、Lyren で書いたプログラムです。生成器は Lyren の型検査器がエクスポートした規則を読み取り、TypeScript・Rust・Blood を出力します。
 
