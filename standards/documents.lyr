@@ -1,15 +1,16 @@
 let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref), num.(u32))
 let env.std.(list, list.(cons, nil))
-let env.ids.(document_id, oauth21_draft, rfc6749, rfc7636)
+let env.ids.(document_id, oauth21_draft, rfc6749, rfc7636, rfc9700)
 let env.types.(document, internet_draft, published)
 
 let {pub} all_documents : () -> list.list document_id / alloc, fail oom :=
-  | () -> cons (rfc6749, cons (rfc7636, cons (oauth21_draft, nil)))
+  | () -> cons (rfc6749, cons (rfc7636, cons (rfc9700, cons (oauth21_draft, nil))))
 
 let {pub} document_number : ref document_id -> u32 :=
   | rfc6749 -> 0
   | rfc7636 -> 1
-  | oauth21_draft -> 2
+  | rfc9700 -> 2
+  | oauth21_draft -> 3
 
 let {pub} document_of : ref document_id -> document :=
   | rfc6749 -> (
@@ -25,6 +26,13 @@ let {pub} document_of : ref document_id -> document :=
     edition := "RFC 7636, 2015-09",
     maturity := published,
     url := "https://www.rfc-editor.org/rfc/rfc7636",
+  )
+  | rfc9700 -> (
+    label := (en := "RFC 9700", ja := "RFC 9700",),
+    title := "Best Current Practice for OAuth 2.0 Security",
+    edition := "RFC 9700, 2025-01",
+    maturity := published,
+    url := "https://www.rfc-editor.org/rfc/rfc9700",
   )
   | oauth21_draft -> (
     label := (en := "OAuth 2.1 draft", ja := "OAuth 2.1 の草案",),
