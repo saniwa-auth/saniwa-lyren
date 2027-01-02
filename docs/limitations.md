@@ -36,7 +36,8 @@ This document lists what the model does not cover and what the checks do not gua
 - A user may sign in again while the session of the Cookie is ongoing and within its deadlines. The rules then start a new session with the same number, and the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in. After a deadline, the sign-in ends the previous session, so the rules refuse its codes and tokens.
 - A sign-in does not end a session that another sign-in flow opened unless the Cookie of that session is verified in the browser. A consent answer ends only the session that its own sign-in flow opened earlier.
 - The rules for [Discovery](rules.md#discovery) restrict the published values with types that have only the supported values. No theorem shows that the implementation of the host supports the published capabilities. No theorem shows that the list of claims matches the fields of an ID Token either.
-- The rules for [UserInfo](rules.md#userinfo) return no claim other than `sub`. They do not support a signed or encrypted UserInfo response.
+- `metadata_of` handles only the methods `client_secret_basic` and `none`. The rules for client registrations also accept confidential clients with `client_key`, but `metadata_of` has no input for a method that uses a key, such as `private_key_jwt`. For a server that accepts only such a method, the function returns `metadata_rejected`. For a server that also accepts `client_secret_basic` or `none`, the document omits the method that uses a key. A server that authenticates clients with a key must not use `metadata_of`.
+- The rules for [UserInfo](rules.md#userinfo) return no claim other than `sub`. They do not support a signed or encrypted UserInfo response. The rules do not record the scope of an access token, so they do not refuse a token without the scope `openid`. The host must check the scope before it uses `answer_userinfo`.
 
 ## Values supplied by the host
 

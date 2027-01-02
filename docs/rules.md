@@ -447,6 +447,7 @@ The only claim is `sub`, which section 5.3.2 of OpenID Connect Core requires in 
 - The host must return the user in `userinfo_claims` as `sub`.
 - The host must convert the number of this user to `sub` in the same way as the `subject` of an [ID Token](#id-tokens).
 - For `userinfo_refused`, the host must respond with the error `invalid_token` of RFC 6750.
+- The host must use `answer_userinfo` only for an access token that was granted the scope `openid`. The rules do not record the scope, so `answer_userinfo` also returns the user for a token without `openid`. For such a token, the host must return the error `insufficient_scope`. Section 3.1 of RFC 6750 defines this error and recommends the status code 403.
 
 ## Sign-out
 
@@ -837,7 +838,7 @@ The document always states the grant type, the response mode and the missing sup
 
 ### Rejected configuration
 
-The function returns `metadata_rejected` for a server that accepts neither method. Section 4.2 of OpenID Connect Discovery 1.0 and section 3.2 of RFC 8414 require the omission of an array with zero elements. An omitted `token_endpoint_auth_methods_supported` means that the server supports `client_secret_basic`. Such a server therefore cannot publish correct metadata.
+The function returns `metadata_rejected` when the server accepts neither `client_secret_basic` nor `none`. Section 4.2 of OpenID Connect Discovery 1.0 and section 3.2 of RFC 8414 require the omission of an array with zero elements. An omitted `token_endpoint_auth_methods_supported` means that the server supports `client_secret_basic`. The function therefore returns no document when it has no method to list. The function does not handle other methods. See [Limitations](limitations.md) for servers that authenticate clients with a key.
 
 ### Issuer
 

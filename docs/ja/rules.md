@@ -448,6 +448,7 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 - ホストは、`userinfo_claims` の利用者を `sub` として返す必要があります。
 - ホストは、この利用者の番号を [ID トークン](#id-トークン)の `subject` と同じ方法で `sub` に変換する必要があります。
 - `userinfo_refused` の場合、ホストは RFC 6750 のエラー `invalid_token` で応答する必要があります。
+- ホストは、scope `openid` を付与されたアクセストークンに対してだけ、`answer_userinfo` を使用する必要があります。規則は scope を記録しないため、`answer_userinfo` は `openid` のないトークンに対しても利用者を返します。このようなトークンに対して、ホストはエラー `insufficient_scope` を返す必要があります。RFC 6750 の 3.1 節はこのエラーを定義し、ステータスコード 403 を推奨しています。
 
 ## ログアウト
 
@@ -838,7 +839,7 @@ scheme がピリオドを含んでいても、その scheme がアプリケー�
 
 ### 拒否する設定
 
-どちらの認証方式も受け付けないサーバーに対して、この関数は `metadata_rejected` を返します。OpenID Connect Discovery 1.0 の 4.2 節と RFC 8414 の 3.2 節は、要素が0個の配列の省略を要求しています。`token_endpoint_auth_methods_supported` の省略は、サーバーが `client_secret_basic` に対応するという意味になります。そのため、このようなサーバーは正しいメタデータを公開できません。
+サーバーが `client_secret_basic` と `none` のどちらも受け付けない場合、この関数は `metadata_rejected` を返します。OpenID Connect Discovery 1.0 の 4.2 節と RFC 8414 の 3.2 節は、要素が0個の配列の省略を要求しています。`token_endpoint_auth_methods_supported` の省略は、サーバーが `client_secret_basic` に対応するという意味になります。そのためこの関数は、一覧に載せる方式がない場合は文書を返しません。この関数は、ほかの方式を扱いません。鍵でクライアントを認証するサーバーについては、[制限事項](limitations.md)で説明しています。
 
 ### issuer
 
