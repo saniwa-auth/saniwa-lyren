@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -4922,7 +4922,7 @@
+                     &logout_answer.proof,
+                     &login_state_sessions_at(&login_state.sessions, &logout_answer.session),
+                 ),
+-                &login_state_sessions_at(&login_state.sessions, &logout_record.target),
++                &login_state_sessions_at(&login_state.sessions, &logout_answer.session),
+                 logout_answer,
+                 logout_record,
+             ),

@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -4651,7 +4651,7 @@
+                     logout_answer.proof,
+                     login_state_sessions_at(login_state.sessions, logout_answer.session),
+                 ),
+-                login_state_sessions_at(login_state.sessions, logout_record.target),
++                login_state_sessions_at(login_state.sessions, logout_answer.session),
+                 logout_answer,
+                 logout_record,
+             ),
