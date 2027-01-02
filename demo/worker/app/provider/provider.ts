@@ -149,7 +149,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       const now = Math.floor(host.now() / 1000);
       // Asked in the pass before the hash alone, since the rules judge the login again after it.
       const unhashed = plan.password !== undefined && Object.keys(verified).length === 0;
-      const loginGate = unhashed ? signInGate(rows[0], digests[1], now) : undefined;
+      const loginGate = unhashed ? signInGate(host.sql, rows[0], digests[1], now) : undefined;
       const judge = (ruled: { readonly ruled?: unknown }): Decision =>
         host.core("decide", {
           request: asked,

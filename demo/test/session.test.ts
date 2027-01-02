@@ -12,6 +12,7 @@ import {
   type RunningSession,
   type UnreadableSession,
 } from "../worker/app/provider/domain/session.ts";
+import { gateSignIn } from "../worker/app/provider/domain/sign-in.ts";
 import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
 import { enter } from "../worker/app/entry.ts";
 import { handle, type Host } from "../worker/app/provider/provider.ts";
@@ -1032,6 +1033,23 @@ describe("the rows of a login in the domain", () => {
       assert.deepEqual(Login.row(id, read.value), { table: "login", key: id, value: row, expires_at: 3000 });
     }
     assert.deepEqual(Login.restore({ ...consenting, language: undefined }), { kind: "err", error: "unreadable_row" });
+  });
+
+  test("a password is accepted only while the session that the login opened has not ended", () => {
+    const browser = browserOf("browser");
+    const opened = sessionOf("session-2");
+    const now = timeOf(2000);
+    assert.ok(browser !== undefined && opened !== undefined && now !== undefined);
+    const gated = (login: unknown, ...sessions: (readonly [typeof opened, unknown])[]) =>
+      gateSignIn({ login, sessions: new Map(sessions) }, browser, now);
+    assert.deepEqual(gated(consenting), { kind: "err", error: "row_not_read" });
+    for (const row of [null, { status: "ended", expires_at: 2500 }]) {
+      assert.deepEqual(gated(consenting, [opened, row]), { kind: "ok", value: "closed" });
+    }
+    assert.deepEqual(gated(consenting, [opened, running]), { kind: "ok", value: "accepting" });
+    const { subject, auth_time, ...other } = consenting;
+    const unopened = { ...other, progress: "awaiting_user", session: null };
+    assert.deepEqual(gated(unopened), { kind: "ok", value: "accepting" });
   });
 
   test("an answer to a consent writes nothing once the earlier session has ended or has no row", () => {

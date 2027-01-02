@@ -852,6 +852,52 @@ describe("an old tab after a sign-out in another tab", () => {
     return { started, rows: stored("session") };
   };
 
+  const countHashes = (): (() => number) => {
+    let computed = 0;
+    host = {
+      ...host,
+      derive: async (input) => {
+        computed += 1;
+        return hashing.derive(input);
+      },
+    };
+    return () => computed;
+  };
+
+  const assertNeverHashed = async (started: client.Started): Promise<() => number> => {
+    const computed = countHashes();
+    const counted = stored("throttle");
+    for (let sent = 0; sent < 6; sent++) {
+      assert.equal((await client.login(send, started)).status, 400);
+      assert.deepEqual(stored("throttle"), counted);
+    }
+    assert.equal(computed(), 0);
+    return computed;
+  };
+
+  test("the same password sent again is refused before it is counted or hashed, and a new login works", async () => {
+    const { started } = await signedOutElsewhere();
+    const computed = await assertNeverHashed(started);
+    const fresh = await client.start(send, { prompt: "login" });
+    assert.equal((await client.login(send, fresh)).status, 200);
+    assert.equal(computed(), 1);
+  });
+
+  test("the same password is refused before it is counted or hashed once the session has no row", async () => {
+    const { started } = await signIn();
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    await assertNeverHashed(started);
+  });
+
+  test("the same password is still accepted and hashed once the session has only expired", async () => {
+    const { started, session } = await signIn();
+    sql.all("UPDATE rows SET value = json_set(value, '$.used_at', ?) WHERE tbl = 'session'", second() - 86_401);
+    assert.equal(await answered(session), "Sign in");
+    const computed = countHashes();
+    assert.equal((await client.login(send, started)).status, 200);
+    assert.equal(computed(), 1);
+  });
+
   test("the same password sent again opens no session", async () => {
     const { started, rows } = await signedOutElsewhere();
     const repeated = await client.login(send, started);

@@ -20,6 +20,7 @@ import {
   type BrowserId,
   type ClientId,
   type ExpectedUser,
+  type FlowStanding,
   type LoginId,
   type LoginRecord,
   type LoginSlot,
@@ -166,8 +167,8 @@ export const Login = {
   },
 
   // Asked before a password is hashed, so that only an open screen of this browser costs it.
-  gate: (held: LoginRow | null, browser: BrowserId, now: Time): "accepting" | "closed" => {
-    if (held === null || held.record.progress.kind === "login_done") return "closed";
+  gate: (held: LoginRow | null, standing: FlowStanding, browser: BrowserId, now: Time): "accepting" | "closed" => {
+    if (held === null || held.record.progress.kind === "login_done" || standing === "flow_over") return "closed";
     const ours = matchNumber(held.record.browser, browser) === "numbers_match";
     return ours && timelinessAt(now, held.record.expiresAt) === "in_time" ? "accepting" : "closed";
   },

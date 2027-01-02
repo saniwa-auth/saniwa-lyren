@@ -7,7 +7,7 @@ import { consent, ConsentFacts, ConsentKeys, type Consented } from "./domain/con
 import type { LoginWrite } from "./domain/login-rule.ts";
 import { Login } from "./domain/login.ts";
 import type { AttemptReturn } from "./domain/rules.ts";
-import { signIn, SignInFacts, SignInKeys, type SignedIn } from "./domain/sign-in.ts";
+import { gateSignIn, signIn, SignInFacts, SignInKeys, type SignedIn } from "./domain/sign-in.ts";
 
 export const authorizationFlow = (
   sql: Sql,
@@ -56,11 +56,15 @@ export const consentFlow = (
   return consented.value;
 };
 
-export const signInGate = (row: unknown, digest: unknown, now: unknown): "accepting" | "closed" => {
+export const signInGate = (sql: Sql, row: unknown, digest: unknown, now: unknown): "accepting" | "closed" => {
   const browser = browserOf(digest);
   const time = timeOf(now);
   if (browser === undefined || time === undefined) throw new Error("the sign-in cannot be read");
-  return Login.gate(Login.readable(row), browser, time);
+  const opened = Login.openedBy(Login.readable(row));
+  const sessions = new Map(opened === null ? [] : [[opened, readRow(sql, "session", opened)] as const]);
+  const gated = gateSignIn({ login: row, sessions }, browser, time);
+  if (gated.kind === "err") throw new Error(`the sign-in is not judged: ${gated.error}`);
+  return gated.value;
 };
 
 export const attemptFlow = (read: readonly unknown[], digests: readonly unknown[], now: unknown): Reservation => {

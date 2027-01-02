@@ -10,7 +10,9 @@ import {
   initialLogin,
   loginRule,
   put,
+  standingOf,
   type AuthorizationCode,
+  type FlowStanding,
   type LoginCommand,
   type LoginEffect,
   type LoginId,
@@ -79,6 +81,11 @@ export const LoginSnapshot = {
       const opened = Login.openedBy(held);
       return opened === null || sessions.has(opened) ? [] : [opened];
     }),
+  standing: (held: LoginRow, sessions: LoginSnapshot["sessions"]): Result<FlowStanding, "row_not_read"> => {
+    const opened = Login.openedBy(held);
+    if (opened !== null && !sessions.has(opened)) return err("row_not_read");
+    return ok(standingOf(held.record.opened, LoginSnapshot.state({ sessions, logins: new Map(), codes: new Map() })));
+  },
 } as const;
 
 export const decideLogin = (command: LoginCommand, snapshot: LoginSnapshot, now: Time): Decided => {

@@ -5,6 +5,7 @@ import {
   decideLogin,
   fieldsOf,
   issueOf,
+  LoginSnapshot,
   places,
   proofOf,
   spentCookieOf,
@@ -12,7 +13,6 @@ import {
   type CookieFields,
   type Issue,
   type LoginFailure,
-  type LoginSnapshot,
   type LoginWrite,
 } from "./login-rule.ts";
 import type { BrowserId, LoginId, LoginReply, PasswordResult, SessionId, Time, UserId } from "./rules.ts";
@@ -173,4 +173,18 @@ export const signIn = (
     subject: record?.progress.kind === "awaiting_consent" ? record.progress.value.user : null,
   };
   return ok({ ruled, writes: writes.value, issue: issue.value });
+};
+
+type GateRows = Readonly<{ login: unknown; sessions: ReadonlyMap<SessionId, unknown> }>;
+
+export const gateSignIn = (
+  rows: GateRows,
+  browser: BrowserId,
+  now: Time,
+): Result<"accepting" | "closed", "row_not_read"> => {
+  const held = Login.readable(rows.login);
+  if (held === null) return ok("closed");
+  const sessions = new Map([...rows.sessions].map(([id, row]) => [id, Session.restore(id, row)] as const));
+  const standing = LoginSnapshot.standing(held, sessions);
+  return standing.kind === "err" ? standing : ok(Login.gate(held, standing.value, browser, now));
 };

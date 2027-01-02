@@ -15,6 +15,7 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - `checkRequest`: judges whether the provider may redirect to the `redirect_uri` of an authorization request
 - `readPrompt`: reads the values of `prompt`
 - `loginRule` and `applyLogin`: judge an authorization request, a consent answer and a sign-in with the commands `request_login`, `answer_consent` and `sign_in`, and update the state
+- `standingOf`: judges whether the session that a sign-in opened has ended or does not exist, to decide whether `Login.gate` accepts the sign-in
 - `logoutRule`: judges a sign-out request and an answer to the confirmation page with the commands `request_logout` and `answer_logout`. It also determines the session to end and the sign-out to store
 - `attemptRule` and `applyAttempt`: judge with the commands `reserve_attempt`, `clear_failures` and `return_attempt` whether to admit an attempt to sign in, and update the counts
 - `issueNoted` and `applyNoted`: judge the issue of an authorization code and update the state, which includes the `nonce` of the code
@@ -52,7 +53,7 @@ The following processing is also hand-written:
 
 For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `attemptRule`, `applyAttempt`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `standingOf`, `logoutRule`, `attemptRule`, `applyAttempt`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
@@ -71,7 +72,7 @@ No check compares the hand-written Lyren with the proofs about `spec/`. Paths th
 - judging the client authentication: `demo/lyren/main.lyr`
 - extracting the facts for `readPrompt` and `loginRule` from a request: `demo/lyren/authorize.lyr` and `demo/lyren/signin.lyr`
 - comparing the password and determining the user who signs in: `demo/lyren/signin.lyr`
-- checking before the password hash whether the sign-in screen is still open: `app/provider/domain/login.ts` and `app/provider/login-flow.ts`
+- checking before the password hash whether the sign-in screen is still open: `app/provider/domain/login.ts`, `app/provider/domain/sign-in.ts`, `app/provider/domain/login-rule.ts` and `app/provider/login-flow.ts`
 - determining the strings that identify a source and a pair of a source and a username: `demo/lyren/signin.lyr`
 - the limits and the window of the sign-in attempts, and the conversion between the rows and the input and the result of `attemptRule`: `app/provider/domain/attempts.ts`
 - reading the rows of the counts, and building the response with status 429: `app/provider/login-flow.ts`, `app/provider/provider.ts` and `demo/lyren/signin.lyr`
@@ -189,7 +190,7 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
 - `provider/authorization-code.ts`: passes the judgements of the issue and the exchange to the storage contract. The judgement of an issue uses the request that `domain/login-rule.ts` builds. The judgement of an exchange reads the rows of the tokens and of the session
 - `provider/authorization-request.ts`: passes the facts that `plan` returns as `authorization` and the issuer to `domain/authorization-request.ts` and returns the result of `checkRequest`. It throws an error for facts that cannot be read
 - `provider/code-storage.ts`: converts between codes or tokens and rows, and creates the storage plugin from `plugins/authorization-code.ts`
-- `provider/login-flow.ts`: reads the rows and passes them with the facts to `domain/authorize.ts`, `domain/consent.ts` or `domain/sign-in.ts`. It also calls `Login.gate` for a sign-in. It passes the rows of the counts to `domain/attempts.ts` to reserve or return an attempt.
+- `provider/login-flow.ts`: reads the rows and passes them with the facts to `domain/authorize.ts`, `domain/consent.ts` or `domain/sign-in.ts`. For the check before the password hash, it also reads the row of the session that the sign-in opened and passes that row to `gateSignIn` in `domain/sign-in.ts`. It passes the rows of the counts to `domain/attempts.ts` to reserve or return an attempt.
 - `provider/logout-flow.ts`: reads the rows and passes them with the facts to `domain/logout.ts`
 - `provider/domain/`: judges requests with the generated rules and updates the state
   - `rules.ts`: re-exports the generated TypeScript
@@ -197,10 +198,10 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
   - `session.ts`: defines a session and its lifetimes, restores a session from a row, checks the Cookie secret and converts a session to a row
   - `session-cookie.ts`: reads the facts about the session Cookie and determines the value and the lifetime of the Cookie
   - `login.ts`: restores a sign-in in progress from a row, converts it to a row and defines `Login.gate` and the login Cookie
-  - `login-rule.ts`: builds the state of sign-in, calls `loginRule` and `applyLogin`, and converts the result into rows, a request to issue a code and Cookie values
+  - `login-rule.ts`: builds the state of sign-in, calls `loginRule`, `applyLogin` and `standingOf`, and converts the result into rows, a request to issue a code and Cookie values
   - `authorize.ts`: calls `readPrompt` and judges an authorization request with `request_login`
   - `consent.ts`: judges a consent answer with `answer_consent`
-  - `sign-in.ts`: judges a sign-in with `sign_in`
+  - `sign-in.ts`: judges a sign-in with `sign_in`. `gateSignIn` in this file passes the result of `standingOf` to `Login.gate`
   - `attempts.ts`: defines the limits and the window of the sign-in attempts, calls `attemptRule` and `applyAttempt`, and converts the result into rows
   - `logout.ts`: judges a sign-out request and an answer with `logoutRule` and converts the result into rows
   - `issuance.ts`: builds a request to issue a code from a binding and calls `issueNoted` and `applyNoted`
@@ -253,8 +254,8 @@ If `prompt` has conflicting values, the provider returns `invalid_request` to th
 
 For a sign-in with a password, `app/provider/provider.ts` uses two transactions. It computes the password hash between them, outside any transaction.
 
-1. In the first transaction, `app/provider/provider.ts` calls `Login.gate` through `app/provider/login-flow.ts` and passes the result to `decide` as `login_gate`. `Login.gate` accepts only a sign-in that is not complete, belongs to the browser and has not expired.
-2. If `Login.gate` refuses the sign-in, `decide` returns the page for a stale screen. Otherwise, `decide` returns `attempt`, and `app/provider/domain/attempts.ts` judges the attempt with `reserve_attempt`. If the rules admit the attempt, `app/provider/provider.ts` stores the counts of the source and of the pair of the source and the username. If the rules refuse the attempt, a second call of `decide` receives the time to wait as `ruled` and returns status 429. The counts then do not change.
+1. In the first transaction, `app/provider/provider.ts` calls `Login.gate` through `app/provider/login-flow.ts` and passes the result to `decide` as `login_gate`. `app/provider/login-flow.ts` reads the row of the session that the sign-in opened and passes that row to `gateSignIn` in `app/provider/domain/sign-in.ts`. `gateSignIn` judges the session with `standingOf` and passes the judgement to `Login.gate`. `Login.gate` accepts only a sign-in that is not complete, belongs to the browser and has not expired. The session that the sign-in opened must also exist and must not have ended. A sign-in that has opened no session yet meets this condition. `Login.gate` does not refuse a sign-in only because that session is past a deadline.
+2. If `Login.gate` refuses the sign-in, `decide` returns the page for a stale screen. In this case, the provider does not count the attempt and does not compute the password hash. Otherwise, `decide` returns `attempt`, and `app/provider/domain/attempts.ts` judges the attempt with `reserve_attempt`. If the rules admit the attempt, `app/provider/provider.ts` stores the counts of the source and of the pair of the source and the username. If the rules refuse the attempt, a second call of `decide` receives the time to wait as `ruled` and returns status 429. The counts then do not change.
 3. `app/provider/provider.ts` asks the Durable Object in `plugins/durable-object.ts` to compute the hash with `plugins/password.ts`.
 4. In the second transaction, the first call of `decide` receives whether the password matched and returns the facts as `sign_in`. The processing continues with the steps in [Authorization requests, consent and sign-in](#authorization-requests-consent-and-sign-in). If the password is correct, the same transaction also sets the count of the pair to 0 with `clear_failures`. The count of the source does not change.
 
