@@ -1,0 +1,61 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.model.(active, initial, revoked, state, token_of, token_status)
+let env.access.(
+  access_accepted, access_grant, access_granted, access_state, apply_grant, grant_access,
+  initial_access, invalid_token, judge_access, nothing_granted, session_ended, session_ongoing,
+  session_status,
+)
+
+let at_time : nat -> token_status -> state :=
+  | now s -> (
+    clock := now,
+    codes := initial.codes,
+    tokens := put initial.tokens 1 (token_of (code := 0, client := 1, status := s))
+  )
+
+let with_session : session_status -> access_state :=
+  | s -> (terms := initial_access.terms, sessions := put initial_access.sessions 5 s)
+
+let ask : access_grant := (token := 1, session := 5, expires_at := 4, longest := 3)
+
+let granted : access_state :=
+  apply_grant (with_session session_ongoing) (
+    grant_access (at_time 1 active) (with_session session_ongoing) ask
+  )
+
+let after_logout : access_state :=
+  (terms := granted.terms, sessions := put granted.sessions 5 session_ended)
+
+let {pub} longest_lifetime_is_granted :
+  grant_access (at_time 1 active) (with_session session_ongoing) ask =
+    access_granted (token := 1, session := 5, expires_at := 4) := opaque refl
+
+let {pub} granted_token_is_accepted :
+  judge_access (at_time 1 active) granted 1 = access_accepted := opaque refl
+
+let {pub} token_is_accepted_until_expiry :
+  judge_access (at_time 3 active) granted 1 = access_accepted := opaque refl
+
+let {pub} token_is_refused_at_expiry :
+  judge_access (at_time 4 active) granted 1 = invalid_token := opaque refl
+
+let {pub} revoked_example_is_refused :
+  judge_access (at_time 1 revoked) granted 1 = invalid_token := opaque refl
+
+let {pub} token_is_refused_after_logout :
+  judge_access (at_time 1 active) after_logout 1 = invalid_token := opaque refl
+
+let {pub} too_long_lifetime_is_refused :
+  grant_access (at_time 0 active) (with_session session_ongoing) ask = nothing_granted :=
+  opaque refl
+
+let {pub} empty_lifetime_is_refused :
+  grant_access (at_time 4 active) (with_session session_ongoing) ask = nothing_granted :=
+  opaque refl
+
+let {pub} second_grant_is_refused :
+  grant_access (at_time 2 active) granted (
+    token := 1, session := 5, expires_at := 5, longest := 3
+  ) = nothing_granted := opaque refl

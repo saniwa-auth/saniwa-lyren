@@ -1,0 +1,149 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(expired, in_time, timeliness)
+let env.model.(
+  active, issued_token, no_token, revoked, state, token_of, token_slot, token_status,
+)
+let env.rules.(timeliness_at)
+let env.access.(
+  access_accepted, access_state, decide_access, invalid_token, judge_access, judge_terms,
+  judge_token, no_terms, session_ended, session_ongoing, session_status, terms_of, terms_slot,
+  token_terms, unknown_session,
+)
+let env.expired.(timeliness_past)
+
+let expired_is_refused :
+  forall (s : token_status) (x : session_status) -> decide_access s expired x = invalid_token :=
+  opaque
+    | s x ->
+      elim (| (y : token_status) -> decide_access y expired x = invalid_token) refl refl s
+
+let ended_is_refused :
+  forall (s : token_status) (t : timeliness) -> decide_access s t session_ended = invalid_token :=
+  opaque
+    | s t ->
+      elim (| (y : token_status) -> decide_access y t session_ended = invalid_token) (
+        elim (| (z : timeliness) -> decide_access active z session_ended = invalid_token) refl (
+          refl
+        ) t
+      ) refl s
+
+let unknown_is_refused :
+  forall (s : token_status) (t : timeliness) ->
+    decide_access s t unknown_session = invalid_token :=
+  opaque
+    | s t ->
+      elim (| (y : token_status) -> decide_access y t unknown_session = invalid_token) (
+        elim (| (z : timeliness) -> decide_access active z unknown_session = invalid_token) refl (
+          refl
+        ) t
+      ) refl s
+
+let revoked_is_refused :
+  forall (w : state) (a : access_state) (x : terms_slot) ->
+    judge_terms w a revoked x = invalid_token :=
+  opaque
+    | w a x ->
+      elim (| (y : terms_slot) -> judge_terms w a revoked y = invalid_token) refl (
+        | (g : token_terms) -> refl
+      ) x
+
+let {pub} revoked_token_is_refused :
+  forall (w : state) (a : access_state) (t : nat) (r : issued_token) ->
+    w.tokens t = token_of r -> r.status = revoked -> judge_access w a t = invalid_token :=
+  opaque
+    | w a t r held stopped ->
+      trans (cong (judge_token w a (a.terms t)) held) (
+        trans (cong (| (s : token_status) -> judge_terms w a s (a.terms t)) stopped) (
+          revoked_is_refused w a (a.terms t)
+        )
+      )
+
+let refused_for_every_token :
+  forall (w : state) (a : access_state) (x : terms_slot) (v : token_slot) ->
+    (forall (s : token_status) -> judge_terms w a s x = invalid_token) ->
+    judge_token w a x v = invalid_token :=
+  opaque
+    | w a x v refused ->
+      elim (| (y : token_slot) -> judge_token w a x y = invalid_token) refl (
+        | (r : issued_token) -> refused r.status
+      ) v
+
+let {pub} expired_token_is_refused :
+  forall (w : state) (a : access_state) (t : nat) (g : token_terms) ->
+    a.terms t = terms_of g -> g.expires_at <= w.clock -> judge_access w a t = invalid_token :=
+  opaque
+    | w a t g held late ->
+      refused_for_every_token w a (a.terms t) (w.tokens t) (
+        | (s : token_status) ->
+          trans (cong (judge_terms w a s) held) (
+            trans (
+              cong (| (l : timeliness) -> decide_access s l (a.sessions g.session)) (
+                timeliness_past w.clock g.expires_at late
+              )
+            ) (expired_is_refused s (a.sessions g.session))
+          )
+      )
+
+let {pub} ended_session_token_is_refused :
+  forall (w : state) (a : access_state) (t : nat) (g : token_terms) ->
+    a.terms t = terms_of g -> a.sessions g.session = session_ended ->
+    judge_access w a t = invalid_token :=
+  opaque
+    | w a t g held over ->
+      refused_for_every_token w a (a.terms t) (w.tokens t) (
+        | (s : token_status) ->
+          trans (cong (judge_terms w a s) held) (
+            trans (cong (decide_access s (timeliness_at w.clock g.expires_at)) over) (
+              ended_is_refused s (timeliness_at w.clock g.expires_at)
+            )
+          )
+      )
+
+let {pub} unknown_session_token_is_refused :
+  forall (w : state) (a : access_state) (t : nat) (g : token_terms) ->
+    a.terms t = terms_of g -> a.sessions g.session = unknown_session ->
+    judge_access w a t = invalid_token :=
+  opaque
+    | w a t g held missing ->
+      refused_for_every_token w a (a.terms t) (w.tokens t) (
+        | (s : token_status) ->
+          trans (cong (judge_terms w a s) held) (
+            trans (cong (decide_access s (timeliness_at w.clock g.expires_at)) missing) (
+              unknown_is_refused s (timeliness_at w.clock g.expires_at)
+            )
+          )
+      )
+
+let {pub} token_without_terms_is_refused :
+  forall (w : state) (a : access_state) (t : nat) ->
+    a.terms t = no_terms -> judge_access w a t = invalid_token :=
+  opaque
+    | w a t none ->
+      refused_for_every_token w a (a.terms t) (w.tokens t) (
+        | (s : token_status) -> cong (judge_terms w a s) none
+      )
+
+let {pub} unissued_token_is_refused :
+  forall (w : state) (a : access_state) (t : nat) ->
+    w.tokens t = no_token -> judge_access w a t = invalid_token :=
+  opaque
+    | w a t none -> cong (judge_token w a (a.terms t)) none
+
+let {pub} live_token_is_accepted :
+  forall (w : state) (a : access_state) (t : nat) (r : issued_token) (g : token_terms) ->
+    w.tokens t = token_of r -> r.status = active -> a.terms t = terms_of g ->
+    timeliness_at w.clock g.expires_at = in_time -> a.sessions g.session = session_ongoing ->
+    judge_access w a t = access_accepted :=
+  opaque
+    | w a t r g held running recorded early open ->
+      trans (cong (judge_token w a (a.terms t)) held) (
+        trans (cong (| (s : token_status) -> judge_terms w a s (a.terms t)) running) (
+          trans (cong (judge_terms w a active) recorded) (
+            trans (
+              cong (| (l : timeliness) -> decide_access active l (a.sessions g.session)) early
+            ) (cong (decide_access active in_time) open)
+          )
+        )
+      )

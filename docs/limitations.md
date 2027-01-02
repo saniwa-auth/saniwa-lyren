@@ -13,6 +13,8 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
+- The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
+- No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
 
 ## Values supplied by the host
 
@@ -31,6 +33,8 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
+- the session of an access token and the status of each session
+- the longest lifetime of an access token
 
 The project also does not verify the string comparisons of the host.
 
@@ -63,6 +67,7 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
+- The generator does not support `spec/access.lyr`, so the check of the generated code fails while this module is in `spec/`. The generator needs declarations for the new records and functions, an initial constant for a second state, and the addition of a lifetime to a time.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/representation.ts`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

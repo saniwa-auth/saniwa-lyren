@@ -51,6 +51,15 @@ for patch in "$root"/mutations/spec/*.patch; do
     accept-public-client-without-pkce) module=pkce file=pkce lemma=public_client_requires_pkce ;;
     issue-to-public-client-without-challenge)
       module=pkce file=pkce lemma=public_client_issue_requires_challenge ;;
+    accept-revoked-token)
+      module=access_refusals file=access_refusals lemma=revoked_token_is_refused ;;
+    accept-expired-token)
+      module=access_refusals file=access_refusals lemma=expired_token_is_refused ;;
+    accept-ended-session-token)
+      module=access_refusals file=access_refusals lemma=ended_is_refused ;;
+    allow-long-lifetime) module=access_lifetime file=access_lifetime lemma=allowed_is_within ;;
+    extend-granted-token)
+      module=access_lifetime file=access_lifetime lemma=recorded_terms_are_kept ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"
