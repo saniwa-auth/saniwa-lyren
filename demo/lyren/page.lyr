@@ -193,6 +193,13 @@ let {pub} signed_out_screen : ref language -> string / alloc, fail oom :=
     document shown (words.signed_out_title shown) (string.view body)
   )
 
+let {pub} no_session_screen : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let text := words.no_session_text shown;
+    let body := "<p>${text}</p>";
+    document shown (words.no_session_title shown) (string.view body)
+  )
+
 let {pub} canceled_screen : ref language -> string / alloc, fail oom :=
   | shown -> (
     let text := words.still_signed_in shown;
