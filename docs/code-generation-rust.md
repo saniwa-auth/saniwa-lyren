@@ -14,12 +14,14 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
 - `AccessState` holds the terms of access tokens and the status of sessions in two `BTreeMap` tables. A missing key means `TermsSlot::NoTerms` or `SessionStatus::UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm, and the enums do not have `#[non_exhaustive]`. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
+- `LoginState` holds the sessions, the logins and the code bindings in three `BTreeMap` tables. A `SessionRecord` holds the consents of a session in a `BTreeMap`. A missing key means `SessionSlot::NoSession`, `LoginSlot::NoLogin`, `BindingSlot::NoBinding` or `ConsentMark::NotConsented`.
+- The trait `Identifier` is implemented by the identifier types only.
 - The crate forbids `unsafe` code.
 
 ### Functions
@@ -34,6 +36,10 @@ The functions generated from the rules take references as arguments and return n
 - `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
 - `apply` takes a state and an event and returns a new state. `apply` returns `Err(TimeOverflow)` when the clock would exceed `u64::MAX`.
 - `initial` returns a state with the clock at zero and empty tables.
+- `match_number` takes two identifiers of one type and returns a `NumberMatch`. A call with two types of identifier, or with a `Time`, does not compile.
+- `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
+- `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
+- `exchange_for_user` and `judge_bearer` refuse a code or a token whose user does not match its session.
 
 ### Example
 

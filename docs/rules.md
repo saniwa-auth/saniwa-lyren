@@ -19,7 +19,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/login.lyr`](../spec/login.lyr): the function `login_rule` for [sign-in and consent](#sign-in-and-consent)
 - [`spec/ownership.lyr`](../spec/ownership.lyr): the checks of the [users of codes and tokens](#users-of-codes-and-tokens)
 
-The generator does not yet support `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`, so no generated code contains these rules.
+The generated TypeScript, Rust and Blood contain the rules of `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. The libraries do not make these rules public.
 
 `apply` changes the state as follows:
 

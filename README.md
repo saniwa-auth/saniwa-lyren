@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover three parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, and the decision to accept an access token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions and sign-in with consent, but no code is generated for these parts yet.
+The rules cover three parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, and the decision to accept an access token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions and sign-in with consent, and the generator also generates code for these parts.
 
 Available now:
 

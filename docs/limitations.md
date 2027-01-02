@@ -103,9 +103,10 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
-- The generator does not support `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`.
+- The generator restores a read of a table that the same expression has updated only when the expression has updated the table once. It rejects every other such read.
+- The generated `within_age` adds the age limit to the sign-in time before it looks at its first argument, so it can report a time overflow in a case where the rules do not compute the sum.
 - The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes the names, order and types of the fields from the record definitions in the sources in `spec/`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.
-- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function.
+- The Lyren export expands function calls. The generator restores only some of these calls, so the generated code can repeat the case analysis of a called function. For example, the generator cannot restore a call whose argument is a record that the caller builds in place, and `resent_sign_in` therefore repeats the case analysis of several functions.

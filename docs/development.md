@@ -137,11 +137,9 @@ Check on macOS with Docker:
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
-The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` separately. `toolchain/docker.sh` stops a command after 170 seconds.
+`toolchain/docker.sh` stops a command after 170 seconds. Each part of `scripts/check-codegen-rules.sh` takes longer than that, so run `scripts/check-codegen-rules.sh` on Linux x86_64 or let CI run it. For the same reason, `sh scripts/codegen.sh check` does not finish on macOS with Docker.
 
 ### Check the generated Rust
 
@@ -215,9 +213,11 @@ Every new function needs the following two steps:
 The following changes are needed only under the stated conditions. Change `codegen/lyren/representation.lyr` before you run `generate`. See [Representation declarations](code-generation.md#representation-declarations).
 
 - A numeric field or a table field has a new name: declare its kind in `number_meanings` or `key_meanings`.
+- A constructor of a sum type holds a number: declare its kind in `constructor_meanings`.
+- A record with a table has no initial constant: declare the value for missing keys of the table in `empty_values`.
 - A function has numeric parameters: declare their kinds in `measured_functions`.
 - A function is to be expanded into its callers, such as `judge`: add it to `expanded_functions` in `codegen/lyren/representation.lyr` and to `EXPANDED` in `codegen/inventory.ts`. The generator and the check each have their own list.
-- You add a new kind of identifier or number: also add a line to `NUMBERS` in `codegen/samples.ts`. The generator in `codegen/lyren/` and the check programs in `codegen/` list the kinds in several more places. For an identifier, one of them is `identifiers_of` in `codegen/lyren/blood.lyr`. Search for an existing kind, such as `session_id`, to find them.
+- You add a new kind of identifier or number: also add a line to `NUMBERS` in `codegen/samples.ts`. The generator in `codegen/lyren/` and the check programs in `codegen/` list the kinds in several more places. For an identifier, one of them is `identifiers_of` in `codegen/lyren/blood.lyr`. Search for an existing kind, such as `session_id`, to find them. A new kind of identifier also needs examples in `codegen/misuse/`, which `scripts/observe-rust.sh` and `scripts/observe-blood.sh` list.
 - The [representative inputs](code-generation.md#representative-inputs) do not reach a branch, or you want to detect more errors: write inputs in `codegen/cases.ts`. `codegen/coverage.test.ts` reports the branches that the inputs do not run in TypeScript.
 - The hand-written inputs in `codegen/cases.ts` no longer match a type: update them. This happens when a record that they build gets a field, unless the type of the field is a sum type whose constructors have no arguments. This also happens when a sum type that they list gets a constructor.
 - A record that `generated/blood/exchange_tests.blood` builds gets a field: update the record literals in that file. The file is written by hand, and the comparison checks do not compile it.

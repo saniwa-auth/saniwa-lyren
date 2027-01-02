@@ -137,11 +137,9 @@ macOS で Docker を使って検査します。
 
 ```sh
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen.sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh mutations
 ```
 
-`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため Docker では `scripts/check-codegen-rules.sh` の検査を2つに分けて実行します。
+`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。`scripts/check-codegen-rules.sh` はどちらの検査も170秒を超えるため、Linux x86_64 で実行するか、CI で実行してください。同じ理由で、macOS の Docker では `sh scripts/codegen.sh check` が完走しません。
 
 ### 生成した Rust の検査
 
@@ -215,9 +213,11 @@ GitHub Actions は、すべてのプルリクエストと `main` へのすべて
 次の変更は、各項目の条件に当てはまる場合だけ必要です。`codegen/lyren/representation.lyr` は `generate` の実行前に変更します。詳しくは [表現の宣言](code-generation.md#表現の宣言) を参照してください。
 
 - 数値のフィールドか表のフィールドに新しい名前を使う場合は、意味を `number_meanings` か `key_meanings` に宣言します。
+- 直和型のコンストラクターが数値を持つ場合は、意味を `constructor_meanings` に宣言します。
+- 表を持つレコードに初期状態の定数がない場合は、表の存在しないキーに対する値を `empty_values` に宣言します。
 - 関数が数値の引数を持つ場合は、引数の意味を `measured_functions` に宣言します。
 - `judge` のように呼び出し元に展開する関数を追加する場合は、生成器と検査の両方の一覧に追加します。生成器の一覧は `codegen/lyren/representation.lyr` の `expanded_functions` です。検査の一覧は `codegen/inventory.ts` の `EXPANDED` です。
-- 新しい種類の識別子や数値を追加する場合は、`codegen/samples.ts` の `NUMBERS` にも1行を追加します。`codegen/lyren/` の生成器と `codegen/` の検査のプログラムは、ほかにも複数の箇所で種類を列挙しています。識別子の場合は、`codegen/lyren/blood.lyr` の `identifiers_of` もその1つです。変更する箇所は、`session_id` などの既存の種類を検索して特定します。
+- 新しい種類の識別子や数値を追加する場合は、`codegen/samples.ts` の `NUMBERS` にも1行を追加します。`codegen/lyren/` の生成器と `codegen/` の検査のプログラムは、ほかにも複数の箇所で種類を列挙しています。識別子の場合は、`codegen/lyren/blood.lyr` の `identifiers_of` もその1つです。変更する箇所は、`session_id` などの既存の種類を検索して特定します。新しい種類の識別子を追加する場合は、`codegen/misuse/` に例を追加し、`scripts/observe-rust.sh` と `scripts/observe-blood.sh` の一覧に登録します。
 - [代表的な入力](code-generation.md#代表的な入力) が分岐に届かない場合か、誤りの検出を強めたい場合は、`codegen/cases.ts` に入力を手書きします。TypeScript の分岐のうち入力が実行しないものは、`codegen/coverage.test.ts` が報告します。
 - `codegen/cases.ts` の手書きの入力が型に合わなくなる場合は、入力を更新します。手書きの入力が作るレコードにフィールドを追加する場合が該当します。ただし、引数を持たないコンストラクターだけの直和型のフィールドは除きます。手書きの入力が列挙する直和型にコンストラクターを追加する場合も該当します。
 - `generated/blood/exchange_tests.blood` が作るレコードにフィールドを追加する場合は、このファイルのレコードのリテラルを更新します。このファイルは手書きであり、照合の検査はこのファイルをコンパイルしません。

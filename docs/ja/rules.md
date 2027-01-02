@@ -19,7 +19,7 @@
 - [`spec/login.lyr`](../../spec/login.lyr): [ログインと同意](#ログインと同意)の関数 `login_rule`
 - [`spec/ownership.lyr`](../../spec/ownership.lyr): [コードとトークンの利用者](#コードとトークンの利用者)の確認
 
-生成器は `spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr` にまだ対応していないため、生成したコードはこれらの規則を含みません。
+生成した TypeScript・Rust・Blood は、`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
 
 `apply` はイベントに応じて状態を次のように変更します。
 
