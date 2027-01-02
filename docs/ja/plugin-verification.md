@@ -14,8 +14,9 @@ Lyren の型検査器が検査する対象は、保存方式のモデルです�
 - 要件
 - 定理
 - 保存方式の例と検査スクリプト
+- プラグインが従う [Rust の契約](#rust-の契約)、PostgreSQL のプラグイン、それらの検査
 
-プラグインの実装が従う契約は、まだリポジトリにありません。
+モデルと Rust の契約の対応を確認する検査はありません。
 
 ## 要件
 
@@ -168,7 +169,39 @@ macOS では Docker を使って検査を実行します。
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-plugins.sh
 ```
 
+## Rust の契約
+
+`plugins/rust/contract/` のクレートは、認可コードとトークンを保存するプラグインの契約を定義します。`plugins/rust/postgres/` のクレートは、PostgreSQL 用のプラグインです。2つのクレートは[生成した Rust](code-generation-rust.md) を使用します。
+
+プラグインは、4つの操作 `issue`・`find`・`exchange`・`revoke` と、認可コードの記録と保存形式の変換を実装します。認可コードの記録は、クライアント、有効期限、OAuth の版、`code_challenge` の有無、クライアントの種類を持ちます。プラグインは、受け取ったすべての項目をそのまま返す必要があります。`nonce` の有無は記録に含まれません。規則が `nonce` を使うのは、認可コードを発行するときだけだからです。
+
+host はすべてのリクエストで `rule` を呼び出すので、可否の判定は生成した規則が行います。`rule` は `check_issue` も呼び出します。必要な `code_challenge` がない発行を、host は `invalid_request` で拒否します。
+
+provider は、現在のソースに対する実行記録があるプラグインだけを受け付けます。`scripts/verify-plugin.sh` は、ビルド、テスト、Kani の検査、適合テストがすべて合格した場合だけ、実行記録を書きます。適合テストは実際のデータベースに対して実行し、次の検査を含みます。
+
+- 4つの操作の結果
+- 擬似乱数で作った操作列での、生成した規則との比較
+- 1つのコードに対する同時の交換
+- すべての版、`code_challenge` の値、クライアントの種類の組み合わせを、別の接続から読み出す検査
+
+`scripts/check-plugins-rust.sh` は、PostgreSQL のプラグインの検証を実行します。このスクリプトは `plugins/rust/mutations/` の各パッチも適用し、検査が違反を検出することを確認します。必要なものは Cargo、Clippy、`cargo-kani`、`git` です。さらに `SANIWA_LYREN_POSTGRES` が指す PostgreSQL か Docker が必要です。
+
+```sh
+sh scripts/check-plugins-rust.sh
+```
+
+Rust の契約には、次の制限があります。
+
+- 検査の目的は誤りの検出です。悪意のあるプラグインと偽造した実行記録は、検査で防げません。
+- 同時実行のテストは、操作のすべての順序を網羅しません。
+- Kani が検査するクライアントの識別子は、4バイトまでです。
+- PostgreSQL のプラグインは TLS に対応しません。
+- PostgreSQL のプラグインは、識別子を受け取った値のまま保存します。
+- PostgreSQL のプラグインは、既存のテーブルを移行しません。
+
 ## 制限事項
+
+次の制限は、Lyren のモデルに関するものです。
 
 - モデルは、1つの操作の途中にほかの操作が割り込まないことを前提とします。条件付き更新の `claim` も前提の対象です。
 - 検査は、モデルがデータベースや実装と対応することを確認しません。

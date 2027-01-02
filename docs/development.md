@@ -13,7 +13,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
 - `generated/standards/`: conformance tables generated from `standards/`
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
-- `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model
+- `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
   - the rules
   - the rules written back by the generator
@@ -100,17 +100,18 @@ See [Rust code generation](code-generation-rust.md#commands) for the commands th
 
 ## Checking plugins
 
-See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`.
+See [Plugin verification](plugin-verification.md#commands) for the commands that run `scripts/check-plugins.sh`. The [Rust contract](plugin-verification.md#rust-contract) section explains `scripts/check-plugins-rust.sh`.
 
 ## CI
 
-GitHub Actions runs the following five jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following six jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. It then checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
+- `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 
 ## Adding a function to `spec/`
 

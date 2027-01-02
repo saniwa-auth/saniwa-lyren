@@ -169,7 +169,8 @@ for patch in "$rust"/mutations/*.patch; do
     drop-unused-condition)
       checks="operations concurrent_exchange replay_during_exchange" codec=passes ;;
     split-transaction) checks="operations" codec=passes ;;
-    fixed-expiry | fixed-version) checks="sequential expiry_and_reread" codec=fails ;;
+    fixed-challenge | fixed-expiry | fixed-kind | fixed-version)
+      checks="sequential expiry_and_reread" codec=fails ;;
     revoke-does-nothing)
       checks="operations sequential concurrent_exchange replay_during_exchange" codec=passes ;;
     *) fail "$name: no check is expected to fail" ;;

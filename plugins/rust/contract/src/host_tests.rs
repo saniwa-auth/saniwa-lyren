@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use saniwa_lyren_exchange::{
-    AuthorizationCode, ClientAuthentication, ClientId, CodeState, ExchangeRecord, Grant,
-    OauthVersion, Presentation, RedirectMatch, ReplayRecord, Spent, Time, TokenId, VerifierMatch,
+    AuthorizationCode, ClientAuthentication, ClientId, ClientKind, CodeChallenge, CodeState,
+    ExchangeRecord, Grant, OauthVersion, Presentation, RedirectMatch, ReplayRecord, Spent, Time,
+    TokenId, VerifierMatch,
 };
 
 use crate::flow::{HostError, Refusal, Stage};
@@ -79,6 +80,8 @@ fn issued() -> Scripted {
         client: ClientId::new("client".to_owned()).unwrap_or_else(|_| unreachable!()),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
     };
     assert_eq!(storage.issue(&code(), &grant), Ok(Issued::Saved));
     storage

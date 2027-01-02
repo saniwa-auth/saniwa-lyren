@@ -74,7 +74,7 @@ const REQUIRED: &[Required] = &[
     kani(
         "kani.codec_round_trip",
         "codec_round_trip",
-        "client identifiers of 1 to 4 bytes of UTF-8, every expiry time and version",
+        "client identifiers of 1 to 4 bytes of UTF-8, every expiry time, version, code challenge value and client kind",
     ),
     kani(
         "kani.host_success_needs_exchange",

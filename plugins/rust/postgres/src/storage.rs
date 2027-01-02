@@ -17,6 +17,8 @@ const TABLES: &str = "
         client_id TEXT NOT NULL,
         expires_at BIGINT NOT NULL,
         version SMALLINT NOT NULL,
+        with_challenge BOOLEAN NOT NULL,
+        public_client BOOLEAN NOT NULL,
         used_by TEXT
     );
     CREATE TABLE IF NOT EXISTS saniwa_lyren_tokens (
@@ -66,13 +68,23 @@ impl Storage for PostgresStorage {
             client_id,
             expires_at,
             version,
+            with_challenge,
+            public_client,
         } = PostgresCodec::encode(grant);
         let inserted = self
             .client
             .execute(
-                "INSERT INTO saniwa_lyren_codes (code, client_id, expires_at, version) \
-                 VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING",
-                &[&code.as_str(), &client_id, &expires_at, &version],
+                "INSERT INTO saniwa_lyren_codes \
+                 (code, client_id, expires_at, version, with_challenge, public_client) \
+                 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING",
+                &[
+                    &code.as_str(),
+                    &client_id,
+                    &expires_at,
+                    &version,
+                    &with_challenge,
+                    &public_client,
+                ],
             )
             .map_err(failure)?;
         Ok(if inserted == 1 {
@@ -86,8 +98,8 @@ impl Storage for PostgresStorage {
         let Some(row) = self
             .client
             .query_opt(
-                "SELECT client_id, expires_at, version, used_by FROM saniwa_lyren_codes \
-                 WHERE code = $1",
+                "SELECT client_id, expires_at, version, with_challenge, public_client, used_by \
+                 FROM saniwa_lyren_codes WHERE code = $1",
                 &[&code.as_str()],
             )
             .map_err(failure)?
@@ -98,8 +110,10 @@ impl Storage for PostgresStorage {
             client_id: row.try_get(0).map_err(failure)?,
             expires_at: row.try_get(1).map_err(failure)?,
             version: row.try_get(2).map_err(failure)?,
+            with_challenge: row.try_get(3).map_err(failure)?,
+            public_client: row.try_get(4).map_err(failure)?,
         };
-        decode_code(&columns, row.try_get(3).map_err(failure)?).map_err(|_| corrupt())
+        decode_code(&columns, row.try_get(5).map_err(failure)?).map_err(|_| corrupt())
     }
 
     fn exchange(&mut self, record: &ExchangeRecord) -> Result<Exchanged, StorageError> {

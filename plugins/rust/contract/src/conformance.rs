@@ -6,10 +6,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saniwa_lyren_exchange::{
-    AuthorizationCode, ClientAuthentication, ClientId, CodeState, Command, Event, ExchangeRecord,
-    Grant, Issuance, IssuedToken, OauthVersion, Outcome, Presentation, RedirectMatch, ReplayRecord,
-    Reply, Spent, State, Time, TokenId, TokenSlot, TokenStatus, VerifierMatch, apply, initial,
-    rule, state_codes_at, state_tokens_at,
+    AuthorizationCode, ClientAuthentication, ClientId, ClientKind, CodeChallenge, CodeState,
+    Command, Event, ExchangeRecord, Grant, Issuance, IssuedToken, NoncePresence, OauthVersion,
+    Outcome, Presentation, RedirectMatch, ReplayRecord, Reply, Spent, State, Time, TokenId,
+    TokenSlot, TokenStatus, VerifierCheck, VerifierMatch, apply, check_verifier, initial, rule,
+    state_codes_at, state_tokens_at,
 };
 
 use crate::flow::{HostError, Refusal};
@@ -124,6 +125,8 @@ fn grant(expires_at: u64, version: OauthVersion) -> Grant {
         client: client("client-a"),
         expires_at: Time::new(expires_at),
         version,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
     }
 }
 
@@ -158,7 +161,11 @@ fn operations<C: Inspect>(connect: &impl Fn() -> C) -> Tally {
     let held = token("operations-token-1".to_owned());
     let other = token("operations-token-2".to_owned());
     let granted = grant(100, OauthVersion::Oauth20);
-    let replaced = grant(200, OauthVersion::Oauth21);
+    let replaced = Grant {
+        challenge: CodeChallenge::WithoutChallenge,
+        kind: ClientKind::Public,
+        ..grant(200, OauthVersion::Oauth21)
+    };
     let spent = CodeState::Used(Spent {
         granted: granted.clone(),
         token: held.clone(),
@@ -297,24 +304,38 @@ fn random_command(random: &mut Random, codes: &[AuthorizationCode], tokens: &[To
             client: owner,
             expires_at: Time::new(expires_at),
             version: random.pick(&[OauthVersion::Oauth20, OauthVersion::Oauth21]),
+            challenge: random.pick(&[
+                CodeChallenge::WithChallenge,
+                CodeChallenge::WithoutChallenge,
+            ]),
+            kind: random.pick(&[ClientKind::Confidential, ClientKind::Public]),
+            nonce: random.pick(&[NoncePresence::WithNonce, NoncePresence::WithoutNonce]),
         })
     } else {
         Command::ExchangeCode(Presentation {
             code: target,
             client: owner,
             token: tokens[random.below(tokens.len() as u64) as usize].clone(),
-            authentication: random.mostly(
-                ClientAuthentication::Authenticated,
-                ClientAuthentication::Unauthenticated,
-            ),
+            authentication: {
+                let unusual = random.pick(&[
+                    ClientAuthentication::NoCredentials,
+                    ClientAuthentication::Unauthenticated,
+                ]);
+                random.mostly(ClientAuthentication::Authenticated, unusual)
+            },
             redirect: random.mostly(
                 RedirectMatch::SameRedirectUri,
                 random_redirect_other(random.0),
             ),
-            verifier: random.mostly(
+            verifier: random.pick(&[
                 VerifierMatch::VerifierMatches,
+                VerifierMatch::VerifierMatches,
+                VerifierMatch::VerifierMatches,
+                VerifierMatch::NoVerifier,
+                VerifierMatch::NoVerifier,
+                VerifierMatch::NoVerifier,
                 VerifierMatch::VerifierDiffers,
-            ),
+            ]),
         })
     }
 }
@@ -580,33 +601,63 @@ fn expiry_and_reread<C: Inspect>(connect: &impl Fn() -> C) -> Tally {
     let mut tally = Tally::new(
         "conformance.expiry_and_reread",
         "expectations",
-        "expiry times 0, 1, 2^63-1, 2^63 and 2^64-1 in both versions, read by a second connection"
+        "expiry times 0, 1, 2^63-1, 2^63 and 2^64-1 with every version, code challenge value and client kind, read by a second connection"
             .to_owned(),
     );
     let mut writer = connect();
     let mut reader = connect();
-    let times = [0, 1, (1 << 63) - 1, 1 << 63, u64::MAX];
-    let versions = [OauthVersion::Oauth20, OauthVersion::Oauth21];
-    for (number, (expires_at, version)) in times
-        .iter()
-        .flat_map(|time| versions.iter().map(move |version| (*time, *version)))
-        .enumerate()
-    {
+    let mut grants = Vec::new();
+    for expires_at in [0, 1, (1 << 63) - 1, 1 << 63, u64::MAX] {
+        for version in [OauthVersion::Oauth20, OauthVersion::Oauth21] {
+            for challenge in [
+                CodeChallenge::WithChallenge,
+                CodeChallenge::WithoutChallenge,
+            ] {
+                for kind in [ClientKind::Confidential, ClientKind::Public] {
+                    grants.push(Grant {
+                        challenge,
+                        kind,
+                        ..grant(expires_at, version)
+                    });
+                }
+            }
+        }
+    }
+    for (number, granted) in grants.into_iter().enumerate() {
         let key = code(format!("expiry-{number}-code"));
         let held = token(format!("expiry-{number}-token"));
-        let granted = grant(expires_at, version);
+        let expires_at = granted.expires_at.get();
         tally.expect("issue", writer.issue(&key, &granted), Ok(Issued::Saved));
         tally.expect(
             "grant read by another connection",
             reader.find(&key),
             Ok(CodeState::Unused(granted.clone())),
         );
-        let presented = presentation(&key, held.clone());
+        let verifier = match granted.challenge {
+            CodeChallenge::WithChallenge => VerifierMatch::VerifierMatches,
+            CodeChallenge::WithoutChallenge => VerifierMatch::NoVerifier,
+        };
+        let presented = Presentation {
+            verifier,
+            ..presentation(&key, held.clone())
+        };
+        // Some stored grants can never be exchanged, because the rules require PKCE for them.
+        let redeemable = check_verifier(
+            &granted.version,
+            &granted.kind,
+            &granted.challenge,
+            &verifier,
+        ) == VerifierCheck::VerifierAllowed;
+        let refusal = if redeemable {
+            Refusal::InvalidGrant
+        } else {
+            Refusal::InvalidRequest
+        };
         for late in [expires_at, expires_at.saturating_add(1)] {
             tally.expect(
                 "exchange of an expired code",
                 exchange(&mut writer, Time::new(late), &presented),
-                Ok(Exchange::Refused(Refusal::InvalidGrant)),
+                Ok(Exchange::Refused(refusal)),
             );
         }
         tally.expect(
@@ -619,30 +670,40 @@ fn expiry_and_reread<C: Inspect>(connect: &impl Fn() -> C) -> Tally {
             reader.token(&held),
             Ok(TokenSlot::NoToken),
         );
-        if let Some(in_time) = expires_at.checked_sub(1) {
+        let Some(in_time) = expires_at.checked_sub(1) else {
+            continue;
+        };
+        let result = exchange(&mut writer, Time::new(in_time), &presented);
+        if !redeemable {
             tally.expect(
-                "exchange just before the expiry",
-                exchange(&mut writer, Time::new(in_time), &presented),
-                Ok(Exchange::Granted(ExchangeRecord {
-                    code: key.clone(),
-                    granted: granted.clone(),
-                    token: held.clone(),
-                })),
+                "exchange without the required PKCE",
+                result,
+                Ok(Exchange::Refused(refusal)),
             );
-            tally.expect(
-                "spent code read by another connection",
-                reader.find(&key),
-                Ok(CodeState::Used(Spent {
-                    granted,
-                    token: held.clone(),
-                })),
-            );
-            tally.expect(
-                "token read by another connection",
-                reader.token(&held),
-                Ok(slot(&key, TokenStatus::Active)),
-            );
+            continue;
         }
+        tally.expect(
+            "exchange just before the expiry",
+            result,
+            Ok(Exchange::Granted(ExchangeRecord {
+                code: key.clone(),
+                granted: granted.clone(),
+                token: held.clone(),
+            })),
+        );
+        tally.expect(
+            "spent code read by another connection",
+            reader.find(&key),
+            Ok(CodeState::Used(Spent {
+                granted,
+                token: held.clone(),
+            })),
+        );
+        tally.expect(
+            "token read by another connection",
+            reader.token(&held),
+            Ok(slot(&key, TokenStatus::Active)),
+        );
     }
     tally
 }

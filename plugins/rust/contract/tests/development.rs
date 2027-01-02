@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use saniwa_lyren_plugin::development::connect_unverified;
 use saniwa_lyren_plugin::rules::{
-    AuthorizationCode, ClientAuthentication, ClientId, CodeState, ExchangeRecord, Grant, Issuance,
-    OauthVersion, Presentation, RedirectMatch, ReplayRecord, Spent, Time, TokenId, VerifierMatch,
+    AuthorizationCode, ClientAuthentication, ClientId, ClientKind, CodeChallenge, CodeState,
+    ExchangeRecord, Grant, Issuance, NoncePresence, OauthVersion, Presentation, RedirectMatch,
+    ReplayRecord, Spent, Time, TokenId, VerifierMatch,
 };
 use saniwa_lyren_plugin::{Exchange, Exchanged, Issue, Issued, Revocation, Storage, StorageError};
 
@@ -50,6 +51,9 @@ fn an_unverified_storage_runs_the_same_host_flow() {
         client: client.clone(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
+        nonce: NoncePresence::WithoutNonce,
     };
     assert_eq!(
         provider.issue(Time::new(0), &issuance),

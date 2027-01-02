@@ -8,14 +8,15 @@ The modules in `plugins/lyren/` define the requirements of a plugin that stores 
 
 The Lyren checker checks a model of a storage method. The Lyren checker does not check implementations in languages such as Rust or TypeScript.
 
-For plugin verification, the repository contains only the following:
+For plugin verification, the repository contains the following:
 
 - the model of storage methods
 - the requirements
 - the theorem
 - example storage methods and a check script
+- a [Rust contract](#rust-contract) for plugins, a PostgreSQL plugin and their checks
 
-The repository does not yet have a contract that plugin implementations follow.
+No check connects the model to the Rust contract.
 
 ## Requirements
 
@@ -168,7 +169,39 @@ Run the checks on macOS with Docker:
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-plugins.sh
 ```
 
+## Rust contract
+
+The crate in `plugins/rust/contract/` defines the contract of a plugin that stores authorization codes and tokens. The crate in `plugins/rust/postgres/` is a plugin for PostgreSQL. Both crates use the [generated Rust](code-generation-rust.md).
+
+A plugin implements the four operations `issue`, `find`, `exchange` and `revoke` and the conversion between a grant and its stored form. A grant holds the client, the expiry time, the OAuth version, the presence of `code_challenge` and the kind of the client. A plugin must return every field as the plugin received it. The presence of `nonce` is not part of a grant, because the rules use `nonce` only when the code is issued.
+
+The host calls `rule` for every request, so the generated rules make every decision. `rule` also calls `check_issue`, and the host refuses an issue without a required `code_challenge` with `invalid_request`.
+
+The provider accepts a plugin only with a verification record for the current sources. `scripts/verify-plugin.sh` writes the record only if the build, the tests, the Kani harnesses and the conformance tests all pass. The conformance tests run against a real database and include the following:
+
+- the results of the four operations
+- a comparison with the generated rules on pseudo-random operations
+- concurrent exchanges of one code
+- every version, value of `code_challenge` and client kind, read back through a second connection
+
+`scripts/check-plugins-rust.sh` runs the verification of the PostgreSQL plugin. The script also applies each patch in `plugins/rust/mutations/` and confirms that the checks detect the violation. The script needs Cargo, Clippy, `cargo-kani` and `git`. The script also needs a PostgreSQL server in `SANIWA_LYREN_POSTGRES` or Docker:
+
+```sh
+sh scripts/check-plugins-rust.sh
+```
+
+The Rust contract has the following limitations:
+
+- The checks find mistakes. The checks do not stop a malicious plugin or a forged record.
+- The concurrent tests do not cover every order of operations.
+- Kani checks client identifiers of up to four bytes.
+- The PostgreSQL plugin does not support TLS.
+- The PostgreSQL plugin stores identifiers as the plugin receives them.
+- The PostgreSQL plugin does not migrate existing tables.
+
 ## Limitations
+
+The following limitations apply to the Lyren model.
 
 - The model assumes that no other operation interrupts a single operation. This assumption includes the conditional update `claim`.
 - The checks do not confirm that the model corresponds to a database or an implementation.

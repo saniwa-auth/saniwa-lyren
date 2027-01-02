@@ -1,10 +1,14 @@
-use saniwa_lyren_plugin::rules::{ClientId, CodeState, Grant, OauthVersion, Spent, Time, TokenId};
+use saniwa_lyren_plugin::rules::{
+    ClientId, ClientKind, CodeChallenge, CodeState, Grant, OauthVersion, Spent, Time, TokenId,
+};
 use saniwa_lyren_plugin::{CorruptValue, GrantCodec};
 
 pub struct GrantColumns {
     pub(crate) client_id: String,
     pub(crate) expires_at: i64,
     pub(crate) version: i16,
+    pub(crate) with_challenge: bool,
+    pub(crate) public_client: bool,
 }
 
 pub struct PostgresCodec;
@@ -17,6 +21,8 @@ impl GrantCodec for PostgresCodec {
             client,
             expires_at,
             version,
+            challenge,
+            kind,
         } = grant;
         GrantColumns {
             client_id: client.as_str().to_owned(),
@@ -26,6 +32,14 @@ impl GrantCodec for PostgresCodec {
                 OauthVersion::Oauth20 => 20,
                 OauthVersion::Oauth21 => 21,
             },
+            with_challenge: match challenge {
+                CodeChallenge::WithChallenge => true,
+                CodeChallenge::WithoutChallenge => false,
+            },
+            public_client: match kind {
+                ClientKind::Public => true,
+                ClientKind::Confidential => false,
+            },
         }
     }
 
@@ -34,6 +48,8 @@ impl GrantCodec for PostgresCodec {
             client_id,
             expires_at,
             version,
+            with_challenge,
+            public_client,
         } = stored;
         Ok(Grant {
             client: ClientId::new(client_id.clone()).map_err(|_| CorruptValue)?,
@@ -42,6 +58,16 @@ impl GrantCodec for PostgresCodec {
                 20 => OauthVersion::Oauth20,
                 21 => OauthVersion::Oauth21,
                 _ => return Err(CorruptValue),
+            },
+            challenge: if *with_challenge {
+                CodeChallenge::WithChallenge
+            } else {
+                CodeChallenge::WithoutChallenge
+            },
+            kind: if *public_client {
+                ClientKind::Public
+            } else {
+                ClientKind::Confidential
             },
         })
     }

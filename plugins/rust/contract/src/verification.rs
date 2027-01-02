@@ -1,6 +1,6 @@
 use saniwa_lyren_exchange::{
-    AuthorizationCode, ClientId, Event, ExchangeRecord, Grant, Issuance, OauthVersion, Outcome,
-    ReplayRecord, Reply, Time, TokenId, Verdict,
+    AuthorizationCode, ClientId, ClientKind, CodeChallenge, Event, ExchangeRecord, Grant, Issuance,
+    NoncePresence, OauthVersion, Outcome, ReplayRecord, Reply, Time, TokenId, Verdict,
 };
 
 use crate::codec::GrantCodec;
@@ -30,6 +30,16 @@ pub fn codec_round_trips<C: GrantCodec>() {
             OauthVersion::Oauth20
         } else {
             OauthVersion::Oauth21
+        },
+        challenge: if kani::any() {
+            CodeChallenge::WithChallenge
+        } else {
+            CodeChallenge::WithoutChallenge
+        },
+        kind: if kani::any() {
+            ClientKind::Confidential
+        } else {
+            ClientKind::Public
         },
     };
     let decoded = C::decode(&C::encode(&grant));
@@ -236,6 +246,8 @@ fn every_verdict() {
         client: client(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
     };
     let kind: u8 = kani::any();
     let outcome = match kind {
@@ -254,6 +266,9 @@ fn every_verdict() {
             client: client(),
             expires_at: Time::new(1),
             version: OauthVersion::Oauth20,
+            challenge: CodeChallenge::WithChallenge,
+            kind: ClientKind::Confidential,
+            nonce: NoncePresence::WithoutNonce,
         })),
         _ => Outcome::Happened(Event::TimePassed),
     };

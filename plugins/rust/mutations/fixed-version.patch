@@ -1,6 +1,6 @@
 --- a/plugins/rust/postgres/src/codec.rs
 +++ b/plugins/rust/postgres/src/codec.rs
-@@ -23,9 +23,9 @@
+@@ -28,9 +28,9 @@
              client_id: client.as_str().to_owned(),
              // BIGINT keeps all 64 bits; SQL never compares this column.
              expires_at: expires_at.get().cast_signed(),
@@ -11,5 +11,5 @@
 +                let _ = version;
 +                21
              },
-         }
-     }
+             with_challenge: match challenge {
+                 CodeChallenge::WithChallenge => true,

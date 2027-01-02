@@ -115,6 +115,9 @@ fn issue_judgement(verdict: Verdict) -> Judgement<(AuthorizationCode, Grant), Re
                 client,
                 expires_at,
                 version,
+                challenge,
+                kind,
+                nonce: _,
             } = issuance;
             Judgement::Write((
                 code,
@@ -122,6 +125,8 @@ fn issue_judgement(verdict: Verdict) -> Judgement<(AuthorizationCode, Grant), Re
                     client,
                     expires_at,
                     version,
+                    challenge,
+                    kind,
                 },
             ))
         }
