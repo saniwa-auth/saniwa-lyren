@@ -6,7 +6,7 @@
 
 `generated/blood/` には、Lyren の規則から生成した Blood のコードがあります。`codegen/lyren/` の生成器が `generated/blood/exchange.blood` を出力します。Blood の出力の入口は `codegen/lyren/main_blood.lyr` です。Blood の出力処理は `codegen/lyren/blood.lyr` と `codegen/lyren/blood_body.lyr` にあります。生成器と、生成したコードの検査は[コード生成](code-generation.md)で説明しています。
 
-`generated/blood/` のパッケージの名前は `saniwa_lyren_exchange` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。
+`generated/blood/` のパッケージの名前は `saniwa_lyren_exchange` です。このパッケージは依存するパッケージを持たず、`package.blood` の `caps` の一覧は空です。このパッケージは、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_access`・`grant_access`・`apply_grant`・`initial_access` の各関数を提供します。
 
 生成されたファイルは `exchange.blood` だけです。`package.blood` と `exchange_tests.blood` は開発者が手書きします。このプロジェクトはパッケージをレジストリに公開しません。
 
@@ -14,10 +14,11 @@
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
+- `AuthorizationCode`・`ClientId`・`TokenId`・`SessionId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
 - 識別子の `Show` の出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
-- `Time` は `u64` を保持します。
+- `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。
 - `State` は時刻と2つの `Map` テーブルを保持します。`codes` に存在しないキーは `CodeState.Absent` を意味します。`tokens` に存在しないキーは `TokenSlot.NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
+- `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `Map` テーブルで保持します。`terms` に存在しないキーは `TermsSlot.NoTerms` を意味します。`sessions` に存在しないキーは `SessionStatus.UnknownSession` を意味します。
 - 規則の直和型は列挙型です。生成した `match` 式には `_` の分岐がありません。規則に値が増えた場合、`_` の分岐を持たない呼び出し側の `match` 式は、新しい値を処理するまでコンパイルできません。
 
 ### 関数
@@ -32,8 +33,12 @@
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
 - `apply` は状態とイベントを受け取り、新しい状態を返します。時刻が `u64` の上限を超える場合に、`apply` は `TimeOverflow` で失敗します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
+- `judge_access` は状態・アクセスの状態・トークンを受け取り、`AccessReply` を返します。
+- `grant_access` は状態・アクセスの状態・`AccessGrant` を受け取り、`GrantOutcome` を返します。
+- `apply_grant` はアクセスの状態と `GrantOutcome` を受け取り、新しいアクセスの状態を返します。
+- `initial_access` は、テーブルが空のアクセスの状態を返します。
 
-失敗する可能性がある関数は、識別子の `new` 関数と `apply` だけです。
+失敗する可能性がある関数は、識別子の `new` 関数・`apply`・`check_lifetime`・`grant_access` だけです。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
 
 ### 使用例
 
@@ -208,7 +213,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 ## 制限事項
 
-- 検査は、`rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
+- 検査は、`rule`・`apply`・`judge_access`・`grant_access`・`apply_grant` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 検査は、代表的な入力が Blood の全分岐を実行するかを測定していません。TypeScript の分岐は `codegen/coverage.test.ts` が測定します。
 - 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-blood.ts`・`codegen/observe-native.ts`・`codegen/proofs.ts` が正しいことを前提とします。`codegen/inventory.ts`、`generated/program/exchange.json` の宣言、代表的な入力、Blood のコンパイラが正しいことも前提とします。
 - 識別子の比較は `==` を使用しており、定数時間であることを保証しません。

@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-blood.md)
 
 `generated/blood/` contains Blood generated from the Lyren rules. The generator in `codegen/lyren/` writes `generated/blood/exchange.blood`. The entry point of the Blood output is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. [Code generation](code-generation.md) explains the generator and the checks of the generated code.
 
-The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
+The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant` and `initial_access`.
 
 `exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. The project does not publish the package to a registry.
 
@@ -14,10 +14,11 @@ The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package 
 
 ### Types
 
-- `AuthorizationCode`, `ClientId` and `TokenId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
-- `Time` holds a `u64`.
+- `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
+- `AccessState` holds the terms of access tokens and the status of sessions in two `Map` tables. A missing key in `terms` means `TermsSlot.NoTerms`. A missing key in `sessions` means `SessionStatus.UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
 
 ### Functions
@@ -32,8 +33,12 @@ The functions generated from the rules return new values. The functions do not c
 - `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
 - `apply` takes a state and an event and returns a new state. `apply` fails with `TimeOverflow` when the clock would exceed the maximum value of `u64`.
 - `initial` returns a state with the clock at zero and empty tables.
+- `judge_access` takes a state, an access state and a token and returns an `AccessReply`.
+- `grant_access` takes a state, an access state and an `AccessGrant` and returns a `GrantOutcome`.
+- `apply_grant` takes an access state and a `GrantOutcome` and returns a new access state.
+- `initial_access` returns an access state with empty tables.
 
-Only the `new` functions of the identifiers and `apply` can fail.
+Only the `new` functions of the identifiers, `apply`, `check_lifetime` and `grant_access` can fail. `check_lifetime` and `grant_access` fail with `TimeOverflow` when the sum of a time and a duration exceeds the maximum value of `u64`.
 
 ### Example
 
@@ -208,7 +213,7 @@ The container mounts only the repository and Lyren, both read-only. The output d
 
 ## Limitations
 
-- The checks compare `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The checks compare `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
 - The checks do not measure whether the representative inputs run every branch of the Blood. For TypeScript, `codegen/coverage.test.ts` measures the branches.
 - The checks trust `codegen/observe-blood.ts`, `codegen/observe-native.ts` and `codegen/proofs.ts`, which generate the observation program and the proof modules. The checks also trust `codegen/inventory.ts`, the declarations in `generated/program/exchange.json`, the representative inputs and the Blood compiler.
 - The comparison of identifiers uses `==` and does not guarantee constant time.

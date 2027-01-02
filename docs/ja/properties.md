@@ -14,13 +14,14 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten` の3つです。「何も変更しないリクエスト」と「応答」の節の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。
 
 ## 用語
 
 - コード: 認可コード
 - 発行先のクライアント: コードの発行を受けたクライアント
 - 再提示: 使用済みのコードをもう一度提示すること
+- 有効条件: アクセストークンに対して記録した、セッションと有効期限
 
 ## 定理
 
@@ -73,3 +74,26 @@
   - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
 - `missing_challenge_issues_nothing`: `check_issue` が `challenge_missing` を返すと、`rule` は `invalid_request` を返してコードを発行しません。
   - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
+
+### アクセストークン
+
+`judge_access` と `grant_access` は[規則](rules.md#アクセストークン)で説明しています。定理は、2つの状態のすべての組み合わせで成り立ちます。
+
+- `revoked_token_is_refused`: `judge_access` は、失効したトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `expired_token_is_refused`: 現在の時刻がトークンの有効期限に達していれば、`judge_access` はそのトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `ended_session_token_is_refused` と `unknown_session_token_is_refused`: `judge_access` は、セッションが終了したトークンと、セッションの記録がないトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `unissued_token_is_refused` と `token_without_terms_is_refused`: `judge_access` は、未発行のトークンと、有効条件の記録がないトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `live_token_is_accepted`: `judge_access` は、失効も期限切れもしておらず、セッションが継続中のトークンを受理します。このため、規則はすべてのトークンを拒否するわけではありません。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `replayed_code_token_is_refused`: 規則がコードの再提示を記録すると、`judge_access` はそのコードから発行したトークンをすべて拒否します。
+  - 証明: [`proofs/access_replays.lyr`](../../proofs/access_replays.lyr)
+- `granted_token_ends_in_time`: 対象は、有効条件の記録がないトークンについて `grant_access` が判定した場合です。判定の時刻から最長の有効期間が過ぎると、`judge_access` はそのトークンを拒否します。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
+- `refused_lifetime_grants_nothing` と `ended_session_grants_nothing`: `check_lifetime` が許可しない有効期間と、終了したセッションに対して、`grant_access` は `nothing_granted` を返します。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
+- `recorded_terms_are_kept`: 有効条件を記録済みのトークンに対して、`grant_access` は `nothing_granted` を返します。このため、トークンの有効期間は延びません。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)

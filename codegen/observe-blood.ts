@@ -29,7 +29,7 @@ const blood = (program: Program): Dialect => {
   );
 
   return {
-    time: (number) => `${qualified("Time")}.new(${number})`,
+    number: (meaning, number) => `${qualified(bloodTypeName(meaning))}.new(${number})`,
     identifier: (meaning, number) =>
       `${qualified(bloodTypeName(meaning))}.new(${JSON.stringify(identifier(number))})?`,
     constant: (name) => `${qualified(name)}()`,
@@ -66,7 +66,7 @@ const blood = (program: Program): Dialect => {
         "}",
       ].join("\n"),
     term: (name, source) => `term_${name}(${source})`,
-    timeTerm: (source) => `${source}.get()`,
+    numberTerm: (source) => `${source}.get()`,
     identifierTerm: (source) => `number_of(${source}.as_str())`,
     readName: bloodReadName,
     call: (name, values) => `${qualified(name)}(${values.join(", ")})`,

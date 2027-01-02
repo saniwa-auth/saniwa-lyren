@@ -14,10 +14,11 @@
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
+- `AuthorizationCode`、`ClientId`、`TokenId`、`SessionId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
 - 識別子の `Debug` 出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
-- `Time` は `u64` を保持します。
+- `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。時刻と期間の和が `u64` の範囲を超える場合、`check_lifetime` と `grant_access` は `Err(TimeOverflow)` を返します。
 - `State` は時刻と2つの `BTreeMap` テーブルを保持します。`codes` に存在しないキーは `CodeState::Absent` を意味します。`tokens` に存在しないキーは `TokenSlot::NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
+- `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `BTreeMap` テーブルで保持します。存在しないキーは `TermsSlot::NoTerms` か `SessionStatus::UnknownSession` を意味します。
 - 規則の直和型は列挙型です。生成した `match` 式には `_` の分岐がありません。列挙型には `#[non_exhaustive]` を付けていません。そのため規則の値が増えると、呼び出し側の `_` の分岐がない `match` 式は新しい値に対応するまでコンパイルできません。
 - クレートは `unsafe` のコードを禁止しています。
 
@@ -31,7 +32,7 @@
 - `check_issue` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`nonce` の有無を受け取り、`IssueCheck` を返します。
 - `decide` は `ClientCheck`・`RedirectCheck`・`VerifierCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
-- `apply` は状態とイベントを受け取り、新しい状態を返します。`Err(TimeOverflow)` を返すのは `apply` だけです。時刻が `u64::MAX` を超える場合に、`apply` はこのエラーを返します。
+- `apply` は状態とイベントを受け取り、新しい状態を返します。時刻が `u64::MAX` を超える場合に、`apply` は `Err(TimeOverflow)` を返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
 
 ### 使用例

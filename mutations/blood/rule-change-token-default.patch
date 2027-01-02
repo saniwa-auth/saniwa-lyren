@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -318,7 +318,11 @@
+@@ -413,7 +413,11 @@
  }
  
  pub fn state_tokens_at(table: Map<TokenId, TokenSlot>, key: TokenId) -> TokenSlot {
@@ -12,4 +12,4 @@
 +    })
  }
  
- pub fn put<
+ pub fn access_state_terms_at(table: Map<TokenId, TermsSlot>, key: TokenId) -> TermsSlot {

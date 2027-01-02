@@ -68,7 +68,7 @@ Each stage of the generator is a separate executable. `main_lower.lyr` writes an
 
 ## Representation declarations
 
-The Lyren rules represent identifiers and times as natural numbers. A natural number alone does not show which kind of value it is, so `codegen/lyren/representation.lyr` declares the kinds.
+The Lyren rules represent identifiers, times and durations as natural numbers. A natural number alone does not show which kind of value it is, so `codegen/lyren/representation.lyr` declares the kinds.
 
 The file declares the following:
 
@@ -76,14 +76,16 @@ The file declares the following:
 - `generated`: the functions and constants from which generation starts
 - `helpers`: the functions that those call
 - `primitives`: the functions that the generator replaces with fixed implementations
-- `initial`: the constant of the initial state
+- `initial`: the constants of the initial states. Each record that has tables needs exactly one such constant, which gives the value for missing keys
 
 A numeric record field or function parameter has one of the following kinds:
 
 - `authorization_code`
 - `client_id`
 - `token_id`
+- `session_id`
 - `time_meaning`
+- `duration_meaning`
 
 The generator treats the following functions as primitives:
 
@@ -97,6 +99,7 @@ A developer who adds a public function, constant or record to `spec/` must also 
 - The file declares something that `spec/` does not contain.
 - A rule compares identifiers of different kinds.
 - A rule orders identifiers or calculates with them.
+- A rule uses a time as a duration, or a duration as a time.
 
 ## Supported and unsupported constructs
 
@@ -108,12 +111,14 @@ The generator handles the following:
 - functions
 - case analysis
 - constants
+- the addition of the number 1 or a duration to a time
 
 The generator does not handle the following:
 
 - recursive types
 - type parameters
 - multiplication
+- the addition of two times, or of a number other than 1 to a time
 - `opaque` definitions
 
 If the generator cannot handle a term, it reports an error and writes no output.

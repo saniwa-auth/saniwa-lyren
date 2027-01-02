@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -797,7 +797,7 @@
+ 
+ pub fn lifetime_within(timeliness: Timeliness) -> LifetimeCheck {
+     match timeliness {
+-        .InTime => LifetimeCheck.LifetimeTooLong,
++        .InTime => LifetimeCheck.LifetimeAllowed,
+         .Expired => LifetimeCheck.LifetimeAllowed,
+     }
+ }

@@ -1,0 +1,6 @@
+// expect: only adding 1 to a time is supported
+let env.core.num.(nat)
+let env.access.(access_grant, token_terms)
+
+let {pub} extended : access_grant -> token_terms :=
+  | q -> (token := q.token, session := q.session, expires_at := q.expires_at + 2)

@@ -7,7 +7,7 @@ import { observe, type Dialect } from "./observe-native.ts";
 const LIBRARY = "library";
 
 const rust: Dialect = {
-  time: (number) => `${LIBRARY}::Time::new(${number})`,
+  number: (meaning, number) => `${LIBRARY}::${rustTypeName(meaning)}::new(${number})`,
   identifier: (meaning, number) => `${meaning}(${number})`,
   constant: (name) => `${LIBRARY}::${name}()`,
   table: (_key, _value, entries) =>
@@ -28,7 +28,7 @@ const rust: Dialect = {
   definition: (name, type, body) =>
     [`fn ${name}() -> ${LIBRARY}::${rustTypeName(type)} {`, `    ${body}`, "}"].join("\n"),
   term: (name, source) => `term_${name}(&${source})`,
-  timeTerm: (source) => `${source}.get().to_string()`,
+  numberTerm: (source) => `${source}.get().to_string()`,
   identifierTerm: (source) => `number_of(${source}.as_str())`,
   readName: rustReadName,
   call: (name, values) => `${LIBRARY}::${name}(${values.map((value) => `&${value}`).join(", ")})`,

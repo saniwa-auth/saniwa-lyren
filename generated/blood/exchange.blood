@@ -68,6 +68,28 @@ impl std.Show for TokenId {
     }
 }
 
+@derive(Eq, Hash)
+pub struct SessionId {
+    priv text: str,
+}
+
+pub fn SessionId.new(text: str) -> SessionId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    SessionId { text: text.clone() }
+}
+
+pub fn SessionId.as_str(identifier: SessionId) -> view str {
+    identifier.text
+}
+
+impl std.Show for SessionId {
+    fn show(identifier: SessionId, mut out: str) {
+        out.push("SessionId(..)")
+    }
+}
+
 @derive(Copy, Eq, Ord, Show)
 pub struct Time {
     priv value: u64,
@@ -79,6 +101,19 @@ pub fn Time.new(value: u64) -> Time {
 
 pub fn Time.get(time: Time) -> u64 {
     time.value
+}
+
+@derive(Copy, Eq, Ord, Show)
+pub struct Duration {
+    priv value: u64,
+}
+
+pub fn Duration.new(value: u64) -> Duration {
+    Duration { value }
+}
+
+pub fn Duration.get(duration: Duration) -> u64 {
+    duration.value
 }
 
 @derive(Copy, Eq, Show)
@@ -303,8 +338,68 @@ pub struct Verdict {
     pub outcome: Outcome,
 }
 
+@derive(Eq, Show)
+pub struct AccessGrant {
+    pub token: TokenId,
+    pub session: SessionId,
+    pub expires_at: Time,
+    pub longest: Duration,
+}
+
+@derive(Eq, Show)
+pub struct TokenTerms {
+    pub token: TokenId,
+    pub session: SessionId,
+    pub expires_at: Time,
+}
+
+@derive(Eq, Show)
+pub enum TermsSlot {
+    NoTerms,
+    TermsOf(TokenTerms),
+}
+
+@derive(Copy, Eq, Show)
+pub enum SessionStatus {
+    UnknownSession,
+    SessionOngoing,
+    SessionEnded,
+}
+
+@derive(Eq, Show)
+pub struct AccessState {
+    pub terms: Map<TokenId, TermsSlot>,
+    pub sessions: Map<SessionId, SessionStatus>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum LifetimeCheck {
+    LifetimeAllowed,
+    LifetimeEmpty,
+    LifetimeTooLong,
+}
+
+@derive(Eq, Show)
+pub enum GrantOutcome {
+    NothingGranted,
+    AccessGranted(TokenTerms),
+}
+
+@derive(Copy, Eq, Show)
+pub enum AccessReply {
+    AccessAccepted,
+    InvalidToken,
+}
+
 priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
     let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Time { value }
+}
+
+priv fn time_after(start: Time, duration: Duration) -> Time fails { TimeOverflow } {
+    let value = start.value.checked_add(duration.value) catch {
         std.Overflow { .. } => fail TimeOverflow {},
     }
     Time { value }
@@ -321,13 +416,15 @@ pub fn state_tokens_at(table: Map<TokenId, TokenSlot>, key: TokenId) -> TokenSlo
     table.get_cloned(key) ?? TokenSlot.NoToken
 }
 
-pub fn put<
-    Key: std.Eq + std.Hash + std.Clone + std.Storable,
-    Value: std.Clone + std.Storable,
->(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
-    let updated = table.clone()
-    updated.insert(key.clone(), value.clone())
-    updated
+pub fn access_state_terms_at(table: Map<TokenId, TermsSlot>, key: TokenId) -> TermsSlot {
+    table.get_cloned(key) ?? TermsSlot.NoTerms
+}
+
+pub fn access_state_sessions_at(
+    table: Map<SessionId, SessionStatus>,
+    key: SessionId,
+) -> SessionStatus {
+    table.get_cloned(key) ?? SessionStatus.UnknownSession
 }
 
 pub fn check_redirect(oauth_version: OauthVersion, redirect_match: RedirectMatch) -> RedirectCheck {
@@ -447,71 +544,6 @@ pub fn check_issue(
 
 pub fn initial() -> State {
     State { clock: Time.new(0), codes: Map.new(), tokens: Map.new() }
-}
-
-pub fn revoke(token_slot: TokenSlot) -> TokenSlot {
-    match token_slot {
-        .NoToken => TokenSlot.NoToken,
-        .TokenOf(issued_token) => TokenSlot.TokenOf(IssuedToken {
-            code: issued_token.code.clone(),
-            client: issued_token.client.clone(),
-            status: TokenStatus.Revoked,
-        }),
-    }
-}
-
-pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
-    match event {
-        .CodeIssued(issuance) => State {
-            clock: state.clock,
-            codes: put(
-                state.codes,
-                issuance.code,
-                CodeState.Unused(Grant {
-                    client: issuance.client.clone(),
-                    expires_at: issuance.expires_at,
-                    version: issuance.version,
-                    challenge: issuance.challenge,
-                    kind: issuance.kind,
-                }),
-            ),
-            tokens: state.tokens.clone(),
-        },
-        .CodeExchanged(exchange_record) => State {
-            clock: state.clock,
-            codes: put(
-                state.codes,
-                exchange_record.code,
-                CodeState.Used(Spent {
-                    granted: exchange_record.granted.clone(),
-                    token: exchange_record.token.clone(),
-                }),
-            ),
-            tokens: put(
-                state.tokens,
-                exchange_record.token,
-                TokenSlot.TokenOf(IssuedToken {
-                    code: exchange_record.code.clone(),
-                    client: exchange_record.granted.client.clone(),
-                    status: TokenStatus.Active,
-                }),
-            ),
-        },
-        .ReplayDetected(replay_record) => State {
-            clock: state.clock,
-            codes: state.codes.clone(),
-            tokens: put(
-                state.tokens,
-                replay_record.token,
-                revoke(state_tokens_at(state.tokens, replay_record.token)),
-            ),
-        },
-        .TimePassed => State {
-            clock: next_time(state.clock)?,
-            codes: state.codes.clone(),
-            tokens: state.tokens.clone(),
-        },
-    }
 }
 
 pub fn match_client(client1: ClientId, client2: ClientId) -> ClientMatch {
@@ -747,5 +779,218 @@ pub fn rule(state: State, command: Command) -> Verdict {
             present_at(state, presentation, state_codes_at(state.codes, presentation.code))
         },
         .PassTime => Verdict { reply: Reply.Accepted, outcome: Outcome.Happened(Event.TimePassed) },
+    }
+}
+
+pub fn put<
+    Key: std.Eq + std.Hash + std.Clone + std.Storable,
+    Value: std.Clone + std.Storable,
+>(table: Map<Key, Value>, key: Key, value: Value) -> Map<Key, Value> {
+    let updated = table.clone()
+    updated.insert(key.clone(), value.clone())
+    updated
+}
+
+pub fn initial_access() -> AccessState {
+    AccessState { terms: Map.new(), sessions: Map.new() }
+}
+
+pub fn lifetime_within(timeliness: Timeliness) -> LifetimeCheck {
+    match timeliness {
+        .InTime => LifetimeCheck.LifetimeTooLong,
+        .Expired => LifetimeCheck.LifetimeAllowed,
+    }
+}
+
+pub fn check_lifetime(
+    current_time1: Time,
+    current_time2: Time,
+    duration: Duration,
+) -> LifetimeCheck fails { TimeOverflow } {
+    let timeliness = timeliness_at(current_time1, current_time2)
+    match timeliness {
+        .InTime => {
+            lifetime_within(timeliness_at(time_after(current_time1, duration)?, current_time2))
+        },
+        .Expired => LifetimeCheck.LifetimeEmpty,
+    }
+}
+
+pub fn grant_checked(access_grant: AccessGrant, lifetime_check: LifetimeCheck) -> GrantOutcome {
+    match lifetime_check {
+        .LifetimeAllowed => GrantOutcome.AccessGranted(TokenTerms {
+            token: access_grant.token.clone(),
+            session: access_grant.session.clone(),
+            expires_at: access_grant.expires_at,
+        }),
+        .LifetimeEmpty => GrantOutcome.NothingGranted,
+        .LifetimeTooLong => GrantOutcome.NothingGranted,
+    }
+}
+
+pub fn grant_for(
+    access_grant: AccessGrant,
+    session_status: SessionStatus,
+    lifetime_check: LifetimeCheck,
+) -> GrantOutcome {
+    match session_status {
+        .UnknownSession => GrantOutcome.NothingGranted,
+        .SessionOngoing => grant_checked(access_grant, lifetime_check),
+        .SessionEnded => GrantOutcome.NothingGranted,
+    }
+}
+
+pub fn grant_at(
+    access_grant: AccessGrant,
+    session_status: SessionStatus,
+    lifetime_check: LifetimeCheck,
+    terms_slot: TermsSlot,
+) -> GrantOutcome {
+    match terms_slot {
+        .NoTerms => grant_for(access_grant, session_status, lifetime_check),
+        .TermsOf(_) => GrantOutcome.NothingGranted,
+    }
+}
+
+pub fn grant_access(
+    state: State,
+    access_state: AccessState,
+    access_grant: AccessGrant,
+) -> GrantOutcome fails { TimeOverflow } {
+    grant_at(
+        access_grant,
+        access_state_sessions_at(access_state.sessions, access_grant.session),
+        check_lifetime(state.clock, access_grant.expires_at, access_grant.longest)?,
+        access_state_terms_at(access_state.terms, access_grant.token),
+    )
+}
+
+pub fn apply_grant(access_state: AccessState, grant_outcome: GrantOutcome) -> AccessState {
+    match grant_outcome {
+        .NothingGranted => access_state.clone(),
+        .AccessGranted(token_terms) => AccessState {
+            terms: put(access_state.terms, token_terms.token, TermsSlot.TermsOf(token_terms.clone())),
+            sessions: access_state.sessions.clone(),
+        },
+    }
+}
+
+pub fn decide_access(
+    token_status: TokenStatus,
+    timeliness: Timeliness,
+    session_status: SessionStatus,
+) -> AccessReply {
+    match token_status {
+        .Active => match timeliness {
+            .InTime => match session_status {
+                .UnknownSession => AccessReply.InvalidToken,
+                .SessionOngoing => AccessReply.AccessAccepted,
+                .SessionEnded => AccessReply.InvalidToken,
+            },
+            .Expired => AccessReply.InvalidToken,
+        },
+        .Revoked => AccessReply.InvalidToken,
+    }
+}
+
+pub fn judge_terms(
+    state: State,
+    access_state: AccessState,
+    token_status: TokenStatus,
+    terms_slot: TermsSlot,
+) -> AccessReply {
+    match terms_slot {
+        .NoTerms => AccessReply.InvalidToken,
+        .TermsOf(token_terms) => decide_access(
+            token_status,
+            timeliness_at(state.clock, token_terms.expires_at),
+            access_state_sessions_at(access_state.sessions, token_terms.session),
+        ),
+    }
+}
+
+pub fn judge_token(
+    state: State,
+    access_state: AccessState,
+    terms_slot: TermsSlot,
+    token_slot: TokenSlot,
+) -> AccessReply {
+    match token_slot {
+        .NoToken => AccessReply.InvalidToken,
+        .TokenOf(issued_token) => judge_terms(state, access_state, issued_token.status, terms_slot),
+    }
+}
+
+pub fn judge_access(state: State, access_state: AccessState, token: TokenId) -> AccessReply {
+    judge_token(
+        state,
+        access_state,
+        access_state_terms_at(access_state.terms, token),
+        state_tokens_at(state.tokens, token),
+    )
+}
+
+pub fn revoke(token_slot: TokenSlot) -> TokenSlot {
+    match token_slot {
+        .NoToken => TokenSlot.NoToken,
+        .TokenOf(issued_token) => TokenSlot.TokenOf(IssuedToken {
+            code: issued_token.code.clone(),
+            client: issued_token.client.clone(),
+            status: TokenStatus.Revoked,
+        }),
+    }
+}
+
+pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
+    match event {
+        .CodeIssued(issuance) => State {
+            clock: state.clock,
+            codes: put(
+                state.codes,
+                issuance.code,
+                CodeState.Unused(Grant {
+                    client: issuance.client.clone(),
+                    expires_at: issuance.expires_at,
+                    version: issuance.version,
+                    challenge: issuance.challenge,
+                    kind: issuance.kind,
+                }),
+            ),
+            tokens: state.tokens.clone(),
+        },
+        .CodeExchanged(exchange_record) => State {
+            clock: state.clock,
+            codes: put(
+                state.codes,
+                exchange_record.code,
+                CodeState.Used(Spent {
+                    granted: exchange_record.granted.clone(),
+                    token: exchange_record.token.clone(),
+                }),
+            ),
+            tokens: put(
+                state.tokens,
+                exchange_record.token,
+                TokenSlot.TokenOf(IssuedToken {
+                    code: exchange_record.code.clone(),
+                    client: exchange_record.granted.client.clone(),
+                    status: TokenStatus.Active,
+                }),
+            ),
+        },
+        .ReplayDetected(replay_record) => State {
+            clock: state.clock,
+            codes: state.codes.clone(),
+            tokens: put(
+                state.tokens,
+                replay_record.token,
+                revoke(state_tokens_at(state.tokens, replay_record.token)),
+            ),
+        },
+        .TimePassed => State {
+            clock: next_time(state.clock)?,
+            codes: state.codes.clone(),
+            tokens: state.tokens.clone(),
+        },
     }
 }

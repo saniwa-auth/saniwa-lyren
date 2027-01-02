@@ -14,10 +14,11 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 
 ### Types
 
-- `AuthorizationCode`, `ClientId` and `TokenId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
-- `Time` holds a `u64`.
+- `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
+- `AccessState` holds the terms of access tokens and the status of sessions in two `BTreeMap` tables. A missing key means `TermsSlot::NoTerms` or `SessionStatus::UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm, and the enums do not have `#[non_exhaustive]`. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
 - The crate forbids `unsafe` code.
 
@@ -31,7 +32,7 @@ The functions generated from the rules take references as arguments and return n
 - `check_issue` takes the OAuth version, the kind of the client, the presence of `code_challenge` and the presence of `nonce` and returns an `IssueCheck`.
 - `decide` takes the facts about a request, including a `ClientCheck`, a `RedirectCheck` and a `VerifierCheck`, and returns a `Redemption`.
 - `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
-- `apply` takes a state and an event and returns a new state. Only `apply` returns `Err(TimeOverflow)`. `apply` returns this error when the clock would exceed `u64::MAX`.
+- `apply` takes a state and an event and returns a new state. `apply` returns `Err(TimeOverflow)` when the clock would exceed `u64::MAX`.
 - `initial` returns a state with the clock at zero and empty tables.
 
 ### Example

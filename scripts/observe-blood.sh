@@ -88,6 +88,7 @@ for source in "$root"/codegen/misuse/*.blood; do
     accepted) continue ;;
     code_as_client | client_as_code | token_as_code | tokens_read_by_code) code=type_mismatch ;;
     string_as_client | number_as_time | converted_identifier) code=type_mismatch ;;
+    token_as_session | session_as_token | time_as_duration | duration_as_time) code=type_mismatch ;;
     read_identifier_field | read_time_field) code=sealed_field_read ;;
     built_identifier | forged_namespace) code=privacy_violation ;;
     *) fail "$name: no error is expected" ;;

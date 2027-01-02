@@ -3,9 +3,11 @@ import { join } from "node:path";
 import { casesFor, PROBES, type Case } from "./cases.ts";
 import { identifier, type Datum } from "./data.ts";
 import {
+  isNumberMeaning,
   readProgram,
   type IdentifierMeaning,
   type Meaning,
+  type NumberMeaning,
   type Program,
   type RecordType,
   type SumType,
@@ -22,6 +24,7 @@ import {
   selectorsFor,
   signatureOf,
   tableOf,
+  updatedTableOf,
   writeModules,
   type Proof,
   type Selector,
@@ -36,7 +39,7 @@ export type Arm = { readonly constructorName: string; readonly inner: Printed | 
 export type Printed = (source: string) => string;
 
 export type Dialect = {
-  readonly time: (number: number) => string;
+  readonly number: (meaning: NumberMeaning, number: number) => string;
   readonly identifier: (meaning: IdentifierMeaning, number: number) => string;
   readonly constant: (name: string) => string;
   readonly table: (key: Meaning, value: Type, entries: readonly Pair[]) => string;
@@ -45,7 +48,7 @@ export type Dialect = {
   readonly shared: (name: string) => string;
   readonly definition: (name: string, type: string, body: string) => string;
   readonly term: (name: string, source: string) => string;
-  readonly timeTerm: (source: string) => string;
+  readonly numberTerm: (source: string) => string;
   readonly identifierTerm: (source: string) => string;
   readonly readName: (table: Table) => string;
   readonly call: (name: string, values: readonly string[]) => string;
@@ -77,7 +80,7 @@ const writer = (program: Program, dialect: Dialect) => {
   );
 
   const scalar = (meaning: Meaning, number: number): string => {
-    if (meaning === "time") return dialect.time(number);
+    if (isNumberMeaning(meaning)) return dialect.number(meaning, number);
     identifier(number);
     return dialect.identifier(meaning, number);
   };
@@ -136,8 +139,8 @@ const writer = (program: Program, dialect: Dialect) => {
       case "record":
         return dialect.term(type.name, source);
       case "number":
-        return type.meaning === "time"
-          ? dialect.timeTerm(source)
+        return isNumberMeaning(type.meaning)
+          ? dialect.numberTerm(source)
           : dialect.identifierTerm(source);
       case "table":
         throw new Error("a table is only printed through its entries");
@@ -187,7 +190,7 @@ const writer = (program: Program, dialect: Dialect) => {
     });
     let call: string;
     if (current.kind === "update") {
-      const declared = tableOf(program, "state", current.table);
+      const declared = updatedTableOf(program, current);
       const [base = "", entry = ""] = values;
       const key = scalar(declared.key, current.key);
       const updated = dialect.call("put", [base, key, entry]);

@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(time: saniwa_lyren_exchange.Time) -> str {
+    "${saniwa_lyren_exchange.check_lifetime(time, time, time)}"
+}

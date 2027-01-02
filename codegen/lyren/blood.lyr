@@ -20,12 +20,12 @@ let env.ir.(
   constant, constant_declared, constructor, declaration, empty_table, expression,
   function_declared, function_definition, primitive, primitive_declared, program,
   record_declared, record_definition, record_field, record_type, successor, sum_declared, sum_definition,
-  sum_type, table, table_type, number_type, value_type,
+  sum_type, table, table_type, number_type, time_after, value_type,
 )
 let env.model.(copy_type, model, model_of, sum_of, table_of)
 let env.representation.(
-  authorization_code, client_id, identified, identifier_match, identifier_meaning, meaning,
-  table_update, time_before, time_meaning, token_id,
+  authorization_code, client_id, duration_meaning, identified, identifier_match,
+  identifier_meaning, meaning, session_id, table_update, time_before, time_meaning, token_id,
 )
 let env.rust_body.(context, named, scope, variable_name_of)
 let env.rust_names.(
@@ -361,20 +361,27 @@ let error_source : str -> string / alloc, fail oom :=
     "${derived}\npub struct ${type} {}"
   )
 
-let time_source : () -> string / alloc, fail oom :=
-  | () -> (
+let number_source : str -> str -> string / alloc, fail oom :=
+  | type variable -> (
     let derived := derive_source "Copy, Eq, Ord, Show";
-    let opened := "pub struct Time {\n    priv value: u64,\n}\n\n";
-    let created := "pub fn Time.new(value: u64) -> Time {\n    Time { value }\n}\n\n";
-    "${derived}\n${opened}${created}pub fn Time.get(time: Time) -> u64 {\n    time.value\n}"
+    let opened := "pub struct ${type} {\n    priv value: u64,\n}\n\n";
+    let created := "pub fn ${type}.new(value: u64) -> ${type} {\n    ${type} { value }\n}\n\n";
+    "${derived}\n${opened}${created}pub fn ${type}.get(${variable}: ${type}) -> u64 {\n    ${variable}.value\n}"
   )
 
 let next_time_source : () -> str :=
   | () -> "priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {\n    let value = previous.value.checked_add(1) catch {\n        std.Overflow { .. } => fail TimeOverflow {},\n    }\n    Time { value }\n}"
 
-let adds_time : ref expression -> bool :=
+let time_after_source : () -> str :=
+  | () -> "priv fn time_after(start: Time, duration: Duration) -> Time fails { TimeOverflow } {\n    let value = start.value.checked_add(duration.value) catch {\n        std.Overflow { .. } => fail TimeOverflow {},\n    }\n    Time { value }\n}"
+
+let adds_one : ref expression -> bool :=
   | (successor _) -> true
   | _             -> false
+
+let adds_duration : ref expression -> bool :=
+  | (time_after _) -> true
+  | _              -> false
 
 let used_by : (ref expression -> bool / e) -> ref (list declaration) -> bool / diverge, e :=
   | _ nil -> false
@@ -406,13 +413,16 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | authorization_code -> authorization_code
   | client_id          -> client_id
   | token_id           -> token_id
+  | session_id         -> session_id
 
 let identifiers_of : ref (list meaning) -> list string / alloc, fail oom :=
   | used -> (
     let code := authorization_code;
     let client := client_id;
     let token := token_id;
-    let first := used_identifier (ref token) used nil;
+    let session := session_id;
+    let last := used_identifier (ref session) used nil;
+    let first := used_identifier (ref token) used last;
     let second := used_identifier (ref client) used first;
     used_identifier (ref code) used second
   )
@@ -434,14 +444,17 @@ let same_pairs : list (string, string) -> ref (list string) ->
   | made (cons (head, rest)) -> same_pairs (same_pair made (string.view head)) rest
 
 let checked_types : ref (list declaration) -> ref (list string) -> ref (list string) -> bool -> bool ->
-    () / alloc, fail oom, fail codegen_error :=
-  | declarations meanings errors timed updating -> (
+    bool -> () / alloc, fail oom, fail codegen_error :=
+  | declarations meanings errors timed measured updating -> (
     let declared := list.look type_pairs nil declarations;
     let first := same_pairs declared meanings;
     let second := match timed with
       | true  -> same_pair first "Time"
       | false -> first;
-    let third := same_pairs second errors;
+    let sized := match measured with
+      | true  -> same_pair second "Duration"
+      | false -> second;
+    let third := same_pairs sized errors;
     let all := match updating with
       | true  -> same_pair (same_pair third "Key") "Value"
       | false -> third;
@@ -468,13 +481,16 @@ let converted_names : list string -> ref (list (string, string)) ->
   | made nil -> made
   | made (cons ((_, converted), rest)) -> converted_names (cons ("${converted}", made)) rest
 
-let checked_values : ref program -> bool -> list string / alloc, fail oom, fail codegen_error :=
-  | held successive -> (
+let checked_values : ref program -> bool -> bool -> list string / alloc, fail oom, fail codegen_error :=
+  | held successive lasting -> (
     let declared := list.look value_pairs nil (ref held.declarations);
     let read := list.look table_pairs declared (ref held.tables);
-    let all := match successive with
+    let stepped := match successive with
       | true  -> same_pair read "next_time"
       | false -> read;
+    let all := match lasting with
+      | true  -> same_pair stepped "time_after"
+      | false -> stepped;
     let pairs := list.reverse all;
     let scope := "${"value"}";
     checked (ref scope) (ref pairs);
@@ -527,17 +543,21 @@ let started : str -> list string / alloc, fail oom :=
     cons (space, cons (header, nil))
   )
 
-let timed_block : list string -> bool -> list string / alloc, fail oom :=
-  | made true  -> cons (time_source (), made)
-  | made false -> made
+let number_block : str -> str -> list string -> bool -> list string / alloc, fail oom :=
+  | type variable made true -> cons (number_source type variable, made)
+  | _ _ made false          -> made
 
 let next_block : list string -> bool -> list string / alloc, fail oom :=
   | made true  -> cons ("${next_time_source ()}", made)
   | made false -> made
 
+let after_block : list string -> bool -> list string / alloc, fail oom :=
+  | made true  -> cons ("${time_after_source ()}", made)
+  | made false -> made
+
 let errors_of : ref (list string) -> bool -> list string / alloc, fail oom :=
-  | identifiers successive -> (
-    let overflow := match successive with
+  | identifiers overflows -> (
+    let overflow := match overflows with
       | true  -> cons ("${"TimeOverflow"}", nil)
       | false -> nil;
     match identifiers with
@@ -554,16 +574,20 @@ let written : ref program -> str ->
     let identifiers := identifiers_of (ref used);
     let time := time_meaning;
     let timed := has_meaning (ref time) (ref used);
-    let successive := used_by adds_time (ref held.declarations);
-    let errors := errors_of (ref identifiers) successive;
+    let duration := duration_meaning;
+    let measured := has_meaning (ref duration) (ref used);
+    let successive := used_by adds_one (ref held.declarations);
+    let lasting := used_by adds_duration (ref held.declarations);
+    let errors := errors_of (ref identifiers) (successive || lasting);
     let updating := updates (ref held.declarations);
-    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed updating;
-    let taken := checked_values held successive;
+    checked_types (ref held.declarations) (ref identifiers) (ref errors) timed measured updating;
+    let taken := checked_values held successive lasting;
     let opened := started source;
     let named := identifier_blocks opened (ref identifiers);
-    let clocked := error_blocks (timed_block named timed) (ref errors);
+    let sized := number_block "Duration" "duration" (number_block "Time" "time" named timed) measured;
+    let clocked := error_blocks sized (ref errors);
     let typed := type_blocks clocked (ref held.declarations) (ref around.model);
-    let stepped := next_block typed successive;
+    let stepped := after_block (next_block typed successive) lasting;
     let read := read_blocks stepped (ref held.tables) (ref around.model);
     let made := value_blocks read (ref held.declarations) (ref around) (ref taken);
     let blocks := list.reverse made;
