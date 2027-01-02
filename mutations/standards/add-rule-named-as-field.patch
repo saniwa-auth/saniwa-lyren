@@ -1,0 +1,12 @@
+diff --git a/spec/model.lyr b/spec/model.lyr
+--- a/spec/model.lyr
++++ b/spec/model.lyr
+@@ -6,6 +6,8 @@ let env.redemption.(
+ let env.issue.(nonce_presence)
+ 
+ // The version and the kind are those registered when the code was issued, so a later change of the registration does not affect the code.
++let {pub} client : nat := 0
++
+ let {pub} grant : type 0 := (
+   client : nat,
+   expires_at : nat,

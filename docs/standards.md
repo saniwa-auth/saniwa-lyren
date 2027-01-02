@@ -20,6 +20,7 @@ The files in `standards/` have the following roles:
 - `words.lyr` and `render.lyr`: the wording and the structure of the table
 - `emit.lyr`: the lists of identifiers, treatments and supports that the check reads
 - `main.lyr`: the program that prints the table and these lists
+- `uncited.txt`: the rules and theorems that no claim uses, each with the reason
 
 `standards/` does not build on its own. `render.lyr` imports the theorem names of the table from the module `cited`. `scripts/check-standards.sh` reads these names from the files in `standards/claims/` and generates `cited.lyr` in a temporary directory.
 
@@ -124,11 +125,35 @@ The only declared effect is the omission of `redirect_uri` in the token request.
 - The evidence in every claim file passes the type check.
 - The lists contain every identifier in `standards/ids.lyr` exactly once. This applies to documents, requirements, design decisions, effects, OAuth versions and parties. The check counts requirements document by document, so it also rejects a requirement whose document is missing from the list of documents.
 - The list of OAuth versions in `standards/ids.lyr` is the same as in `spec/redemption.lyr`. The program that generates the table cannot import `spec/`, so the list is written in both places.
+- Every definition in `spec/` and every public theorem in `proofs/` is used by a claim or listed in `standards/uncited.txt`. [Rules and theorems without a claim](#rules-and-theorems-without-a-claim) describes this check.
 - The tables in `generated/standards/` are identical to the output of the program.
 
-The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. Both stages cover requirements, design decisions and effects.
+The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. Both stages cover requirements, design decisions and effects. The `citations` stage finds the rules and theorems that no claim uses.
 
-The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
+The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files, `uncited.txt`, a rule or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
+
+### Rules and theorems without a claim
+
+A rule or a theorem that no claim uses can mean that a requirement or a design decision is not declared yet. The check therefore rejects it unless `standards/uncited.txt` lists it with a reason.
+
+A claim uses a definition if the proposition or the evidence names it, directly or through other definitions in `spec/`, `proofs/` and `standards/claims/`. The check compares names in the source text. It covers the following:
+
+- every top-level definition in `spec/`, including types
+- every theorem in `proofs/` that is declared with `{pub}` and `opaque`
+
+Each line of `uncited.txt` has one of the following forms:
+
+- `<module>.<name>: <reason>`: one rule or theorem. The theorems that it uses need no line of their own. A definition in `spec/` that only listed theorems use needs its own line.
+- `<module>.*: <reason>`: every rule and theorem of a module. Use this form only for a module that no claim uses, such as a module of new rules whose requirements are not declared yet.
+
+The check also rejects a line if a claim uses what the line names, or if the name does not exist. Remove the line in these cases.
+
+The check has the following limits:
+
+- It does not find a new branch in a function that a claim already uses.
+- It does not show that the claim says something about the definition. Almost every claim uses `rule`, and `rule` uses most of the definitions in `spec/`.
+- It counts a local variable as a use if a definition in the same module or an imported definition has the same name. It does not count field names, such as `client` in `p.client` and `client := 1`, or the names before the colon in `(w : world)`.
+- It does not confirm that a reason is correct.
 
 ## What the check does not confirm
 
@@ -139,6 +164,7 @@ A person has to review the following points:
 - Each proposition means what the quoted text, the design decision or the explanation of the effect says. A proposition that says nothing about it, such as `0 = 0`, also passes the type check.
 - Each design decision and explanation of an effect that has no proposition is correct.
 - Each explanation of a treatment or of what remains matches the proposition and the theorems.
+- Each reason in `standards/uncited.txt` is correct.
 
 ## Adding a requirement
 
@@ -224,6 +250,15 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - `wrong-effect-theorem.patch`: replaces a theorem in the evidence for an effect with one that does not prove the proposition
    - `drop-decision-evidence.patch`: deletes the claim file of a design decision
    - `extra-effect-evidence.patch`: adds a claim file for an explanation of an effect that is `unproven`
+
+   The following patches test the check of `uncited.txt`:
+
+   - `drop-uncited-entry.patch`: removes the line of a theorem that no claim uses
+   - `extra-uncited-entry.patch`: adds a line for a theorem that a claim uses
+   - `unknown-uncited-entry.patch`: adds a line for a theorem that does not exist
+   - `add-uncited-rule.patch`: adds a rule to `spec/issue.lyr` that no claim uses
+   - `add-rule-of-exception.patch`: adds a rule that only a theorem in `uncited.txt` uses
+   - `add-rule-named-as-field.patch`: adds a definition to `spec/model.lyr` with the name of a record field
 
    Recreate each patch that the following command reports:
 
