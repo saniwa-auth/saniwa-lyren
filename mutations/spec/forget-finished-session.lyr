@@ -1,0 +1,14 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.session.(closes_session, no_session, session_finished)
+let env.login.(close_session, initial_login, login_state)
+
+let ended : login_state := (
+  sessions := put initial_login.sessions 2 session_finished,
+  logins := initial_login.logins,
+  bindings := initial_login.bindings
+)
+
+let {pub} finished_session_number_is_free_again :
+  (close_session ended (closes_session 2)).sessions 2 = no_session := opaque refl
