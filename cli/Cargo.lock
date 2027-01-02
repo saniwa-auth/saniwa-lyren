@@ -622,6 +622,14 @@ name = "saniwa-cli"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "saniwa-declarations",
+ "serde_json",
+]
+
+[[package]]
+name = "saniwa-declarations"
+version = "0.1.0"
+dependencies = [
  "saniwa-lyren-exchange",
  "serde",
  "serde_json",
