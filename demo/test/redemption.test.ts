@@ -203,7 +203,7 @@ describe("the exchange of a code by the provider", () => {
 
   const keep = async (table: string, secretValue: string, value: unknown): Promise<void> => {
     sql.all(
-      "INSERT INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT OR REPLACE INTO rows (tbl, key, value, expires_at) VALUES (?, ?, ?, ?)",
       table,
       await sha256(secretValue),
       JSON.stringify(value),
