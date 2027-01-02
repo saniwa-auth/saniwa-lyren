@@ -14,10 +14,10 @@ fail() {
 cd "$root/cli"
 
 echo "== clippy"
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 
 echo "== test"
-cargo test --locked
+cargo test --locked --workspace
 
 echo "== install"
 cargo install --locked --path . --root "$work"

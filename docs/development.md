@@ -25,6 +25,7 @@ This document explains the directory layout and how to run the checks. It also l
   - the declarations in `standards/` and the tables generated from them
 - `declarations/`: JSON Schemas, examples and test data of the IdP and client declarations. See [Client definitions](client-definitions.md)
 - `cli/`: the CLI `saniwa`, which checks client definitions
+- `cli/declarations/`: the library crate that reads and judges the declarations for the CLI
 - `scripts/`: scripts for the checks, the generation and the packages
 - `toolchain/`: pinned Lyren version with install and Docker scripts, and pinned Blood version with an install script
 - `docs/`: detailed documentation
@@ -197,7 +198,7 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 
 ## Checking the CLI
 
-`scripts/check-cli.sh` checks the CLI in `cli/`. The script needs rustup and Cargo. The script does not need Lyren.
+`scripts/check-cli.sh` checks the CLI in `cli/` and its library crate. The script needs rustup and Cargo. The script does not need Lyren.
 
 ```sh
 sh scripts/check-cli.sh
