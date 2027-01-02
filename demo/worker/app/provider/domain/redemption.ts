@@ -4,9 +4,9 @@ import { Code, type UsedCode } from "./code.ts";
 import { LoginSnapshot } from "./login-rule.ts";
 import { demoClient } from "./registration.ts";
 import {
-  apply,
-  exchangeForUser,
+  applyResponse,
   initial,
+  respond,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
@@ -14,6 +14,7 @@ import {
   type AuthorizationCode,
   type ClientAuthentication,
   type ClientId,
+  type IdentityClaims,
   type Presentation,
   type RedirectMatch,
   type Reply,
@@ -53,10 +54,15 @@ export const Presented = {
 export type Refusal = Exclude<Reply, "accepted" | "host_reused_number">;
 
 type Redeemed =
-  | Readonly<{ reply: "accepted"; tokenExpiresAt: Time; code: UsedCode; token: ActiveToken }>
+  | Readonly<{ reply: "accepted"; tokenExpiresAt: Time; code: UsedCode; token: ActiveToken; claims: IdentityClaims }>
   | Readonly<{ reply: Refusal; tokenExpiresAt: Time; revoked: RevokedToken | null }>;
 
-export type RedeemFailure = "unreadable_row" | "expiry_out_of_range" | "host_reused_number" | "token_not_issued";
+export type RedeemFailure =
+  | "unreadable_row"
+  | "expiry_out_of_range"
+  | "host_reused_number"
+  | "lifetime_not_allowed"
+  | "token_not_issued";
 
 const redirectMatch = (code: Code | null, presented: RedirectUri | null): RedirectMatch => {
   if (presented === null) return "no_redirect_uri";
@@ -112,7 +118,7 @@ export const redeemCode = (
     return reply === "accepted" || reply === "host_reused_number" ? err("token_not_issued") : refused(reply);
   }
   const occupants = { fresh: taken.value, spent: spentBefore.value };
-  const state = Code.stateAt(code, tokensOf(key, code, fresh, occupants, now), now);
+  const before = Code.identityAt(code, tokensOf(key, code, fresh, occupants, now), now);
   const presentation: Presentation = {
     code: key,
     client: presented.client,
@@ -121,27 +127,27 @@ export const redeemCode = (
     redirect: redirectMatch(code, presented.redirectUri),
     verifier: verifierMatch(code, presented.verifierDigest),
   };
-  const verdict = exchangeForUser(state, LoginSnapshot.state(snapshotOf(key, code, rows.session)), presentation);
-  if (verdict.reply === "host_reused_number") return err(verdict.reply);
-  if (verdict.outcome.kind !== "happened") {
-    return verdict.reply === "accepted" ? err("token_not_issued") : refused(verdict.reply);
-  }
-  const event = verdict.outcome.value;
-  const next = apply(state, event);
-  if (event.kind === "replay_detected") {
-    const slot = stateTokensAt(next.tokens, event.value.token);
-    if (verdict.reply === "accepted") return err("token_not_issued");
+  const request = { presentation, expiresAt: tokenExpiresAt, longest: demoClient.tokenLifetime };
+  const response = respond(before, LoginSnapshot.state(snapshotOf(key, code, rows.session)), request);
+  if (response.kind === "response_withheld") return err("lifetime_not_allowed");
+  const { current } = applyResponse(before, response);
+  if (response.kind === "response_refused") {
+    const { reply, outcome } = response.value;
+    if (reply === "host_reused_number") return err(reply);
+    if (reply === "accepted") return err("token_not_issued");
+    if (outcome.kind !== "happened" || outcome.value.kind !== "replay_detected") return refused(reply);
+    const { token } = outcome.value.value;
+    const slot = stateTokensAt(current.tokens, token);
     const revoked =
       code !== null && "tokenExpiresAt" in code && slot.kind === "token_of" && slot.value.status === "revoked"
-        ? Token.revoked(event.value.token, code.tokenExpiresAt)
+        ? Token.revoked(token, code.tokenExpiresAt)
         : null;
-    return refused(verdict.reply, revoked);
+    return refused(reply, revoked);
   }
-  const held = stateCodesAt(next.codes, key);
-  const slot = stateTokensAt(next.tokens, fresh);
-  if (code === null || held.kind !== "used" || slot.kind !== "token_of" || verdict.reply !== "accepted") {
-    return err("token_not_issued");
-  }
+  const held = stateCodesAt(current.codes, key);
+  const slot = stateTokensAt(current.tokens, fresh);
+  if (code === null || held.kind !== "used" || slot.kind !== "token_of") return err("token_not_issued");
   const spent = Code.used(key, held, code, tokenExpiresAt);
-  return ok({ reply: "accepted", tokenExpiresAt, code: spent, token: Token.active(fresh, slot.value, spent) });
+  const { claims } = response.value;
+  return ok({ reply: "accepted", tokenExpiresAt, code: spent, token: Token.active(fresh, slot.value, spent), claims });
 };

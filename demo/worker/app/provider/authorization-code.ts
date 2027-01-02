@@ -5,9 +5,10 @@ import { readToken, STORE_FULL, type Context } from "../../plugins/authorization
 import { readRow, StoreFull } from "../../plugins/store.ts";
 import { codeOf, timeOf, tokenOf } from "./domain/brand.ts";
 import { Code, type UnusedCode, type UsedCode } from "./domain/code.ts";
+import { IdTokenClaims } from "./domain/id-token.ts";
 import { issueCode, type IssueFailure, type IssueRequest } from "./domain/issuance.ts";
 import { Presented, redeemCode, type RedeemFailure, type Refusal } from "./domain/redemption.ts";
-import type { AuthorizationCode, Reply, Time } from "./domain/rules.ts";
+import type { AuthorizationCode, IdentityClaims, Time } from "./domain/rules.ts";
 
 export type CodeOperations = Operations<Context, UnusedCode, UsedCode>;
 
@@ -15,7 +16,9 @@ type Unanswered =
   | Readonly<{ kind: "refused"; reply: Refusal; tokenExpiresAt: Time }>
   | Readonly<{ kind: "failed"; error: RedeemFailure }>;
 
-type Ruled = Readonly<{ reply: Reply; token_expires_at: Time }>;
+type Ruled =
+  | Readonly<{ reply: "accepted"; token_expires_at: Time; claims: IdTokenClaims }>
+  | Readonly<{ reply: Refusal; token_expires_at: Time }>;
 
 type Exchange =
   | Readonly<{ kind: "without_revocation"; ruled: Ruled }>
@@ -69,6 +72,8 @@ export const exchangeAuthorizationCode = (
   if (presented.kind === "err" || key === undefined || token === undefined || at === undefined) {
     throw new Error("the exchange cannot be read");
   }
+  // The plugin returns only the code that it stored, so the claims of that judgement are kept beside it.
+  const answers = new Map<UsedCode, IdentityClaims>();
   const settled = codes.exchange<{ code: typeof key }, Unanswered>(context, { code: key }, (_, found) => {
     const code = found.kind === "absent" ? null : found.value;
     const spent = Code.spentToken(code);
@@ -81,7 +86,10 @@ export const exchangeAuthorizationCode = (
     const redeemed = redeemCode(presented.value, key, code, token, rows, at);
     if (redeemed.kind === "err") return Judgement.refuse({ kind: "failed", error: redeemed.error });
     const { value } = redeemed;
-    if (value.reply === "accepted") return Judgement.write(ExchangeWrite.of(token, value.code));
+    if (value.reply === "accepted") {
+      answers.set(value.code, value.claims);
+      return Judgement.write(ExchangeWrite.of(token, value.code));
+    }
     const refusal: Unanswered = { kind: "refused", reply: value.reply, tokenExpiresAt: value.tokenExpiresAt };
     return value.revoked === null
       ? Judgement.refuse(refusal)
@@ -90,8 +98,16 @@ export const exchangeAuthorizationCode = (
   if (settled.kind === "err") return abandon("exchanged", settled.error);
   const { value } = settled;
   switch (value.kind) {
-    case "granted":
-      return Exchange.withoutRevocation({ reply: "accepted", token_expires_at: value.record.spent.tokenExpiresAt });
+    case "granted": {
+      const { spent } = value.record;
+      const claims = answers.get(spent);
+      if (claims === undefined) throw new Error("no code is exchanged: the claims are missing");
+      return Exchange.withoutRevocation({
+        reply: "accepted",
+        token_expires_at: spent.tokenExpiresAt,
+        claims: IdTokenClaims.of(claims),
+      });
+    }
     case "refused":
       return Exchange.withoutRevocation(ruledOf(value.refusal));
     case "revocation_to_commit":

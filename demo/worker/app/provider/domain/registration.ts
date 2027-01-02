@@ -1,5 +1,5 @@
-import { clientOf, RedirectUri, Seconds, type Issuer } from "./brand.ts";
-import type { ApplicationType, ClientId, ClientKind, OauthVersion } from "./rules.ts";
+import { clientOf, durationOf, RedirectUri, Seconds, type Issuer } from "./brand.ts";
+import type { ApplicationType, ClientId, ClientKind, Duration, OauthVersion } from "./rules.ts";
 
 type Registration = Readonly<{
   id: ClientId;
@@ -9,13 +9,19 @@ type Registration = Readonly<{
   version: OauthVersion;
   kind: ClientKind;
   codeLifetime: Seconds;
-  tokenLifetime: Seconds;
+  tokenLifetime: Duration;
 }>;
 
 const identifier = (): ClientId => {
   const id = clientOf("demo-client");
   if (id === undefined) throw new Error("the demo client has no identifier");
   return id;
+};
+
+const lasting = (lifetime: Seconds): Duration => {
+  const duration = durationOf(lifetime);
+  if (duration === undefined) throw new Error("the token lifetime is not a duration");
+  return duration;
 };
 
 const callbackOf = (issuer: Issuer): RedirectUri => {
@@ -38,5 +44,5 @@ export const demoClient: Registration = {
   version: "oauth_2_1",
   kind: "confidential",
   codeLifetime: Seconds(60),
-  tokenLifetime: Seconds(600),
+  tokenLifetime: lasting(Seconds(600)),
 };
