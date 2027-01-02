@@ -1,0 +1,9 @@
+let env.core.proof.(refl)
+let env.metadata.(
+  basic_refused, document_of, metadata_of, metadata_published, none_method_only,
+  public_clients_refused,
+)
+
+let {pub} metadata_is_published_without_a_method :
+  metadata_of basic_refused public_clients_refused =
+    metadata_published (document_of none_method_only) := opaque refl

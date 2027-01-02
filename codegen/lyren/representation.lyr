@@ -192,6 +192,7 @@ let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oo
       |> followed (carried "only_user" (identified user_id))
       |> followed (carried "password_of" (identified user_id))
       |> followed (carried "bearer_user" (identified user_id))
+      |> followed (carried "userinfo_claims" (identified user_id))
       |> followed (carried "closes_session" (identified session_id))
       |> followed (carried "opened_as" (identified session_id))
       |> followed (carried "sign_out" (identified session_id))
@@ -342,6 +343,7 @@ let ownership_functions : () -> list function_representation / alloc, fail oom :
       |> followed (measured "bearer_backed" (cons (identified user_id, nil)))
       |> followed (measured "judge_recorded" (cons (identified token_id, nil)))
       |> followed (measured "judge_bearer" (cons (identified token_id, nil)))
+      |> followed (measured "answer_userinfo" (cons (identified token_id, nil)))
 
 let departure_functions : () -> list function_representation / alloc, fail oom :=
   | () ->

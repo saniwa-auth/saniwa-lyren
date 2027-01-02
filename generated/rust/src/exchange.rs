@@ -1271,6 +1271,111 @@ pub struct LogoutVerdict {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BasicSupport {
+    BasicAccepted,
+    BasicRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublicClientSupport {
+    PublicClientsAccepted,
+    PublicClientsRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedMethods {
+    BasicMethodOnly,
+    NoneMethodOnly,
+    BasicAndNoneMethods,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedScope {
+    OpenidScope,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedResponseType {
+    CodeResponseType,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedResponseMode {
+    QueryResponseMode,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedGrantType {
+    AuthorizationCodeGrantType,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedSubjectType {
+    PublicSubjectType,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedSignature {
+    Rs256Signature,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedChallengeMethod {
+    S256ChallengeMethod,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PublishedParameter {
+    ParameterUnsupported,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClaimName {
+    ClaimIss,
+    ClaimSub,
+    ClaimAud,
+    ClaimExp,
+    ClaimIat,
+    ClaimAuthTime,
+    ClaimNonce,
+    ClaimSid,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PublishedClaims {
+    pub issuer_claim: ClaimName,
+    pub subject_claim: ClaimName,
+    pub audience_claim: ClaimName,
+    pub expiry_claim: ClaimName,
+    pub issue_time_claim: ClaimName,
+    pub authentication_time_claim: ClaimName,
+    pub nonce_claim: ClaimName,
+    pub session_claim: ClaimName,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MetadataDocument {
+    pub authentication_methods: PublishedMethods,
+    pub offered_scope: PublishedScope,
+    pub offered_response_type: PublishedResponseType,
+    pub offered_response_mode: PublishedResponseMode,
+    pub offered_grant_type: PublishedGrantType,
+    pub request_uri_parameter: PublishedParameter,
+    pub request_parameter: PublishedParameter,
+    pub claims_parameter: PublishedParameter,
+    pub offered_subject_type: PublishedSubjectType,
+    pub offered_signature: PublishedSignature,
+    pub offered_challenge: PublishedChallengeMethod,
+    pub listed_claims: PublishedClaims,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum MetadataReply {
+    MetadataRejected,
+    MetadataPublished(MetadataDocument),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ApplicationType {
     WebApplication,
     NativeApplication,
@@ -1421,6 +1526,12 @@ pub enum RequestCheck {
     MayRedirect,
     ClientRefused,
     RedirectRefused,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum UserinfoReply {
+    UserinfoRefused,
+    UserinfoClaims(UserId),
 }
 
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
@@ -6178,6 +6289,70 @@ pub fn apply_logout(logout_state: &LogoutState, logout_verdict: &LogoutVerdict) 
 }
 
 #[must_use]
+pub fn provider_claims() -> PublishedClaims {
+    PublishedClaims {
+        issuer_claim: ClaimName::ClaimIss,
+        subject_claim: ClaimName::ClaimSub,
+        audience_claim: ClaimName::ClaimAud,
+        expiry_claim: ClaimName::ClaimExp,
+        issue_time_claim: ClaimName::ClaimIat,
+        authentication_time_claim: ClaimName::ClaimAuthTime,
+        nonce_claim: ClaimName::ClaimNonce,
+        session_claim: ClaimName::ClaimSid,
+    }
+}
+
+#[must_use]
+pub fn document_of(published_methods: &PublishedMethods) -> MetadataDocument {
+    MetadataDocument {
+        authentication_methods: *published_methods,
+        offered_scope: PublishedScope::OpenidScope,
+        offered_response_type: PublishedResponseType::CodeResponseType,
+        offered_response_mode: PublishedResponseMode::QueryResponseMode,
+        offered_grant_type: PublishedGrantType::AuthorizationCodeGrantType,
+        request_uri_parameter: PublishedParameter::ParameterUnsupported,
+        request_parameter: PublishedParameter::ParameterUnsupported,
+        claims_parameter: PublishedParameter::ParameterUnsupported,
+        offered_subject_type: PublishedSubjectType::PublicSubjectType,
+        offered_signature: PublishedSignature::Rs256Signature,
+        offered_challenge: PublishedChallengeMethod::S256ChallengeMethod,
+        listed_claims: PublishedClaims {
+            issuer_claim: ClaimName::ClaimIss,
+            subject_claim: ClaimName::ClaimSub,
+            audience_claim: ClaimName::ClaimAud,
+            expiry_claim: ClaimName::ClaimExp,
+            issue_time_claim: ClaimName::ClaimIat,
+            authentication_time_claim: ClaimName::ClaimAuthTime,
+            nonce_claim: ClaimName::ClaimNonce,
+            session_claim: ClaimName::ClaimSid,
+        },
+    }
+}
+
+#[must_use]
+pub fn metadata_of(
+    basic_support: &BasicSupport,
+    public_client_support: &PublicClientSupport,
+) -> MetadataReply {
+    match basic_support {
+        BasicSupport::BasicAccepted => match public_client_support {
+            PublicClientSupport::PublicClientsAccepted => {
+                MetadataReply::MetadataPublished(document_of(&PublishedMethods::BasicAndNoneMethods))
+            }
+            PublicClientSupport::PublicClientsRefused => {
+                MetadataReply::MetadataPublished(document_of(&PublishedMethods::BasicMethodOnly))
+            }
+        },
+        BasicSupport::BasicRefused => match public_client_support {
+            PublicClientSupport::PublicClientsAccepted => {
+                MetadataReply::MetadataPublished(document_of(&PublishedMethods::NoneMethodOnly))
+            }
+            PublicClientSupport::PublicClientsRefused => MetadataReply::MetadataRejected,
+        },
+    }
+}
+
+#[must_use]
 pub fn check_http(application_type: &ApplicationType, uri_host: &UriHost) -> UriCheck {
     match application_type {
         ApplicationType::WebApplication => UriCheck::HttpRefused,
@@ -6479,4 +6654,22 @@ pub fn check_request(authorization_request: &AuthorizationRequest) -> RequestChe
             check_requested_redirect(application_type, &authorization_request.redirect)
         }
     }
+}
+
+#[must_use]
+pub fn userinfo_of(bearer: &Bearer) -> UserinfoReply {
+    match bearer {
+        Bearer::BearerRefused => UserinfoReply::UserinfoRefused,
+        Bearer::BearerUser(user) => UserinfoReply::UserinfoClaims(user.clone()),
+    }
+}
+
+#[must_use]
+pub fn answer_userinfo(
+    state: &State,
+    access_state: &AccessState,
+    login_state: &LoginState,
+    token: &TokenId,
+) -> UserinfoReply {
+    userinfo_of(&judge_bearer(state, access_state, login_state, token))
 }

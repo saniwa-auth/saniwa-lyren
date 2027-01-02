@@ -173,6 +173,12 @@ for patch in "$root"/mutations/spec/*.patch; do
     accept-script-scheme-after-logout)
       module=registration_post_logout file=registration_post_logout
       lemma=post_logout_scheme_without_period_is_refused ;;
+    answer-refused-token) module=userinfo_answers file=userinfo_answers lemma=claims_bearer ;;
+    name-token-as-userinfo-subject)
+      module=userinfo_answers file=userinfo_answers lemma=claims_come_from_bearer ;;
+    publish-unaccepted-basic) module=metadata_support file=metadata_support lemma=basic_of_reply ;;
+    publish-without-client-authentication)
+      module=metadata_rejections file=metadata_rejections lemma=refusing_both_is_rejected code=E38 ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

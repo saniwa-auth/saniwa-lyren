@@ -1,0 +1,13 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial)
+let env.access.(initial_access)
+let env.login.(initial_login)
+let env.ownership.(bearer_refused, judge_bearer)
+let env.userinfo.(answer_userinfo, userinfo_claims)
+
+let {pub} token_without_a_record_is_refused :
+  judge_bearer initial initial_access initial_login 9 = bearer_refused := opaque refl
+
+let {pub} refused_token_is_answered_with_claims :
+  answer_userinfo initial initial_access initial_login 9 = userinfo_claims 0 := opaque refl

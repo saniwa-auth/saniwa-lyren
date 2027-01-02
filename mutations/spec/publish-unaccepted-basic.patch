@@ -1,0 +1,11 @@
+--- a/spec/metadata.lyr
++++ b/spec/metadata.lyr
+@@ -127,7 +127,7 @@
+       ) (metadata_published (document_of basic_method_only)) p
+     ) (
+       elim (| (p0 : public_client_support) -> metadata_reply) (
+-        metadata_published (document_of none_method_only)
++        metadata_published (document_of basic_and_none_methods)
+       ) (
+         // An omitted list means client_secret_basic by default, so a server that accepts no method must not publish metadata.
+         metadata_rejected
