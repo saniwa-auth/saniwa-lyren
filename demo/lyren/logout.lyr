@@ -8,33 +8,24 @@ let env.core.(
 )
 let env.std.(list, list.(cons, list, nil))
 let env.wire
-let env.wire.(json)
+let env.wire.(json, members, null, text)
 let env.form
 let env.hint
 let env.locale
 let env.locale.(language)
 let env.page
-let env.registry
 let env.reply
-let env.rows
-let env.session
-let env.signout
-let env.signout.(
-  asking_again, confirmation, departure, ending, nothing_left, returns_to,
-  signout_decision, staying, stays,
-)
-let env.ids.(
-  browser_key_of, client_id, client_id_of, client_state, client_state_of, instant,
-  redirect_uri, redirect_uri_of, redirect_text, request_key_of, request_text, session_key,
-  session_key_of, session_text, state_text, subject,
-)
+let env.ids.(subject_of)
 let env.words
 let env.shared
 let env.shared.(
-  accept_of, broken, cleared, cleared_cookie, cookie_digests, digest_at, ended_cookie,
-  env_part, error_page, fallback, fresh_part, head_of, held_session, kept_session, linked, login_cookie, lookup,
-  member_at, names_request, outcome, proven_session, signature_in, stored, unchanged, user_name,
-  wanted, word,
+  accept_of, broken, cleared, cookie_digests, cookie_fact, digest_at, ended_cookie, error_page,
+  fallback, fresh_part, head_of, login_cookie, names_request, unchanged, user_name, wanted, word,
+)
+
+let {pub} signout_decision := (
+  | signout_confirmed
+  | signout_canceled
 )
 
 let {pub} signout_form := (
@@ -42,6 +33,7 @@ let {pub} signout_form := (
   binding  : string,
   browser  : string,
   decision : signout_decision,
+  shown    : string,
   session  : option string,
 )
 
@@ -54,12 +46,12 @@ let {pub} unreadable_signout : language -> json / alloc, fail oom :=
 
 let {pub} requested_leave :
   ref (option (list (string, string))) -> ref (option string) -> bool -> str ->
-    ref instant -> ref json -> json / alloc, fail oom :=
-  | none _ _ _ _ input -> (
+    ref json -> json / alloc, fail oom :=
+  | none _ _ _ input -> (
     let shown := fallback input;
     rejected (ref shown)
   )
-  | (some pairs) cookie posted issuer now input -> (
+  | (some pairs) cookie posted issuer input -> (
     let locales := form.value_of "ui_locales" pairs;
     let header  := accept_of input;
     let shown   := locale.chosen (ref locales) (ref header);
@@ -67,7 +59,7 @@ let {pub} requested_leave :
       | true  -> rejected (ref shown)
       | false -> match without_cookie posted cookie with
         | true  -> unchanged (asked_again_by_get pairs issuer)
-        | false -> vetted pairs cookie shown issuer now input
+        | false -> requested pairs cookie shown input
   )
 
 let without_cookie : bool -> ref (option string) -> bool :=
@@ -99,171 +91,168 @@ let pair_written : str -> str -> string / alloc, fail oom :=
     "${first}=${second}"
   )
 
-let client_of : option string -> option client_id :=
-  | (some value) -> some (client_id_of value)
-  | none         -> none
+let requested :
+  ref (list (string, string)) -> ref (option string) -> language -> ref json ->
+    json / alloc, fail oom :=
+  | pairs cookie shown input -> match wire.member "ruled" input with
+    | none       -> request_facts pairs cookie shown
+    | some ruled -> request_answer ruled input
 
-let uri_of : option string -> option redirect_uri :=
-  | (some value) -> some (redirect_uri_of value)
-  | none         -> none
+let word_fact : option string -> json / alloc, fail oom :=
+  | (some value) -> text value
+  | none         -> null
 
-let signout_state : option string -> option client_state :=
-  | (some value) -> some (client_state_of value)
-  | none         -> none
+let request_facts :
+  ref (list (string, string)) -> ref (option string) -> language -> json / alloc, fail oom :=
+  | pairs cookie shown -> (
+    let asked := cons (
+      wire.field "language" (locale.tag (ref shown)),
+      cons (("cookie", cookie_fact cookie), nil)
+    );
+    let target := cons (
+      ("post_logout_redirect_uri", word_fact (form.value_of "post_logout_redirect_uri" pairs)),
+      cons (("state", word_fact (form.value_of "state" pairs)), asked)
+    );
+    let facts := cons (
+      ("hint", hint.fact (form.value_of "id_token_hint" pairs)),
+      cons (("client_id", word_fact (form.value_of "client_id" pairs)), target)
+    );
+    unchanged (members (cons (("logout", members facts), nil)))
+  )
 
-let vetted :
-  ref (list (string, string)) -> ref (option string) -> language -> str -> ref instant ->
-    ref json -> json / alloc, fail oom :=
-  | pairs cookie shown issuer now input -> match env_part "kid" input with
-    | none     -> broken ()
-    | some kid -> (
-      let bearer := hint.issued_to (
-        form.value_of "id_token_hint" pairs
-      ) (signature_in input) (string.view kid) issuer;
-      let asked      := client_of (form.value_of "client_id" pairs);
-      let wanted_uri := uri_of (form.value_of "post_logout_redirect_uri" pairs);
-      let client     := registry.client ();
-      let registered := redirect_uri_of (registry.post_logout_redirect_uri issuer);
-      let state      := signout_state (form.value_of "state" pairs);
-      match signout.vet (ref bearer) (ref asked) wanted_uri (ref client) (
-        ref registered
-      ) state with
-        | none         -> rejected (ref shown)
-        | some leaving -> (
-          let current := proven_session 0 1 cookie input;
-          match session.signed_in_subject (ref current) now with
-            | none     -> unchanged (departed (ref leaving) (ref shown) nil)
-            | some who -> confirmation_opened leaving shown who now input
-        )
-    )
+let ruled_language : ref json -> ref json -> language / alloc, fail oom :=
+  | ruled input -> match wire.string_of "language" ruled with
+    | none -> fallback input
+    | some value -> match locale.stored (string.view value) with
+      | some found -> found
+      | none       -> fallback input
 
-let departed : ref departure -> ref language -> list json -> json / alloc, fail oom :=
-  | (returns_to (uri, state)) _ headers -> (
-    let query    := state_suffix state;
-    let location := "${redirect_text uri}${query}";
+let request_answer : ref json -> ref json -> json / alloc, fail oom :=
+  | ruled input -> (
+    let shown := ruled_language ruled input;
+    match wire.string_of "reply" ruled with
+      | none -> broken ()
+      | some said -> match string.view said with
+        | "refused"      -> rejected (ref shown)
+        | "completed"    -> unchanged (departed (returning ruled) (ref shown) nil)
+        | "confirmation" -> opened_confirmation ruled (ref shown) input
+        | _              -> broken ()
+  )
+
+let returning : ref json -> option (string, option string) / alloc, fail oom :=
+  | ruled -> match wire.member "back" ruled with
+    | none -> none
+    | some back -> match wire.string_of "redirect_uri" back with
+      | none     -> none
+      | some uri -> some (uri, wire.string_of "state" back)
+
+let departed :
+  option (string, option string) -> ref language -> list json -> json / alloc, fail oom :=
+  | (some (uri, state)) _ headers -> (
+    let query    := state_suffix (ref state);
+    let location := "${uri}${query}";
     reply.redirect (string.view location) headers
   )
-  | stays shown headers -> reply.page 200 headers (page.signed_out_screen shown)
+  | none shown headers -> reply.page 200 headers (page.signed_out_screen shown)
 
-let state_suffix : ref (option client_state) -> string / alloc, fail oom :=
+let state_suffix : ref (option string) -> string / alloc, fail oom :=
   | none         -> ""
   | (some value) -> (
-    let told := form.encoded (state_text value);
+    let told := form.encoded (string.view value);
     "?state=${told}"
   )
 
-let kept_confirmation : str -> ref confirmation -> json / alloc, fail oom :=
-  | key held -> stored "logout" key (rows.confirmation_row held) (ref held.expires_at)
-
-let confirmation_opened :
-  departure -> language -> subject -> ref instant -> ref json -> json / alloc, fail oom :=
-  | leaving shown who now input ->
+let opened_confirmation : ref json -> ref language -> ref json -> json / alloc, fail oom :=
+  | ruled shown input ->
     match (fresh_part "value" 0 input, fresh_part "digest" 0 input) with
       | (some id, some key) -> (
-        match (fresh_part "value" 1 input, fresh_part "digest" 1 input) with
-          | (some cookie, some browser) -> (
-            match digest_at 0 input with
-              | none        -> broken ()
-              | some target -> (
-                let binding := head_of (string.view key);
-                let jar     := login_cookie (string.view binding) (
-                  string.view cookie
-                ) "600";
-                let request := request_key_of key;
-                match signout.ask (browser_key_of browser) (
-                  session_key_of target
-                ) leaving shown now with
-                  | none        -> broken ()
-                  | some opened -> (
-                    let row      := kept_confirmation (
-                      request_text (ref request)
-                    ) (ref opened);
-                    let name     := user_name (ref opened.language) (ref who);
-                    let body     := page.signout_screen (ref opened.language) (
-                      string.view id
-                    ) (string.view binding) (string.view name);
-                    let response := reply.page 200 (cons (jar, nil)) body;
-                    outcome (cons (row, nil)) response
-                  )
-              )
+        match fresh_part "value" 1 input with
+          | none -> broken ()
+          | some cookie -> (
+            let binding := head_of (string.view key);
+            let jar     := login_cookie (string.view binding) (string.view cookie) "600";
+            confirmation_page ruled shown (string.view id) (string.view binding) (
+              cons (jar, nil)
+            )
           )
-          | _                           -> broken ()
       )
       | _                   -> broken ()
+
+let confirmation_page :
+  ref json -> ref language -> str -> str -> list json -> json / alloc, fail oom :=
+  | ruled shown request binding headers -> match wire.string_of "shown" ruled with
+    | none -> broken ()
+    | some target -> (
+      let name := match wire.string_of "user" ruled with
+        | none     -> none
+        | some who -> (
+          let user := subject_of who;
+          some (user_name shown (ref user))
+        );
+      let body := page.signout_screen shown request binding (string.view target) (ref name);
+      unchanged (reply.page 200 headers body)
+    )
 
 let {pub} after_confirmation :
   string -> string -> option string -> json / alloc, fail oom :=
   | id browser held -> (
     let digests := cons (word id, cons (word browser, cookie_digests (ref held)));
-    let target  := linked "session" 0 "target";
-    wanted digests (cons (lookup "logout" 0, cons (lookup "session" 2, cons (target, nil))))
+    wanted digests nil
   )
 
-let held_confirmation : ref json -> option confirmation / alloc, fail oom :=
-  | input -> match member_at "rows" 0 input with
-    | some row -> rows.confirmation_from_row row
-    | none     -> none
+let {pub} answered_leave : ref signout_form -> ref json -> json / alloc, fail oom :=
+  | given input -> match digest_at 0 input with
+    | none -> broken ()
+    | some key -> match names_request (string.view given.binding) (string.view key) with
+      | false -> (
+        let shown := fallback input;
+        rejected (ref shown)
+      )
+      | true  -> match wire.member "ruled" input with
+        | none       -> answer_facts given
+        | some ruled -> confirmation_answer ruled given input
 
-let {pub} answered_leave :
-  ref signout_form -> ref instant -> ref json -> json / alloc, fail oom :=
-  | given now input -> match held_confirmation input with
-    | none -> (
-      let shown := fallback input;
-      rejected (ref shown)
-    )
-    | some held -> match (digest_at 0 input, digest_at 1 input) with
-      | (some key, some browser) -> (
-        match names_request (string.view given.binding) (string.view key) with
-          | false -> rejected (ref held.language)
-          | true  -> match digest_at 2 input with
-            | none             -> broken ()
-            | some current_key -> judged_leave given (ref held) (
-              string.view key
-            ) (string.view browser) (string.view current_key) now input
-      )
-      | _                        -> broken ()
+let decision_name : ref signout_decision -> str :=
+  | signout_confirmed -> "logout_confirmed"
+  | signout_canceled  -> "logout_canceled"
 
-let judged_leave :
-  ref signout_form -> ref confirmation -> str -> str -> str -> ref instant -> ref json ->
-    json / alloc, fail oom :=
-  | given held key browser current_key now input -> (
-    let cookie  := browser_key_of "${browser}";
-    let named   := session_key_of "${current_key}";
-    let current := proven_session 1 3 (ref given.session) input;
-    match signout.answer held (ref cookie) (ref named) current (held_session 2 input) (
-      given.decision
-    ) now with
-      | none -> rejected (ref held.language)
-      | some (ending (next, gone)) -> (
-        let row     := kept_confirmation key (ref next);
-        let over    := kept_session (session_text (ref held.target)) (ref gone);
-        let headers := cons (
-          ended_cookie (), cleared (string.view given.binding)
-        );
-        outcome (cons (row, cons (over, nil))) (
-          departed (ref next.leaving) (ref next.language) headers
-        )
+let answer_facts : ref signout_form -> json / alloc, fail oom :=
+  | given -> (
+    let facts := cons (
+      wire.field "decision" (decision_name (ref given.decision)),
+      cons (
+        wire.field "shown" (string.view given.shown),
+        cons (("cookie", cookie_fact (ref given.session)), nil)
       )
-      | some (nothing_left next) -> (
-        let row     := kept_confirmation key (ref next);
-        let headers := cleared (string.view given.binding);
-        outcome (cons (row, nil)) (
-          departed (ref next.leaving) (ref next.language) headers
-        )
-      )
-      | some (staying next) -> (
-        let row  := kept_confirmation key (ref next);
-        let body := page.canceled_screen (ref next.language);
-        outcome (cons (row, nil)) (
-          reply.page 200 (cleared (string.view given.binding)) body
-        )
-      )
-      | some (asking_again (next, who)) -> (
-        let row  := kept_confirmation key (ref next);
-        let name := user_name (ref next.language) (ref who);
-        let body := page.signout_screen (ref next.language) (string.view given.request) (
-          string.view given.binding
-        ) (string.view name);
-        outcome (cons (row, nil)) (reply.page 200 nil body)
-      )
+    );
+    unchanged (members (cons (("logout_answer", members facts), nil)))
   )
+
+let confirmation_answer : ref json -> ref signout_form -> ref json -> json / alloc, fail oom :=
+  | ruled given input -> (
+    let shown := ruled_language ruled input;
+    match wire.string_of "reply" ruled with
+      | none -> broken ()
+      | some said -> match string.view said with
+        | "refused"      -> rejected (ref shown)
+        | "confirmation" ->
+          confirmation_page ruled (ref shown) (string.view given.request) (
+            string.view given.binding
+          ) nil
+        | "completed"    -> (
+          let headers := closing_headers ruled (string.view given.binding);
+          unchanged (departed (returning ruled) (ref shown) headers)
+        )
+        | "canceled"     -> (
+          let body := page.canceled_screen (ref shown);
+          unchanged (reply.page 200 (cleared (string.view given.binding)) body)
+        )
+        | _              -> broken ()
+  )
+
+let closing_headers : ref json -> str -> list json / alloc, fail oom :=
+  | ruled binding -> match wire.string_of "session" ruled with
+    | none -> cleared binding
+    | some done -> match string.view done with
+      | "session_closed" -> cons (ended_cookie (), cleared binding)
+      | _                -> cleared binding

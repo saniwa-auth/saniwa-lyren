@@ -1,6 +1,6 @@
 // The responses and rows that the screens of main.lyr, authorize.lyr, signin.lyr and logout.lyr share.
 let env.core.(
-  bool.(bool, decide_bool, false, true),
+  bool.(bool, decide_bool, true),
   effect.(fail, state),
   failure.(oom),
   mem.(alloc, ref),
@@ -18,18 +18,15 @@ let env.form
 let env.locale
 let env.locale.(english, language)
 let env.ids.(
-  client_state, instant, seconds, secret_digest, secret_digest_of, state_text,
-  subject, subject_text,
+  client_state, instant, seconds, state_text, subject, subject_text,
 )
 let env.page
 let env.registry
 let env.reply
 let env.rows
 let env.rows.(login)
-let env.session
 let env.session.(
-  session, signature_broken, signature_check,
-  signature_sound,
+  signature_broken, signature_check, signature_sound,
 )
 let env.wire
 let env.wire.(items, json, members, null, text)
@@ -161,11 +158,6 @@ let {pub} names_request : str -> str -> bool / alloc, fail oom :=
     decide_bool (string.view head = binding)
   )
 
-let {pub} held_session : u32 -> ref json -> option session / alloc, fail oom :=
-  | index input -> match member_at "rows" index input with
-    | some row -> rows.session_from_row row
-    | none     -> none
-
 let {pub} login_cookie : str -> str -> str -> json / alloc, fail oom :=
   | binding value lifetime -> (
     let jar :=
@@ -179,11 +171,6 @@ let {pub} cookie_id : str -> string / alloc, fail oom :=
     | some (id, _) -> "${id}"
     | none         -> "${value}"
 
-let dotted : str -> bool :=
-  | value -> match text.cut "." value with
-    | some (_, _) -> true
-    | none        -> false
-
 let {pub} cookie_digests : ref (option string) -> list json / alloc, fail oom :=
   | none         -> cons (text "", cons (text "", nil))
   | (some value) -> (
@@ -192,22 +179,6 @@ let {pub} cookie_digests : ref (option string) -> list json / alloc, fail oom :=
       | some (_, rest) -> "${rest}"
       | none           -> "";
     cons (text id, cons (text secret, nil))
-  )
-
-// The digest of the secret in the cookie, which plan asked for at this place.
-let presented : ref (option string) -> u32 -> ref json -> option secret_digest / alloc, fail oom :=
-  | none _ _           -> none
-  | (some value) at input -> match dotted (string.view value) with
-    | false -> none
-    | true  -> match digest_at at input with
-      | some digest -> some (secret_digest_of digest)
-      | none        -> none
-
-let {pub} proven_session :
-  u32 -> u32 -> ref (option string) -> ref json -> option session / alloc, fail oom :=
-  | row secret cookie input -> (
-    let shown := presented cookie secret input;
-    session.proven (held_session row input) (ref shown)
   )
 
 let {pub} signature_in : ref json -> signature_check :=
@@ -280,12 +251,6 @@ let {pub} consent_screen :
   | id binding shown name headers -> (
     let body := page.consent shown id binding registry.client_name name;
     reply.page 200 headers body
-  )
-
-let {pub} kept_session : str -> ref session -> json / alloc, fail oom :=
-  | key held -> (
-    let until := session.kept_until held;
-    stored "session" key (rows.session_row held) (ref until)
   )
 
 let {pub} held_login : ref json -> option login / alloc, fail oom :=
