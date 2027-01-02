@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules mainly cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also decide whether an access token is accepted, but no code is generated for this part yet.
 
 Available now:
 
@@ -33,6 +33,7 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - When a replay of a used code is recorded, every token issued from that code is revoked.
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
+- An access token that is revoked, has expired or belongs to an ended session is refused.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 

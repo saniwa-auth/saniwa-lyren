@@ -10,6 +10,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
 - The model does not handle an authorization request without `redirect_uri`.
+- The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
+- No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
+- The lifetime conditions apply to access tokens only. The rules accept any expiry time for a code.
 
 ## Values supplied by the host
 
@@ -25,6 +28,8 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
+- the session of an access token and the status of each session
+- the longest lifetime of an access token
 
 The project also does not verify the string comparisons of the host.
 
@@ -52,6 +57,7 @@ See [Rust code generation](code-generation-rust.md#limitations) for the limitati
 
 ### Generator
 
+- The generator does not support `spec/access.lyr`, so the check of the generated code fails while this module is in `spec/`. The generator needs declarations for the new records and functions, an initial constant for a second state, and the addition of a lifetime to a time.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/representation.ts`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

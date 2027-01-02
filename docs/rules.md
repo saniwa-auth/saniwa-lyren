@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance and exchange requests. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance, exchange requests and the use of access tokens. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -13,6 +13,7 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/issue.lyr`](../spec/issue.lyr): the function `check_issue`
 - [`spec/redemption.lyr`](../spec/redemption.lyr): the decision function `decide` and the functions `check_client`, `check_redirect` and `check_verifier`
 - [`spec/apply.lyr`](../spec/apply.lyr): `apply`
+- [`spec/access.lyr`](../spec/access.lyr): the rules for [access tokens](#access-tokens), which have their own state
 
 `apply` changes the state as follows:
 
@@ -203,3 +204,43 @@ The rules check `redirect_uri` in a request from the original client that `check
 If a confidential client sends a `code_challenge` under `oauth_2_0`, the exchange requires a `code_verifier`. No standard names the error for a missing `code_verifier`. The rules return `invalid_grant`, which is our interpretation of RFC 7636 section 4.6.
 
 The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draft permits an exception to the PKCE requirement. The rules do not use this exception for `oauth_2_1`.
+
+## Access tokens
+
+[`spec/access.lyr`](../spec/access.lyr) decides whether the host may accept an access token. It also limits the lifetime of a token. These rules read the state of `rule` but do not change it. The generator does not support them yet, so no generated code contains them.
+
+### State
+
+The type `access_state` has two tables. The first state is `initial_access`, in which both tables are empty.
+
+- `terms`: the session that issued each token and the expiry time of the token
+- `sessions`: the status of each session. The values are `unknown_session`, `session_ongoing` and `session_ended`
+
+The rules do not define how a session starts or ends. The host supplies the status of each session.
+
+### Acceptance
+
+The function `judge_access` takes both states and a token number. It returns `access_accepted` only if all of the following are true:
+
+- The token has been issued and is not revoked.
+- The token has recorded terms, and the current time is less than its expiry time.
+- The session that issued the token is `session_ongoing`.
+
+Every other case gets `invalid_token`. RFC 6750 section 3.1 uses this error for an expired, a revoked and an otherwise invalid token, so the reply does not tell the cases apart.
+
+No standard in scope requires a server to refuse the access tokens of an ended session. The refusal is a decision of this project, and the demo makes the same decision.
+
+### Lifetime
+
+The function `grant_access` decides whether the terms of a new token can be recorded. The host supplies the token, the session, the expiry time and the longest lifetime that it allows. The function `apply_grant` records the terms.
+
+`grant_access` returns `access_granted` only if all of the following are true:
+
+- The expiry time is later than the current time.
+- The expiry time is not later than the current time plus the longest lifetime.
+- The session is `session_ongoing`.
+- The token has no recorded terms. A second grant would extend the lifetime of the token.
+
+Every other case gets `nothing_granted`, and the state does not change.
+
+RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one hour or less. The rules have no unit of time, so they cannot check the value of one hour. The host must supply the longest lifetime in the unit of its clock.
