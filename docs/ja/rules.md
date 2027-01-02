@@ -2,7 +2,7 @@
 
 [English](../rules.md) | 日本語
 
-この文書では、`spec/` の規則の構造を説明します。コードの発行、交換のリクエスト、アクセストークンの利用、セッション、ログインと同意、ログアウトを処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
+この文書では、`spec/` の規則の構造を説明します。コードの発行、交換のリクエスト、アクセストークンの利用、ID トークンのクレーム、セッション、ログインと同意、ログアウトを処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
 
 ## 構造
 
@@ -14,6 +14,7 @@
 - [`spec/redemption.lyr`](../../spec/redemption.lyr): 判定関数 `decide` と関数 `check_client`・`check_redirect`・`check_verifier`
 - [`spec/apply.lyr`](../../spec/apply.lyr): `apply`
 - [`spec/access.lyr`](../../spec/access.lyr): 専用の状態を持つ[アクセストークン](#アクセストークン)の規則
+- [`spec/identity.lyr`](../../spec/identity.lyr): [ID トークン](#id-トークン)のクレームの規則。`rule` を呼び出し、コードごとの nonce を保持する
 - [`spec/session.lyr`](../../spec/session.lyr): [セッション](#セッション)の規則
 - [`spec/prompts.lyr`](../../spec/prompts.lyr): [リクエストの判断](#リクエストの判断)
 - [`spec/login.lyr`](../../spec/login.lyr): [ログインと同意](#ログインと同意)の関数 `login_rule`
@@ -23,7 +24,7 @@
 - [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client` と `judge_uri`。`rule` はこの2つを呼び出さない
 - [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
 
-生成した TypeScript・Rust・Blood は、`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/departure.lyr`・`spec/logout.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
+生成した TypeScript・Rust・Blood は、`spec/identity.lyr`・`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/departure.lyr`・`spec/logout.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
 
 `apply` はイベントに応じて状態を次のように変更します。
 
@@ -260,6 +261,50 @@ OAuth 2.0 の区分の要件の根拠は RFC 9700 の 2.1.1 節です。OAuth 2.
 それ以外の場合は `nothing_granted` を返し、状態は変わりません。
 
 RFC 6750 の 5.2 節は有効期間の制限を求め、5.3 節は1時間以内を推奨しています。規則には時間の単位がないため、規則は1時間という値を確認できません。ホストは、最長の有効期間を時刻と同じ単位で渡す必要があります。
+
+## ID トークン
+
+[`spec/identity.lyr`](../../spec/identity.lyr) は、交換の応答に ID トークンを含める条件を決定します。`aud`・`nonce`・`iat`・`exp` の値も決定します。この規則は `rule` を呼び出します。そのため、この規則を使うホストは、コードの発行と交換のために `rule` を別に呼び出しません。
+
+規則は `iss`・`sub`・`auth_time`・`sid` を決定しません。詳しくは[制限事項](limitations.md#モデルの対象外)で説明しています。
+
+### 結果
+
+関数 `respond` は、次の3つの結果のどれかを返します。
+
+- `response_issued`: `rule` の判定と、ID トークンのクレーム
+- `response_refused`: 交換を受理しなかった `rule` の判定。ID トークンはない
+- `response_withheld`: `rule` は交換を受理したが、ID トークンの有効期間が許可されない。状態は変わらず、コードは未使用のまま残る。ホストは有効期間を修正する必要がある
+
+OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを含めることを求めています。そのため `respond` は、受理した交換の判定をクレームなしで返しません。
+
+### クレーム
+
+- `audience`: コードの発行先のクライアント。OpenID Connect Core の 2 節は、Relying Party の `client_id` を `aud` に含めることを求めている
+- `nonce`: コードに対して記録した nonce。認可リクエストに nonce がなければ `no_nonce`。2 節は、リクエストと同じ値を求めている
+- `issued_at`: 状態が持つ時刻
+- `expires_at`: ホストが渡す有効期限
+
+`respond` は、[アクセストークン](#有効期間)と同じく `check_lifetime` で有効期限を確認します。有効期限は、現在の時刻より後でなければなりません。また、現在の時刻に最長の有効期間を足した時刻を超えてはなりません。2 節は `exp` を必須としていますが、有効期間の上限を定めていません。この上限はこのプロジェクトの設計判断です。
+
+### 状態の構成
+
+型 `identity_state` は、`rule` の状態と、コードごとの nonce の表を持ちます。最初の状態は `initial_identity` です。規則は nonce を番号で表し、生成したコードは nonce を文字列で表します。
+
+ホストは次の関数を使用します。
+
+1. `issue_noted` は、コードの発行を nonce とともに判定します。nonce の有無は nonce の値から決定し、`issuance` のフィールド `nonce` は使用しません。結果は、判定と nonce を含みます。
+2. `apply_noted` は、この結果を受け取り、判定の適用と nonce の記録を1回で行います。nonce を別の引数で受け取らないため、記録する nonce は `issue_noted` が判定した値と同じです。
+3. `respond` は、交換を判定します。
+4. `apply_response` は、`respond` の結果を適用します。nonce は受け取りません。
+
+### ID トークンについてのホストの責任
+
+- ホストは、nonce の文字列にほかの処理をせずに ID トークンへ含める必要があります。生成したコードでは、`NonceValue` が文字列そのものを保持します。`spec/` の規則は文字列を番号で表すため、同じ文字列は同じ番号に、異なる文字列は異なる番号に対応する必要があります。
+- 規則が `no_nonce` を返した場合、ホストはクレーム `nonce` を省略する必要があります。
+- ホストは、有効期限と最長の有効期間を、時刻と同じ単位で渡す必要があります。`iat` と `exp` は、1970-01-01T00:00:00Z からの秒数です。
+- ID トークンの署名と鍵の管理は、ホストが行います。
+- ホストは、OpenID Connect のリクエストに対してだけ、この規則を使用する必要があります。
 
 ## セッション
 

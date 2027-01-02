@@ -18,6 +18,7 @@ let {pub} identifier_meaning := (
   | authorization_code
   | client_id
   | token_id
+  | nonce_value
   | session_id
   | user_id
   | login_id
@@ -121,7 +122,9 @@ let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
       |> followed (meant "client" (identified client_id))
       |> followed (meant "code" (identified authorization_code))
       |> followed (meant "token" (identified token_id))
+      |> followed (meant "audience" (identified client_id))
       |> followed (meant "session" (identified session_id))
+      |> followed (meant "issued_at" time_meaning)
       |> followed (meant "expires_at" time_meaning)
       |> followed (meant "clock" time_meaning)
       |> followed (meant "longest" duration_meaning)
@@ -147,6 +150,7 @@ let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
   | () ->
     nil
       |> followed (meant "codes" (identified authorization_code))
+      |> followed (meant "nonces" (identified authorization_code))
       |> followed (meant "tokens" (identified token_id))
       |> followed (meant "terms" (identified token_id))
       |> followed (meant "sessions" (identified session_id))
@@ -158,6 +162,7 @@ let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
 let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oom :=
   | () ->
     nil
+      |> followed (carried "nonce_of" (identified nonce_value))
       |> followed (carried "only_user" (identified user_id))
       |> followed (carried "password_of" (identified user_id))
       |> followed (carried "bearer_user" (identified user_id))

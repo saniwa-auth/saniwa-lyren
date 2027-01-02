@@ -12,7 +12,7 @@ The rules cover parts of OAuth: the decision to issue an authorization code, the
 
 Available now:
 
-- Rules for the issuance and the exchange of codes, and machine-checked proofs about them
+- Rules for the issuance and the exchange of codes and for some claims of an ID token, and machine-checked proofs about them
 - TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
 - A CLI that [checks client definitions](docs/client-definitions.md). You build it from source
@@ -21,7 +21,7 @@ Available now:
 Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
-- Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
+- Rules with proofs for the user, the authentication time and the session in an ID token
 - Rules with proofs for the rest of authorization requests
 - Use of the rules for sessions, sign-in and sign-out in the demo, including the rules for the destination after sign-out and the confirmation page. The rules are already defined, and code is generated from them
 - Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet

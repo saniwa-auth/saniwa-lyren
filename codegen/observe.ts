@@ -61,6 +61,8 @@ const adapter = (program: Program, generated: Generated) => {
         return accept(generated.clientId(identifier(number)));
       case "token_id":
         return accept(generated.tokenId(identifier(number)));
+      case "nonce_value":
+        return accept(generated.nonceValue(identifier(number)));
       case "session_id":
         return accept(generated.sessionId(identifier(number)));
       case "user_id":

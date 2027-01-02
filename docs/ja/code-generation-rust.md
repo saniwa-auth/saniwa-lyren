@@ -14,7 +14,7 @@
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId`、`SessionId`、`UserId`、`LoginId`、`LogoutId`、`BrowserId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
+- `AuthorizationCode`、`ClientId`、`TokenId`、`NonceValue`、`SessionId`、`UserId`、`LoginId`、`LogoutId`、`BrowserId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
 - 識別子の `Debug` 出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。時刻と期間の和が `u64` の範囲を超える場合、`check_lifetime` と `grant_access` は `Err(TimeOverflow)` を返します。
 - `State` は時刻と2つの `BTreeMap` テーブルを保持します。`codes` に存在しないキーは `CodeState::Absent` を意味します。`tokens` に存在しないキーは `TokenSlot::NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
@@ -42,6 +42,9 @@
 - `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64::MAX` を超える場合に、`logout_rule` は `Err(TimeOverflow)` を返します。
 - `apply_logout` はログアウトの状態と `LogoutVerdict` を受け取り、新しいログアウトの状態を返します。
 - `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
+- `issue_noted` は状態と `NotedIssuance` を受け取り、判定と nonce を持つ `NotedVerdict` を返します。`apply_noted` は ID トークンの状態と `NotedVerdict` を受け取り、新しい ID トークンの状態を返します。
+- `respond` は ID トークンの状態と `IdentityRequest` を受け取り、`TokenResponse` を返します。`respond` は、時刻が `u64::MAX` を超える場合に `Err(TimeOverflow)` を返します。`apply_response` は ID トークンの状態と `TokenResponse` を受け取り、新しい ID トークンの状態を返します。
+- `initial_identity` は、初期状態の `State` と、nonce の空の `BTreeMap` を持つ ID トークンの状態を返します。存在しないキーは `NonceSlot::NoNonce` を意味します。
 
 ### 使用例
 

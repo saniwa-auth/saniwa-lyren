@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(state: saniwa_oauth.IdentityState, nonce: saniwa_oauth.NonceValue) -> str {
+    "${saniwa_oauth.identity_state_nonces_at(state.nonces, nonce)}"
+}

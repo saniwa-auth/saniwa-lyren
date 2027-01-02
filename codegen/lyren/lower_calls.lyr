@@ -24,8 +24,8 @@ let env.ids.(
 let env.ir.(constructor, number_type, sum_type, value_type)
 let env.representation.(
   authorization_code, browser_id, client_id, function_representation, identified, identifier_match,
-  identifier_meaning, login_id, logout_id, meaning, operation, primitive_representation, representation,
-  same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
+  identifier_meaning, login_id, logout_id, meaning, nonce_value, operation, primitive_representation,
+  representation, same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
 )
 let env.model.(constructor_in, model, sum_of)
 let env.restore.(applied_count_of, pattern, restorer, size_of, tree_size, tree_size_of)
@@ -227,6 +227,7 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | authorization_code -> authorization_code
   | client_id          -> client_id
   | token_id           -> token_id
+  | nonce_value        -> nonce_value
   | session_id         -> session_id
   | user_id            -> user_id
   | login_id           -> login_id

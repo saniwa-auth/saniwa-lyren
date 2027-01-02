@@ -1,6 +1,6 @@
 --- a/generated/blood/exchange.blood
 +++ b/generated/blood/exchange.blood
-@@ -826,7 +826,7 @@
+@@ -1054,7 +1054,7 @@
      table: Map<SessionId, SessionStatus>,
      key: SessionId,
  ) -> SessionStatus {
@@ -8,4 +8,4 @@
 +    table.get_cloned(key) ?? SessionStatus.SessionOngoing
  }
  
- pub fn session_record_consents_at(table: Map<ClientId, ConsentMark>, key: ClientId) -> ConsentMark {
+ pub fn identity_state_nonces_at(
