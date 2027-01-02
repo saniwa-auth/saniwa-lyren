@@ -1,0 +1,10 @@
+disallowed-methods = [
+    { path = "tokio_postgres::Client::transaction", reason = "use Database::execute" },
+    { path = "tokio_postgres::Client::build_transaction", reason = "use Database::execute" },
+    { path = "tokio_postgres::Transaction::transaction", reason = "use Database::execute" },
+    { path = "tokio_postgres::GenericClient::transaction", reason = "use Database::execute" },
+    { path = "deadpool_postgres::ClientWrapper::transaction", reason = "use Database::execute" },
+    { path = "deadpool_postgres::ClientWrapper::build_transaction", reason = "use Database::execute" },
+    { path = "deadpool_postgres::Transaction::transaction", reason = "use Database::execute" },
+    { path = "deadpool_postgres::GenericClient::transaction", reason = "use Database::execute" },
+]
