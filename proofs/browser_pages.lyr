@@ -1,0 +1,177 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.maps.(put)
+let env.session.(closing)
+let env.departure.(departure)
+let env.login.(login_state)
+let env.logout.(
+  close_target, confirmation_page, initial_logout, logout_change, logout_of, logout_record, logout_reply,
+  logout_slot, logout_state, no_logout, store_logout, stored_logout,
+)
+let env.logout_history.(never_shown, see, shown_before, sight)
+let env.reachable.(absurd, at_put, one_not_zero, put_here)
+
+// The rules take logout_state only, so they cannot read which pages a browser got.
+let {pub} view : type 0 := (logouts : nat -> logout_slot, seen : nat -> nat -> sight)
+
+let {pub} joined : login_state -> view -> logout_state :=
+  | b v -> (login := b, logouts := v.logouts)
+
+let {pub} first_view : view := (
+  logouts := initial_logout.logouts,
+  seen := | (browser : nat) -> | (s : nat) -> never_shown
+)
+
+let {pub} seen_after : nat -> logout_reply -> (nat -> nat -> sight) -> nat -> nat -> sight :=
+  | browser r seen -> put seen browser (see r (seen browser))
+
+let {pub} new_page : type 0 := (browser : nat, reply : logout_reply, record : logout_record)
+
+let {pub} asked_now : new_page -> type 0 :=
+  | n -> (owner : n.record.browser = n.browser, page : n.reply = confirmation_page n.record.target)
+
+let {pub} asked_before : logout_state -> nat -> logout_record -> type 0 :=
+  | o l r -> (
+    held : logout_record,
+    found : o.logouts l = logout_of held,
+    owner : r.browser = held.browser,
+    same : r.target = held.target
+  )
+
+let {pub} origin : nat -> logout_state -> logout_reply -> stored_logout -> type 0 :=
+  | browser o r s -> (
+    | newly_asked (asked_now (browser := browser, reply := r, record := s.record))
+    | kept_from (asked_before o s.logout s.record)
+  )
+
+let {pub} unstored : type 0 := (
+  | nothing_stored
+)
+
+let {pub} traced_change : nat -> logout_state -> logout_reply -> logout_change -> type 0 :=
+  | browser o r e -> elim (| (y : logout_change) -> type 0) unstored (| (s : stored_logout) -> origin browser o r s) e
+
+let {pub} names_shown : view -> type 0 :=
+  | v ->
+    forall (l : nat) (held : logout_record) -> v.logouts l = logout_of held ->
+      v.seen held.browser held.target = shown_before
+
+// A constructor, because the checker exceeds its capacity when it compares two views under a plain definition.
+let {pub} good_view : view -> type 0 :=
+  | v -> (
+    | good_view_of (names_shown v)
+  )
+
+let {pub} good_names : forall (v : view) -> good_view v -> names_shown v :=
+  opaque
+    | v h -> elim (| (g : good_view v) -> names_shown v) (| (n : names_shown v) -> n) h
+
+let slot_rank : logout_slot -> nat :=
+  | x -> elim (| (y : logout_slot) -> nat) 0 (| (r : logout_record) -> 1) x
+
+let record_in : logout_record -> logout_slot -> logout_record :=
+  | r x -> elim (| (y : logout_slot) -> logout_record) r (| (h : logout_record) -> h) x
+
+let {pub} first_view_is_good : good_view first_view :=
+  opaque good_view_of (
+    | (l : nat) (held : logout_record) (found : no_logout = logout_of held) ->
+      absurd (never_shown = shown_before) (one_not_zero (symm (cong slot_rank found)))
+  )
+
+let see_keeps :
+  forall (r : logout_reply) (seen : nat -> sight) (s : nat) ->
+    seen s = shown_before -> see r seen s = shown_before :=
+  opaque
+    | r seen s held ->
+      elim (| (y : logout_reply) -> see y seen s = shown_before) held (| (d : departure) -> held) (
+        | (k : nat) ->
+          at_put seen k shown_before s (| (x : sight) -> x = shown_before) (| (same : k = s) -> refl) (
+            | (other : k = s -> 1 <= 0) -> held
+          )
+      ) held held held r
+
+let {pub} seen_stays :
+  forall (browser : nat) (r : logout_reply) (seen : nat -> nat -> sight) (b s : nat) ->
+    seen b s = shown_before -> seen_after browser r seen b s = shown_before :=
+  opaque
+    | browser r seen b s held ->
+      at_put seen browser (see r (seen browser)) b (| (f : nat -> sight) -> f s = shown_before) (
+        | (same : browser = b) ->
+          see_keeps r (seen browser) s (trans (cong (| (k : nat) -> seen k s) same) held)
+      ) (| (other : browser = b -> 1 <= 0) -> held)
+
+let asked_is_seen :
+  forall (browser : nat) (r : logout_reply) (seen : nat -> nat -> sight) (s : nat) ->
+    r = confirmation_page s -> seen_after browser r seen browser s = shown_before :=
+  opaque
+    | browser r seen s page ->
+      trans (cong (| (f : nat -> sight) -> f s) (put_here seen browser (see r (seen browser)))) (
+        trans (cong (| (y : logout_reply) -> see y (seen browser) s) page) (
+          put_here (seen browser) s shown_before
+        )
+      )
+
+let stored_is_shown :
+  forall (browser : nat) (b : login_state) (v : view) (r : logout_reply) (s : stored_logout) ->
+    names_shown v -> origin browser (joined b v) r s ->
+    seen_after browser r v.seen s.record.browser s.record.target = shown_before :=
+  opaque
+    | browser login v r s named from ->
+      elim (
+        | (y : origin browser (joined login v) r s) ->
+          seen_after browser r v.seen s.record.browser s.record.target = shown_before
+      ) (
+        | (n : asked_now (browser := browser, reply := r, record := s.record)) ->
+          trans (cong (| (b : nat) -> seen_after browser r v.seen b s.record.target) n.owner) (
+            asked_is_seen browser r v.seen s.record.target n.page
+          )
+      ) (
+        | (k : asked_before (joined login v) s.logout s.record) ->
+          seen_stays browser r v.seen s.record.browser s.record.target (
+            trans (cong (| (b : nat) -> v.seen b s.record.target) k.owner) (
+              trans (cong (v.seen k.held.browser) k.same) (named s.logout k.held k.found)
+            )
+          )
+      ) from
+
+// Takes the parts of the verdict, so that the proof does not unfold the rules.
+let {pub} change_keeps_good :
+  forall (browser : nat) (b : login_state) (v : view) (r : logout_reply) (c : closing) (e : logout_change) ->
+    good_view v -> traced_change browser (joined b v) r e ->
+    good_view (logouts := (store_logout (close_target (joined b v) c) e).logouts, seen := seen_after browser r v.seen) :=
+  opaque
+    | browser login v r c e good ->
+      elim (
+        | (y : logout_change) ->
+          traced_change browser (joined login v) r y ->
+            good_view (logouts := (store_logout (close_target (joined login v) c) y).logouts, seen := seen_after browser r v.seen)
+      ) (
+        | (u : unstored) ->
+          good_view_of (
+            | (l : nat) (held : logout_record) (found : v.logouts l = logout_of held) ->
+              seen_stays browser r v.seen held.browser held.target (good_names v good l held found)
+          )
+      ) (
+        | (s : stored_logout) (from : origin browser (joined login v) r s) ->
+          good_view_of (
+            | (l : nat) (held : logout_record) ->
+              at_put v.logouts s.logout (logout_of s.record) l (
+                | (x : logout_slot) ->
+                  x = logout_of held -> seen_after browser r v.seen held.browser held.target = shown_before
+              ) (
+                | (same : s.logout = l) (found : logout_of s.record = logout_of held) ->
+                  trans (
+                    symm (
+                      cong (| (k : logout_record) -> seen_after browser r v.seen k.browser k.target) (
+                        cong (record_in s.record) found
+                      )
+                    )
+                  ) (stored_is_shown browser login v r s (good_names v good) from)
+              ) (
+                | (other : s.logout = l -> 1 <= 0) (found : v.logouts l = logout_of held) ->
+                  seen_stays browser r v.seen held.browser held.target (good_names v good l held found)
+              )
+          )
+      ) e

@@ -1,0 +1,11 @@
+--- a/spec/logout.lyr
++++ b/spec/logout.lyr
+@@ -102,7 +102,7 @@
+         logout := q.logout,
+         record := (
+           browser := q.browser,
+-          target := q.session,
++          target := q.logout,
+           leaving := d,
+           expires_at := now + lifetime,
+           progress := awaiting_answer
