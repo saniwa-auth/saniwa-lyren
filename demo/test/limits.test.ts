@@ -321,6 +321,201 @@ describe("a hash that could not be computed", () => {
   });
 });
 
+describe("the rows of the limit", () => {
+  const second = (): number => Math.floor(now / 1000);
+
+  // The source comes before the pair, in the order that a first attempt writes them.
+  const stored = (): unknown[] =>
+    sql
+      .all("SELECT value, expires_at FROM rows WHERE tbl = 'throttle' ORDER BY rowid")
+      .map((row) => ({ value: String(row["value"]), expires_at: Number(row["expires_at"]) }));
+
+  const counted = (attempts: number, until: number, round: number) => ({
+    value: JSON.stringify({ attempts, until, round }),
+    expires_at: until,
+  });
+
+  const keys = (): string[] =>
+    sql.all("SELECT key FROM rows WHERE tbl = 'throttle' ORDER BY rowid").map((row) => String(row["key"]));
+
+  const put = (key: string | undefined, value: string, until: number): void => {
+    sql.all("UPDATE rows SET value = ?, expires_at = ? WHERE tbl = 'throttle' AND key = ?", value, until, key ?? "");
+  };
+
+  const set = (key: string | undefined, attempts: number, until: number, round = 0): void =>
+    put(key, JSON.stringify({ attempts, until, round }), until);
+
+  const refusedFor = async (user: string): Promise<string | null> => {
+    const response = await attempt(home, user);
+    assert.equal(response.status, 429);
+    return response.headers.get("retry-after");
+  };
+
+  test("a window that ends at this second starts again and keeps its round", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako"), 200);
+    assert.deepEqual(stored(), [counted(1, end, 0), counted(0, end, 1)]);
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    now += 899_000;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    assert.deepEqual(stored(), [counted(3, end, 0), counted(2, end, 1)]);
+    // A screen opened at the end would first sweep the rows, and their round with them.
+    const started = await client.start(home);
+    now += 1000;
+    assert.equal(second(), end);
+    assert.equal((await client.login(home, started, "hanako", started.cookie, "wrong")).status, 200);
+    assert.deepEqual(stored(), [counted(1, end + 900, 0), counted(1, end + 900, 1)]);
+  });
+
+  test("a refused attempt changes neither row", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [source, pair] = keys();
+    set(pair, 5, end);
+    assert.equal(await refusedFor("hanako"), "900");
+    assert.deepEqual(stored(), [counted(1, end, 0), counted(5, end, 0)]);
+    set(source, 100, end);
+    set(pair, 1, end);
+    assert.equal(await refusedFor("hanako"), "900");
+    assert.equal(await refusedFor("taro"), "900");
+    assert.deepEqual(stored(), [counted(100, end, 0), counted(1, end, 0)]);
+  });
+
+  test("when both are at the limit, the wait is that of the source", async () => {
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [source, pair] = keys();
+    for (const [ofSource, ofPair] of [[300, 700], [700, 300]] as const) {
+      set(source, 100, second() + ofSource);
+      set(pair, 5, second() + ofPair);
+      assert.equal(await refusedFor("hanako"), `${ofSource}`);
+      assert.deepEqual(stored(), [counted(100, second() + ofSource, 0), counted(5, second() + ofPair, 0)]);
+    }
+  });
+
+  test("a row that cannot be read is no record", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [source, pair] = keys();
+    const unreadable = [
+      {},
+      null,
+      5,
+      "text",
+      [],
+      { attempts: "100", until: end, round: 3 },
+      { until: end, round: 3 },
+      { attempts: 100, round: 3 },
+      { attempts: 100, until: end },
+      { attempts: 100, until: `${end}`, round: 3 },
+      { attempts: 100, until: end, round: "3" },
+      { attempts: 100, until: 0, round: 3 },
+      { attempts: 100, until: 100_000_000_000, round: 3 },
+    ];
+    for (const value of unreadable) {
+      for (const key of [source, pair]) put(key, JSON.stringify(value), end);
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200, JSON.stringify(value));
+      assert.deepEqual(stored(), [counted(1, end, 0), counted(1, end, 0)], JSON.stringify(value));
+    }
+  });
+
+  test("a count below one starts a window and keeps the round, and one over the limit refuses", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [, pair] = keys();
+    for (const attempts of [0, -3]) {
+      set(pair, attempts, second() + 100, 7);
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      assert.deepEqual(stored()[1], counted(1, end, 7));
+    }
+    set(pair, 1_000_000, second() + 100, 7);
+    assert.equal(await refusedFor("hanako"), "100");
+  });
+
+  test("a return to rows that have left the table writes nothing", async () => {
+    during = async () => {
+      sql.all("DELETE FROM rows WHERE tbl = 'throttle'");
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), []);
+    during = async () => {
+      sql.all("DELETE FROM rows WHERE tbl = 'throttle' AND key = ?", keys()[1] ?? "");
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), [counted(1, second() + 900, 0)]);
+  });
+
+  test("the right password of a pair whose row has left the table leaves a record that has ended", async () => {
+    during = async () => {
+      sql.all("DELETE FROM rows WHERE tbl = 'throttle'");
+    };
+    assert.equal(await statusOf(home, "hanako"), 200);
+    assert.deepEqual(stored(), [counted(0, second(), 0)]);
+  });
+
+  test("the right password of another user than the expected one forgets the failures too", async () => {
+    const end = second() + 900;
+    const started = await client.start(home);
+    assert.equal((await client.login(home, started, "hanako", started.cookie, "wrong")).status, 200);
+    sql.all("UPDATE rows SET value = json_set(value, '$.expected', 'taro') WHERE tbl = 'login'");
+    const response = await client.login(home, started, "hanako");
+    assert.equal(client.location(response).searchParams.get("error"), "login_required");
+    assert.deepEqual(stored(), [counted(2, end, 0), counted(0, end, 1)]);
+  });
+
+  test("a round below zero is read as zero, and the limit still holds", async () => {
+    const end = second() + 900;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    const [, pair] = keys();
+    set(pair, 1, end, -3);
+    for (let attempts = 2; attempts <= 5; attempts++) {
+      assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+      assert.deepEqual(stored()[1], counted(attempts, end, 0));
+    }
+    assert.equal(await refusedFor("hanako"), "900");
+    set(pair, 1, end, -3);
+    assert.equal(await statusOf(home, "hanako"), 200);
+    assert.deepEqual(stored()[1], counted(0, end, 1));
+  });
+
+  test("a failed hash gives the attempt back while the row of the sign-in is broken", async () => {
+    const end = second() + 900;
+    during = async () => {
+      sql.all("UPDATE rows SET value = '{' WHERE tbl = 'login'");
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), [counted(1, end, 0), counted(0, end, 0)]);
+  });
+
+  test("a failed hash gives the attempt back while the row of the source is broken, and the next attempt is refused", async () => {
+    const end = second() + 900;
+    during = async () => {
+      put(keys()[0], "{", end);
+      throw new Error("the object is gone");
+    };
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.deepEqual(stored(), [{ value: "{", expires_at: end }, counted(0, end, 0)]);
+    computed = [];
+    during = async () => {};
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.equal(computed.length, 0);
+  });
+
+  test("an attempt whose window would end at the bound of a time is refused before the hash", async () => {
+    now = (100_000_000_000 - 901) * 1000;
+    assert.equal(await statusOf(home, "hanako", "wrong"), 200);
+    assert.deepEqual(stored(), [counted(1, 99_999_999_999, 0), counted(1, 99_999_999_999, 0)]);
+    sql.all("DELETE FROM rows WHERE tbl = 'throttle'");
+    computed = [];
+    now += 1000;
+    assert.equal(await statusOf(home, "hanako"), 500);
+    assert.equal(computed.length, 0);
+    assert.deepEqual(stored(), []);
+  });
+});
+
 describe("the rows that anyone can add", () => {
   const site = (index: number): client.Send => from(`2001:db8:1:${index.toString(16)}::1`);
 
