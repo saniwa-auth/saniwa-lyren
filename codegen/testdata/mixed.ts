@@ -1,4 +1,4 @@
-// Generated from codegen/testdata/mixed.lyr by codegen/main.ts. Do not edit.
+// Generated from codegen/testdata/mixed.lyr by codegen/lyren/main_typescript.lyr. Do not edit.
 
 export type Side = "left" | "right";
 
