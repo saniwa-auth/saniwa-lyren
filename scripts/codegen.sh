@@ -13,6 +13,7 @@ case $mode in
 esac
 
 if command -v lyr >/dev/null; then
+  shards=1
   lyren() {
     "$@"
   }
@@ -21,6 +22,8 @@ elif [ -n "${LYREN_DIST:-}" ]; then
   LYREN_IMAGE=${LYREN_IMAGE:-node:24-bookworm}
   export LYREN_DIST LYREN_IMAGE
   # Each call is one container, which toolchain/docker.sh stops after 170 seconds.
+  # Enough shards for each comparison to finish well within that limit.
+  shards=8
   lyren() {
     sh toolchain/docker.sh "$@"
   }
@@ -40,11 +43,19 @@ generate() {
   cp -R "$work/out/generated" "$work/out/codegen" .
 }
 
+sharded() {
+  shard=1
+  while [ "$shard" -le "$shards" ]; do
+    lyren sh "$@" "$shard/$shards"
+    shard=$((shard + 1))
+  done
+}
+
 check() {
   lyren node --test "codegen/**/*.test.ts"
   lyren sh scripts/check-codegen.sh
-  lyren sh scripts/check-codegen-rules.sh correct
-  lyren sh scripts/check-codegen-rules.sh mutations
+  sharded scripts/check-codegen-rules.sh correct
+  sharded scripts/check-codegen-rules.sh mutations
   for part in export rust typescript blood json readback modules text lower lower-cases \
     lower-unsupported shared; do
     lyren sh scripts/check-lyren-generator.sh "$part"
@@ -52,8 +63,8 @@ check() {
 
   if command -v cargo >/dev/null; then
     sh scripts/observe-rust.sh .work/observed
-    for part in correct decision-mutations rule-mutations; do
-      lyren sh scripts/check-rust.sh .work/observed "$part"
+    for part in correct mutations; do
+      sharded scripts/check-rust.sh .work/observed "$part"
     done
   else
     echo "cargo is not installed, so CI runs scripts/observe-rust.sh and scripts/check-rust.sh"

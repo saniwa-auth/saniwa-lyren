@@ -93,6 +93,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh
 With Docker, the script behaves as follows:
 
 - It splits the work into several runs, because `toolchain/docker.sh` stops a run after 170 seconds.
+- It splits each of `correct` and `mutations` of `scripts/check-codegen-rules.sh` and `scripts/check-rust.sh` into eight shards, and runs each shard in a separate container. It stops at the first shard that fails.
 - It runs only one container at a time.
 - It uses the `node:24-bookworm` image. `LYREN_IMAGE` selects another image.
 
@@ -144,10 +145,10 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 `toolchain/docker.sh` stops a command after 170 seconds. Each part of `scripts/check-codegen-rules.sh` takes longer than that, so run it on Linux x86_64, let CI run it, or split a part into shards. The second argument `I/N` checks every Nth module or patch from the Ith one:
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/4
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/8
 ```
 
-`sh scripts/codegen.sh check` runs each part without a shard, so it does not finish on macOS with Docker.
+The command above checks only the first of eight shards of `correct`. On macOS with Docker, `sh scripts/codegen.sh check` runs every shard of `correct` and `mutations`, one at a time.
 
 ### Check the generated Rust
 
