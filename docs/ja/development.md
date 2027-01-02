@@ -28,7 +28,7 @@
 
 ## 使用する Lyren
 
-検証には Lyren の `nightly-2026-12-31.244` を使用します。`toolchain/lyren.lock` は、このバージョンと Linux x86_64 版アーカイブの SHA-256 ハッシュを固定しています。`toolchain/install.sh` はアーカイブをダウンロードし、ハッシュを検証してから展開します。
+検証には Lyren の `nightly-2027-01-02.1` を使用します。`toolchain/lyren.lock` は、このバージョンと Linux x86_64 版アーカイブの SHA-256 ハッシュを固定しています。`toolchain/install.sh` はアーカイブをダウンロードし、ハッシュを検証してから展開します。
 
 ## 規則の検査
 

@@ -143,6 +143,9 @@ list_theorems() {
 
 build_tables() {
   mkdir "$2/standards" && cp "$1"/standards/*.lyr "$2/cited.lyr" "$2/standards/" || return
+  # The full dialect cannot import constructors from a type declared with ": type 0", which the dependent checks require.
+  sed 's/^\(let {pub} [a-z0-9_]*\) : type 0 := ($/\1 := (/' "$1/standards/ids.lyr" \
+    >"$2/standards/ids.lyr" || return
   (cd "$2/standards" && lyr check --dialect full main.lyr) || return
   (cd "$2/standards" && lyr build --dialect full main.lyr --out main) || return
   "$2/standards/main" >"$2/standards/output" || return
