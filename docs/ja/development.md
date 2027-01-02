@@ -127,7 +127,7 @@ node codegen/lyren/fixture/lower_expected.mjs
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の7つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の8つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
