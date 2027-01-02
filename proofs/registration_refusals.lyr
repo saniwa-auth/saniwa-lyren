@@ -1,0 +1,351 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(
+  client_kind, confidential, oauth_2_0, oauth_2_1, oauth_version, public, without_challenge,
+)
+let env.issue.(challenge_missing, check_issue, issue_allowed, nonce_presence, with_nonce)
+let env.registration.(
+  absolute_uri, application_type, check_method, check_parts, check_pkce, check_uri,
+  client_declaration, client_secret, count_severity, declared_uri, fragment_presence, http_scheme,
+  judge_client, judge_uri, method_severity, native_application, no_client_authentication,
+  no_redirect_uris, omission_discouraged, omission_refused, other_host, pkce_check, pkce_optional,
+  pkce_severity, redirect_count, refused, relative_uri, scheme_without_period, severity, uri_host,
+  uri_parts, uri_scheme, uri_severity, web_application, wildcard_presence, with_fragment,
+  with_wildcard, without_fragment, without_wildcard, worse,
+)
+let env.reachable.(absurd, one_not_zero)
+
+let pkce_rank : pkce_check -> nat :=
+  | c -> elim (| (y : pkce_check) -> nat) 0 1 0 c
+
+let refused_absorbs : forall (s : severity) -> worse s refused = refused :=
+  opaque
+    | s -> elim (| (x : severity) -> worse x refused = refused) refl refl refl s
+
+let {pub} relative_uri_is_refused :
+  forall (a : application_type) -> uri_severity (check_uri a relative_uri) = refused :=
+  opaque
+    | a -> refl
+
+let {pub} fragment_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.fragment = with_fragment ->
+    uri_severity (check_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p present ->
+      elim (
+        | (f : fragment_presence) (q : with_fragment = f) ->
+          uri_severity (
+            check_parts a (
+              scheme := p.scheme, host := p.host, fragment := f, wildcard := p.wildcard
+            )
+          ) = refused
+      ) refl (symm present)
+
+let {pub} wildcard_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.wildcard = with_wildcard ->
+    uri_severity (check_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p present ->
+      trans (
+        cong (
+          | (w : wildcard_presence) ->
+            uri_severity (
+              check_parts a (
+                scheme := p.scheme, host := p.host, fragment := p.fragment, wildcard := w
+              )
+            )
+        ) present
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_parts a (
+                scheme := p.scheme, host := p.host, fragment := f, wildcard := with_wildcard
+              )
+            ) = refused
+        ) refl refl p.fragment
+      )
+
+let {pub} scheme_without_period_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.scheme = scheme_without_period ->
+    uri_severity (check_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p dotless ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_parts a (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) dotless
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_parts a (
+                scheme := scheme_without_period, host := p.host, fragment := f,
+                wildcard := p.wildcard
+              )
+            ) = refused
+        ) refl (
+          elim (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_parts a (
+                  scheme := scheme_without_period, host := p.host, fragment := without_fragment,
+                  wildcard := w
+                )
+              ) = refused
+          ) refl refl p.wildcard
+        ) p.fragment
+      )
+
+let {pub} http_outside_loopback_is_refused :
+  forall (a : application_type) (p : uri_parts) -> p.scheme = http_scheme ->
+    p.host = other_host -> uri_severity (check_uri a (absolute_uri p)) = refused :=
+  opaque
+    | a p plain outside ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_parts a (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) plain
+      ) (
+        trans (
+          cong (
+            | (h : uri_host) ->
+              uri_severity (
+                check_parts a (
+                  scheme := http_scheme, host := h, fragment := p.fragment, wildcard := p.wildcard
+                )
+              )
+          ) outside
+        ) (
+          elim (
+            | (f : fragment_presence) ->
+              uri_severity (
+                check_parts a (
+                  scheme := http_scheme, host := other_host, fragment := f, wildcard := p.wildcard
+                )
+              ) = refused
+          ) refl (
+            elim (
+              | (w : wildcard_presence) ->
+                uri_severity (
+                  check_parts a (
+                    scheme := http_scheme, host := other_host, fragment := without_fragment,
+                    wildcard := w
+                  )
+                ) = refused
+            ) refl (
+              elim (
+                | (x : application_type) ->
+                  uri_severity (
+                    check_parts x (
+                      scheme := http_scheme, host := other_host, fragment := without_fragment,
+                      wildcard := without_wildcard
+                    )
+                  ) = refused
+              ) refl refl a
+            ) p.wildcard
+          ) p.fragment
+        )
+      )
+
+let {pub} web_http_is_refused :
+  forall (p : uri_parts) -> p.scheme = http_scheme ->
+    uri_severity (check_uri web_application (absolute_uri p)) = refused :=
+  opaque
+    | p plain ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_parts web_application (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) plain
+      ) (
+        elim (
+          | (f : fragment_presence) ->
+            uri_severity (
+              check_parts web_application (
+                scheme := http_scheme, host := p.host, fragment := f, wildcard := p.wildcard
+              )
+            ) = refused
+        ) refl (
+          elim (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_parts web_application (
+                  scheme := http_scheme, host := p.host, fragment := without_fragment,
+                  wildcard := w
+                )
+              ) = refused
+          ) refl refl p.wildcard
+        ) p.fragment
+      )
+
+let {pub} public_client_cannot_omit_pkce :
+  forall (o : oauth_version) ->
+    pkce_severity (check_pkce o public pkce_optional) = refused :=
+  opaque
+    | o ->
+      elim (
+        | (y : oauth_version) -> pkce_severity (check_pkce y public pkce_optional) = refused
+      ) refl refl o
+
+let {pub} oauth_2_1_client_cannot_omit_pkce :
+  forall (k : client_kind) -> pkce_severity (check_pkce oauth_2_1 k pkce_optional) = refused :=
+  opaque
+    | k -> refl
+
+let {pub} refused_omission_never_issues :
+  forall (o : oauth_version) (k : client_kind) (n : nonce_presence) ->
+    check_pkce o k pkce_optional = omission_refused ->
+    check_issue o k without_challenge n = challenge_missing :=
+  opaque
+    | o k n ->
+      elim (
+        | (y : oauth_version) -> check_pkce y k pkce_optional = omission_refused ->
+          check_issue y k without_challenge n = challenge_missing
+      ) (
+        elim (
+          | (z : client_kind) -> check_pkce oauth_2_0 z pkce_optional = omission_refused ->
+            check_issue oauth_2_0 z without_challenge n = challenge_missing
+        ) (
+          | (q : check_pkce oauth_2_0 confidential pkce_optional = omission_refused) ->
+            absurd (check_issue oauth_2_0 confidential without_challenge n = challenge_missing) (
+              one_not_zero (cong pkce_rank q)
+            )
+        ) (
+          | (q : check_pkce oauth_2_0 public pkce_optional = omission_refused) -> refl
+        ) k
+      ) (
+        | (q : check_pkce oauth_2_1 k pkce_optional = omission_refused) -> refl
+      ) o
+
+let {pub} discouraged_omission_issues_with_nonce :
+  forall (o : oauth_version) (k : client_kind) ->
+    check_pkce o k pkce_optional = omission_discouraged ->
+    check_issue o k without_challenge with_nonce = issue_allowed :=
+  opaque
+    | o k ->
+      elim (
+        | (y : oauth_version) -> check_pkce y k pkce_optional = omission_discouraged ->
+          check_issue y k without_challenge with_nonce = issue_allowed
+      ) (
+        elim (
+          | (z : client_kind) -> check_pkce oauth_2_0 z pkce_optional = omission_discouraged ->
+            check_issue oauth_2_0 z without_challenge with_nonce = issue_allowed
+        ) (
+          | (q : check_pkce oauth_2_0 confidential pkce_optional = omission_discouraged) -> refl
+        ) (
+          | (q : check_pkce oauth_2_0 public pkce_optional = omission_discouraged) ->
+            absurd (check_issue oauth_2_0 public without_challenge with_nonce = issue_allowed) (
+              one_not_zero (cong pkce_rank (symm q))
+            )
+        ) k
+      ) (
+        | (q : check_pkce oauth_2_1 k pkce_optional = omission_discouraged) ->
+          absurd (check_issue oauth_2_1 k without_challenge with_nonce = issue_allowed) (
+            one_not_zero (cong pkce_rank (symm q))
+          )
+      ) o
+
+let {pub} public_client_cannot_have_secret :
+  forall (a : application_type) ->
+    method_severity (check_method public a client_secret) = refused :=
+  opaque
+    | a ->
+      elim (
+        | (x : application_type) ->
+          method_severity (check_method public x client_secret) = refused
+      ) refl refl a
+
+let {pub} native_application_cannot_have_secret :
+  forall (k : client_kind) ->
+    method_severity (check_method k native_application client_secret) = refused :=
+  opaque
+    | k ->
+      elim (
+        | (y : client_kind) ->
+          method_severity (check_method y native_application client_secret) = refused
+      ) refl refl k
+
+let {pub} confidential_client_needs_method :
+  forall (a : application_type) ->
+    method_severity (check_method confidential a no_client_authentication) = refused :=
+  opaque
+    | a -> refl
+
+let {pub} refused_pkce_refuses_client :
+  forall (d : client_declaration) ->
+    pkce_severity (check_pkce d.version d.kind d.pkce) = refused -> judge_client d = refused :=
+  opaque
+    | d failed ->
+      cong (
+        | (s : severity) ->
+          worse s (
+            worse (method_severity (check_method d.kind d.application d.method)) (
+              count_severity d.redirects
+            )
+          )
+      ) failed
+
+let {pub} refused_method_refuses_client :
+  forall (d : client_declaration) ->
+    method_severity (check_method d.kind d.application d.method) = refused ->
+    judge_client d = refused :=
+  opaque
+    | d failed ->
+      trans (
+        cong (
+          | (s : severity) ->
+            worse (pkce_severity (check_pkce d.version d.kind d.pkce)) (
+              worse s (count_severity d.redirects)
+            )
+        ) failed
+      ) (refused_absorbs (pkce_severity (check_pkce d.version d.kind d.pkce)))
+
+let {pub} missing_redirect_uris_refuse_client :
+  forall (d : client_declaration) -> d.redirects = no_redirect_uris -> judge_client d = refused :=
+  opaque
+    | d none ->
+      trans (
+        cong (
+          | (n : redirect_count) ->
+            worse (pkce_severity (check_pkce d.version d.kind d.pkce)) (
+              worse (method_severity (check_method d.kind d.application d.method)) (
+                count_severity n
+              )
+            )
+        ) none
+      ) (
+        trans (
+          cong (
+            | (s : severity) -> worse (pkce_severity (check_pkce d.version d.kind d.pkce)) s
+          ) (refused_absorbs (method_severity (check_method d.kind d.application d.method)))
+        ) (refused_absorbs (pkce_severity (check_pkce d.version d.kind d.pkce)))
+      )
+
+let {pub} refused_client_stays_refused :
+  forall (a : application_type) (u : declared_uri) -> judge_uri refused a u = refused :=
+  opaque
+    | a u -> refl
+
+let {pub} refused_uri_refuses_client :
+  forall (s : severity) (a : application_type) (u : declared_uri) ->
+    uri_severity (check_uri a u) = refused -> judge_uri s a u = refused :=
+  opaque
+    | s a u failed ->
+      trans (cong (| (x : severity) -> worse s x) failed) (refused_absorbs s)

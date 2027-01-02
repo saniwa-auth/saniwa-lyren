@@ -9,7 +9,9 @@ This document lists what the model does not cover and what the checks do not gua
 - The model in `spec/` does not describe concurrent execution. [Plugin verification](plugin-verification.md) covers concurrent requests with a separate model.
 - The rules check only whether the authorization request contained `nonce`. They do not check the precautions that RFC 9700 section 4.5.3.2 requires, such as the client's verification of the `nonce` in the ID token.
 - The rules know the kind of the original client only. If a confidential client sends no credentials and presents an unknown code or a code of another client, the rules return `invalid_grant`. RFC 6749 section 5.2 describes `invalid_client` for a request without client authentication. The request changes nothing.
-- The model does not handle an authorization request without `redirect_uri`.
+- The model does not support an authorization request without `redirect_uri`. [`check_request`](rules.md#authorization-request) returns `redirect_refused` for such a request from a registered client.
+- The host parses and compares URIs for the judgement of client registrations and authorization requests. The proofs do not cover this parsing and comparison.
+- `check_issue` does not receive the PKCE policy of the registration. A confidential OAuth 2.0 client that is registered with `pkce_required` can send no `code_challenge`. In that case, `check_issue` allows the code if the request has a `nonce`.
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
@@ -31,6 +33,15 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
+
+The project also does not verify how the host determines the following values for a [client registration](rules.md#client-registration) and an [authorization request](rules.md#authorization-request):
+
+- the application type, the PKCE policy and the authentication method of a client
+- whether a client has a redirect URI to register
+- whether a URI is absolute, the kinds of its scheme and host, and whether it contains a fragment or a wildcard
+- whether `client_id` is missing, repeated, unknown or registered
+- whether `redirect_uri` is missing, repeated or sent once
+- the result of the comparison of `redirect_uri` with the registered URIs
 
 The project also does not verify the string comparisons of the host.
 
@@ -65,6 +76,7 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
+- The generator does not support `spec/registration.lyr` and `spec/request.lyr` yet. Neither the generated code nor the demo contains `judge_client`, `judge_uri` or `check_request`.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/lyren/representation.lyr`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

@@ -691,8 +691,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients, for the reasons detailed in Section 8.1.",
     versions := both_versions,
     treatment := partly (
-      en := "The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.",
-      ja := "前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。",
+      en := "The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules that issue and exchange codes do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.",
+      ja := "前半はクライアントに対する要求です。後半について、定理が示すのは2つの例だけで、すべての状態ではありません。どちらの例も、公開クライアントに発行した OAuth 2.1 の区分のコードを使います。規則は、`code_verifier` が一致する交換を受理し、`code_verifier` がない交換を拒否します。コードの発行と交換の規則は、クライアントがネイティブアプリかどうかを判別しません。ホストは、アプリに `public` を指定し、`code_challenge` を保存して `code_verifier` と比較する必要があります。",
     ),
   )
   | ids.native_app_without_pkce_is_rejected -> (
@@ -703,8 +703,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "Authorization servers SHOULD reject authorization requests from native apps that don't use PKCE by returning an error message, as defined in Section 4.4.1 of PKCE [RFC7636].",
     versions := both_versions,
     treatment := partly (
-      en := "The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.",
-      ja := "定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。",
+      en := "The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules that issue and exchange codes do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.",
+      ja := "定理は、公開クライアントのリクエストに `code_challenge` がない場合、規則が `invalid_request` を返し、コードを発行しないことを示します。コードの発行と交換の規則は、クライアントがネイティブアプリかどうかを判別しません。そのため、ホストはアプリに `public` を指定する必要があります。インスタンスごとに個別のシークレットがあるアプリにホストが `confidential` を指定した場合、そのアプリは定理の対象外です。この場合、OAuth 2.0 では、リクエストに `nonce` があれば、規則は `code_challenge` がなくてもコードを発行します。エラーレスポンスをクライアントに送るのは、ホストの責任です。",
     ),
   )
   | ids.loopback_redirect_port_may_vary -> (
@@ -714,9 +714,9 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     strength := must,
     text := "The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.",
     versions := both_versions,
-    treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback IP URI with the registered URI. Every part other than the port number must match exactly. `native_app_localhost_port_may_vary` declares the requirement of RFC 9700 for localhost URIs.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、ループバック IP の URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。ポート番号以外の部分は、完全に一致する必要があります。localhost の URI についての RFC 9700 の要求は `native_app_localhost_port_may_vary` で宣言しています。",
+    treatment := partly (
+      en := "The proposition covers a native app that uses an `http` URI. The host must report a loopback IP URI that differs from the registered URI only in the port number as `only_port_differs`. Every other part must match exactly. `native_app_localhost_port_may_vary` declares the requirement of RFC 9700 for localhost URIs.",
+      ja := "命題の対象は、`http` の URI を使うネイティブアプリです。ホストは、登録済みの URI とポート番号だけが異なるループバック IP の URI を、`only_port_differs` として規則に渡す必要があります。ポート番号以外の部分は、完全に一致する必要があります。localhost の URI についての RFC 9700 の要求は `native_app_localhost_port_may_vary` で宣言しています。",
     ),
   )
   | ids.native_app_is_public_client -> (
@@ -751,8 +751,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "Authorization servers MUST require clients to register their complete redirect URI (including the path component) and reject authorization requests that specify a redirect URI that doesn't exactly match the one that was registered; the exception is loopback redirects, where an exact match is required except for the port URI component.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI and do not hold registered URIs. The host must require the complete URI at registration. The host must reject an authorization request whose URI does not exactly match the registered URI, except for the port number of a loopback URI. It must not redirect to such a URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.",
-      ja := "規則は、リダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、登録時に完全な URI を必須にする必要があります。ホストは、ループバックの URI のポート番号を除いて、登録済みの URI と完全に一致しない認可リクエストを拒否する必要があります。エラー応答を含めて、一致しない URI にリダイレクトしてはいけません。ポート番号の例外は `loopback_redirect_port_may_vary` で宣言しています。",
+      en := "The rules do not receive the redirection URI and do not hold registered URIs. `check_request` decides from the result of the comparison that the host makes. The host must require the complete URI at registration. The host must reject an authorization request whose URI does not exactly match the registered URI, except for the port number of a loopback URI. It must not redirect to such a URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.",
+      ja := "規則は、リダイレクト URI を受け取らず、登録済みの URI も保持しません。`check_request` は、ホストが行う比較の結果を受け取って判定します。ホストは、登録時に完全な URI を必須にする必要があります。ホストは、ループバックの URI のポート番号を除いて、登録済みの URI と完全に一致しない認可リクエストを拒否する必要があります。エラー応答を含めて、一致しない URI にリダイレクトしてはいけません。ポート番号の例外は `loopback_redirect_port_may_vary` で宣言しています。",
     ),
   )
   | ids.private_use_scheme_is_domain_based -> (
@@ -775,8 +775,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "At a minimum, any private-use URI scheme that doesn't contain a period character (\".\") SHOULD be rejected.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host should reject a private-use URI scheme without a period, both at registration and in an authorization request.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、ピリオドを含まないプライベート用途の URI スキームを、クライアントの登録時と認可リクエストの処理時に拒否してください。",
+      en := "The rules receive the kind of the scheme, not the URI. `check_uri` refuses a private-use URI scheme without a period at registration. The rules do not check the scheme again in an authorization request. The host should report the kind of the scheme and apply `check_uri` to every URI before it registers a client. The rules rely on the host to treat a client as known only if its registration was not refused.",
+      ja := "規則が受け取るのは scheme の種類で、URI ではありません。`check_uri` は、ピリオドを含まないプライベート用途の URI スキームを登録時に拒否します。規則は、認可リクエストの処理時には scheme を改めて確認しません。ホストは scheme の種類を規則に渡し、クライアントを登録する前にすべての URI に `check_uri` を適用してください。登録を拒否されなかったクライアントだけを、ホストが既知のクライアントとして扱うことを前提とします。",
     ),
   )
   | ids.shared_secret_is_not_required -> (
@@ -822,9 +822,9 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     strength := must,
     text := "When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).",
     versions := both_versions,
-    treatment := host_duty (
-      en := "The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response, and not only before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.",
-      ja := "規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前だけでなく、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。",
+    treatment := partly (
+      en := "The rules receive the result of the comparison, not the URI. The host must compare the URI with the registered URIs as strings. It must report `only_port_differs` only for an `http` loopback URI in which every part except the port number matches exactly. After a refusal, the host must not redirect to the URI, including for an error response. The exception for native apps is declared in `native_app_localhost_port_may_vary`.",
+      ja := "規則が受け取るのは比較の結果で、URI ではありません。ホストは、URI を登録済みの URI と文字列として比較する必要があります。ホストが `only_port_differs` を渡してよいのは、ループバックの `http` の URI で、ポート番号以外の部分が完全に一致する場合だけです。規則が拒否した場合、ホストは、エラー応答を含めてその URI にリダイレクトしてはいけません。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。",
     ),
   )
   | ids.public_client_uses_pkce -> (
@@ -930,9 +930,9 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     strength := must_not,
     text := "To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].",
     versions := both_versions,
-    treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host must refuse an `http` URI when it registers a client and when it handles an authorization request, except for a native app that uses the loopback interface.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、クライアントの登録時と認可リクエストの処理時に、`http` の URI を拒否する必要があります。ループバックインターフェースを使うネイティブアプリは例外です。",
+    treatment := partly (
+      en := "The rules refuse an `http` URI at registration, except for a native app that uses the loopback interface. The host must parse each URI, report its scheme and its host, and apply `check_uri` to every URI before it registers a client. The rules do not check the scheme again in an authorization request. They rely on the host to treat a client as known only if its registration was not refused.",
+      ja := "規則は、登録時に `http` の URI を拒否します。ループバックインターフェースを使うネイティブアプリは例外です。ホストは、各 URI を解析し、scheme とホスト名の種類を規則に渡し、クライアントを登録する前にすべての URI に `check_uri` を適用する必要があります。規則は、認可リクエストの処理時には scheme を改めて確認しません。登録を拒否されなかったクライアントだけを、ホストが既知のクライアントとして扱うことを前提とします。",
     ),
   )
   | ids.native_app_localhost_port_may_vary -> (
@@ -942,9 +942,9 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     strength := must,
     text := "The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].",
     versions := both_versions,
-    treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback URI of a native app with the registered URI. Besides `localhost`, section 7.3 of RFC 8252 describes the loopback IP literals `127.0.0.1` and `[::1]`. Every part other than the port number must match exactly.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリのループバックの URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ポート番号以外の部分は、完全に一致する必要があります。",
+    treatment := partly (
+      en := "The proposition covers `localhost` and the loopback IP literals `127.0.0.1` and `[::1]`, which section 7.3 of RFC 8252 describes. The host must report the kind of the hostname, and `only_port_differs` only if every part except the port number matches exactly. The proposition covers only `http` URIs. The rules refuse a request with an `https` localhost URI that differs from the registered URI only in the port number.",
+      ja := "命題の対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ホストは、ホスト名の種類を規則に渡す必要があります。`only_port_differs` を渡してよいのは、ポート番号以外の部分が完全に一致する場合だけです。命題の対象は `http` の URI だけです。規則は、`https` の localhost の URI で、登録済みの URI とポート番号だけが異なるリクエストを拒否します。",
     ),
   )
   | ids.nonce_is_included_in_id_token -> (
@@ -991,8 +991,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "REQUIRED. Redirection URI to which the response will be sent.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The quoted text defines the `redirect_uri` parameter. The rules assume that every authorization request contains `redirect_uri` and do not check it. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must refuse an authentication request without `redirect_uri`, and it must not issue a code for such a request.",
-      ja := "引用した文は `redirect_uri` パラメーターの定義です。規則は、すべての認可リクエストが `redirect_uri` を含むと仮定し、その有無を検査しません。3.1.2.2 節は、必須のパラメーターがあることの確認を認可サーバーに求めています。ホストは、`redirect_uri` のない認証リクエストを拒否する必要があります。このようなリクエストにコードを発行してはいけません。",
+      en := "The quoted text defines the `redirect_uri` parameter. The rules that issue a code (`rule`) do not check whether the authorization request contains `redirect_uri`. `check_request` returns `redirect_refused` for a request of a known client without `redirect_uri`. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must tell `check_request` whether the parameter is present, and it must not issue a code for a request that `check_request` refuses.",
+      ja := "引用した文は `redirect_uri` パラメーターの定義です。コードを発行する規則の `rule` は、認可リクエストに `redirect_uri` があるかを検査しません。`check_request` は、既知のクライアントの `redirect_uri` がないリクエストに `redirect_refused` を返します。3.1.2.2 節は、必須のパラメーターがあることの確認を認可サーバーに求めています。ホストはパラメーターの有無を `check_request` に渡す必要があります。`check_request` が拒否したリクエストにコードを発行してはいけません。",
     ),
   )
   | ids.openid_redirect_uri_matches_registration -> (
@@ -1003,8 +1003,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "This URI MUST exactly match one of the Redirection URI values for the Client pre-registered at the OpenID Provider, with the matching performed as described in Section 6.2.1 of [RFC3986] (Simple String Comparison).",
     versions := only_2_0,
     treatment := host_duty (
-      en := "\"This URI\" is the value of the `redirect_uri` parameter. The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. For a loopback URI of a native app, the host must follow RFC 8252 and RFC 9700 instead and allow any port number. `loopback_redirect_port_may_vary` and `native_app_localhost_port_may_vary` declare these requirements. The OAuth 2.1 draft also requires simple string comparison, but sections 4.1.1 and 8.4.2 require the authorization server to allow any port number in a loopback URI of a native app.",
-      ja := "引用した文の「This URI」は、`redirect_uri` パラメーターの値です。規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。この文にはネイティブアプリの例外がありません。ネイティブアプリのループバックの URI では、ホストは、この文ではなく RFC 8252 と RFC 9700 に従い、任意のポート番号を許可する必要があります。この2つの要求は `loopback_redirect_port_may_vary` と `native_app_localhost_port_may_vary` で宣言しています。OAuth 2.1 の草案も文字列の単純な比較を求めています。ただし、草案の 4.1.1 節と 8.4.2 節は、ネイティブアプリのループバックの URI で任意のポート番号を許可することを認可サーバーに求めています。",
+      en := "\"This URI\" is the value of the `redirect_uri` parameter. The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. `check_request` decides from the result of the comparison that the host makes. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. For a loopback URI of a native app, the host must follow RFC 8252 and RFC 9700 instead and allow any port number. `loopback_redirect_port_may_vary` and `native_app_localhost_port_may_vary` declare these requirements. The OAuth 2.1 draft also requires simple string comparison, but sections 4.1.1 and 8.4.2 require the authorization server to allow any port number in a loopback URI of a native app.",
+      ja := "引用した文の「This URI」は、`redirect_uri` パラメーターの値です。規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。`check_request` は、ホストが行う比較の結果を受け取って判定します。ホストは、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。この文にはネイティブアプリの例外がありません。ネイティブアプリのループバックの URI では、ホストは、この文ではなく RFC 8252 と RFC 9700 に従い、任意のポート番号を許可する必要があります。この2つの要求は `loopback_redirect_port_may_vary` と `native_app_localhost_port_may_vary` で宣言しています。OAuth 2.1 の草案も文字列の単純な比較を求めています。ただし、草案の 4.1.1 節と 8.4.2 節は、ネイティブアプリのループバックの URI で任意のポート番号を許可することを認可サーバーに求めています。",
     ),
   )
   | ids.openid_redirect_uri_uses_https -> (
@@ -1015,8 +1015,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "When using this flow, the Redirection URI SHOULD use the \"https\" scheme; however, it MAY use the \"http\" scheme, provided that the Client Type is \"confidential\", as defined in Section 2.1 of OAuth 2.0, and provided the OP allows the use of \"http\" Redirection URIs in this case.",
     versions := only_2_0,
     treatment := host_duty (
-      en := "The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client or a native app. The next sentence of this section permits a native app to use `http` with `localhost`, `127.0.0.1` or `[::1]` as the hostname. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception only for a native app that uses the loopback interface.",
-      ja := "規則はリダイレクト URI を受け取りません。ホストは `https` を要求してください。`http` を許可する場合は、機密クライアントとネイティブアプリに限る必要があります。この節の次の文は、ホスト名が `localhost`、`127.0.0.1`、`[::1]` のいずれかである場合に、ネイティブアプリの `http` を許可しています。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書でも、例外はループバックインターフェースを使うネイティブアプリだけです。",
+      en := "The rules receive the kind of the scheme and of the host, not the URI. `check_uri` refuses an `http` URI at registration, except for a native app that uses the loopback interface. The rules do not check the scheme again in an authorization request. The host should require `https` and apply `check_uri` to every URI before it registers a client. The next sentence of this section permits a native app to use `http` with `localhost`, `127.0.0.1` or `[::1]` as the hostname. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception only for a native app that uses the loopback interface.",
+      ja := "規則が受け取るのは scheme とホストの種類で、URI ではありません。`check_uri` は、登録時に `http` の URI を拒否します。ループバックインターフェースを使うネイティブアプリは例外です。規則は、認可リクエストの処理時には scheme を改めて確認しません。ホストは `https` を要求し、クライアントを登録する前にすべての URI に `check_uri` を適用してください。この節の次の文は、ホスト名が `localhost`、`127.0.0.1`、`[::1]` のいずれかである場合に、ネイティブアプリの `http` を許可しています。RFC 9700 は機密クライアントにも `http` の URI を禁止しています。この要求は `http_redirect_uri_is_not_allowed` で宣言しています。OAuth 2.1 の草案の 1.5 節も `http` の URI を禁止しています。どちらの文書でも、例外はループバックインターフェースを使うネイティブアプリだけです。",
     ),
   )
   | ids.authentication_request_error_is_returned -> (
@@ -1027,8 +1027,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "If the Authorization Server encounters any error, it MUST return an error response, per Section 3.1.2.6.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The only error in an authorization request that the rules detect is a missing `code_challenge` where PKCE is required. `missing_challenge_error` declares that error. The host must check the other parameters and the authentication of the user. The host must also return an error for the errors that it finds and for the error that the rules report. It must not redirect to a `redirect_uri` that does not match a registered URI.",
-      ja := "規則が検出する認可リクエストの誤りは、PKCE が必須の場合に `code_challenge` がないことだけです。このエラーは `missing_challenge_error` で宣言しています。ほかのパラメーターと利用者の認証は、ホストが確認する必要があります。ホストは、自身が見つけた誤りと規則が報告した誤りの両方について、エラーを返す必要があります。登録済みの URI と一致しない `redirect_uri` にはリダイレクトしてはいけません。",
+      en := "The rules detect two kinds of errors in an authorization request. One is a missing `code_challenge` where PKCE is required, and `missing_challenge_error` declares that error. The other is an error in `client_id` or `redirect_uri`, for which `check_request` returns `client_refused` or `redirect_refused`. The host must check the other parameters and the authentication of the user. The host must also return an error for the errors that it finds and for the errors that the rules report. It must not redirect after `check_request` refuses a request, and it must not redirect to a `redirect_uri` that does not match a registered URI.",
+      ja := "規則が検出する認可リクエストの誤りは2種類です。1つは、PKCE が必須の場合に `code_challenge` がないことです。このエラーは `missing_challenge_error` で宣言しています。もう1つは `client_id` と `redirect_uri` の誤りで、`check_request` が `client_refused` か `redirect_refused` を返します。ほかのパラメーターと利用者の認証は、ホストが確認する必要があります。ホストは、自身が見つけた誤りと規則が報告した誤りの両方について、エラーを返す必要があります。`check_request` が拒否した場合はリダイレクトしてはいけません。登録済みの URI と一致しない `redirect_uri` にもリダイレクトしてはいけません。",
     ),
   )
   | ids.openid_confidential_client_authenticates -> (
@@ -1135,8 +1135,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "If no method is registered, the default method is \"client_secret_basic\".",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not receive the authentication method of the client. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.",
-      ja := "規則は、クライアントの認証方式を受け取りません。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。",
+      en := "The rules apply no default authentication method. `check_method` receives the kind of the method at registration, and the rules that exchange a code receive only the result of authentication. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.",
+      ja := "規則は、認証方式の既定値を適用しません。登録時の `check_method` は方式の種類を受け取り、コードを交換する規則は認証の結果だけを受け取ります。ホストは、方式が登録されていないクライアントに `client_secret_basic` を使う必要があります。この既定値は、公開クライアントが方式に `none` を登録していることを前提にします。`none` は、トークンエンドポイントで認証しないクライアントの方式として9節が定めています。",
     ),
   )
   | ids.credentials_in_body_are_supported -> (

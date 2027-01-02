@@ -2,7 +2,7 @@
 
 [English](../rules.md) | 日本語
 
-この文書では、`spec/` の規則の構造を説明します。コードの発行と交換のリクエストを処理する流れも説明します。用語は[性質](properties.md)で定義しています。
+この文書では、`spec/` の規則の構造を説明します。コードの発行と交換のリクエストを処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
 
 ## 構造
 
@@ -13,6 +13,8 @@
 - [`spec/issue.lyr`](../../spec/issue.lyr): 関数 `check_issue`
 - [`spec/redemption.lyr`](../../spec/redemption.lyr): 判定関数 `decide` と関数 `check_client`・`check_redirect`・`check_verifier`
 - [`spec/apply.lyr`](../../spec/apply.lyr): `apply`
+- [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client` と `judge_uri`。`rule` はこの2つを呼び出さない
+- [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
 
 `apply` はイベントに応じて状態を次のように変更します。
 
@@ -209,3 +211,108 @@ OAuth 2.1 は Internet-Draft であり、正式な標準ではありません。
 区分が `oauth_2_0` でも機密クライアントが `code_challenge` を送った場合、交換には `code_verifier` が必要です。`code_verifier` がない場合のエラーを名指しした標準はありません。規則は RFC 7636 の 4.6 節の解釈として `invalid_grant` を返します。理由は[対応表](../../generated/standards/conformance.ja.md#設計判断)の設計判断 `omitted_verifier_is_a_mismatch` に記載しています。
 
 OAuth 2.0 の区分の要件の根拠は RFC 9700 の 2.1.1 節です。OAuth 2.1 の草案は PKCE の要件に例外を認めています。規則は `oauth_2_1` の区分でこの例外を使いません。
+
+## クライアントの登録
+
+規則は、認可サーバーが登録を拒否すべきクライアントの宣言を検出します。規則は拒否と警告を分けます。
+
+### 判定の結果
+
+`judge_client` と `judge_uri` は、型 `severity` の次の3つの値のいずれかを返します。
+
+- `nothing_found`: 規則は問題を検出しなかった
+- `warned`: ホストはクライアントを登録できるが、宣言には非推奨の選択がある
+- `refused`: ホストはクライアントを登録してはならない
+
+### ホストの使い方
+
+ホストは、次の順でクライアントを判定します。
+
+1. ホストは、クライアントの宣言を `judge_client` に渡します。
+2. ホストは、登録する URI ごとに `judge_uri` を呼び出します。引数は、直前の結果、アプリケーションの種類、URI の3つです。後の呼び出しで結果が改善することはありません。
+3. ホストは、最後の結果が `refused` でない場合にだけクライアントを登録します。
+
+宣言は次の値を持ちます。
+
+- `kind`: `confidential` か `public`
+- `application`: `web_application` か `native_application`
+- `version`: `oauth_2_0` か `oauth_2_1`
+- `pkce`: `pkce_required` か `pkce_optional`
+- `method`: 認証方式。値は `client_secret`・`client_key`・`no_client_authentication` のいずれか
+- `redirects`: `no_redirect_uris` か `some_redirect_uris`。ホストは、登録する URI があるかどうかだけを渡す
+
+URI の解析はホストが行います。絶対 URI でなければ、ホストは `relative_uri` を渡します。絶対 URI の場合、ホストは `absolute_uri` に次の値を付けて渡します。
+
+- `scheme`: `https_scheme`・`http_scheme`・`scheme_with_period`・`scheme_without_period` のいずれか。後の2つは、ほかの scheme を名前にピリオドがあるかどうかで分ける値
+- `host`: `127.0.0.1` や `[::1]` などのループバック IP アドレスは `loopback_address`、`localhost` は `localhost_name`、それ以外は `other_host`
+- `fragment`: `with_fragment` か `without_fragment`
+- `wildcard`: `with_wildcard` か `without_wildcard`。URI のどこかに `*` があれば、ホストは `with_wildcard` を渡す。`*` は URI の文字として有効なため、規則は文字どおりの `*` を含む URI も拒否する
+
+### 拒否する URI
+
+- 絶対 URI でないもの。RFC 6749 の 3.1.2 節は絶対 URI を要求しています。
+- fragment があるもの。RFC 6749 の 3.1.2 節は fragment を禁止しています。
+- ワイルドカードがあるもの。この拒否はこのプロジェクトの判断です。RFC 9700 はワイルドカードを名指しで禁止していません。ただし 2.1 節は、リダイレクト URI の完全一致による比較を求めています。
+- `http` の URI。RFC 9700 の 2.6 節は `http` を禁止しています。例外は、ループバックアドレスか `localhost` を使うネイティブアプリだけです。そのため、Web アプリケーションは開発環境であっても、ループバックの `http` の URI を登録できません。
+- scheme が `https` でも `http` でもなく、ピリオドを含まないもの。RFC 8252 の 8.4 節は、このような URI を SHOULD be rejected としています。
+
+### 拒否する宣言
+
+次の拒否は、標準仕様を根拠とします。
+
+- 宣言が `pkce_optional` でパブリッククライアントに PKCE の省略を許可する場合。RFC 9700 の 2.1.1 節は、パブリッククライアントに PKCE を要求しています。
+- 宣言が `pkce_optional` で OAuth 2.1 のクライアントに PKCE の省略を許可する場合。OAuth 2.1 の草案は例外を認めていますが、規則はこの例外を使いません。
+- ネイティブアプリが client secret を使う宣言。RFC 6749 の 10.1 節は、認証のための client secret をサーバーがネイティブアプリに発行することを禁止しています。
+
+次の拒否は、このプロジェクトの判断です。
+
+- パブリッククライアントが client secret を使う宣言。クライアントの種別と認証方式が矛盾します。
+- 機密クライアントに認証方式がない宣言。機密クライアントはトークンエンドポイントで認証する必要があるため、このクライアントはコードを交換できません。
+- リダイレクト URI がない宣言。`check_request` がリダイレクトを許可するのは、登録済みの URI だけです。
+
+規則は、鍵による認証 `client_key` を使うパブリッククライアントを拒否しません。
+
+### 警告
+
+- URI のホスト名が `localhost` の場合。RFC 8252 の 8.3 節は、`localhost` の使用を NOT RECOMMENDED としています。規則は、`https` の URI とネイティブアプリの `http` の URI に警告を出します。
+- 宣言が `pkce_optional` で OAuth 2.0 の機密クライアントに PKCE の省略を許可する場合。このクライアントのリクエストに `code_challenge` も `nonce` もなければ、`check_issue` はコードの発行を拒否します。
+
+## 認可リクエスト
+
+ホストがユーザーエージェントをリダイレクトする前に、`check_request` がリクエストの `redirect_uri` へのリダイレクトの可否を判定します。
+
+### 判定の結果
+
+- `may_redirect`: ホストはその URI を使える
+- `client_refused`: 規則は `client_id` を拒否する
+- `redirect_refused`: 規則は `redirect_uri` を拒否する
+
+`may_redirect` は、リクエスト全体の受理を意味しません。ホストが残りの検査とそのエラー応答でその URI を使えることを意味します。
+
+`client_refused` か `redirect_refused` の場合、ホストはエラー応答を含めて一切リダイレクトしてはいけません。RFC 6749 の 4.1.2.1 節は、無効なリダイレクト URI への自動リダイレクトを MUST NOT としています。
+
+### `client_id` の判定
+
+次の場合、規則は `redirect_uri` の内容にかかわらず `client_refused` を返します。
+
+- `client_id` がない
+- `client_id` が重複している
+- `client_id` に該当する登録済みのクライアントがない
+
+登録済みのクライアントの場合、ホストは `known_client_id` をアプリケーションの種類とともに渡します。
+
+### `redirect_uri` の判定
+
+登録済みのクライアントの場合、規則は `redirect_uri` を次のように判定します。
+
+- `redirect_uri` がないか重複している場合と、どの登録済みの URI にも一致しない場合は `redirect_refused` です。規則は OpenID Connect を前提とするため、どちらの OAuth の区分でも `redirect_uri` の欠落を拒否します。
+- `redirect_uri` が登録済みの URI と一致する場合は `may_redirect` です。
+- ポート番号だけが異なる場合に `may_redirect` になるのは、ループバックアドレスか `localhost` の `http` の URI を使うネイティブアプリだけです。根拠は、ループバック IP アドレスについては RFC 8252 の 7.3 節、`localhost` については RFC 9700 の 4.1.3 節です。ほかの場合はすべて `redirect_refused` です。
+
+### ホストの責任
+
+- ホストは、値が空のパラメーターを欠落として渡します。RFC 6749 の 3.1 節はこの扱いを要求しています。
+- ホストは URI を文字列として比較します。リクエストの URI が登録済みの URI と一致すれば、ホストは `same_uri` を渡します。
+- ホストが `only_port_differs` を渡すのは、ポート番号以外のすべてが登録済みの URI と完全に一致する場合だけです。ホストは、URI の scheme とホスト名の種類も渡します。
+- ホストは、登録時に拒否されたクライアントを `known_client_id` として渡してはいけません。
+- ホストは、登録時にすべての URI を `judge_uri` で判定する必要があります。`check_request` は scheme を改めて確認しないため、登録済みの URI と一致する URI には `may_redirect` を返します。

@@ -2,7 +2,7 @@
 
 English | [日本語](ja/rules.md)
 
-This document describes the structure of the rules in `spec/` and how they handle code issuance and exchange requests. [Properties](properties.md) defines the terms.
+This document describes the structure of the rules in `spec/` and how they handle code issuance and exchange requests. It also describes how the rules judge client registrations and the redirect of an authorization request. [Properties](properties.md) defines the terms.
 
 ## Structure
 
@@ -13,6 +13,8 @@ The function `rule` takes a state and a command. It returns a reply and at most 
 - [`spec/issue.lyr`](../spec/issue.lyr): the function `check_issue`
 - [`spec/redemption.lyr`](../spec/redemption.lyr): the decision function `decide` and the functions `check_client`, `check_redirect` and `check_verifier`
 - [`spec/apply.lyr`](../spec/apply.lyr): `apply`
+- [`spec/registration.lyr`](../spec/registration.lyr): the functions `judge_client` and `judge_uri`, which judge a [client registration](#client-registration). `rule` does not call them
+- [`spec/request.lyr`](../spec/request.lyr): the function `check_request`, which judges an [authorization request](#authorization-request). `rule` does not call it
 
 `apply` changes the state as follows:
 
@@ -208,3 +210,108 @@ The rules check `redirect_uri` in a request from the original client that `check
 If a confidential client sends a `code_challenge` under `oauth_2_0`, the exchange requires a `code_verifier`. No standard names the error for a missing `code_verifier`. The rules return `invalid_grant`, which is our interpretation of RFC 7636 section 4.6. The design decision `omitted_verifier_is_a_mismatch` in the [conformance table](../generated/standards/conformance.md#design-decisions) gives the reason.
 
 The requirements for OAuth 2.0 follow RFC 9700 section 2.1.1. The OAuth 2.1 draft permits an exception to the PKCE requirement. The rules do not use this exception for `oauth_2_1`.
+
+## Client registration
+
+The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings.
+
+### Results
+
+`judge_client` and `judge_uri` return one of three values of the type `severity`:
+
+- `nothing_found`: the rules found no problem
+- `warned`: the host can register the client, but the declaration contains a discouraged choice
+- `refused`: the host must not register the client
+
+### Use by the host
+
+The host judges a client in this order:
+
+1. The host passes the declaration of the client to `judge_client`.
+2. For each URI to register, the host calls `judge_uri` with the latest result, the application type and the URI. A later call never improves the result.
+3. The host registers the client only if the final result is not `refused`.
+
+The declaration contains these values:
+
+- `kind`: `confidential` or `public`
+- `application`: `web_application` or `native_application`
+- `version`: `oauth_2_0` or `oauth_2_1`
+- `pkce`: `pkce_required` or `pkce_optional`
+- `method`: the authentication method, which is `client_secret`, `client_key` or `no_client_authentication`
+- `redirects`: `no_redirect_uris` or `some_redirect_uris`. The host states only whether the client has a URI to register
+
+The host parses each URI. The host passes `relative_uri` for a URI that is not absolute. For an absolute URI, the host passes `absolute_uri` with these values:
+
+- `scheme`: `https_scheme`, `http_scheme`, `scheme_with_period` or `scheme_without_period`. The last two values describe any other scheme, with or without a period in its name
+- `host`: `loopback_address` for a loopback IP address such as `127.0.0.1` or `[::1]`, `localhost_name` for `localhost`, or `other_host`
+- `fragment`: `with_fragment` or `without_fragment`
+- `wildcard`: `with_wildcard` or `without_wildcard`. The host passes `with_wildcard` if the URI contains `*` anywhere. `*` is a valid URI character, so the rules also refuse a URI that contains a literal `*`
+
+### Refused URIs
+
+- A URI that is not absolute. RFC 6749 section 3.1.2 requires an absolute URI.
+- A URI with a fragment. RFC 6749 section 3.1.2 forbids a fragment.
+- A URI with a wildcard. This refusal is a decision of this project. RFC 9700 does not name wildcards, but its section 2.1 requires an exact comparison of redirect URIs.
+- An `http` URI. RFC 9700 section 2.6 forbids it. The only exception is a native application that uses a loopback address or `localhost`. A web application therefore cannot register a loopback `http` URI, even in a development environment.
+- A URI whose scheme is neither `https` nor `http` and has no period. RFC 8252 section 8.4 says that such a URI SHOULD be rejected.
+
+### Refused declarations
+
+The standards give the reason for these refusals:
+
+- The declaration allows a public client to omit PKCE with `pkce_optional`. RFC 9700 section 2.1.1 requires public clients to use PKCE.
+- The declaration allows an OAuth 2.1 client to omit PKCE with `pkce_optional`. The OAuth 2.1 draft permits an exception, but the rules do not use it.
+- A native application uses a client secret. RFC 6749 section 10.1 forbids a server to issue a client secret to a native application for authentication.
+
+The following refusals are decisions of this project:
+
+- A public client uses a client secret. The client kind and the authentication method contradict each other.
+- A confidential client has no authentication method. A confidential client must authenticate at the token endpoint, so this client could not exchange a code.
+- The client has no redirect URI. `check_request` allows a redirect only to a registered URI.
+
+The rules do not refuse a public client that authenticates with a key, `client_key`.
+
+### Warnings
+
+- The host of a URI is `localhost`. RFC 8252 section 8.3 says that the use of `localhost` is NOT RECOMMENDED. The rules warn about an `https` URI and about an `http` URI of a native application.
+- The declaration allows a confidential OAuth 2.0 client to omit PKCE with `pkce_optional`. `check_issue` refuses to issue a code for a request of this client that has neither `code_challenge` nor `nonce`.
+
+## Authorization request
+
+Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`.
+
+### Results
+
+- `may_redirect`: the host may use the URI
+- `client_refused`: the rules refuse `client_id`
+- `redirect_refused`: the rules refuse `redirect_uri`
+
+`may_redirect` does not accept the whole request. It means that the host can use the URI for the remaining checks and for their error responses.
+
+After `client_refused` or `redirect_refused`, the host must not redirect, not even to report an error. RFC 6749 section 4.1.2.1 says that the server MUST NOT automatically redirect the user agent to an invalid redirect URI.
+
+### Judgement of `client_id`
+
+The rules return `client_refused` in these cases, whatever `redirect_uri` contains:
+
+- `client_id` is missing.
+- `client_id` is repeated.
+- No registered client has the `client_id`.
+
+For a registered client, the host passes `known_client_id` with its application type.
+
+### Judgement of `redirect_uri`
+
+For a registered client, the rules judge `redirect_uri` as follows:
+
+- The rules return `redirect_refused` if `redirect_uri` is missing or repeated, or if it matches no registered URI. The rules assume OpenID Connect, so they refuse a missing `redirect_uri` for both OAuth versions.
+- The rules return `may_redirect` if `redirect_uri` equals a registered URI.
+- If only the port number differs, the rules return `may_redirect` only for a native application whose URI uses `http` with a loopback address or `localhost`. RFC 8252 section 7.3 requires this for loopback IP addresses, and RFC 9700 section 4.1.3 requires it for `localhost`. Every other case gets `redirect_refused`.
+
+### Responsibilities of the host
+
+- The host passes a parameter with an empty value as missing. RFC 6749 section 3.1 requires this treatment.
+- The host compares URIs as strings. The host passes `same_uri` if the requested URI equals a registered URI.
+- The host passes `only_port_differs` only if everything except the port number matches a registered URI exactly. The host also passes the kinds of the scheme and the host of the URI.
+- The host must not pass a client that was refused at registration as `known_client_id`.
+- The host must judge every URI with `judge_uri` at registration. `check_request` does not check the scheme again, so it returns `may_redirect` for any URI that equals a registered URI.

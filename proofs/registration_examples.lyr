@@ -1,0 +1,64 @@
+let env.core.proof.(refl)
+let env.redemption.(confidential, oauth_2_0, oauth_2_1)
+let env.registration.(
+  absolute_uri, check_uri, client_declaration, client_secret, http_scheme, https_scheme,
+  judge_client, localhost_name, loopback_address, native_application, nothing_found, other_host,
+  pkce_optional, pkce_required, scheme_with_period, some_redirect_uris, uri_severity, warned,
+  web_application, without_fragment, without_wildcard,
+)
+
+let {pub} https_web_uri_is_clean :
+  uri_severity (
+    check_uri web_application (
+      absolute_uri (
+        scheme := https_scheme, host := other_host, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = nothing_found := opaque refl
+
+let {pub} native_loopback_address_uri_is_clean :
+  uri_severity (
+    check_uri native_application (
+      absolute_uri (
+        scheme := http_scheme, host := loopback_address, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = nothing_found := opaque refl
+
+let {pub} native_localhost_uri_is_warned :
+  uri_severity (
+    check_uri native_application (
+      absolute_uri (
+        scheme := http_scheme, host := localhost_name, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = warned := opaque refl
+
+let {pub} native_scheme_with_period_uri_is_clean :
+  uri_severity (
+    check_uri native_application (
+      absolute_uri (
+        scheme := scheme_with_period, host := other_host, fragment := without_fragment,
+        wildcard := without_wildcard
+      )
+    )
+  ) = nothing_found := opaque refl
+
+let confidential_web : client_declaration := (
+  kind := confidential, application := web_application, version := oauth_2_1,
+  pkce := pkce_required, method := client_secret, redirects := some_redirect_uris
+)
+
+let confidential_web_without_pkce : client_declaration := (
+  kind := confidential, application := web_application, version := oauth_2_0,
+  pkce := pkce_optional, method := client_secret, redirects := some_redirect_uris
+)
+
+let {pub} confidential_web_client_is_clean :
+  judge_client confidential_web = nothing_found := opaque refl
+
+let {pub} omitted_pkce_of_confidential_oauth_2_0_client_is_warned :
+  judge_client confidential_web_without_pkce = warned := opaque refl

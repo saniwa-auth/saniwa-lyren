@@ -73,3 +73,47 @@
   - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
 - `missing_challenge_issues_nothing`: `check_issue` が `challenge_missing` を返すと、`rule` は `invalid_request` を返してコードを発行しません。
   - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
+
+### クライアントの登録
+
+これらの定理の対象は、[クライアントの登録](rules.md#クライアントの登録)を判定する関数です。この関数はモデルの状態を使いません。
+
+- `relative_uri_is_refused`・`fragment_is_refused`・`wildcard_is_refused`: 規則は、絶対 URI でないもの、fragment がある URI、ワイルドカードがある URI を拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `scheme_without_period_is_refused`: 規則は、scheme が `https` でも `http` でもなくピリオドを含まない URI を拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `http_outside_loopback_is_refused` と `web_http_is_refused`: 規則は、ホスト名の種類が `other_host` の `http` の URI を拒否します。Web アプリケーションの場合、規則はホスト名にかかわらず `http` の URI を拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `public_client_cannot_omit_pkce` と `oauth_2_1_client_cannot_omit_pkce`: 規則は、パブリッククライアントか OAuth 2.1 のクライアントに PKCE の省略を許可する宣言を拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `public_client_cannot_have_secret`・`native_application_cannot_have_secret`・`confidential_client_needs_method`: 規則は、パブリッククライアントとネイティブアプリの client secret を拒否します。認証方式のない機密クライアントも拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `refused_pkce_refuses_client`・`refused_method_refuses_client`・`missing_redirect_uris_refuse_client`: `judge_client` は、PKCE の判定か認証方式の判定が拒否する場合と、リダイレクト URI がない場合に `refused` を返します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `refused_uri_refuses_client` と `refused_client_stays_refused`: 拒否すべき URI を渡すと、`judge_uri` の結果は `refused` になります。後の URI を渡しても `refused` は変わりません。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `refused_omission_never_issues`: ある区分と種別のクライアントに PKCE の省略を許可する宣言を登録の判定が拒否する場合、`check_issue` は `code_challenge` のないリクエストに `challenge_missing` を返します。`nonce` の有無は問いません。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `discouraged_omission_issues_with_nonce`: PKCE の省略を許可する宣言を登録の判定が警告にとどめる場合、`check_issue` は `nonce` があり `code_challenge` のないリクエストに `issue_allowed` を返します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `https_web_uri_is_clean`・`native_loopback_address_uri_is_clean`・`native_scheme_with_period_uri_is_clean`・`confidential_web_client_is_clean`: これらの例の判定結果は `nothing_found` です。
+  - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)
+- `native_localhost_uri_is_warned` と `omitted_pkce_of_confidential_oauth_2_0_client_is_warned`: これらの例の判定結果は `warned` です。
+  - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)
+
+定理 `refused_omission_never_issues` と `discouraged_omission_issues_with_nonce` は、登録の判定がコードの発行の判定 `check_issue` と矛盾しないことを示します。
+
+### 認可リクエスト
+
+これらの定理の対象は、[認可リクエスト](rules.md#認可リクエスト)を判定する `check_request` です。
+
+- `missing_client_id_is_refused`・`repeated_client_id_is_refused`・`unknown_client_id_is_refused`: `client_id` の欠落・重複・未登録に対して、規則は `redirect_uri` の内容にかかわらず `client_refused` を返します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+- `missing_redirect_uri_is_refused`・`repeated_redirect_uri_is_refused`・`differing_uri_is_refused`: 登録済みのクライアントの `redirect_uri` の欠落・重複・不一致に対して、規則は `redirect_refused` を返します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+- `same_uri_may_redirect`: 登録済みのクライアントが登録済みの URI を指定すると、規則は `may_redirect` を返します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+- `web_application_needs_same_port` と `port_outside_loopback_is_refused`: ポート番号が異なる場合でも、対象が Web アプリケーションであるか、ホスト名の種類が `other_host` であれば、規則は `redirect_refused` を返します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+- `native_loopback_port_may_vary` と `native_localhost_port_may_vary`: ネイティブアプリの場合、規則はループバックアドレスか `localhost` の `http` の URI でポート番号の違いを許可します。
+  - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)

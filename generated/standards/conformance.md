@@ -560,7 +560,7 @@ Theorems:
 - [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 - [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
 
-What remains: The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.
+What remains: The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules that issue and exchange codes do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.
 
 ### Section 8.1, SHOULD: `native_app_without_pkce_is_rejected`
 
@@ -576,16 +576,22 @@ Theorems:
 - [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
 - [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
 
-What remains: The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.
+What remains: The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules that issue and exchange codes do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.
 
 ### Section 7.3, MUST: `loopback_redirect_port_may_vary`
 
 > The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
-- Treatment: host duty
+- Treatment: partly met
 
-What the host must do: The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback IP URI with the registered URI. Every part other than the port number must match exactly. `native_app_localhost_port_may_vary` declares the requirement of RFC 9700 for localhost URIs.
+Proposition and proof: [`loopback_redirect_port_may_vary.lyr`](../../standards/claims/loopback_redirect_port_may_vary.lyr)
+
+Theorems:
+
+- [`native_loopback_port_may_vary`](../../proofs/request_refusals.lyr)
+
+What remains: The proposition covers a native app that uses an `http` URI. The host must report a loopback IP URI that differs from the registered URI only in the port number as `only_port_differs`. Every other part must match exactly. `native_app_localhost_port_may_vary` declares the requirement of RFC 9700 for localhost URIs.
 
 ### Section 8.4, MUST: `native_app_is_public_client`
 
@@ -612,7 +618,7 @@ What the host must do: The rules do not hold the registration of clients. The ho
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI and do not hold registered URIs. The host must require the complete URI at registration. The host must reject an authorization request whose URI does not exactly match the registered URI, except for the port number of a loopback URI. It must not redirect to such a URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.
+What the host must do: The rules do not receive the redirection URI and do not hold registered URIs. `check_request` decides from the result of the comparison that the host makes. The host must require the complete URI at registration. The host must reject an authorization request whose URI does not exactly match the registered URI, except for the port number of a loopback URI. It must not redirect to such a URI, including for an error response. `loopback_redirect_port_may_vary` declares the exception for the port.
 
 ### Section 8.4, SHOULD: `private_use_scheme_is_domain_based`
 
@@ -630,7 +636,7 @@ What the host must do: The rules do not receive the redirection URI. The host sh
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host should reject a private-use URI scheme without a period, both at registration and in an authorization request.
+What the host must do: The rules receive the kind of the scheme, not the URI. `check_uri` refuses a private-use URI scheme without a period at registration. The rules do not check the scheme again in an authorization request. The host should report the kind of the scheme and apply `check_uri` to every URI before it registers a client. The rules rely on the host to treat a client as known only if its registration was not refused.
 
 ### Section 8.5, SHOULD NOT: `shared_secret_is_not_required`
 
@@ -684,9 +690,17 @@ What the host must do: The quoted text defines the metadata field `code_challeng
 > When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
-- Treatment: host duty
+- Treatment: partly met
 
-What the host must do: The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response, and not only before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
+Proposition and proof: [`redirect_uri_is_compared_exactly.lyr`](../../standards/claims/redirect_uri_is_compared_exactly.lyr)
+
+Theorems:
+
+- [`differing_uri_is_refused`](../../proofs/request_refusals.lyr)
+- [`web_application_needs_same_port`](../../proofs/request_refusals.lyr)
+- [`port_outside_loopback_is_refused`](../../proofs/request_refusals.lyr)
+
+What remains: The rules receive the result of the comparison, not the URI. The host must compare the URI with the registered URIs as strings. It must report `only_port_differs` only for an `http` loopback URI in which every part except the port number matches exactly. After a refusal, the host must not redirect to the URI, including for an error response. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
 
 ### Section 2.1.1, MUST: `public_client_uses_pkce`
 
@@ -807,18 +821,32 @@ What the host must do: The rules do not handle connections or build the authoriz
 > To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
-- Treatment: host duty
+- Treatment: partly met
 
-What the host must do: The rules do not receive the redirection URI. The host must refuse an `http` URI when it registers a client and when it handles an authorization request, except for a native app that uses the loopback interface.
+Proposition and proof: [`http_redirect_uri_is_not_allowed.lyr`](../../standards/claims/http_redirect_uri_is_not_allowed.lyr)
+
+Theorems:
+
+- [`web_http_is_refused`](../../proofs/registration_refusals.lyr)
+- [`http_outside_loopback_is_refused`](../../proofs/registration_refusals.lyr)
+
+What remains: The rules refuse an `http` URI at registration, except for a native app that uses the loopback interface. The host must parse each URI, report its scheme and its host, and apply `check_uri` to every URI before it registers a client. The rules do not check the scheme again in an authorization request. They rely on the host to treat a client as known only if its registration was not refused.
 
 ### Section 4.1.3, MUST: `native_app_localhost_port_may_vary`
 
 > The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].
 
 - OAuth versions: OAuth 2.0 and OAuth 2.1
-- Treatment: host duty
+- Treatment: partly met
 
-What the host must do: The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback URI of a native app with the registered URI. Besides `localhost`, section 7.3 of RFC 8252 describes the loopback IP literals `127.0.0.1` and `[::1]`. Every part other than the port number must match exactly.
+Proposition and proof: [`native_app_localhost_port_may_vary.lyr`](../../standards/claims/native_app_localhost_port_may_vary.lyr)
+
+Theorems:
+
+- [`native_localhost_port_may_vary`](../../proofs/request_refusals.lyr)
+- [`native_loopback_port_may_vary`](../../proofs/request_refusals.lyr)
+
+What remains: The proposition covers `localhost` and the loopback IP literals `127.0.0.1` and `[::1]`, which section 7.3 of RFC 8252 describes. The host must report the kind of the hostname, and `only_port_differs` only if every part except the port number matches exactly. The proposition covers only `http` URIs. The rules refuse a request with an `https` localhost URI that differs from the registered URI only in the port number.
 
 ## OpenID Connect Core 1.0
 
@@ -861,7 +889,7 @@ Reason: This is a requirement on the client. `code_is_from_openid_request` decla
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The quoted text defines the `redirect_uri` parameter. The rules assume that every authorization request contains `redirect_uri` and do not check it. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must refuse an authentication request without `redirect_uri`, and it must not issue a code for such a request.
+What the host must do: The quoted text defines the `redirect_uri` parameter. The rules that issue a code (`rule`) do not check whether the authorization request contains `redirect_uri`. `check_request` returns `redirect_refused` for a request of a known client without `redirect_uri`. Section 3.1.2.2 requires the authorization server to verify that the required parameters are present. The host must tell `check_request` whether the parameter is present, and it must not issue a code for a request that `check_request` refuses.
 
 ### Section 3.1.2.1, MUST: `openid_redirect_uri_matches_registration`
 
@@ -870,7 +898,7 @@ What the host must do: The quoted text defines the `redirect_uri` parameter. The
 - OAuth versions: OAuth 2.0 only
 - Treatment: host duty
 
-What the host must do: "This URI" is the value of the `redirect_uri` parameter. The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. For a loopback URI of a native app, the host must follow RFC 8252 and RFC 9700 instead and allow any port number. `loopback_redirect_port_may_vary` and `native_app_localhost_port_may_vary` declare these requirements. The OAuth 2.1 draft also requires simple string comparison, but sections 4.1.1 and 8.4.2 require the authorization server to allow any port number in a loopback URI of a native app.
+What the host must do: "This URI" is the value of the `redirect_uri` parameter. The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. `check_request` decides from the result of the comparison that the host makes. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response. This sentence has no exception for native apps. For a loopback URI of a native app, the host must follow RFC 8252 and RFC 9700 instead and allow any port number. `loopback_redirect_port_may_vary` and `native_app_localhost_port_may_vary` declare these requirements. The OAuth 2.1 draft also requires simple string comparison, but sections 4.1.1 and 8.4.2 require the authorization server to allow any port number in a loopback URI of a native app.
 
 ### Section 3.1.2.1, SHOULD: `openid_redirect_uri_uses_https`
 
@@ -879,7 +907,7 @@ What the host must do: "This URI" is the value of the `redirect_uri` parameter. 
 - OAuth versions: OAuth 2.0 only
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host should require `https`. If it allows `http`, it must do so only for a confidential client or a native app. The next sentence of this section permits a native app to use `http` with `localhost`, `127.0.0.1` or `[::1]` as the hostname. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception only for a native app that uses the loopback interface.
+What the host must do: The rules receive the kind of the scheme and of the host, not the URI. `check_uri` refuses an `http` URI at registration, except for a native app that uses the loopback interface. The rules do not check the scheme again in an authorization request. The host should require `https` and apply `check_uri` to every URI before it registers a client. The next sentence of this section permits a native app to use `http` with `localhost`, `127.0.0.1` or `[::1]` as the hostname. RFC 9700 prohibits an `http` URI even for a confidential client, and `http_redirect_uri_is_not_allowed` declares that requirement. Section 1.5 of the OAuth 2.1 draft also prohibits it. Both make an exception only for a native app that uses the loopback interface.
 
 ### Section 3.1.2.2, MUST: `authentication_request_error_is_returned`
 
@@ -888,7 +916,7 @@ What the host must do: The rules do not receive the redirection URI. The host sh
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The only error in an authorization request that the rules detect is a missing `code_challenge` where PKCE is required. `missing_challenge_error` declares that error. The host must check the other parameters and the authentication of the user. The host must also return an error for the errors that it finds and for the error that the rules report. It must not redirect to a `redirect_uri` that does not match a registered URI.
+What the host must do: The rules detect two kinds of errors in an authorization request. One is a missing `code_challenge` where PKCE is required, and `missing_challenge_error` declares that error. The other is an error in `client_id` or `redirect_uri`, for which `check_request` returns `client_refused` or `redirect_refused`. The host must check the other parameters and the authentication of the user. The host must also return an error for the errors that it finds and for the errors that the rules report. It must not redirect after `check_request` refuses a request, and it must not redirect to a `redirect_uri` that does not match a registered URI.
 
 ### Section 3.1.3.1, MUST: `openid_confidential_client_authenticates`
 
@@ -1019,7 +1047,7 @@ What the host must do: The rules do not receive `scope` and do not record whethe
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the authentication method of the client. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.
+What the host must do: The rules apply no default authentication method. `check_method` receives the kind of the method at registration, and the rules that exchange a code receive only the result of authentication. The host must use `client_secret_basic` for a client without a registered method. This default assumes that a public client registers the method `none`, which section 9 defines for a client that does not authenticate at the token endpoint.
 
 ## OAuth 2.1 draft
 

@@ -1,0 +1,20 @@
+let env.core.universe.(type)
+let env.registration.(
+  absolute_uri, application_type, check_uri, http_scheme, other_host, refused, uri_parts,
+  uri_severity, web_application,
+)
+let env.registration_refusals.(http_outside_loopback_is_refused, web_http_is_refused)
+
+let {pub} http_redirect_uri_is_not_allowed_claim : type 0 := (
+  web_application_cannot_register_http :
+    forall (p : uri_parts) -> p.scheme = http_scheme ->
+      uri_severity (check_uri web_application (absolute_uri p)) = refused,
+  no_application_can_register_http_outside_loopback :
+    forall (a : application_type) (p : uri_parts) -> p.scheme = http_scheme ->
+      p.host = other_host -> uri_severity (check_uri a (absolute_uri p)) = refused
+)
+
+let {pub} http_redirect_uri_is_not_allowed_evidence : http_redirect_uri_is_not_allowed_claim := (
+  web_application_cannot_register_http := web_http_is_refused,
+  no_application_can_register_http_outside_loopback := http_outside_loopback_is_refused
+)
