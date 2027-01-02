@@ -738,15 +738,24 @@ What remains: The rules accept a matching `redirect_uri` for an OAuth 2.1 code. 
 
 Reason: The rules do not revoke tokens when a replay has a mismatched `redirect_uri`. Section 7.5.3 of the OAuth 2.1 draft names only `code_verifier` and client authentication as examples of invalid parameters. The draft does not name `redirect_uri`. This decision is therefore an interpretation of this project.
 
+- Proof: partly proven
+
+Proposition and proof: [`mismatched_redirect_uri_is_invalid.lyr`](../../standards/claims/mismatched_redirect_uri_is_invalid.lyr)
+
+Theorems:
+
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
+- [`owner_replay_revokes`](../../proofs/examples.lyr)
+
+What remains: The proposition covers only what the rules do. It does not show what the draft says, so a person has to confirm the reading of section 7.5.3.
+
 Related requirements:
 
 - OAuth 2.1 draft, section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
 - RFC 6749, section 4.1.2, SHOULD: `code_reuse_revokes`
-
-Theorems:
-
-- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
 
 ## Effects of choices
 
@@ -756,57 +765,86 @@ Theorems:
 
 The user does not send `redirect_uri`. If the client omits it, the user cannot finish signing in through that client.
 
-This model does not prove this.
+- Proof: not proven
+
+Why it is not proven: The model has no user and no sign-in. It covers only the issuance and the exchange of codes.
 
 #### OAuth 2.0: legitimate client
 
-The client must send `redirect_uri`, and the host compares it. If a client that passes client authentication omits it, the rules return `invalid_request` and change nothing.
+The client must send `redirect_uri`. If the client that received the code passes the client check but omits `redirect_uri`, the rules return `invalid_request` and change nothing.
+
+- Proof: partly proven
+
+Proposition and proof: [`redirect_uri_omission_oauth_2_0_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_legitimate_client.lyr)
 
 Theorems:
 
 - [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`oauth_2_0_accepts_matching_redirect`](../../proofs/examples.lyr)
+
+What remains: Only one concrete example shows that the rules accept a matching `redirect_uri`. The host compares the values, and the model takes the result of the comparison as input.
 
 #### OAuth 2.0: third party
 
-A request from a client other than the original one changes nothing, with or without `redirect_uri`. This statement does not cover a third party that can act as the original client.
+A request from a client other than the original one changes nothing, with or without `redirect_uri`.
+
+- Proof: partly proven
+
+Proposition and proof: [`redirect_uri_omission_oauth_2_0_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr)
 
 Theorems:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+What remains: The proposition does not cover a third party that can act as the original client.
 
 #### OAuth 2.1: user
 
 The user does not send `redirect_uri`. If the client omits it, the user can still finish signing in.
 
-This model does not prove this.
+- Proof: not proven
+
+Why it is not proven: The model has no user and no sign-in. It covers only the issuance and the exchange of codes.
 
 #### OAuth 2.1: legitimate client
 
-The client may omit `redirect_uri`. Only one concrete example shows that the rules accept the omission. If the client sends a `redirect_uri` that does not match, the rules change nothing.
+The client may omit `redirect_uri`. If the client sends a `redirect_uri` that does not match, the rules change nothing.
+
+- Proof: partly proven
+
+Proposition and proof: [`redirect_uri_omission_oauth_2_1_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_legitimate_client.lyr)
 
 Theorems:
 
-- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
+
+What remains: Only one concrete example shows that the rules accept a request without `redirect_uri`. For every request, the proposition shows only that the omission passes the redirect check. The host compares the values, and the model takes the result of the comparison as input.
 
 #### OAuth 2.1: third party
 
 A request from a client other than the original one changes nothing. A third party that presents a stolen code as the original client cannot exchange the code without the matching `code_verifier`.
 
+- Proof: partly proven
+
+Proposition and proof: [`redirect_uri_omission_oauth_2_1_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr)
+
 Theorems:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
-- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`differs_never_allowed`](../../proofs/pkce.lyr)
+- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+
+What remains: The host compares `code_verifier` with the code challenge, and the model takes the result of the comparison as input.
 
 ## What this check cannot tell
 
-For a requirement, the check confirms that the evidence proves the proposition in `standards/claims/`. For a design decision or an effect, the check confirms only that each cited name exists in its module. The check cannot tell the following:
+For a requirement, a design decision or an effect that has a proposition, the check confirms that the evidence proves the proposition in `standards/claims/`. The check cannot tell the following:
 
 - whether the list is missing a requirement
 - whether a quoted text differs from the original text
-- whether a proposition means what the quoted text says
-- whether the theorems cited by a design decision or an effect support it
-- whether an explanation matches the proposition and the theorems
+- whether a proposition means what the quoted text or the explanation says
+- whether an explanation without a proposition is correct

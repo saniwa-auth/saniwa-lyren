@@ -738,15 +738,24 @@
 
 理由: 規則は、一致しない `redirect_uri` を含む再提示ではトークンを失効させません。OAuth 2.1 の草案の 7.5.3 節が不正なパラメーターの例に挙げるのは、`code_verifier` とクライアント認証だけです。草案は `redirect_uri` を名指ししていません。そのため、この判断はこのプロジェクトの解釈です。
 
+- 証明: 一部を証明済み
+
+命題と証明: [`mismatched_redirect_uri_is_invalid.lyr`](../../standards/claims/mismatched_redirect_uri_is_invalid.lyr)
+
+引用した定理:
+
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
+- [`owner_replay_revokes`](../../proofs/examples.lyr)
+
+残る部分: 命題が示すのは規則の動作だけです。命題は草案の内容を示さないため、7.5.3 節の読み方は人が確認する必要があります。
+
 関係する要求:
 
 - OAuth 2.1 の草案: 7.5.3 節 SHOULD NOT: `invalid_replay_keeps_tokens`
 - RFC 6749: 4.1.2 節 SHOULD: `code_reuse_revokes`
-
-引用した定理:
-
-- [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`wrong_redirect_replay_keeps_token`](../../proofs/examples.lyr)
 
 ## 選択肢ごとの影響
 
@@ -756,57 +765,86 @@
 
 利用者は `redirect_uri` を送りません。クライアントがこれを省略すると、利用者はそのクライアントへのログインを完了できません。
 
-このモデルでは証明していません。
+- 証明: 証明なし
+
+証明しない理由: モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。
 
 #### OAuth 2.0 の正規クライアント
 
-クライアントは `redirect_uri` を送る必要があります。ホストはその値を照合します。クライアント認証を通ったクライアントがこれを省略すると、規則は `invalid_request` を返して何も変更しません。
+クライアントは `redirect_uri` を送る必要があります。コードの発行先のクライアントがクライアントの確認を通っても、`redirect_uri` を省略すると、規則は `invalid_request` を返して何も変更しません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_0_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_legitimate_client.lyr)
 
 引用した定理:
 
 - [`owner_omitted_redirect_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`owner_omitted_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`oauth_2_0_accepts_matching_redirect`](../../proofs/examples.lyr)
+
+残る部分: 一致する `redirect_uri` を規則が受け付けることを示すのは1つの具体例だけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 #### OAuth 2.0 の第三者
 
-発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。発行先のクライアントになりすませる第三者は、この説明の対象外です。
+発行先以外のクライアントからのリクエストは何も変更しません。`redirect_uri` の有無はこの結果を変えません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_0_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_0_third_party.lyr)
 
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+
+残る部分: 命題は、発行先のクライアントになりすませる第三者を対象にしていません。
 
 #### OAuth 2.1 の利用者
 
 利用者は `redirect_uri` を送りません。クライアントがこれを省略しても、利用者はログインを完了できます。
 
-このモデルでは証明していません。
+- 証明: 証明なし
+
+証明しない理由: モデルには利用者もログインも含まれません。モデルが扱うのは、コードの発行と交換だけです。
 
 #### OAuth 2.1 の正規クライアント
 
-クライアントは `redirect_uri` を省略できます。省略を受け付けることを示すのは1つの具体例だけです。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。
+クライアントは `redirect_uri` を省略できます。クライアントが一致しない `redirect_uri` を送ると、規則は何も変更しません。
+
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_1_legitimate_client.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_legitimate_client.lyr)
 
 引用した定理:
 
-- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
 - [`owner_wrong_redirect_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_1_accepts_omitted_redirect`](../../proofs/examples.lyr)
+
+残る部分: `redirect_uri` のないリクエストを規則が受け付けることを示すのは1つの具体例だけです。すべてのリクエストについて命題が示すのは、省略が `redirect_uri` の確認を通ることだけです。値の照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 #### OAuth 2.1 の第三者
 
 発行先以外のクライアントからのリクエストは何も変更しません。盗んだコードを発行先のクライアントとして提示する第三者も、一致する `code_verifier` がなければコードを交換できません。
 
+- 証明: 一部を証明済み
+
+命題と証明: [`redirect_uri_omission_oauth_2_1_third_party.lyr`](../../standards/claims/redirect_uri_omission_oauth_2_1_third_party.lyr)
+
 引用した定理:
 
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
-- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
-- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`differs_never_allowed`](../../proofs/pkce.lyr)
+- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+
+残る部分: `code_verifier` とコードチャレンジの照合はホストが行い、モデルは照合の結果を入力として受け取ります。
 
 ## この検査で分からないこと
 
-要求については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。設計判断と影響については、引用した名前がモジュールにあることだけを確認します。この検査で分からないことは次のとおりです。
+命題がある要求、設計判断、影響については、証拠が `standards/claims/` の命題を証明していることをこの検査が確認します。この検査で分からないことは次のとおりです。
 
 - 要求の載せ忘れがあるかどうか
 - 原文の写し間違いがあるかどうか
-- 命題が原文の意味と合っているかどうか
-- 設計判断と影響が引用した定理が、その内容を裏付けるかどうか
-- 説明の文が命題と定理に合っているかどうか
+- 命題が原文や説明の意味と合っているかどうか
+- 命題のない説明が正しいかどうか
