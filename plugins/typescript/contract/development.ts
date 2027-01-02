@@ -8,6 +8,6 @@ export const connectUnverified = <Context, Granted, Spent>(
   plugin: Plugin<Context, Granted, Spent>,
 ): UnverifiedProvider<Context, Granted, Spent> => ({
   kind: "unverified",
-  issue: (context, code, judge) => issueInTransaction(plugin.open(context), code, judge),
-  exchange: (context, code, judge) => exchangeInTransaction(plugin.open(context), code, judge),
+  issue: (context, issuance, judge) => issueInTransaction(plugin.open(context), issuance, judge),
+  exchange: (context, presentation, judge) => exchangeInTransaction(plugin.open(context), presentation, judge),
 });

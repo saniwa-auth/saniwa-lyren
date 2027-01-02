@@ -29,5 +29,5 @@ export const DEFAULT_RUNS: Readonly<Record<ItemName, Count>> = {
   concurrent_exchange: Count.of(200),
   replay_during_exchange: Count.of(500),
   expiry_and_reread: Count.of(330),
-  identifiers: Count.of(36),
+  identifiers: Count.of(44),
 };

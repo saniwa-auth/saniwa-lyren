@@ -22,6 +22,14 @@ test("a run of the whole suite with the default numbers makes a record", async (
   assert.deepEqual(VerificationRecord.parse(JSON.parse(JSON.stringify(composed.value))), ok(composed.value));
 });
 
+test("the items and their default numbers of runs are those of the suite", async () => {
+  const report = await conform(memorySubject());
+  assert.deepEqual(
+    report.items.map(({ name, runs }) => [name, runs]),
+    Object.entries(DEFAULT_RUNS),
+  );
+});
+
 test("a run with reduced trials makes no record", async () => {
   const report = await conform(memorySubject(), { concurrentTrials: 20 });
   assert.deepEqual(

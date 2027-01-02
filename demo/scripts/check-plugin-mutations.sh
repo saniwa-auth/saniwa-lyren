@@ -43,6 +43,7 @@ for patch in "$root"/plugins/typescript/mutations/*.patch; do
       items="operations sequential interleavings concurrent_exchange replay_during_exchange identifiers" ;;
     issue-overwrites) items="operations concurrent_issue" ;;
     revoke-through-another-code) items="operations" ;;
+    truncate-token-keys) items="identifiers" ;;
     fixed-expiry | fixed-kind) items="sequential expiry_and_reread" ;;
     *) fail "$name: no item is expected to be violated" ;;
   esac

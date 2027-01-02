@@ -139,10 +139,10 @@ When the provider exchanges an authorization code, `app/provider/provider.ts` ca
 
 1. The first call of `decide` returns the facts that the judgement needs as `exchange`. The facts are the client ID, the result of the client authentication, `redirect_uri`, the hash of `code_verifier` and whether the sign-in session of the code is still valid.
 2. `app/provider/provider.ts` passes the facts to `app/provider/authorization-code.ts`. That file calls `exchange` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement reads the rows of the tokens and uses `app/provider/domain/redemption.ts` to call `rule` and `apply`.
-3. The contract writes the result of the judgement with the plugin. For an accepted exchange, the plugin writes the rows of the code and the token. For a refusal that revokes a token, the plugin writes the revocation.
+3. The contract writes the result of the judgement with the plugin. For an accepted exchange, the plugin writes the rows of the code and the token. For a refusal that revokes a token, the plugin writes the revocation. The demo commits this revocation even if the Lyren module cannot create the response, and then returns status 500.
 4. `app/provider/authorization-code.ts` returns the reply and the expiry of the token as `ruled`. The second call of `decide` receives `ruled` and builds the response.
 
-If an error occurs within this transaction, `app/provider/provider.ts` rolls back the whole transaction. The code then remains unused if it was unused before. A successful response needs a signature, which `app/provider/provider.ts` creates after the transaction commits. A failure of the signature therefore leaves the code used.
+If any other error occurs within this transaction, `app/provider/provider.ts` rolls back the whole transaction. The code then remains unused if it was unused before. A successful response needs a signature, which `app/provider/provider.ts` creates after the transaction commits. A failure of the signature therefore leaves the code used.
 
 For a sign-in with a password, `app/provider/provider.ts` can call `decide` twice. The first call counts the attempt and asks for the password hash. `app/provider/provider.ts` asks the Durable Object in `plugins/durable-object.ts` to compute the hash with `plugins/password.ts`. The second call of `decide` receives whether the password matched. If the hash computation fails, `app/provider/provider.ts` calls `decide` to undo the count for the pair of the username and the sender.
 

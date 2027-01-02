@@ -66,9 +66,9 @@ test("a record of the plugin connects it", () => {
     redirect: "same_redirect_uri",
     verifier: "verifier_matches",
   } as const;
-  const issued = provider.issue(tables, code, judgeIssue(known(time(0)), issuance, memoryBinding));
+  const issued = provider.issue(tables, issuance, judgeIssue(known(time(0)), memoryBinding));
   assert.equal(issued.kind, "ok");
-  const exchanged = provider.exchange(tables, code, judgeExchange(known(time(0)), presentation, memoryBinding));
+  const exchanged = provider.exchange(tables, presentation, judgeExchange(known(time(0)), memoryBinding));
   assert.ok(exchanged.kind === "ok" && exchanged.value.kind === "granted");
   assert.equal(tables.get(code)?.kind, "used");
 });

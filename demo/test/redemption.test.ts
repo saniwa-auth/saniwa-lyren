@@ -319,6 +319,31 @@ describe("the exchange of a code by the provider", () => {
     assert.equal((await exchange(code, verifier)).status, 200);
   });
 
+  test("a replay keeps the revocation when the second decision fails", async () => {
+    const second: Core[] = [
+      () => {
+        throw new CoreFailure();
+      },
+      () => ({ writes: [], result: { status: 500, headers: [], body: "" } }),
+    ];
+    for (const failing of second) {
+      const { code, verifier } = await client.obtainCode(send);
+      const response = await exchange(code, verifier);
+      assert.equal(response.status, 200);
+      const access = ((await response.json()) as Record<string, string>)["access_token"] ?? "";
+      assert.equal(await userOf(access), 200);
+      host = {
+        ...host,
+        core: (name, input) =>
+          name === "decide" && "ruled" in (input as object) ? failing(name, input) : core(name, input),
+      };
+      assert.equal((await exchange(code, verifier)).status, 500);
+      host = { ...host, core };
+      assert.deepEqual(await valueOf("token", access), { status: "revoked" });
+      assert.equal(await userOf(access), 401);
+    }
+  });
+
   test("a full token table leaves the code unused", async () => {
     const { code, verifier } = await client.obtainCode(send);
     const before = everyRow();

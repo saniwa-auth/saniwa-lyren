@@ -11,8 +11,17 @@ export {
   type FormatVersion,
 } from "./brand.ts";
 export * from "./conformance.ts";
-export { HostError, Judgement, Settled, type Stage, type TokenMark } from "./flow.ts";
-export type { ExchangeJudge, IssueJudge, Judge } from "./host.ts";
+export {
+  HostError,
+  Judgement,
+  Settled,
+  TransactionSettled,
+  type RevocationToCommit,
+  type Stage,
+  type TokenMark,
+  type Unrevoked,
+} from "./flow.ts";
+export type { Coded, ExchangeJudge, IssueJudge, Judge } from "./host.ts";
 export { DEFAULT_RUNS, ITEM_NAMES, type ItemName } from "./items.ts";
 export type { Operations, Plugin } from "./plugin.ts";
 export * from "./record.ts";

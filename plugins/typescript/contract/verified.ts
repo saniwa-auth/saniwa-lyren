@@ -53,7 +53,7 @@ export const connect = <Context, Granted, Spent>(
   return {
     kind: "verified",
     [connected]: true,
-    issue: (context, code, judge) => issueInTransaction(plugin.open(context), code, judge),
-    exchange: (context, code, judge) => exchangeInTransaction(plugin.open(context), code, judge),
+    issue: (context, issuance, judge) => issueInTransaction(plugin.open(context), issuance, judge),
+    exchange: (context, presentation, judge) => exchangeInTransaction(plugin.open(context), presentation, judge),
   };
 };

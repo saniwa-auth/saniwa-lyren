@@ -3,7 +3,7 @@ import { TokenSeen, type Subject as ConformanceSubject } from "../../plugins/typ
 import { err, ok, type Result } from "../../plugins/typescript/contract/result.ts";
 import type { Binding } from "../../plugins/typescript/contract/rule-judge.ts";
 import type { AuthorizationCode, CodeChallenge, Time } from "../../plugins/typescript/contract/rules.ts";
-import { separately, StorageError } from "../../plugins/typescript/contract/storage.ts";
+import { separately, StorageError, type Classify } from "../../plugins/typescript/contract/storage.ts";
 import { codeStorage } from "../worker/app/provider/code-storage.ts";
 import { Challenge, Nonce, RedirectUri, Scope, SessionKey, Subject, timeOf } from "../worker/app/provider/domain/brand.ts";
 import { Code, type Attributes, type UnusedCode, type UsedCode } from "../worker/app/provider/domain/code.ts";
@@ -70,12 +70,15 @@ const tokenSeen = (row: unknown): Result<TokenSeen, StorageError> => {
   return ok(token.status === "active" ? TokenSeen.active(token.client) : TokenSeen.revoked());
 };
 
+// No exception of the SQLite of a Durable Object is known to mean that nothing was written.
+const classify: Classify = () => undefined;
+
 export const subjectOn = (sql: Sql): ConformanceSubject<UnusedCode, UsedCode> => {
   const context = { sql, limits: maximumRows, now: 0, source: null };
   return {
     binding,
     connect: async () => ({
-      storage: separately(sql.transaction, codeStorage.open(context)),
+      storage: separately(sql.transaction, codeStorage.open(context), classify),
       token: async (id) => tokenSeen(readToken(context, id)),
     }),
   };
