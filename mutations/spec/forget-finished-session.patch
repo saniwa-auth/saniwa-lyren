@@ -1,0 +1,8 @@
+--- a/spec/session.lyr
++++ b/spec/session.lyr
+@@ -122,4 +122,4 @@
+   | x ->
+     elim (| (y : session_slot) -> session_slot) no_session (
+       | (r : session_record) -> session_finished
+-    ) session_finished x
++    ) no_session x

@@ -98,6 +98,8 @@ for patch in "$root"/mutations/spec/*.patch; do
     issue-id-token-after-sign-out)
       module=identity_claims file=identity_claims lemma=refused_exchange_issues_no_id_token code=E38 ;;
     reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
+    forget-finished-session)
+      module=browser_ended_sessions file=login_endings lemma=close_keeps ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
     consent-by-other-user)
