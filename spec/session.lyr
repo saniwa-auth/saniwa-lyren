@@ -118,20 +118,8 @@ let {pub} presence_of : nat -> session_slot -> presence :=
 let {pub} presence_at : nat -> session_proof -> session_slot -> presence :=
   | now p x -> presence_of now (presented_slot p x)
 
-let {pub} store_session : (nat -> session_slot) -> session_change -> nat -> session_slot :=
-  | sessions c ->
-    elim (| (y : session_change) -> nat -> session_slot) sessions (
-      | (s : stored_session) -> put sessions s.session (session_running s.record)
-    ) c
-
 let {pub} finished_slot : session_slot -> session_slot :=
   | x ->
     elim (| (y : session_slot) -> session_slot) no_session (
       | (r : session_record) -> session_finished
     ) session_finished x
-
-let {pub} close_session : (nat -> session_slot) -> closing -> nat -> session_slot :=
-  | sessions c ->
-    elim (| (y : closing) -> nat -> session_slot) sessions (
-      | (s : nat) -> put sessions s (finished_slot (sessions s))
-    ) c

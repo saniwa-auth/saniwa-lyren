@@ -20,7 +20,8 @@ This document lists what the model does not cover and what the checks do not gua
 - The rules do not verify `id_token_hint`.
 - The rules do not handle the deletion of session rows.
 - Only `request_login` checks `max_age` and `prompt`. `answer_consent` does not check them again.
-- When the same user signs in again with the same session number, the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in.
+- A user may sign in again while the session of the Cookie is ongoing and within its deadlines. The rules then start a new session with the same number, and the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in. After a deadline, the sign-in ends the previous session, so the rules refuse its codes and tokens.
+- A sign-in does not end a session that another sign-in flow opened unless the Cookie of that session is verified in the browser. A consent answer ends only the session that its own sign-in flow opened earlier.
 
 ## Values supplied by the host
 

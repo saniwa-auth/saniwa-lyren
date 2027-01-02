@@ -1,24 +1,17 @@
 let env.core.num.(nat)
 let env.core.proof.(elim, refl)
-let env.std.proof.path.(cong, symm, trans)
-let env.maps.(put)
-let env.redemption.(in_time, timeliness)
-let env.rules.(timeliness_at)
+let env.std.proof.path.(cong, trans)
 let env.model.(state)
 let env.session.(
-  close_session, closes_nothing, closes_session, finished_slot, match_number, no_session, not_consented,
-  number_match, numbers_differ, numbers_match, presented_slot, session_finished, session_limits, session_proof,
-  session_proven, session_record, session_running, session_slot, session_stored, start_session, store_session,
-  touch_session, closing,
+  no_session, not_consented, presented_slot, session_finished, session_limits, session_proof, session_proven,
+  session_record, session_running, session_slot, start_session, touch_session,
 )
-let env.prompts.(match_expected)
 let env.login.(
-  apply_login, awaiting_user, enter_current, enter_matching, expected_sign_in, guarded_login, login_of,
-  login_progress, login_record, login_rule, login_state, login_verdict, none_opened, not_placed, open_candidate,
-  open_new, open_spare, password_of, password_result, place_session, placed, placement, placing, placing_of,
-  progress_sign_in, sign_in, sign_in_request, sign_in_to, first_sign_in, login_slot,
+  apply_login, login_of, login_record, login_rule, login_state, login_stored, no_target, open_candidate,
+  open_new, open_spare, opened_as, placing, sign_in, sign_in_request, stored_login,
 )
-let env.reachable.(absurd, at_put, one_not_zero, put_here)
+let env.reachable.(absurd)
+let env.login_replacing.(closes_at, cookie_closed, sign_in_shaped)
 
 let {pub} touch_keeps_expiry :
   forall (now : nat) (limits : session_limits) (r : session_record) ->
@@ -32,173 +25,48 @@ let {pub} new_session_has_no_consent :
   opaque
     | now limits u c -> refl
 
-let absent_rank : session_slot -> nat :=
-  | x ->
-    elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> 1) 1 x
-
 let spare_taken :
-  forall (p : placing) (first second : closing) ->
-    (p.sessions p.spare = no_session -> 1 <= 0) ->
-    open_spare (p.sessions p.spare) p first second = not_placed :=
+  forall (p : placing) ->
+    (p.before.sessions p.spare = no_session -> 1 <= 0) -> open_spare (p.before.sessions p.spare) p = no_target :=
   opaque
-    | p first second used ->
-      elim (
-        | (y : session_slot) -> p.sessions p.spare = y -> open_spare y p first second = not_placed
+    | p used ->
+      elim (| (y : session_slot) -> p.before.sessions p.spare = y -> open_spare y p = no_target) (
+        | (free : p.before.sessions p.spare = no_session) ->
+          absurd (open_spare no_session p = no_target) (used free)
       ) (
-        | (free : p.sessions p.spare = no_session) ->
-          absurd (open_spare no_session p first second = not_placed) (used free)
+        | (r : session_record) (running : p.before.sessions p.spare = session_running r) -> refl
       ) (
-        | (r : session_record) (running : p.sessions p.spare = session_running r) -> refl
-      ) (
-        | (over : p.sessions p.spare = session_finished) -> refl
-      ) (p.sessions p.spare) refl
+        | (over : p.before.sessions p.spare = session_finished) -> refl
+      ) (p.before.sessions p.spare) refl
 
 let {pub} taken_numbers_open_no_session :
-  forall (p : placing) (first second : closing) ->
-    (p.sessions p.candidate = no_session -> 1 <= 0) -> (p.sessions p.spare = no_session -> 1 <= 0) ->
-    open_new p first second = not_placed :=
+  forall (p : placing) ->
+    (p.before.sessions p.candidate = no_session -> 1 <= 0) -> (p.before.sessions p.spare = no_session -> 1 <= 0) ->
+    open_new p = no_target :=
   opaque
-    | p first second taken used ->
-      elim (
-        | (y : session_slot) -> p.sessions p.candidate = y -> open_candidate y p first second = not_placed
+    | p taken used ->
+      elim (| (y : session_slot) -> p.before.sessions p.candidate = y -> open_candidate y p = no_target) (
+        | (free : p.before.sessions p.candidate = no_session) ->
+          absurd (open_candidate no_session p = no_target) (taken free)
       ) (
-        | (free : p.sessions p.candidate = no_session) ->
-          absurd (open_candidate no_session p first second = not_placed) (taken free)
+        | (r : session_record) (running : p.before.sessions p.candidate = session_running r) -> spare_taken p used
       ) (
-        | (r : session_record) (running : p.sessions p.candidate = session_running r) ->
-          spare_taken p first second used
-      ) (
-        | (over : p.sessions p.candidate = session_finished) -> spare_taken p first second used
-      ) (p.sessions p.candidate) refl
+        | (over : p.before.sessions p.candidate = session_finished) -> spare_taken p used
+      ) (p.before.sessions p.candidate) refl
 
-let other_user_placement :
-  forall (now : nat) (limits : session_limits) (f : nat -> session_slot) (q : sign_in_request)
-    (r : session_record) (u : nat) ->
-    q.proof = session_proven -> f q.session = session_running r -> match_number r.user u = numbers_differ ->
-    f q.candidate = no_session ->
-    place_session none_opened (placing_of now limits u f q) =
-      placed (
-        number := q.candidate,
-        session := session_stored (session := q.candidate, record := start_session now limits u),
-        first := closes_nothing,
-        second := closes_session q.session
-      ) :=
+let {pub} replaced_cookie_session_is_closed :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (r : session_record)
+    (held : login_record) (s : stored_login) (n : nat) ->
+    b.logins q.login = login_of held -> q.proof = session_proven -> b.sessions q.session = session_running r ->
+    (login_rule w b limits (sign_in q)).effect.login = login_stored s -> s.record.opened = opened_as n ->
+    (q.session = n -> 1 <= 0) ->
+    (apply_login b (login_rule w b limits (sign_in q)).effect).sessions q.session = session_finished :=
   opaque
-    | now limits f q r u proven running other free ->
-      trans (
-        cong (
-          | (x : session_slot) ->
-            enter_current x (placing_of now limits u f q) closes_nothing
-        ) (
+    | w b limits q r held s n found proven running stored opened other ->
+      sign_in_shaped (closes_at b q.session) (b.logins q.login) w.clock limits b q held q.session found (
+        cookie_closed b held.opened (presented_slot q.proof (b.sessions q.session)) q.session r (
           trans (cong (presented_slot q.proof) running) (
             cong (| (p : session_proof) -> presented_slot p (session_running r)) proven
           )
-        )
-      ) (
-        trans (
-          cong (
-            | (m : number_match) -> enter_matching m (placing_of now limits u f q) closes_nothing
-          ) other
-        ) (
-          cong (
-            | (x : session_slot) ->
-              open_candidate x (placing_of now limits u f q) closes_nothing (closes_session q.session)
-          ) free
-        )
-      )
-
-let closed_after :
-  forall (f : nat -> session_slot) (k n : nat) (v r : session_record) ->
-    f k = session_running r -> f n = no_session ->
-    close_session (
-      close_session (store_session f (session_stored (session := n, record := v))) closes_nothing
-    ) (closes_session k) k = session_finished :=
-  opaque
-    | f k n v r running free ->
-      trans (
-        put_here (put f n (session_running v)) k (finished_slot (put f n (session_running v) k))
-      ) (
-        at_put f n (session_running v) k (| (y : session_slot) -> finished_slot y = session_finished) (
-          | (same : n = k) ->
-            absurd (finished_slot (session_running v) = session_finished) (
-              one_not_zero (
-                symm (cong absent_rank (trans (symm free) (trans (cong f same) running)))
-              )
-            )
-        ) (| (other : n = k -> 1 <= 0) -> cong finished_slot running)
-      )
-
-let {pub} other_user_session_is_closed :
-  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) (r : session_record)
-    (held : login_record) (u : nat) ->
-    q.proof = session_proven -> b.sessions q.session = session_running r -> b.logins q.login = login_of held ->
-    held.progress = awaiting_user -> match_number held.browser q.browser = numbers_match ->
-    timeliness_at w.clock held.expires_at = in_time -> q.password = password_of u ->
-    match_number r.user u = numbers_differ -> b.sessions q.candidate = no_session ->
-    (apply_login b (login_rule w b limits (sign_in q)).effect).sessions q.session = session_finished :=
-  opaque
-    | w b limits q r held u proven running found waiting browser early password other free ->
-      trans (
-        cong (| (v : login_verdict) -> (apply_login b v.effect).sessions q.session) (
-          trans (
-            cong (| (x : login_slot) -> sign_in_to x w.clock limits b.sessions q) found
-          ) (
-            trans (
-              cong (
-                | (m : number_match) ->
-                  guarded_login m (timeliness_at w.clock held.expires_at) (
-                    progress_sign_in held.progress w.clock limits b.sessions q held
-                  )
-              ) browser
-            ) (
-              trans (
-                cong (
-                  | (t : timeliness) ->
-                    guarded_login numbers_match t (
-                      progress_sign_in held.progress w.clock limits b.sessions q held
-                    )
-                ) early
-              ) (
-                trans (
-                  cong (
-                    | (p : login_progress) -> progress_sign_in p w.clock limits b.sessions q held
-                  ) waiting
-                ) (
-                  trans (
-                    cong (
-                      | (a : password_result) ->
-                        first_sign_in a w.clock limits b.sessions q held
-                    ) password
-                  ) (
-                    cong (
-                      | (p : placement) ->
-                        expected_sign_in (match_expected held.expected u) p w.clock u q.login held
-                    ) (other_user_placement w.clock limits b.sessions q r u proven running other free)
-                  )
-                )
-              )
-            )
-          )
-        )
-      ) (
-        elim (
-          | (m : number_match) ->
-            (
-              apply_login b (
-                expected_sign_in m (
-                  placed (
-                    number := q.candidate,
-                    session := session_stored (
-                      session := q.candidate,
-                      record := start_session w.clock limits u
-                    ),
-                    first := closes_nothing,
-                    second := closes_session q.session
-                  )
-                ) w.clock u q.login held
-              ).effect
-            ).sessions q.session = session_finished
-        ) (closed_after b.sessions q.session q.candidate (start_session w.clock limits u) r running free) (
-          closed_after b.sessions q.session q.candidate (start_session w.clock limits u) r running free
-        ) (match_expected held.expected u)
-      )
+        ) running
+      ) s n stored opened other

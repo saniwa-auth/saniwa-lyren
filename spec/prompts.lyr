@@ -53,13 +53,17 @@ let {pub} prompt_asked : demand -> demand -> prompt :=
       elim (| (z : demand) -> prompt) ask_consent ask_nothing consent
     ) again
 
-let {pub} read_alone : demand -> prompt_reading :=
-  | others ->
-    elim (| (y : demand) -> prompt_reading) prompt_conflict (prompt_read silent) others
+let {pub} read_alone : demand -> demand -> demand -> prompt_reading :=
+  | others again consent ->
+    elim (| (y : demand) -> prompt_reading) prompt_conflict (
+      elim (| (z : demand) -> prompt_reading) prompt_conflict (
+        elim (| (t : demand) -> prompt_reading) prompt_conflict (prompt_read silent) consent
+      ) again
+    ) others
 
 let {pub} read_prompt : demand -> demand -> demand -> demand -> prompt_reading :=
   | unattended others again consent ->
-    elim (| (y : demand) -> prompt_reading) (read_alone others) (
+    elim (| (y : demand) -> prompt_reading) (read_alone others again consent) (
       prompt_read (prompt_asked again consent)
     ) unattended
 
@@ -76,7 +80,7 @@ let {pub} within_age : timeliness -> nat -> nat -> nat -> timeliness :=
 let {pub} recency : nat -> nat -> age_limit -> timeliness :=
   | now signed_in_at a ->
     elim (| (y : age_limit) -> timeliness) in_time (
-      | (m : nat) -> within_age (timeliness_at 0 m) now signed_in_at m
+      | (m : nat) -> within_age (timeliness_at signed_in_at (signed_in_at + m)) now signed_in_at m
     ) a
 
 let {pub} reuse_matching : number_match -> session_record -> reuse :=

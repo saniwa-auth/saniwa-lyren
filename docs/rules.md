@@ -270,7 +270,7 @@ Each session number has one of three states:
 
 A finished session never becomes ongoing again.
 
-The function `status_of` maps the three states to `unknown_session`, `session_ongoing` and `session_ended` of [access tokens](#access-tokens). The function `access_view` builds an `access_state` with this mapping, so the host does not keep the status of a session twice.
+The function `status_of` maps the three states to `unknown_session`, `session_ongoing` and `session_ended` of [access tokens](#access-tokens). The function `access_view` takes one session number and sets the status of that number in an `access_state` from the state of sign-in with this mapping. The host therefore does not keep the status of that session twice.
 
 ### Deadlines
 
@@ -298,7 +298,7 @@ The result depends on `prompt`:
 - `consent`: the rules show the sign-in page if they cannot reuse the session. Otherwise they show the consent page.
 - no value: the rules show the sign-in page if they cannot reuse the session. They show the consent page if the user has not given consent. Otherwise they allow a code.
 
-The function `read_prompt` reads the values of `prompt`. It returns `prompt_conflict` if `none` appears with another value. If the request has both `login` and `consent`, the rules treat it as `login`.
+The function `read_prompt` reads the values of `prompt`. It returns `prompt_conflict` if `none` appears with a request for sign-in, a request for consent or any other value. If the request has both `login` and `consent`, the rules treat it as `login`.
 
 ## Sign-in and consent
 
@@ -317,24 +317,41 @@ The rules allow a code only if the user is signed in and has already given conse
 
 ### Session number at sign-in
 
-The rules choose the session number as follows. An ongoing session here includes a session past its deadlines.
+The rules choose the session number as follows:
 
-- If the Cookie has no ongoing session, the rules open a session with a new number.
-- If the session of the Cookie belongs to the same user, the rules open a new session with the same number. The new session carries over no consent.
-- If the session of the Cookie belongs to another user, the rules end that session and open a session with a new number.
-- The host may send the same sign-in again before the consent answer. The rules keep the session that the sign-in opened if it is ongoing and the Cookie or the candidate number of the request points to it. Otherwise the rules end that session if it is ongoing, and open a session again.
+- The Cookie secret matches, the session of the Cookie is ongoing and within its deadlines, and it belongs to the same user. The rules then start a new session with the same number. The new session carries over no consent.
+- In every other case, the rules open a session with a new number.
 
-The host supplies a candidate number and a spare number for a new session. If both are in use, the rules return `number_in_use`.
+The host may send the same sign-in again before the consent answer. The rules keep the session that the sign-in opened earlier only if all of the following are true:
 
-If the user who signs in is not the expected user, the rules return `login_required`. The rules still open the session of that user.
+- The session is ongoing and within its deadlines.
+- The session belongs to the same user.
+- The number of the session equals the number of the Cookie or the candidate number.
+
+Otherwise the rules choose the number as above.
+
+The host supplies a candidate number and a spare number for a new number. If both are in use, the rules return `number_in_use`.
+
+### Sessions that sign-in ends
+
+After the rules choose the number, they end the following sessions if their numbers differ from it. The rules do not compare the users of these sessions.
+
+- the session that this sign-in in progress opened earlier
+- the ongoing session of the Cookie, if the Cookie secret matches
+
+If the user who signs in is not the expected user, the rules return `login_required`. The rules still open the session of that user and end the sessions above.
+
+When the rules answer a consent answer with `code_allowed` or `access_denied`, they also end the session that the sign-in in progress opened earlier if the Cookie secret matches and the Cookie has an ongoing session with another number. When the rules return the sign-in page for the answer, the next `sign_in` ends the earlier session.
 
 ## Users of codes and tokens
 
 [`spec/ownership.lyr`](../spec/ownership.lyr) checks the user of a code and of an access token with the bindings that `login_rule` creates.
 
 - `exchange_for_user`: applies `rule` to an exchange request. It accepts the exchange only if the code has a binding, the client matches the binding, and the bound session is ongoing and belongs to the bound user. If this check fails for an exchange that `rule` accepts, the function returns `invalid_grant` with no event.
-- `judge_bearer`: applies `judge_access` with the session status from the state of sign-in. It also checks that the user, the client and the session match the binding of the code. It returns the user or `bearer_refused`.
+- `judge_bearer`: applies `judge_access` to the result of `access_view` for the session in the terms of the token. It also checks that the user, the client and the session match the binding of the code. It returns the user or `bearer_refused`.
 
-The expiry of a session alone does not make these functions refuse a token. A token ends by its own expiry time. The end of a session, for example by sign-out, makes them refuse the token.
+The expiry of a session alone does not make these functions refuse a token. A token ends by its own expiry time. The end of a session makes them refuse the codes and tokens of the session. Sign-out, a sign-in and a consent answer can end a session.
 
-`grant_access` takes an `access_state`, so the host passes it the result of `access_view`.
+A user may sign in again with the Cookie of their session. Within the deadlines of the session, the number stays the same, so the sign-in does not make these functions refuse the earlier codes and tokens. After a deadline, the sign-in ends the previous session, so the functions refuse them.
+
+`grant_access` takes an `access_state`, so the host passes it the result of `access_view` for the session of the grant.

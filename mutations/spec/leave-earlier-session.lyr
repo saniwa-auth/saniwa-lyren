@@ -1,0 +1,50 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.access.(session_ongoing)
+let env.maps.(put)
+let env.session.(consented, session_limits, session_unproven, session_running, status_of)
+let env.prompts.(anyone)
+let env.login.(
+  apply_login, awaiting_user, initial_login, login_command, login_of, login_record, login_rule, login_state,
+  opened_as, password_of, sign_in,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login := 10)
+
+let waiting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 5,
+  expected := anyone,
+  opened := opened_as 2,
+  progress := awaiting_user
+)
+
+let before : login_state := (
+  sessions := put initial_login.sessions 2 (
+    session_running (
+      user := 5, signed_in_at := 0, idle_until := 4, expires_at := 4, consents := | (c : nat) -> consented
+    )
+  ),
+  logins := | (l : nat) -> login_of waiting,
+  bindings := initial_login.bindings
+)
+
+let typed : login_command :=
+  sign_in (
+    login := 1,
+    browser := 7,
+    password := password_of 5,
+    session := 1,
+    proof := session_unproven,
+    candidate := 2,
+    spare := 3
+  )
+
+let {pub} earlier_session_still_runs :
+  status_of ((apply_login before (login_rule (at_time 0) before limits typed).effect).sessions 2) =
+    session_ongoing := opaque refl

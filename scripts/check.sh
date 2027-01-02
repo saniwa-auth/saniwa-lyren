@@ -67,7 +67,13 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=login_codes file=login_codes lemma=consent_by_other_user_allows_no_code ;;
     consent-from-other-browser)
       module=login_codes file=login_codes lemma=consent_from_other_browser_allows_no_code ;;
-    keep-other-user-session) module=login_sessions file=login_sessions lemma=other_user_placement ;;
+    leave-cookie-session) module=login_replacing file=login_replacing lemma=cookie_closed ;;
+    leave-earlier-session) module=login_replacing file=login_replacing lemma=first_shaped ;;
+    leave-session-at-consent) module=login_consent file=login_consent lemma=consent_answered ;;
+    keep-expired-session)
+      module=login_replacing file=login_replacing lemma=expired_session_is_not_kept ;;
+    accept-none-with-sign-in)
+      module=login_codes file=login_codes lemma=none_with_another_demand_conflicts ;;
     ignore-token-user)
       module=ownership_refusals file=ownership_refusals lemma=other_user_bearer_is_refused ;;
     exchange-after-sign-out)

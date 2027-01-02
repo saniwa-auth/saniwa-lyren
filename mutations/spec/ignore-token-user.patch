@@ -1,6 +1,6 @@
 --- a/spec/ownership.lyr
 +++ b/spec/ownership.lyr
-@@ -34,7 +34,7 @@
+@@ -35,7 +35,7 @@
    | x u ->
      elim (| (y : session_slot) -> backing) unbacked (
        // Expiry withdraws nothing, because a token ends by its own expiry time.

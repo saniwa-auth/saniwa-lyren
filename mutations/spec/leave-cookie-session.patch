@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -390,7 +390,7 @@
+ let {pub} close_cookie : session_slot -> nat -> nat -> closing :=
+   | x cookie n ->
+     elim (| (y : session_slot) -> closing) closes_nothing (
+-      | (held : session_record) -> closing_unless (match_number cookie n) cookie
++      | (held : session_record) -> closes_nothing
+     ) closes_nothing x
+ 
+ let {pub} settle : target -> placing -> placement :=

@@ -1,0 +1,57 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.maps.(put)
+let env.session.(closes_session, consented, session_limits, session_proven, session_record, session_running)
+let env.prompts.(anyone)
+let env.login.(
+  access_denied, answer_consent, awaiting_consent, code_allowed, consent_allowed, consent_decision,
+  consent_denied, initial_login, login_command, login_of, login_record, login_rule, login_state, login_verdict,
+  opened_as,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login := 10)
+
+let live : session_record := (
+  user := 5, signed_in_at := 0, idle_until := 20, expires_at := 20, consents := | (c : nat) -> consented
+)
+
+let consenting : login_record := (
+  browser := 7,
+  client := 1,
+  expires_at := 11,
+  expected := anyone,
+  opened := opened_as 2,
+  progress := awaiting_consent (user := 5, at := 2)
+)
+
+let two_sessions : login_state := (
+  sessions := put (put initial_login.sessions 2 (session_running live)) 1 (session_running live),
+  logins := | (l : nat) -> login_of consenting,
+  bindings := initial_login.bindings
+)
+
+let answered : consent_decision -> login_verdict :=
+  | d ->
+    login_rule (at_time 3) two_sessions limits (
+      answer_consent (login := 1, browser := 7, decision := d, session := 1, proof := session_proven, code := 4)
+    )
+
+let {pub} consent_allowed_on_another_session_closes_the_earlier_one :
+  (
+    found : two_sessions.logins 1 = login_of consenting,
+    running : two_sessions.sessions 2 = session_running live,
+    replied : (answered consent_allowed).reply = code_allowed,
+    closed : (answered consent_allowed).effect.first = closes_session 2
+  ) := opaque (found := refl, running := refl, replied := refl, closed := refl)
+
+let {pub} consent_denied_on_another_session_closes_the_earlier_one :
+  (
+    found : two_sessions.logins 1 = login_of consenting,
+    running : two_sessions.sessions 2 = session_running live,
+    replied : (answered consent_denied).reply = access_denied,
+    closed : (answered consent_denied).effect.first = closes_session 2
+  ) := opaque (found := refl, running := refl, replied := refl, closed := refl)
