@@ -259,8 +259,10 @@ The rules reply `logout_complete` and end no session, because an expired session
 2. The rules open two sessions, and the browser keeps only the Cookie of the later response.
 3. A sign-out ends only the session of this Cookie.
 
-- Evidence: checked for step 2. In the example, the second sign-in opens another session and ends none. The rest comes from reading the rules. [Limitations](limitations.md#outside-the-model) already describes this behavior.
-- Decision: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines, and no browser has its Cookie.
+The other session continues after this sign-out. If the tab that opened the other session sends the same password again before the sign-in in progress expires, the browser receives the Cookie of the other session. If the tab first allows consent on the old page, the repeated password ends the other session and opens a new session.
+
+- Evidence: checked for step 2. In the example, the second sign-in opens another session and ends none. [Limitations](limitations.md#outside-the-model) already describes this behavior. The tests of the demo in [`demo/test/logout.test.ts`](../demo/test/logout.test.ts) cover step 3 and a repeated password after step 3. These tests are neither theorems nor examples about the rules.
+- Decision: accept. The rules cannot connect the two sessions without the Cookie. The other session ends at its own deadlines. The browser receives the Cookie of the other session again only if the tab that opened the other session sends the same password again.
 
 ### Planted Cookies
 

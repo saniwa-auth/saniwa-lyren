@@ -873,6 +873,38 @@ describe("an old tab after a sign-out in another tab", () => {
   }
 });
 
+describe("the other session of two sign-ins at the same time, after a sign-out", () => {
+  const signedOutOfOne = async () => {
+    const other = await signIn();
+    const kept = await signIn();
+    const asked = await confirmation(await leave({}, kept.session));
+    assert.equal((await confirm(asked, kept.session)).status, 200);
+    assert.equal(rowOf(kept.session)?.["status"], "ended");
+    assert.equal(rowOf(other.session)?.["status"], "ongoing");
+    return other;
+  };
+
+  test("the same password sent again returns the Cookie of the session", async () => {
+    const other = await signedOutOfOne();
+    const repeated = await client.login(send, other.started);
+    assert.equal(repeated.status, 200);
+    const session = client.sessionCookie(repeated);
+    assert.equal(parts(session).id, parts(other.session).id);
+    assert.equal(await answered(session), "Allow access");
+  });
+
+  test("the same password sent again after the consent was allowed opens a new session", async () => {
+    const other = await signedOutOfOne();
+    assert.equal(await title(await client.consent(send, other.started, "allow", other.started.cookie)), "Sign in");
+    const repeated = await client.login(send, other.started);
+    assert.equal(repeated.status, 200);
+    const session = client.sessionCookie(repeated);
+    assert.notEqual(parts(session).id, parts(other.session).id);
+    assert.equal(rowOf(other.session)?.["status"], "ended");
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+  });
+});
+
 describe("a sign-in that was sent twice", () => {
   const twice = async (previous?: string) => {
     const started = await client.start(send, { prompt: "login" });
