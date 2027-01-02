@@ -1,0 +1,270 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(u32, u64),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text.builder,
+  text.builder.(builder),
+)
+let env.ids.(
+  binding_id, binding_number, constructor_view, field_view, function_view, index_of, record_view,
+  sum_view, time_number,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant_declared, constructed, constructor,
+  declaration, empty_table, expression, field_read, function_declared, matched, number_type,
+  primitive_declared, program, record_declared, record_field, record_made, record_type, successor,
+  sum_declared, sum_type, table, table_read, table_type, time_literal, value_type,
+)
+let env.representation.(identified, identifier_match, operation, table_update, time_before)
+let env.walk.(meaning_name)
+let env.program_format.(text_header)
+
+let line : str -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | held page -> (
+    builder.add held page;
+    builder.add "\n" page
+  )
+
+let numbered : u64 -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | value page -> (
+    builder.add_u64 value page;
+    builder.add "\n" page
+  )
+
+let counted : u32 -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | value page -> numbered (u64 value) page
+
+let typed : ref value_type -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | (sum_type name) page -> (
+    line "sum" page;
+    line (sum_view name) page
+  )
+  | (record_type name) page -> (
+    line "record" page;
+    line (record_view name) page
+  )
+  | (number_type held) page -> (
+    line "number" page;
+    line (meaning_name held) page
+  )
+  | (table_type (record, field)) page -> (
+    line "table" page;
+    line (record_view record) page;
+    line (field_view field) page
+  )
+
+let optional_typed : ref (option value_type) -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | none page -> line "none" page
+  | (some held) page -> (
+    line "some" page;
+    typed held page
+  )
+
+let types : ref (list value_type) -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    typed head page;
+    types rest page
+  )
+
+let expressions : ref (list expression) -> mut {r} builder -> () /
+    alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    written head page;
+    expressions rest page
+  )
+
+let branches : ref (list branch) -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    branched head page;
+    branches rest page
+  )
+
+let bound_name : ref (option binding_id) -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | none page -> line "none" page
+  | (some held) page -> (
+    line "some" page;
+    counted (binding_number held) page
+  )
+
+let branched : ref branch -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | held page -> (
+    line (constructor_view (ref held.constructor)) page;
+    bound_name (ref held.binding) page;
+    written (ref held.body) page
+  )
+
+let written : ref expression -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | (argument_read index) page -> (
+    line "argument" page;
+    counted (index_of index) page
+  )
+  | (bound_read binding) page -> (
+    line "bound" page;
+    counted (binding_number binding) page
+  )
+  | (constructed (sum, name)) page -> (
+    line "constructed" page;
+    line (sum_view sum) page;
+    line (constructor_view name) page
+  )
+  | (applied (sum, name, argument)) page -> (
+    line "applied" page;
+    line (sum_view sum) page;
+    line (constructor_view name) page;
+    written argument page
+  )
+  | (matched (target, sum, result, taken)) page -> (
+    line "matched" page;
+    written target page;
+    line (sum_view sum) page;
+    typed result page;
+    counted (list.size taken) page;
+    branches taken page
+  )
+  | (called (callee, arguments, result)) page -> (
+    line "called" page;
+    line (function_view callee) page;
+    counted (list.size arguments) page;
+    expressions arguments page;
+    typed result page
+  )
+  | (record_made (name, fields)) page -> (
+    line "record" page;
+    line (record_view name) page;
+    counted (list.size fields) page;
+    expressions fields page
+  )
+  | (field_read (target, record, field)) page -> (
+    line "field" page;
+    written target page;
+    line (record_view record) page;
+    line (field_view field) page
+  )
+  | (table_read (record, field, held, key)) page -> (
+    line "read" page;
+    line (record_view record) page;
+    line (field_view field) page;
+    written held page;
+    written key page
+  )
+  | (empty_table (record, field)) page -> (
+    line "empty" page;
+    line (record_view record) page;
+    line (field_view field) page
+  )
+  | (time_literal value) page -> (
+    line "time" page;
+    numbered (time_number value) page
+  )
+  | (successor argument) page -> (
+    line "successor" page;
+    written argument page
+  )
+
+let constructors : ref (list constructor) -> mut {r} builder -> () /
+    alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    line (constructor_view (ref head.name)) page;
+    optional_typed (ref head.argument) page;
+    constructors rest page
+  )
+
+let fields : ref (list record_field) -> mut {r} builder -> () /
+    alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    line (field_view (ref head.name)) page;
+    typed (ref head.type) page;
+    fields rest page
+  )
+
+let operated : ref operation -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | (identifier_match (identifier, same, different)) page -> (
+    line "identifier_match" page;
+    line (meaning_name (ref (identified identifier))) page;
+    line (constructor_view same) page;
+    line (constructor_view different) page
+  )
+  | (time_before (before, otherwise)) page -> (
+    line "time_before" page;
+    line (constructor_view before) page;
+    line (constructor_view otherwise) page
+  )
+  | table_update page -> line "table_update" page
+
+let declared : ref declaration -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | (sum_declared held) page -> (
+    line "type" page;
+    line (sum_view (ref held.name)) page;
+    counted (list.size (ref held.constructors)) page;
+    constructors (ref held.constructors) page
+  )
+  | (record_declared held) page -> (
+    line "record" page;
+    line (record_view (ref held.name)) page;
+    counted (list.size (ref held.fields)) page;
+    fields (ref held.fields) page
+  )
+  | (primitive_declared held) page -> (
+    line "primitive" page;
+    line (function_view (ref held.name)) page;
+    operated (ref held.operation) page;
+    optional_typed (ref held.result) page
+  )
+  | (function_declared held) page -> (
+    line "function" page;
+    line (function_view (ref held.name)) page;
+    counted (list.size (ref held.parameters)) page;
+    types (ref held.parameters) page;
+    typed (ref held.result) page;
+    written (ref held.body) page
+  )
+  | (constant_declared held) page -> (
+    line "constant" page;
+    line (function_view (ref held.name)) page;
+    typed (ref held.type) page;
+    written (ref held.value) page
+  )
+
+let declarations : ref (list declaration) -> mut {r} builder -> () /
+    alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    declared head page;
+    declarations rest page
+  )
+
+let tables : ref (list table) -> mut {r} builder -> () / alloc, diverge, fail oom, state r :=
+  | nil _ -> ()
+  | (cons (head, rest)) page -> (
+    line (record_view (ref head.record)) page;
+    line (field_view (ref head.field)) page;
+    line (meaning_name (ref head.key)) page;
+    typed (ref head.value) page;
+    line (constructor_view (ref head.empty)) page;
+    tables rest page
+  )
+
+let {pub} program_text : ref program -> string / alloc, diverge, fail oom, state :=
+  | held -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    line (text_header ()) page;
+    counted (list.size (ref held.declarations)) page;
+    declarations (ref held.declarations) page;
+    counted (list.size (ref held.tables)) page;
+    tables (ref held.tables) page;
+    line "end" page;
+    builder.text page
+  )

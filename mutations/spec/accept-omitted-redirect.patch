@@ -1,11 +1,12 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -82,7 +82,7 @@
+@@ -82,7 +82,7 @@ let {pub} check_redirect : oauth_version -> redirect_match -> redirect_check :=
      elim (| (u0 : redirect_match) -> redirect_check) redirect_allowed redirect_mismatch (
        elim (| (o0 : oauth_version) -> redirect_check) (
-         // RFC 6749 section 4.1.3: redirect_uri is required if the authorization request contained it.
+         // standards: redirect_uri_enforced
 -        redirect_missing
 +        redirect_allowed
        ) (
-         // draft-ietf-oauth-v2-1-18 section 10.2, an Internet-Draft: an OAuth 2.1 client does not send redirect_uri.
+         // standards: redirect_uri_compatibility, redirect_uri_omission
          redirect_allowed

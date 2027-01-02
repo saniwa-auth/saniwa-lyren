@@ -141,6 +141,157 @@ list_theorems() {
   ' "$out/claim_names" "$@" >"$out/cited.lyr"
 }
 
+# A comment "// standards: <name>, <name>. <text>" in spec/ refers to declarations by name.
+check_references() {
+  awk '
+    FILENAME != ARGV[1] && FILENAME != ARGV[2] && FILENAME != ARGV[3] {
+      if (!match($0, /\/\/[ \t]*[Ss]tandards?[ \t]*:/)) next
+      place = FILENAME
+      sub(/^.*\/spec\//, "spec/", place)
+      place = place ":" FNR
+      comment = substr($0, RSTART)
+      if (comment !~ /^\/\/ standards: [a-z0-9_]+(, [a-z0-9_]+)*(\. .+)?$/) {
+        printf "FAIL: %s has a malformed reference: %s\n", place, comment >"/dev/stderr"
+        failed = 1
+        next
+      }
+      sub(/^\/\/ standards: /, "", comment)
+      sub(/\. .*$/, "", comment)
+      count = split(comment, name, /, /)
+      for (i = 1; i <= count; i++) {
+        references++
+        if (name[i] in declared) continue
+        printf "FAIL: %s refers to %s, which standards/ does not declare\n", place, name[i] >"/dev/stderr"
+        failed = 1
+      }
+      next
+    }
+    { declared[$1] = 1 }
+    END {
+      if (!references) { print "FAIL: spec/ has no reference to a declaration" >"/dev/stderr"; failed = 1 }
+      exit failed
+    }
+  ' "$2/requirement_id" "$2/decision_id" "$2/effect_id" "$1"/spec/*.lyr
+}
+
+# Over-approximates use: a local variable that is named like a definition counts as a use of it.
+check_citations() {
+  awk '
+    function add(node) { if (!(node in body)) { order[++total] = node; body[node] = ""; home[node] = module; place[node] = folder } }
+    function read_uses(node,   text, token, after_dot, depth, pending, waiting, i) {
+      text = source[node]
+      while (match(text, /[A-Za-z0-9_]+|[^A-Za-z0-9_ \t]/)) {
+        token = substr(text, RSTART, RLENGTH)
+        text = substr(text, RSTART + RLENGTH)
+        if (token ~ /^[A-Za-z0-9_]/) {
+          if (!after_dot) pending[++waiting] = token
+          after_dot = 0
+          continue
+        }
+        # Inside parentheses, the names before a colon are field labels or bound variables.
+        if (token != ":" || depth == 0) for (i = 1; i <= waiting; i++) body[node] = body[node] " " pending[i]
+        waiting = 0
+        after_dot = token == "."
+        if (token == "(") depth++
+        if (token == ")") depth--
+      }
+      for (i = 1; i <= waiting; i++) body[node] = body[node] " " pending[i]
+    }
+    # An exception covers no definition in spec/ that it uses, so that each unused rule needs its own reason.
+    function visit(start, excepted,   stack, top, node, i, count, word, next_node) {
+      stack[top = 1] = start
+      while (top > 0) {
+        node = stack[top--]
+        if (node in reached) continue
+        reached[node] = 1
+        if (node in source) read_uses(node)
+        count = split(body[node], word, " ")
+        for (i = 1; i <= count; i++) {
+          next_node = ((home[node], word[i]) in from ? from[home[node], word[i]] : home[node]) "." word[i]
+          if (!(next_node in body) || next_node in reached) continue
+          if (!excepted || place[next_node] != "spec") stack[++top] = next_node
+        }
+      }
+    }
+    function whole_module(entry,   i, count) {
+      for (i = 1; i <= total; i++) if (order[i] in checked && home[order[i]] ".*" == entry) {
+        if (order[i] in reached) {
+          problem("standards/uncited.txt lists " entry ", but a claim uses " order[i])
+          return
+        }
+        member[++members] = order[i]
+        count++
+      }
+      if (!count) problem("standards/uncited.txt lists " entry ", which has no rule or public theorem")
+    }
+    function problem(text) { printf "FAIL: %s\n", text >"/dev/stderr"; failed = 1 }
+    FILENAME == ARGV[1] {
+      if (/^[ \t]*(#.*)?$/) next
+      if (!match($0, /^[a-z0-9_]+\.([a-z0-9_]+|\*): [^ ]/)) {
+        problem("standards/uncited.txt has a line without a name and a reason: " $0)
+        next
+      }
+      entry = substr($0, 1, index($0, ":") - 1)
+      if (entry in allowed) problem("standards/uncited.txt lists " entry " twice")
+      allowed[entry] = 1
+      entries[++listed] = entry
+      next
+    }
+    FNR == 1 {
+      depth = split(FILENAME, part, "/")
+      module = part[depth]
+      sub(/\.lyr$/, "", module)
+      folder = part[depth - 1]
+      node = ""
+      importing = 0
+    }
+    { sub(/\/\/.*/, "") }
+    index($0, "let env.") == 1 { importing = 1; import = ""; node = "" }
+    importing {
+      import = import " " $0
+      if (import ~ /\.\(/ && !index($0, ")")) next
+      importing = 0
+      sub(/^ *let env\./, "", import)
+      if (split(import, side, /\.\(/) < 2) next
+      sub(/\).*/, "", side[2])
+      count = split(side[2], list, /[ ,]+/)
+      for (i = 1; i <= count; i++) if (list[i] != "") from[module, list[i]] = side[1]
+      next
+    }
+    /^let / {
+      public = $2 == "{pub}"
+      name = public ? $3 : $2
+      node = module "." name
+      add(node)
+      if (folder == "spec") checked[node] = 1
+      if (folder == "proofs" && public) candidate[node] = 1
+      if (folder == "claims" && (name == module "_claim" || name == module "_evidence")) roots[++starts] = node
+      enumeration = /: type 0 :=/
+    }
+    node != "" {
+      if (/(^|[^A-Za-z0-9_])opaque($|[^A-Za-z0-9_])/ && node in candidate) checked[node] = 1
+      if (enumeration && $1 == "|") { add(module "." $2); body[module "." $2] = name }
+      source[node] = source[node] " " $0
+    }
+    END {
+      for (i = 1; i <= starts; i++) visit(roots[i], 0)
+      for (i = 1; i <= listed; i++) {
+        if (entries[i] ~ /\*$/) whole_module(entries[i])
+        else if (!(entries[i] in checked)) problem("standards/uncited.txt lists " entries[i] ", which is no rule or public theorem")
+        else if (entries[i] in reached) problem("standards/uncited.txt lists " entries[i] ", but a claim uses it")
+      }
+      for (i = 1; i <= listed; i++) if (entries[i] in checked) visit(entries[i], 1)
+      for (i = 1; i <= members; i++) visit(member[i], 1)
+      for (i = 1; i <= total; i++) if (order[i] in checked) {
+        seen++
+        if (!(order[i] in reached)) problem(order[i] " is used by no claim and is not in standards/uncited.txt")
+      }
+      if (!starts || !seen) problem("found no claim or no rule to check")
+      exit failed
+    }
+  ' "$1/standards/uncited.txt" "$1"/spec/*.lyr "$1"/proofs/*.lyr "$1"/standards/claims/*.lyr
+}
+
 build_tables() {
   mkdir "$2/standards" && cp "$1"/standards/*.lyr "$2/cited.lyr" "$2/standards/" || return
   # The full dialect cannot import constructors from a type declared with ": type 0", which the dependent checks require.
@@ -235,12 +386,16 @@ check_tree() {
   check_versions "$1" "$2" || return
   echo "== theorems"
   list_theorems "$1" "$2" || return
+  echo "== references"
+  check_references "$1" "$2" || return
   echo "== program"
   build_tables "$1" "$2" || return
   echo "== completeness"
   check_complete "$1" "$2" || return
   echo "== evidence"
   check_evidence "$1" "$2" || return
+  echo "== citations"
+  check_citations "$1" || return
   echo "== tables"
   compare_tables "$1" "$2" || return
 }
@@ -316,6 +471,32 @@ for patch in "$root"/mutations/standards/*.patch; do
     drop-effect)
       stage=completeness message='error[E37] Argument type mismatch.'
       cause='Expected nat, found effect_id.' ;;
+    drop-uncited-entry)
+      stage=citations errors=0
+      message='FAIL: overwrite.never_overwritten is used by no claim' cause='is not in standards/uncited.txt' ;;
+    extra-uncited-entry)
+      stage=citations errors=0
+      message='FAIL: standards/uncited.txt lists properties.at_most_once' cause='but a claim uses it' ;;
+    unknown-uncited-entry)
+      stage=citations errors=0
+      message='FAIL: standards/uncited.txt lists overwrite.always_overwritten'
+      cause='which is no rule or public theorem' ;;
+    add-uncited-rule)
+      stage=citations errors=0
+      message='FAIL: issue.accept_every_issue is used by no claim' cause='is not in standards/uncited.txt' ;;
+    add-rule-of-exception)
+      stage=citations errors=0
+      message='FAIL: issue.accept_every_issue is used by no claim' cause='is not in standards/uncited.txt' ;;
+    add-rule-named-as-field)
+      stage=citations errors=0
+      message='FAIL: model.client is used by no claim' cause='is not in standards/uncited.txt' ;;
+    unknown-reference)
+      stage=references errors=0
+      message='FAIL: spec/redemption.lyr:183 refers to invalid_client_errors'
+      cause='which standards/ does not declare' ;;
+    malformed-reference)
+      stage=references errors=0
+      message='FAIL: spec/redemption.lyr:156 has a malformed reference' cause='code_reuse_denied code_reuse_revokes' ;;
     add-version)
       stage=versions errors=0
       message='FAIL: oauth_version differs' cause='standards/ids.lyr' ;;
@@ -329,6 +510,7 @@ for patch in "$root"/mutations/standards/*.patch; do
   cp -R "$root/generated/standards" "$dir/tree/generated/"
   (cd "$dir/tree" && git apply "$patch")
   if diff -r -q "$root/standards" "$dir/tree/standards" >/dev/null &&
+    diff -r -q "$root/spec" "$dir/tree/spec" >/dev/null &&
     diff -r -q "$root/generated/standards" "$dir/tree/generated/standards" >/dev/null; then
     fail "$name changed nothing"
   fi

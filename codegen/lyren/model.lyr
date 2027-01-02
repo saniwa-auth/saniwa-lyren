@@ -1,0 +1,188 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+  text.(string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of)
+let env.tables.(picked, shelf, shelved)
+let env.ids.(
+  constructor_name, constructor_view, copy_constructor_name, copy_field_name, copy_record_name,
+  copy_sum_name, field_name, field_view, record_name, record_view, sum_name, sum_view,
+)
+let env.ir.(
+  constructor, declaration, number_type, program, record_declared, record_definition,
+  record_field, record_type, sum_declared, sum_definition, sum_type, table, table_type,
+  value_type,
+)
+let env.walk.(copy_meaning, meaning_name)
+
+let {pub} copy_type : ref value_type -> value_type / alloc, fail oom :=
+  | (sum_type name)              -> sum_type (copy_sum_name name)
+  | (record_type name)           -> record_type (copy_record_name name)
+  | (number_type held)           -> number_type (copy_meaning held)
+  | (table_type (record, field)) ->
+    table_type (copy_record_name record, copy_field_name field)
+
+let copy_argument : ref (option value_type) -> option value_type / alloc, fail oom :=
+  | none        -> none
+  | (some held) -> some (copy_type held)
+
+let copy_constructors : list constructor -> ref (list constructor) ->
+    list constructor / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := constructor (
+      name := copy_constructor_name (ref head.name),
+      argument := copy_argument (ref head.argument),
+    );
+    copy_constructors (cons (next, made)) rest
+  )
+
+let copy_fields : list record_field -> ref (list record_field) ->
+    list record_field / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := record_field (
+      name := copy_field_name (ref head.name),
+      type := copy_type (ref head.type),
+    );
+    copy_fields (cons (next, made)) rest
+  )
+
+let copy_tables : list table -> ref (list table) -> list table / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let next := table (
+      record := copy_record_name (ref head.record),
+      field := copy_field_name (ref head.field),
+      key := copy_meaning (ref head.key),
+      value := copy_type (ref head.value),
+      empty := copy_constructor_name (ref head.empty),
+    );
+    copy_tables (cons (next, made)) rest
+  )
+
+// The generator cannot compile a function that returns a loan of what a constructor holds, so the definitions are copied out of the declarations.
+let {pub} model := (
+  sums : shelf sum_definition,
+  records : shelf record_definition,
+  tables : shelf table,
+)
+
+let sums_in : list sum_definition -> ref (list declaration) ->
+    list sum_definition / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> match ref head with
+    | (sum_declared held) -> (
+      let next := sum_definition (
+        name := copy_sum_name (ref held.name),
+        constructors := copy_constructors nil (ref held.constructors),
+      );
+      sums_in (cons (next, made)) rest
+    )
+    | _ -> sums_in made rest
+
+let records_in : list record_definition -> ref (list declaration) ->
+    list record_definition / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> match ref head with
+    | (record_declared held) -> (
+      let next := record_definition (
+        name := copy_record_name (ref held.name),
+        fields := copy_fields nil (ref held.fields),
+      );
+      records_in (cons (next, made)) rest
+    )
+    | _ -> records_in made rest
+
+let {pub} model_of : ref program -> model / alloc, fail oom, state :=
+  | held -> model (
+    sums := shelved (sums_in nil (ref held.declarations)),
+    records := shelved (records_in nil (ref held.declarations)),
+    tables := shelved (copy_tables nil (ref held.tables)),
+  )
+
+let is_sum : ref sum_name -> ref sum_definition -> bool :=
+  | name held -> text.equal (sum_view name) (sum_view (ref held.name))
+
+let is_record : ref record_name -> ref record_definition -> bool :=
+  | name held -> text.equal (record_view name) (record_view (ref held.name))
+
+let is_table : ref record_name -> ref field_name -> ref table -> bool :=
+  | record field held ->
+    text.equal (record_view record) (record_view (ref held.record))
+      && text.equal (field_view field) (field_view (ref held.field))
+
+let {pub} sum_of : ref sum_name -> ref {r} model -> ref {r} sum_definition / diverge, fail codegen_error, alloc, fail oom :=
+  | name held -> match picked (is_sum name) (ref held.sums) with
+    | some definition -> definition
+    | none            -> fail (codegen_error_of "type \"${sum_view name}\" does not exist")
+
+let {pub} record_of : ref record_name -> ref {r} model ->
+    ref {r} record_definition / diverge, fail codegen_error, alloc, fail oom :=
+  | name held -> match picked (is_record name) (ref held.records) with
+    | some definition -> definition
+    | none            -> fail (codegen_error_of "record \"${record_view name}\" does not exist")
+
+let {pub} table_of : ref record_name -> ref field_name -> ref {r} model ->
+    ref {r} table / diverge, fail codegen_error, alloc, fail oom :=
+  | record field held -> match picked (is_table record field) (ref held.tables) with
+    | some definition -> definition
+    | none -> (
+      let message := "table \"${record_view record}.${field_view field}\" does not exist";
+      fail (codegen_error_of message)
+    )
+
+let constructs : ref constructor_name -> ref (list constructor) -> bool :=
+  | _ nil -> false
+  | name (cons (head, rest)) ->
+    match text.equal (constructor_view name) (constructor_view (ref head.name)) with
+      | true  -> true
+      | false -> constructs name rest
+
+let has_constructor : ref constructor_name -> ref sum_definition -> bool :=
+  | name held -> constructs name (ref held.constructors)
+
+let {pub} sum_of_constructor : ref constructor_name -> ref {r} model ->
+    option (ref {r} sum_definition) / diverge :=
+  | name held -> picked (has_constructor name) (ref held.sums)
+
+let {pub} constructor_in : ref constructor_name -> ref {r} (list constructor) ->
+    option (ref {r} constructor) :=
+  | _ nil -> none
+  | name (cons (head, rest)) ->
+    match text.equal (constructor_view name) (constructor_view (ref head.name)) with
+      | true  -> some head
+      | false -> constructor_in name rest
+
+let field_in : ref field_name -> ref {r} (list record_field) -> option (ref {r} record_field) :=
+  | _ nil -> none
+  | name (cons (head, rest)) ->
+    match text.equal (field_view name) (field_view (ref head.name)) with
+      | true  -> some head
+      | false -> field_in name rest
+
+let {pub} field_of : ref field_name -> ref {r} record_definition ->
+    option (ref {r} record_field) :=
+  | name held -> field_in name (ref held.fields)
+
+let {pub} describe : ref value_type -> string / alloc, fail oom :=
+  | (sum_type name)              -> "${sum_view name}"
+  | (record_type name)           -> "${record_view name}"
+  | (number_type held)           -> "${meaning_name held}"
+  | (table_type (record, field)) -> "table ${record_view record}.${field_view field}"
+
+let {pub} same_type : ref value_type -> ref value_type -> bool / alloc, fail oom :=
+  | left right -> (
+    let first  := describe left;
+    let second := describe right;
+    text.equal (string.view first) (string.view second)
+  )

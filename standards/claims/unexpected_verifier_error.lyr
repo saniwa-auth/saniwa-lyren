@@ -1,0 +1,41 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(
+  check_verifier, code_challenge, confidential, no_verifier, oauth_2_0, without_challenge,
+)
+let env.issue.(with_nonce)
+let env.model.(command, exchange_code, grant, invalid_request, issue_code, presentation)
+let env.history.(run, start, world)
+let env.pkce.(verifier_needs_challenge)
+let env.owner_mismatch.(owner_unpaired_verifier_is_invalid_request)
+let env.examples.(unexpected_verifier_is_invalid_request)
+let env.vocabulary.(
+  example_matching_exchange, never, passes_client_check, presented_by_owner, refused_with,
+)
+
+let example_issue_without_challenge : command :=
+  issue_code (
+    code := 0, client := 1, expires_at := 2, version := oauth_2_0,
+    challenge := without_challenge, kind := confidential, nonce := with_nonce
+  )
+
+let {pub} unexpected_verifier_error_claim : type 0 := (
+  owner_with_unexpected_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g ->
+      g.challenge = without_challenge -> (p.verifier = no_verifier -> never) ->
+      refused_with w (exchange_code p) invalid_request,
+  code_without_challenge_example :
+    refused_with (run start example_issue_without_challenge) example_matching_exchange
+      invalid_request
+)
+
+let {pub} unexpected_verifier_error_evidence : unexpected_verifier_error_claim := (
+  owner_with_unexpected_verifier := | w p g q client plain sent ->
+    owner_unpaired_verifier_is_invalid_request w.current p g q.issued q.own client (
+      trans (
+        cong (| (c : code_challenge) -> check_verifier g.version g.kind c p.verifier) plain
+      ) (verifier_needs_challenge g.version g.kind p.verifier sent)
+    ),
+  code_without_challenge_example := unexpected_verifier_is_invalid_request
+)

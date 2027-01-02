@@ -1,11 +1,12 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -114,7 +114,7 @@
+@@ -114,7 +114,7 @@ let {pub} check_absent_pair : oauth_version -> client_kind -> verifier_check :=
          verifier_allowed
        ) (
-         // RFC 9700 section 2.1.1: a public client must use PKCE.
+         // standards: public_client_uses_pkce
 -        verifier_unpaired
 +        verifier_allowed
        ) k
      ) (
-       // The OAuth 2.1 setting requires PKCE for every client. The draft permits an exception that this setting does not use.
+       // standards: challenge_use_is_enforced

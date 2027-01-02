@@ -101,6 +101,23 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 生成した Rust を検査するコマンドは [Rust のコード生成](code-generation-rust.md#手順) で説明します。
 
+## Lyren 版の生成器の検査
+
+`codegen/lyren/` には、Lyren で書いた生成器があります。`generated/` のファイルは、現在も TypeScript 版の生成器が出力します。`scripts/check-lyren-generator.sh` は、Lyren 版の結果が TypeScript 版の結果と一致することを検査します。検査の対象には、拒否する入力に対するエラーメッセージも含まれます。
+
+このスクリプトは、検査する部分の名前を引数で受け取ります。引数を指定しない場合は、すべての部分を検査します。Docker ですべての部分の検査が170秒を超える場合は、複数回に分けて実行してください。
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
+```
+
+`codegen/lyren/fixture/expected/` の期待する結果は、TypeScript 版の生成器が出力します。`codegen/testdata/`、生成器のテスト、生成器のどれかを変更した場合は、Node.js 24 で期待する結果を再生成してください。`codegen/representation.ts` を変更した場合は、`codegen/lyren/representation.lyr` にも同じ変更を加えてください。
+
+```sh
+node codegen/lyren/fixture/expected.mjs
+node codegen/lyren/fixture/lower_expected.mjs
+```
+
 ## 標準仕様の宣言の検査
 
 `scripts/check-standards.sh` は、`standards/` の宣言・命題・証明と、対応表を検査します。確認する内容は [標準仕様の宣言](standards.md#検査が確認すること) で説明します。実行するコマンドは [要求の追加](standards.md#要求の追加) の最後の手順に記載しています。
@@ -111,10 +128,11 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 
 ## CI
 
-GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の7つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
+GitHub Actions は、すべてのプルリクエストと `main` へのすべてのプッシュで次の8つのジョブを実行します。ジョブは `.github/workflows/ci.yml` で定義しています。
 
 - `check`: Lyren をインストールして `scripts/check.sh` と `scripts/check-standards.sh` を実行
 - `codegen`: Node.js 24 で型チェックと生成器のテストを実行。その後 Lyren をインストールして `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` を実行
+- `codegen-lyren`: Lyren をインストールし、`scripts/check-lyren-generator.sh` の部分ごとに分けてジョブを実行
 - `codegen-rust`: Rust のクレートの Clippy とテストを実行した後、Node.js 24 で `scripts/observe-rust.sh` を実行。その後 Lyren をインストールして `scripts/check-rust.sh` を実行
 - `demo`: Node.js 24 で `demo/` の依存パッケージをインストールし、Lyren もインストール。その後デモのビルド・型チェック・テストを実行。テストには workerd 上の実行を含む。最後に `pnpm check:deploy` でデプロイ設定を検査
 - `plugins`: Lyren をインストールして `scripts/check-plugins.sh` を実行

@@ -1,0 +1,137 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(diverge, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error)
+let env.ids.(
+  constructor_name, constructor_view, copy_function_name, field_name, field_view, function_name,
+  function_view, record_name, record_view, sum_name, sum_view,
+)
+let env.ir.(
+  called, constant_declared, declaration, expression, function_declared, number_type, program,
+  record_type, successor, sum_type, table_type, value_type,
+)
+let env.model.(model, sum_of, table_of)
+let env.representation.(
+  authorization_code, client_id, identified, identifier_meaning, meaning, time_meaning, token_id,
+)
+let env.walk.(is_enumeration, pascal_name, some_expression)
+
+let {pub} step : () -> str :=
+  | () -> "    "
+
+let {pub} reserved : () -> list string / alloc, fail oom :=
+  | () -> text.parts " " "Self abstract as async await become box break const continue crate do dyn else enum extern false final fn for gen if impl in let loop macro match mod move mut override priv pub ref return self static struct super trait true try type typeof unsafe unsized use virtual where while yield AsMut AsRef AsyncFn AsyncFnMut AsyncFnOnce Box Clone Copy Default DoubleEndedIterator Drop Eq Err ExactSizeIterator Extend Fn FnMut FnOnce From FromIterator Future Into IntoFuture IntoIterator Iterator None Ok Option Ord PartialEq PartialOrd Result Send Sized Some String Sync ToOwned ToString TryFrom TryInto Unpin Vec align_of align_of_val drop size_of size_of_val"
+
+let {pub} identifier_type_name : ref identifier_meaning -> string / alloc, fail oom :=
+  | authorization_code -> "${"AuthorizationCode"}"
+  | client_id          -> "${"ClientId"}"
+  | token_id           -> "${"TokenId"}"
+
+let {pub} meaning_type : ref meaning -> string / alloc, fail oom :=
+  | (identified identifier) -> identifier_type_name identifier
+  | time_meaning            -> "${"Time"}"
+
+let {pub} identifier_variable : ref identifier_meaning -> string / alloc, fail oom :=
+  | authorization_code -> "${"code"}"
+  | client_id          -> "${"client"}"
+  | token_id           -> "${"token"}"
+
+let meaning_variable : ref meaning -> string / alloc, fail oom :=
+  | (identified identifier) -> identifier_variable identifier
+  | time_meaning            -> "${"current_time"}"
+
+let {pub} type_name : ref sum_name -> string / alloc, fail oom :=
+  | name -> pascal_name (sum_view name)
+
+let {pub} record_type_name : ref record_name -> string / alloc, fail oom :=
+  | name -> pascal_name (record_view name)
+
+let {pub} variant_name : ref sum_name -> ref constructor_name -> string / alloc, fail oom :=
+  | type constructor -> (
+    let head := pascal_name (sum_view type);
+    let tail := pascal_name (constructor_view constructor);
+    "${head}::${tail}"
+  )
+
+let {pub} read_name : ref record_name -> ref field_name -> string / alloc, fail oom :=
+  | record field -> "${record_view record}_${field_view field}_at"
+
+let {pub} listed_function : ref function_name -> ref (list function_name) -> bool :=
+  | _ nil -> false
+  | name (cons (head, rest)) ->
+    match text.equal (function_view name) (function_view (ref head)) with
+      | true  -> true
+      | false -> listed_function name rest
+
+let {pub} fails : ref (list function_name) -> ref expression -> bool :=
+  | _ (successor _) -> true
+  | found (called (callee, _, _)) -> listed_function callee found
+  | _ _ -> false
+
+let noted_failing : ref function_name -> ref expression -> list function_name ->
+    list function_name / alloc, diverge, fail oom :=
+  | name body made -> match listed_function name (ref made) with
+    | true  -> made
+    | false -> match some_expression (fails (ref made)) body with
+      | true  -> cons (copy_function_name name, made)
+      | false -> made
+
+let failing_pass : ref (list declaration) -> list function_name ->
+    list function_name / alloc, diverge, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made -> failing_pass rest (failing_declaration head made)
+
+let failing_declaration : ref declaration -> list function_name ->
+    list function_name / alloc, diverge, fail oom :=
+  | (function_declared held) made -> noted_failing (ref held.name) (ref held.body) made
+  | (constant_declared held) made -> noted_failing (ref held.name) (ref held.value) made
+  | _ made -> made
+
+let failing_from : u32 -> ref (list declaration) -> list function_name ->
+    list function_name / alloc, diverge, fail oom :=
+  | size declarations made -> (
+    let next := failing_pass declarations made;
+    let count := list.size (ref next);
+    match size < count with
+      | true  -> failing_from count declarations next
+      | false -> next
+  )
+
+let {pub} fallible_names : ref program -> list function_name / alloc, diverge, fail oom :=
+  | held -> list.reverse (failing_from 0 (ref held.declarations) nil)
+
+let {pub} type_source : ref value_type -> ref model ->
+    string / alloc, diverge, fail oom, fail codegen_error :=
+  | (sum_type name) _                -> type_name name
+  | (record_type name) _             -> record_type_name name
+  | (number_type held) _             -> meaning_type held
+  | (table_type (record, field)) held -> (
+    let found := table_of record field held;
+    let key := meaning_type (ref found.key);
+    let value := type_source (ref found.value) held;
+    "BTreeMap<${key}, ${value}>"
+  )
+
+let {pub} variable_of : ref value_type -> string / alloc, fail oom :=
+  | (sum_type name)            -> "${sum_view name}"
+  | (record_type name)         -> "${record_view name}"
+  | (number_type held)         -> meaning_variable held
+  | (table_type (_, field))    -> "${field_view field}"
+
+let {pub} is_copy : ref value_type -> ref model -> bool / diverge, fail codegen_error, alloc, fail oom :=
+  | (sum_type name) held -> (
+    let found := sum_of name held;
+    is_enumeration found
+  )
+  | (number_type time_meaning) _ -> true
+  | _ _ -> false

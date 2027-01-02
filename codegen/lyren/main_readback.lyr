@@ -1,0 +1,64 @@
+let env.core.(
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  list,
+  list.(list),
+  host.(argument, exit, reason, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.ir.(program)
+let env.modules.(readback_name, spec_module)
+let env.readback.(readback_module)
+let env.cli.(refused)
+let env.program_file.(program_of)
+let env.spec_dir.(spec_of)
+
+let read_back : ref program -> ref (list spec_module) ->
+    result string codegen_error / alloc, diverge, fail oom, state :=
+  | source modules -> (
+    let outcome := with attempt codegen_error
+      readback_module source modules;
+    outcome
+  )
+
+let saved : str -> ref string -> exit / alloc, fail oom, fs.write, io :=
+  | work output -> (
+    let path := "${work}/${readback_name ()}.lyr";
+    match fs.write_text (ref path) output with
+      | err cause -> (
+        let message := "cannot write ${path}: ${reason cause}";
+        refused (string.view message)
+      )
+      | ok _ -> success
+  )
+
+let written : ref program -> ref (list spec_module) -> str ->
+    exit / alloc, diverge, fail oom, fs.write, io, state :=
+  | held modules work -> match read_back held modules with
+    | err cause -> refused (error_text (ref cause))
+    | ok output -> saved work (ref output)
+
+let loaded : str -> str -> ref program ->
+    exit / alloc, diverge, fail oom, fs.read, fs.write, io, state :=
+  | spec work held -> match spec_of spec with
+    | err message -> refused (string.view message)
+    | ok modules  -> written held (ref modules) work
+
+let run : str -> str -> str ->
+    exit / alloc, diverge, fail oom, fs.read, fs.write, io, state :=
+  | spec work path -> match program_of path with
+    | err message -> refused (string.view message)
+    | ok held     -> loaded spec work (ref held)
+
+let main : () -> exit / fs.read, fs.write, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2, argument 3) with
+    | (some spec, some work, some path, none) ->
+      run (string.view spec) (string.view work) (string.view path)
+    | _ -> refused "usage: lyren-readback SPEC WORK PROGRAM"

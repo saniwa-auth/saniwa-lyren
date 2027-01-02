@@ -1,0 +1,32 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(argument, exit),
+)
+let env.errors.(error_text)
+let env.ir.(program)
+let env.rust.(emit_rust)
+let env.cli.(printed, refused)
+let env.program_file.(program_of)
+
+let emitted : ref program -> exit / alloc, diverge, fail oom, io, state :=
+  | held -> match emit_rust held "spec/" with
+    | err cause -> refused (error_text (ref cause))
+    | ok output -> printed (ref output)
+
+let run : str -> exit / alloc, diverge, fail oom, fs.read, io, state :=
+  | path -> match program_of path with
+    | err message -> refused (string.view message)
+    | ok held     -> emitted (ref held)
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1) with
+    | (some path, none) -> run (string.view path)
+    | _                 -> refused "usage: lyren-rust PROGRAM"

@@ -1,0 +1,55 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(argument, exit),
+)
+let env.errors.(codegen_error, error_text)
+let env.export.(export_file, parse_export, parse_message)
+let env.ir.(program)
+let env.representation.(declared_representation)
+let env.lower_program.(lower, lower_standalone)
+let env.program_text.(program_text)
+let env.cli.(printed, refused, source_of)
+
+let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom, state :=
+  | outcome -> match outcome with
+    | err cause -> refused (error_text (ref cause))
+    | ok held -> (
+      let output := program_text (ref held);
+      printed (ref output)
+    )
+
+let loaded : str -> result export_file string / fs.read, alloc, fail oom, state :=
+  | path -> match source_of path with
+    | err message -> err message
+    | ok source -> match parse_export (string.view source) with
+      | err cause -> err (parse_message (ref cause))
+      | ok file -> ok file
+
+let lowered : str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | fields_path base_path -> match loaded fields_path with
+    | err message -> refused (string.view message)
+    | ok nodes -> match loaded base_path with
+      | err message -> refused (string.view message)
+      | ok standard -> (
+        let held := declared_representation ();
+        shown (lower (ref nodes) (ref standard) (ref held))
+      )
+
+let alone : str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | path -> match loaded path with
+    | err message -> refused (string.view message)
+    | ok nodes    -> shown (lower_standalone (ref nodes))
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some path, none, none) -> alone (string.view path)
+    | (some first, some second, none) -> lowered (string.view first) (string.view second)
+    | _ -> refused "usage: lyren-lower EXPORT [BASE]"

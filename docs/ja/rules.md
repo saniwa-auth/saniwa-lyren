@@ -206,6 +206,6 @@ OAuth 2.1 は Internet-Draft であり、正式な標準ではありません。
 - 区分が `oauth_2_0` の場合、パブリッククライアントには PKCE が必須です。
 - 区分が `oauth_2_0` の場合、機密クライアントは PKCE を省略できることがあります。条件は認可リクエストに `nonce` があることです。
 
-区分が `oauth_2_0` でも機密クライアントが `code_challenge` を送った場合、交換には `code_verifier` が必要です。`code_verifier` がない場合のエラーを定めた標準はありません。規則は RFC 7636 の 4.6 節の解釈として `invalid_grant` を返します。
+区分が `oauth_2_0` でも機密クライアントが `code_challenge` を送った場合、交換には `code_verifier` が必要です。`code_verifier` がない場合のエラーを名指しした標準はありません。規則は RFC 7636 の 4.6 節の解釈として `invalid_grant` を返します。理由は[対応表](../../generated/standards/conformance.ja.md#設計判断)の設計判断 `omitted_verifier_is_a_mismatch` に記載しています。
 
 OAuth 2.0 の区分の要件の根拠は RFC 9700 の 2.1.1 節です。OAuth 2.1 の草案は PKCE の要件に例外を認めています。規則は `oauth_2_1` の区分でこの例外を使いません。

@@ -1,9 +1,10 @@
+diff --git a/spec/redemption.lyr b/spec/redemption.lyr
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -135,7 +135,7 @@
+@@ -135,7 +135,7 @@ let {pub} check_verifier :
      ) (
        elim (| (v0 : verifier_match) -> verifier_check) (
-         // draft-ietf-oauth-v2-1-18 section 3.2.4: a code_verifier without a code_challenge is invalid_request.
+         // standards: unexpected_verifier_error
 -        verifier_unpaired
 +        verifier_allowed
        ) verifier_unpaired (check_absent_pair o k) v
