@@ -5,15 +5,20 @@ let env.redemption.(
   same_redirect_uri, without_challenge,
 )
 let env.issue.(with_nonce)
-let env.model.(accepted, command, exchange_code, grant, issue_code, presentation)
+let env.model.(
+  accepted, command, exchange_code, grant, invalid_request, issue_code, presentation,
+)
 let env.history.(run, start, world)
 let env.pkce.(verifier_needs_challenge)
 let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
 let env.owner_mismatch.(owner_unpaired_verifier_changes_nothing)
 let env.refusals.(unchanged_is_not_accepted)
-let env.examples.(oauth_2_0_accepts_nonce_instead_of_pkce)
+let env.examples.(
+  oauth_2_0_accepts_nonce_instead_of_pkce, unexpected_verifier_is_invalid_request,
+)
 let env.vocabulary.(
-  changes_nothing, code_was_issued_as, never, not_accepted, replies_with,
+  changes_nothing, code_was_issued_as, example_matching_exchange, never, not_accepted, refused_with,
+  replies_with,
 )
 
 let example_issue_without_challenge : command :=
@@ -33,27 +38,30 @@ let {pub} pkce_downgrade_is_rejected_claim : type 0 := (
     forall (w : world) (p : presentation) (g : grant) ->
       code_was_issued_as w p g -> g.challenge = without_challenge ->
       (p.verifier = no_verifier -> never) ->
-      (unchanged : changes_nothing w p, rejected : not_accepted w p),
+      changes_nothing w p,
+  unchanged_request_is_not_accepted :
+    forall (w : world) (p : presentation) -> changes_nothing w p -> not_accepted w p,
   code_without_challenge_can_be_exchanged :
     replies_with (run start example_issue_without_challenge) example_exchange_without_verifier
-      accepted
+      accepted,
+  code_without_challenge_refuses_a_verifier :
+    refused_with (run start example_issue_without_challenge) example_matching_exchange
+      invalid_request
 )
 
 let {pub} pkce_downgrade_is_rejected_evidence : pkce_downgrade_is_rejected_claim := (
   unexpected_verifier := | w p g issued plain sent ->
-    (| (same : changes_nothing w p) ->
-      (unchanged := same, rejected := unchanged_is_not_accepted w p same)
+    owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_unpaired_verifier_changes_nothing w p g issued own (
+          trans (
+            cong (| (c : code_challenge) -> check_verifier g.version g.kind c p.verifier) plain
+          ) (verifier_needs_challenge g.version g.kind p.verifier sent)
+        )
     ) (
-      owner_or_stranger p g (changes_nothing w p) (
-        | (own : p.client = g.client) ->
-          owner_unpaired_verifier_changes_nothing w p g issued own (
-            trans (
-              cong (| (c : code_challenge) -> check_verifier g.version g.kind c p.verifier) plain
-            ) (verifier_needs_challenge g.version g.kind p.verifier sent)
-          )
-      ) (
-        | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
-      )
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
     ),
-  code_without_challenge_can_be_exchanged := oauth_2_0_accepts_nonce_instead_of_pkce
+  unchanged_request_is_not_accepted := unchanged_is_not_accepted,
+  code_without_challenge_can_be_exchanged := oauth_2_0_accepts_nonce_instead_of_pkce,
+  code_without_challenge_refuses_a_verifier := unexpected_verifier_is_invalid_request
 )

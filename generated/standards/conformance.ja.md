@@ -553,7 +553,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前に、この URI と登録済みの URI を文字列として比較する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。
+ホストがすること: 規則は、認可リクエストのリダイレクト URI を受け取らず、登録済みの URI も保持しません。ホストは、コードを発行する前だけでなく、エラー応答を含めてその URI にリダイレクトする前に、登録済みの URI との文字列の一致を要求する必要があります。ネイティブアプリの例外は `native_app_localhost_port_may_vary` で宣言しています。
 
 ### 2.1.1 節 MUST: `public_client_uses_pkce`
 
@@ -571,7 +571,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: 対象外
 
-理由: これはクライアントに対する要求です。OAuth 2.0 では、認可リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。OAuth 2.1 では、規則は `code_challenge` を必須にします。
+理由: これはクライアントに対する要求です。OAuth 2.0 では、認可リクエストに `nonce` があれば、規則は `code_challenge` のない機密クライアントにもコードを発行します。原文は、4.5.3.2 節の追加の注意事項を条件として `nonce` の利用を認めています。規則はこの注意事項を確認しません。OAuth 2.1 では、規則は `code_challenge` を必須にします。
 
 ### 2.1.1 節 MUST: `pkce_is_supported`
 
@@ -588,7 +588,7 @@
 - [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 - [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
 
-残る部分: 定理が示すのは3つの例で、すべての状態ではありません。機密クライアントと公開クライアントは、一致する `code_verifier` で交換できます。`code_verifier` のない交換は拒否されます。規則は `code_challenge` と `code_challenge_method` と `code_verifier` を受け取りません。ホストは、値を保存し、方式を適用して比較し、比較の結果を規則に渡す必要があります。
+残る部分: 定理が示すのは次の3つの例だけで、すべての状態ではありません。3つの例のコードは、すべて OAuth 2.1 の区分です。1つ目の例では、機密クライアントが一致する `code_verifier` でコードを交換できます。2つ目の例では、公開クライアントが一致する `code_verifier` でコードを交換できます。3つ目の例は唯一の拒否の例で、規則は `code_verifier` のない公開クライアントの交換を拒否します。OAuth 2.0 では、`nonce` があり `code_challenge` がない状態で発行した機密クライアントのコードを、規則は `code_verifier` がなくても受理します。規則は、`code_challenge` と `code_verifier` の値と、`code_challenge_method` を受け取りません。ホストは、値を保存し、方式を適用して比較し、比較の結果を規則に渡す必要があります。
 
 ### 2.1.1 節 MUST: `verifier_use_is_enforced`
 
@@ -606,8 +606,9 @@
 - [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
-残る部分: 定理は、`code_challenge` のあるコードについて、`code_verifier` がないか一致しないリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、どの定理も示していません。ホストは、`code_challenge` が有効であることを確認し、値を比較して、結果を規則に渡す必要があります。
+残る部分: 定理は、`code_challenge` のあるコードについて、`code_verifier` がないか一致しないリクエストは受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのコードについてはどの定理も示していません。この記録は、発行した1つのコードの例で示しています。ホストは、`code_challenge` が有効であることを確認し、値を比較して、結果を規則に渡す必要があります。
 
 ### 2.1.1 節 MUST: `pkce_downgrade_is_rejected`
 
@@ -620,14 +621,15 @@
 
 引用した定理:
 
-- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`verifier_needs_challenge`](../../proofs/pkce.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`oauth_2_0_accepts_nonce_instead_of_pkce`](../../proofs/examples.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
 
-残る部分: 定理は、`code_challenge` のないコードについて、`code_verifier` を含むリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのリクエストについてはどの定理も示していません。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。
+残る部分: 定理は、`code_challenge` のないコードについて、`code_verifier` を含むリクエストは何も変更せず、受理されないことを示します。認可リクエストに `code_challenge` があったかをコードが記録することは、すべてのコードについてはどの定理も示していません。`code_challenge` のない発行から拒否までは、1つの例で示しています。ホストは、各リクエストに `code_challenge` や `code_verifier` があるかを規則に渡す必要があります。
 
 ### 2.1.1 節 MUST: `pkce_support_is_detectable`
 
@@ -636,7 +638,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則はメタデータを公開しません。ホストは、認可サーバーのメタデータで `code_challenge_methods_supported` を公開するなど、対応を検出する手段を提供する必要があります。
+ホストがすること: 規則はメタデータを公開しません。ホストは、対応を検出する手段を提供する必要があります。2.1.1 節は、認可サーバーのメタデータで `code_challenge_methods_supported` を公開することを RECOMMENDED としています。
 
 ### 2.5 節 SHOULD: `client_authentication_is_enforced`
 
@@ -654,8 +656,9 @@
 - [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-残る部分: 定理は、規則が認証の失敗を拒否することと、機密クライアントのコードを認証情報のないリクエストでは交換しないことを示します。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントを `confidential` として渡し、認証情報を検証して、結果を規則に渡す必要があります。
+残る部分: 定理は、規則が認証の失敗を拒否することと、機密と記録されたコードを認証情報のないリクエストでは交換しないことを示します。機密クライアントのコードが機密と記録されることは、すべてのコードについてはどの定理も示していません。発行から拒否までは、1つの例で示しています。認証情報を発行できるかはホストが判断します。ホストは、認証情報を持つすべてのクライアントを `confidential` として渡し、認証情報を検証して、結果を規則に渡す必要があります。
 
 ### 2.6 節 MUST NOT: `authorization_response_is_encrypted`
 
@@ -664,7 +667,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則は通信を扱わず、認可レスポンスも組み立てません。ホストは、認可コードを含むレスポンスを暗号化した接続で送る必要があります。ループバックインターフェースの例外は `http_redirect_uri_is_not_allowed` で宣言しています。
+ホストがすること: 規則は通信を扱わず、認可レスポンスも組み立てません。ホストは、認可コードを含むレスポンスを暗号化した接続で送る必要があります。引用した文に例外はありません。ループバックインターフェースを使うネイティブアプリの例外は、`http_redirect_uri_is_not_allowed` の要求にあります。
 
 ### 2.6 節 MUST NOT: `http_redirect_uri_is_not_allowed`
 
@@ -682,7 +685,7 @@
 - 対象の区分: OAuth 2.0 と OAuth 2.1
 - 扱い: ホストの責任
 
-ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリの localhost の URI を登録済みの URI と比較するときに、ポート番号を無視する必要があります。
+ホストがすること: 規則はリダイレクト URI を受け取りません。ホストは、ネイティブアプリのループバックの URI を登録済みの URI と比較するときに、任意のポート番号を許可する必要があります。対象は `localhost` と、RFC 8252 の 7.3 節が示す IP リテラルの `127.0.0.1` と `[::1]` です。ポート番号以外の部分は、完全に一致する必要があります。
 
 ## OAuth 2.1 の草案
 

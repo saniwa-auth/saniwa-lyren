@@ -553,7 +553,7 @@ What remains: The theorems show this for two examples and not for every state. T
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must compare the URI with the registered URIs as strings before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
+What the host must do: The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response, and not only before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
 
 ### Section 2.1.1, MUST: `public_client_uses_pkce`
 
@@ -571,7 +571,7 @@ Reason: This is a requirement on the client. The rules issue no code to a public
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: not applicable
 
-Reason: This is a requirement on the client. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the authorization request has a `nonce`. For OAuth 2.1, the rules require `code_challenge`.
+Reason: This is a requirement on the client. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the authorization request has a `nonce`. The standard allows the `nonce` option only with the additional precautions in section 4.5.3.2, and the rules do not check these precautions. For OAuth 2.1, the rules require `code_challenge`.
 
 ### Section 2.1.1, MUST: `pkce_is_supported`
 
@@ -588,7 +588,7 @@ Theorems:
 - [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
 - [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
 
-What remains: The theorems show three examples and not every state: the exchange of a confidential client and of a public client with a matching `code_verifier` is accepted, and an exchange without `code_verifier` is refused. The rules do not receive `code_challenge`, `code_challenge_method` or `code_verifier`. The host must store the values, apply the method, compare the result and pass the result of the comparison to the rules.
+What remains: The theorems show only three examples and not every state. All three examples use a code of OAuth 2.1. In the first example, a confidential client exchanges a code with a matching `code_verifier`. In the second example, a public client does the same. In the third example, which is the only refusal, the rules refuse a public client that omits `code_verifier`. For OAuth 2.0, the rules accept a confidential client without `code_verifier` if the code was issued with a `nonce` and without `code_challenge`. The rules do not receive the values of `code_challenge` and `code_verifier`, or `code_challenge_method`. The host must store the values, apply the method, compare the result and pass the result of the comparison to the rules.
 
 ### Section 2.1.1, MUST: `verifier_use_is_enforced`
 
@@ -606,8 +606,9 @@ Theorems:
 - [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
 - [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
 
-What remains: The theorems show that a request for a code with a `code_challenge` changes nothing and is not accepted if `code_verifier` is missing or differs. No theorem shows that the code records whether the authorization request contained `code_challenge`. The host must check that `code_challenge` is valid, compare the values and pass the results to the rules.
+What remains: The theorems show that a request for a code with a `code_challenge` is not accepted if `code_verifier` is missing or differs. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. One example shows this record for one issued code. The host must check that `code_challenge` is valid, compare the values and pass the results to the rules.
 
 ### Section 2.1.1, MUST: `pkce_downgrade_is_rejected`
 
@@ -620,14 +621,15 @@ Proposition and proof: [`pkce_downgrade_is_rejected.lyr`](../../standards/claims
 
 Theorems:
 
-- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
 - [`verifier_needs_challenge`](../../proofs/pkce.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
 - [`oauth_2_0_accepts_nonce_instead_of_pkce`](../../proofs/examples.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
 
-What remains: The theorems show that a request with `code_verifier` for a code without a `code_challenge` changes nothing and is not accepted. No theorem shows for every request that the code records whether the authorization request contained `code_challenge`. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.
+What remains: The theorems show that a request with `code_verifier` for a code without a `code_challenge` changes nothing and is not accepted. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. One example shows the path from the issuance without `code_challenge` to the refusal. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.
 
 ### Section 2.1.1, MUST: `pkce_support_is_detectable`
 
@@ -636,7 +638,7 @@ What remains: The theorems show that a request with `code_verifier` for a code w
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not publish metadata. The host must provide the way to detect the support, for example by publishing `code_challenge_methods_supported` in its Authorization Server Metadata.
+What the host must do: The rules do not publish metadata. The host must provide the way to detect the support. Section 2.1.1 makes it RECOMMENDED to publish `code_challenge_methods_supported` in the Authorization Server Metadata.
 
 ### Section 2.5, SHOULD: `client_authentication_is_enforced`
 
@@ -654,8 +656,9 @@ Theorems:
 - [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
 - [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
 - [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
 
-What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange the code of a confidential client for a request without credentials. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials, verify the credentials and pass the result to the rules.
+What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials, verify the credentials and pass the result to the rules.
 
 ### Section 2.6, MUST NOT: `authorization_response_is_encrypted`
 
@@ -664,7 +667,7 @@ What remains: The theorems show that the rules refuse a failed authentication, a
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not handle connections or build the authorization response. The host must send the response, which contains the authorization code, over an encrypted connection. `http_redirect_uri_is_not_allowed` declares the exception for the loopback interface.
+What the host must do: The rules do not handle connections or build the authorization response. The host must send the response, which contains the authorization code, over an encrypted connection. The quoted sentence states no exception. The exception for native apps that use the loopback interface belongs to `http_redirect_uri_is_not_allowed`.
 
 ### Section 2.6, MUST NOT: `http_redirect_uri_is_not_allowed`
 
@@ -682,7 +685,7 @@ What the host must do: The rules do not receive the redirection URI. The host mu
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not receive the redirection URI. The host must ignore the port number when it compares a localhost URI of a native app with the registered URI.
+What the host must do: The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback URI of a native app with the registered URI. Besides `localhost`, section 7.3 of RFC 8252 describes the loopback IP literals `127.0.0.1` and `[::1]`. Every part other than the port number must match exactly.
 
 ## OAuth 2.1 draft
 
