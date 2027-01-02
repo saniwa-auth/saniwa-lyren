@@ -297,10 +297,17 @@ fn reports_every_row_of_the_findings_table() {
         ),
         (
             with_secret(changed(native(), json!({"client_kind": "confidential"}))),
-            "secret_of_native_application",
-            "refused",
+            "native_credentials_discouraged",
+            "warned",
             "token_endpoint_auth_method",
-            standard("RFC 6749", "10.1", "MUST NOT", Value::Null),
+            standard("RFC 8252", "8.4", "MUST", json!("native_app_is_public_client")),
+        ),
+        (
+            redirect(web(), "com.example.app:/callback"),
+            "private_scheme_discouraged",
+            "warned",
+            "redirect_uris[0]",
+            decision("private-use URI schemes are meant for native applications"),
         ),
         (
             changed(web(), json!({"client_kind": "public"})),
@@ -369,6 +376,21 @@ fn reports_every_row_of_the_findings_table() {
             assert!(identifiers.lines().any(|line| line.trim() == constructor), "{requirement}");
         }
     }
+}
+
+// The method is also unsupported, so this rule never stands alone as the table requires.
+#[test]
+fn refuses_a_public_client_that_authenticates_with_a_key() {
+    let scratch = Scratch::new("key-of-public-client");
+    let idp_file = scratch.json("idp.json", &idp());
+    let client = changed(native(), json!({"token_endpoint_auth_method": "private_key_jwt"}));
+    let run = check_json(&idp_file, &[&scratch.json("client.json", &client)]);
+    let report = run.report();
+    let findings = report["clients"][0]["findings"].as_array().unwrap();
+    let rules: Vec<_> = findings.iter().filter_map(|finding| finding["rule"].as_str()).collect();
+    assert_eq!(rules, ["key_of_public_client", "unsupported_authentication_method"]);
+    assert_eq!(findings[0]["basis"]["kind"], "project_decision");
+    assert_eq!(run.code, Some(1));
 }
 
 #[test]

@@ -291,6 +291,13 @@ fn uri_reason(check: &spec::UriCheck) -> Option<Reason> {
                 Some("private_use_scheme_without_period_is_rejected"),
             ),
         ),
+        spec::UriCheck::PrivateSchemeDiscouraged => (
+            "private_scheme_discouraged",
+            "a web application should use an https redirect URI",
+            Basis::ProjectDecision {
+                reason: "private-use URI schemes are meant for native applications",
+            },
+        ),
         spec::UriCheck::LocalhostDiscouraged => (
             "localhost_discouraged",
             "use a loopback IP address instead of localhost",
@@ -333,14 +340,22 @@ fn pkce_reason(check: &spec::PkceCheck, kind: ClientKind) -> Option<Reason> {
 fn method_reason(check: &spec::MethodCheck) -> Option<Reason> {
     let (rule, message, basis) = match check {
         spec::MethodCheck::MethodAccepted => return None,
-        spec::MethodCheck::SecretOfNativeApplication => (
-            "secret_of_native_application",
-            "a native application must not authenticate with a client secret",
-            standard(RFC_6749, "10.1", "MUST NOT", None),
+        spec::MethodCheck::NativeCredentialsDiscouraged => (
+            "native_credentials_discouraged",
+            "register a native application as a public client, unless each installation has its own \
+             credentials",
+            standard(RFC_8252, "8.4", "MUST", Some("native_app_is_public_client")),
         ),
         spec::MethodCheck::SecretOfPublicClient => (
             "secret_of_public_client",
             "a public client must not authenticate with a client secret",
+            Basis::ProjectDecision {
+                reason: "the client kind and the authentication method contradict each other",
+            },
+        ),
+        spec::MethodCheck::KeyOfPublicClient => (
+            "key_of_public_client",
+            "a public client must not authenticate with a key or a certificate",
             Basis::ProjectDecision {
                 reason: "the client kind and the authentication method contradict each other",
             },
