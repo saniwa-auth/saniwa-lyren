@@ -19,8 +19,7 @@ let env.form
 let env.locale
 let env.locale.(language)
 let env.logout
-let env.logout.(signout_form)
-let env.signout.(signout_canceled, signout_confirmed, signout_decision)
+let env.logout.(signout_canceled, signout_confirmed, signout_decision, signout_form)
 let env.ids.(
   instant,
   length,
@@ -275,9 +274,10 @@ let confirm_intent : ref request -> intent / alloc, fail oom :=
     | some pairs ->
       match (
         form.value_of "request" (ref pairs),
-        form.value_of "binding" (ref pairs)
+        form.value_of "binding" (ref pairs),
+        form.value_of "shown" (ref pairs)
       ) with
-        | (some id, some binding) -> (
+        | (some id, some binding, some target) -> (
           match (
             browser_of (string.view binding) (ref asked.cookie),
             form.value_of "decision" (ref pairs)
@@ -285,24 +285,26 @@ let confirm_intent : ref request -> intent / alloc, fail oom :=
             | (some browser, some decision) -> (
               match string.view decision with
                 | "signout" ->
-                  confirmation_of asked id binding browser signout_confirmed
+                  confirmation_of asked id binding browser signout_confirmed target
                 | "cancel"  ->
-                  confirmation_of asked id binding browser signout_canceled
+                  confirmation_of asked id binding browser signout_canceled target
                 | _         -> stale_signout asked
             )
             | _                             -> stale_signout asked
         )
-        | _                       -> stale_signout asked
+        | _                                    -> stale_signout asked
 
 let confirmation_of :
-  ref request -> string -> string -> string -> signout_decision -> intent / alloc, fail oom :=
-  | asked id binding browser decision ->
+  ref request -> string -> string -> string -> signout_decision -> string ->
+    intent / alloc, fail oom :=
+  | asked id binding browser decision target ->
     confirm_leave (
       signout_form (
         request  := id,
         binding  := binding,
         browser  := browser,
         decision := decision,
+        shown    := target,
         session  := session_in (ref asked.cookie),
       )
     )
@@ -431,14 +433,14 @@ let planned : intent -> json / alloc, fail oom :=
     ) nil held
   | (choose given) -> sign_in_plan (ref given)
   | (answer (id, _, browser, _, held)) -> after_request id browser held
-  | (leave (pairs, held, _)) ->
-    authorization_plan (hint_in (ref pairs)) (cons (lookup "session" 0, nil)) held
+  | (leave (pairs, held, _)) -> authorization_plan (hint_in (ref pairs)) nil held
   | confirm_leave (
     signout_form (
       request  := id,
       binding  := _,
       browser  := browser,
       decision := _,
+      shown    := _,
       session  := held
     )
   ) -> logout.after_confirmation id browser held
@@ -478,9 +480,9 @@ let settle : intent -> str -> ref instant -> ref json -> json / alloc, fail oom 
     sign_in (ref submitted_form) issuer now input
   | (answer (id, binding, _, decision, cookie)) issuer _ input ->
     answered (string.view id) (string.view binding) (ref cookie) decision issuer input
-  | (leave (pairs, cookie, posted)) issuer now input ->
-    logout.requested_leave (ref pairs) (ref cookie) posted issuer now input
-  | (confirm_leave given) _ now input -> logout.answered_leave (ref given) now input
+  | (leave (pairs, cookie, posted)) issuer _ input ->
+    logout.requested_leave (ref pairs) (ref cookie) posted issuer input
+  | (confirm_leave given) _ _ input -> logout.answered_leave (ref given) input
   | (exchange_code asked) issuer now input -> exchange asked issuer now input
   | (read_user _) _ _ input                -> user_info input
 

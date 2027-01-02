@@ -104,22 +104,36 @@
 
 ### ID トークン
 
-`respond` と状態は[規則](rules.md#id-トークン)で説明しています。定理は任意の状態で成り立ちます。`requested_nonce_reaches_id_token` は、その後のコマンドと交換のすべての並びも対象とします。
+`respond` と状態は[規則](rules.md#id-トークン)で説明しています。定理は任意の状態で成り立ちます。`requested_nonce_reaches_id_token` は、その後のコマンドと交換のすべての並びも対象とします。各交換の時点のログインの状態は任意です。
 
-- `refused_exchange_issues_no_id_token`: `rule` が交換を受理しなければ、`respond` は ID トークンなしで `rule` の判定を返します。
+- `refused_exchange_issues_no_id_token`: `exchange_for_user` が交換を受理しなければ、`respond` は ID トークンなしでその判定を返します。
   - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
-- `allowed_exchange_issues_id_token`: `rule` が交換を受理し、有効期間が許可されれば、`respond` は ID トークンを返します。このため、規則はすべての ID トークンを拒否するわけではありません。
-  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
-- `disallowed_lifetime_withholds_response`: `rule` が交換を受理しても有効期間が許可されなければ、`respond` は `response_withheld` を返します。
-  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+- `allowed_exchange_issues_id_token`: `exchange_for_user` が交換を受理し、有効期間が許可されれば、`respond` は ID トークンを返します。このため、規則はすべての ID トークンを拒否するわけではありません。
+  - 証明: [`proofs/identity_lifetimes.lyr`](../../proofs/identity_lifetimes.lyr)
+- `disallowed_lifetime_withholds_response`: `exchange_for_user` が交換を受理しても有効期間が許可されなければ、`respond` は `response_withheld` を返します。
+  - 証明: [`proofs/identity_lifetimes.lyr`](../../proofs/identity_lifetimes.lyr)
 - `id_token_is_for_client_of_code`: ID トークンの `audience` は、コードの発行先のクライアントです。
   - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
 - `id_token_is_issued_now`: ID トークンの発行時刻は、状態が持つ時刻です。
   - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
 - `id_token_expires_after_issue` と `id_token_lifetime_is_limited`: ID トークンの有効期限は、発行時刻より後です。また、発行時刻に最長の有効期間を足した時刻を超えません。
-  - 証明: [`proofs/identity_claims.lyr`](../../proofs/identity_claims.lyr)
+  - 証明: [`proofs/identity_lifetimes.lyr`](../../proofs/identity_lifetimes.lyr)
+- `withheld_response_changes_nothing`: `response_withheld` を適用しても、状態は変わりません。
+  - 証明: [`proofs/identity_refusals.lyr`](../../proofs/identity_refusals.lyr)
+- `id_token_names_bound_user`: ID トークンの `subject` は、コードの対応が示す利用者です。
+  - 証明: [`proofs/identity_users.lyr`](../../proofs/identity_users.lyr)
+- `id_token_has_bound_authentication_time`: ID トークンの `authenticated_at` は、コードの対応が示すログインの時刻です。
+  - 証明: [`proofs/identity_users.lyr`](../../proofs/identity_users.lyr)
+- `id_token_has_bound_session`: ID トークンの `session` は、コードの対応が示すセッションです。
+  - 証明: [`proofs/identity_users.lyr`](../../proofs/identity_users.lyr)
+- `id_token_session_is_running_for_subject`: ID トークンの `session` は終了していないセッションで、その利用者は `subject` です。
+  - 証明: [`proofs/identity_users.lyr`](../../proofs/identity_users.lyr)
+- `code_without_binding_gets_no_id_token` と `code_bound_to_other_client_gets_no_id_token`: 対応のないコードと、対応が別のクライアントを示すコードに対して、`respond` は ID トークンを返しません。
+  - 証明: [`proofs/identity_refusals.lyr`](../../proofs/identity_refusals.lyr)
+- `finished_session_gets_no_id_token` と `session_of_other_user_gets_no_id_token`: 対応が示すセッションが終了している場合と、別の利用者のものである場合、`respond` は ID トークンを返しません。
+  - 証明: [`proofs/identity_refusals.lyr`](../../proofs/identity_refusals.lyr)
 - `requested_nonce_reaches_id_token`: 対象は、nonce のあるリクエストに対して規則がコードを発行した場合です。その後にどのコマンドと交換が続いても、そのコードに対する ID トークンの nonce は同じ値です。nonce のないリクエストに対する ID トークンには、nonce がありません。
-  - 証明: [`proofs/identity_history.lyr`](../../proofs/identity_history.lyr)
+  - 証明: [`proofs/identity_requests.lyr`](../../proofs/identity_requests.lyr)
 
 ### セッション
 
@@ -204,11 +218,11 @@
 - `backed_bearer_is_accepted`: 有効条件のセッションについての `access_view` の戻り値で、`judge_access` がトークンを受理する場合の定理です。クライアント、セッション、利用者がコードの対応と一致し、セッションが継続中であれば、`judge_bearer` は対応の利用者を返します。このため、規則はすべてのトークンを拒否するわけではありません。
   - 証明: [`proofs/ownership_refusals.lyr`](../../proofs/ownership_refusals.lyr)
 - `unbacked_exchange_is_refused`: `rule` がコードを交換する場合でも `backing_of` が `unbacked` を返せば、`exchange_for_user` は `invalid_grant` を返し、イベントを出しません。`backing_of` が `unbacked` を返すのは、対応がない場合、クライアントが違う場合、セッションが継続中でない場合、セッションが別の利用者のものである場合です。
-  - 証明: [`proofs/ownership_refusals.lyr`](../../proofs/ownership_refusals.lyr)
+  - 証明: [`proofs/ownership_exchanges.lyr`](../../proofs/ownership_exchanges.lyr)
 - `backed_exchange_is_unchanged`: `rule` がコードを交換し、`backing_of` が `backed` を返せば、`exchange_for_user` は `rule` と同じ結果を返します。
-  - 証明: [`proofs/ownership_refusals.lyr`](../../proofs/ownership_refusals.lyr)
+  - 証明: [`proofs/ownership_exchanges.lyr`](../../proofs/ownership_exchanges.lyr)
 - `replay_is_unchanged`: `rule` が再提示を記録する場合、`exchange_for_user` は `rule` と同じ結果を返します。
-  - 証明: [`proofs/ownership_refusals.lyr`](../../proofs/ownership_refusals.lyr)
+  - 証明: [`proofs/ownership_exchanges.lyr`](../../proofs/ownership_exchanges.lyr)
 
 ### ログアウト後の戻り先
 

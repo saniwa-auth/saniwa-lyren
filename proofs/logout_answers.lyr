@@ -2,7 +2,6 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.std.proof.path.(cong, symm, trans)
-let env.std.proof.set.(decision, nat_decided)
 let env.redemption.(expired, in_time, timeliness)
 let env.rules.(timeliness_at)
 let env.model.(state)
@@ -11,6 +10,7 @@ let env.session.(
   numbers_differ, numbers_match, presence, presence_at, session_finished, session_record, session_running,
   session_slot, signed_in,
 )
+let env.numbers.(matched_is_same)
 let env.departure.(
   choose_departure, departure, departure_allowed, departure_check, departure_refused, returns_to, stays,
 )
@@ -349,25 +349,6 @@ let unshown_closes_nothing :
       elim (| (y : presence) -> (ask_unshown y q held).closing = closes_nothing) refl (
         | (r : session_record) -> refl
       ) v
-
-let match_rank : number_match -> nat :=
-  | m -> elim (| (y : number_match) -> nat) 1 0 m
-
-let read_match : forall (x y : nat) -> decision (x = y) -> number_match :=
-  | x y d ->
-    elim (| (e : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
-      | (other : x = y -> 1 <= 0) -> numbers_differ
-    ) d
-
-let matched_is_same : forall (x y : nat) -> match_number x y = numbers_match -> x = y :=
-  opaque
-    | x y ->
-      elim (| (d : decision (x = y)) -> read_match x y d = numbers_match -> x = y) (
-        | (same : x = y) (m : numbers_match = numbers_match) -> same
-      ) (
-        | (other : x = y -> 1 <= 0) (m : numbers_differ = numbers_match) ->
-          absurd (x = y) (one_not_zero (symm (cong match_rank m)))
-      ) (nat_decided x y)
 
 let confirming_only_closes_shown :
   forall (v : presence) (x : session_slot) (q : logout_answer) (held : logout_record) ->

@@ -1,0 +1,84 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.model.(
+  code_exchanged, event, exchange_code, exchange_record, happened, invalid_grant, issuance, no_event,
+  outcome, presentation, replay_detected, replay_record, state, verdict,
+)
+let env.rules.(rule)
+let env.login.(login_state)
+let env.ownership.(
+  backed, backed_verdict, backing, backing_of, checked_event, checked_exchange, checked_verdict,
+  exchange_for_user, unbacked,
+)
+
+let refused_exchange :
+  forall (v : verdict) (b : login_state) (code : nat) (r : exchange_record) ->
+    v.outcome = happened (code_exchanged r) -> backing_of b r.granted.client (b.bindings code) = unbacked ->
+    checked_verdict v b code = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | v b code r exchanged none ->
+      trans (cong (| (o : outcome) -> checked_exchange o b code v) exchanged) (
+        cong (| (x : backing) -> backed_verdict x v) none
+      )
+
+let kept_exchange :
+  forall (v : verdict) (b : login_state) (code : nat) (r : exchange_record) ->
+    v.outcome = happened (code_exchanged r) -> backing_of b r.granted.client (b.bindings code) = backed ->
+    checked_verdict v b code = v :=
+  opaque
+    | v b code r exchanged held ->
+      trans (cong (| (o : outcome) -> checked_exchange o b code v) exchanged) (
+        cong (| (x : backing) -> backed_verdict x v) held
+      )
+
+let kept_replay :
+  forall (v : verdict) (b : login_state) (code : nat) (r : replay_record) ->
+    v.outcome = happened (replay_detected r) -> checked_verdict v b code = v :=
+  opaque
+    | v b code r replayed ->
+      cong (| (o : outcome) -> checked_exchange o b code v) replayed
+
+let {pub} unbacked_exchange_is_refused :
+  forall (w : state) (b : login_state) (p : presentation) (r : exchange_record) ->
+    (rule w (exchange_code p)).outcome = happened (code_exchanged r) ->
+    backing_of b r.granted.client (b.bindings p.code) = unbacked ->
+    exchange_for_user w b p = (reply := invalid_grant, outcome := no_event) :=
+  opaque
+    | w b p r exchanged none -> refused_exchange (rule w (exchange_code p)) b p.code r exchanged none
+
+let {pub} backed_exchange_is_unchanged :
+  forall (w : state) (b : login_state) (p : presentation) (r : exchange_record) ->
+    (rule w (exchange_code p)).outcome = happened (code_exchanged r) ->
+    backing_of b r.granted.client (b.bindings p.code) = backed ->
+    exchange_for_user w b p = rule w (exchange_code p) :=
+  opaque
+    | w b p r exchanged held -> kept_exchange (rule w (exchange_code p)) b p.code r exchanged held
+
+let {pub} replay_is_unchanged :
+  forall (w : state) (b : login_state) (p : presentation) (r : replay_record) ->
+    (rule w (exchange_code p)).outcome = happened (replay_detected r) ->
+    exchange_for_user w b p = rule w (exchange_code p) :=
+  opaque
+    | w b p r replayed -> kept_replay (rule w (exchange_code p)) b p.code r replayed
+
+let {pub} user_verdict_cases :
+  forall (w : state) (b : login_state) (p : presentation) (goal : verdict -> type 0) ->
+    goal (rule w (exchange_code p)) -> goal (reply := invalid_grant, outcome := no_event) ->
+    goal (exchange_for_user w b p) :=
+  opaque
+    | w b p goal same refused ->
+      elim (
+        | (o : outcome) -> goal (checked_exchange o b p.code (rule w (exchange_code p)))
+      ) same (
+        | (e : event) ->
+          elim (
+            | (y : event) -> goal (checked_event y b p.code (rule w (exchange_code p)))
+          ) (| (i : issuance) -> same) (
+            | (r : exchange_record) ->
+              elim (
+                | (x : backing) -> goal (backed_verdict x (rule w (exchange_code p)))
+              ) same refused (backing_of b r.granted.client (b.bindings p.code))
+          ) (| (r : replay_record) -> same) same e
+      ) (rule w (exchange_code p)).outcome

@@ -1,11 +1,11 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -99,7 +99,7 @@
+@@ -107,7 +107,7 @@
        audience := r.granted.client,
        // OpenID Connect Core section 2: the nonce is passed through unmodified.
        nonce := t.nonces r.code,
 -      issued_at := t.current.clock,
 +      issued_at := q.expires_at,
-       expires_at := q.expires_at
-     )
- 
+       expires_at := q.expires_at,
+       // OpenID Connect Core requires auth_time only after max_age or a request for it. Including it always is our decision.
+       authenticated_at := k.signed_in_at,

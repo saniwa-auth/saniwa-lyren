@@ -1,6 +1,6 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -65,7 +65,7 @@
+@@ -70,7 +70,7 @@
      )
  
  let {pub} issue_noted : state -> noted_issuance -> noted_verdict :=

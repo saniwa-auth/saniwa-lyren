@@ -130,21 +130,27 @@ const leave = (parameters: client.Form = {}, cookies = "", method: "GET" | "POST
   });
 };
 
-type Confirmation = { response: Response; html: string; request: string; binding: string; cookie: string };
+type Confirmation = { response: Response; html: string; request: string; binding: string; shown: string; cookie: string };
 
 const confirmation = async (response: Response): Promise<Confirmation> => {
   assert.equal(response.status, 200);
   const html = await response.text();
   const field = (name: string): string => new RegExp(`name="${name}" value="([\\w-]+)"`).exec(html)?.[1] ?? "";
   const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  return { response, html, request: field("request"), binding: field("binding"), cookie };
+  return { response, html, request: field("request"), binding: field("binding"), shown: field("shown"), cookie };
+};
+
+const askedAgain = async (previous: Confirmation, response: Response): Promise<Confirmation> => {
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal(response.headers.get("location"), null);
+  return { ...(await confirmation(response)), cookie: previous.cookie };
 };
 
 const confirm = (asked: Confirmation, session: string, decision = "signout"): Promise<Response> =>
   client.post(
     send,
     "/logout/confirm",
-    { request: asked.request, binding: asked.binding, decision },
+    { request: asked.request, binding: asked.binding, shown: asked.shown, decision },
     { cookie: jar(asked.cookie, session) },
   );
 
@@ -482,15 +488,64 @@ describe("the end session endpoint", () => {
     const hanako = await signedIn("hanako");
     const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
     const taro = await signIn("taro", hanako.session);
-    const response = await confirm(asked, taro.session);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("location"), null);
-    const html = await response.text();
-    assert.ok(html.includes("You are signed in as Taro."), html);
+    const again = await askedAgain(asked, await confirm(asked, taro.session));
+    assert.ok(again.html.includes("You are signed in as Taro."), again.html);
     assert.equal(rowOf(taro.session)?.["status"], "ongoing");
-    const done = await confirm(asked, taro.session);
+    const done = await confirm(again, taro.session);
     assert.equal(done.headers.get("location"), `${signedOutUri}?state=out-1`);
     assert.equal(rowOf(taro.session)?.["status"], "ended");
+  });
+
+  test("the first confirmation sent again does not end the session of the user who signed in meanwhile", async () => {
+    const hanako = await signedIn("hanako");
+    const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signIn("taro", hanako.session);
+    const again = await askedAgain(asked, await confirm(asked, taro.session));
+    assert.ok(again.html.includes("You are signed in as Taro."), again.html);
+    assert.notEqual(again.shown, asked.shown);
+    for (const cookies of [taro.session, ""]) {
+      const repeated = await askedAgain(asked, await confirm(asked, cookies));
+      assert.ok(repeated.html.includes("You are signed in as Taro."), repeated.html);
+      assert.equal(repeated.shown, again.shown);
+      assert.equal(rowOf(taro.session)?.["status"], "ongoing");
+    }
+    const done = await confirm(again, taro.session);
+    assert.equal(done.headers.get("location"), `${signedOutUri}?state=out-1`);
+    assert.equal(rowOf(taro.session)?.["status"], "ended");
+  });
+
+  test("the first confirmation sent again after that user has signed out asks without a name", async () => {
+    const hanako = await signedIn("hanako");
+    const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
+    const taro = await signIn("taro", hanako.session);
+    const again = await askedAgain(asked, await confirm(asked, taro.session));
+    assert.ok(again.html.includes("You are signed in as Taro."), again.html);
+    const other = await confirmation(await leave({}, taro.session));
+    assert.equal(await title(await confirm(other, taro.session)), "Signed out");
+    assert.equal(rowOf(taro.session)?.["status"], "ended");
+    const repeated = await askedAgain(asked, await confirm(asked, ""));
+    assert.ok(repeated.html.includes("Do you want to sign out of the IdP?"), repeated.html);
+    assert.ok(!repeated.html.includes("You are signed in as"), repeated.html);
+  });
+
+  test("an answer without a readable shown session is refused, and no session ends", async () => {
+    const { session, access_token } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
+    const fields = { request: asked.request, binding: asked.binding, decision: "signout" };
+    const written = new URLSearchParams(fields).toString();
+    const wrong: [string, client.Form][] = [
+      ["missing", fields],
+      ["empty", { ...fields, shown: "" }],
+      ["sent twice", `${written}&shown=${asked.shown}&shown=${asked.shown}`],
+      ["not decodable", `${written}&shown=%ff`],
+    ];
+    for (const [label, form] of wrong) {
+      const headers = { cookie: jar(asked.cookie, session) };
+      await assertRefused(await client.post(send, "/logout/confirm", form, headers), label);
+    }
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    assert.equal(await userinfoStatus(access_token), 200);
+    assert.equal(await title(await confirm(asked, session)), "Signed out");
   });
 
   test("a session that ended meanwhile completes", async () => {
@@ -597,14 +652,13 @@ describe("the end session endpoint", () => {
     const hanako = await signedIn("hanako");
     const asked = await confirmation(await leave(full(hanako.id_token), hanako.session));
     const taro = await signedIn("taro");
-    const response = await confirm(asked, taro.session);
-    assert.equal(response.status, 200);
-    assert.ok((await response.text()).includes("You are signed in as Taro."));
+    const again = await askedAgain(asked, await confirm(asked, taro.session));
+    assert.ok(again.html.includes("You are signed in as Taro."), again.html);
     for (const user of [hanako, taro]) {
       assert.equal(rowOf(user.session)?.["status"], "ongoing");
       assert.equal(await userinfoStatus(user.access_token), 200);
     }
-    assert.equal((await confirm(asked, taro.session)).status, 303);
+    assert.equal((await confirm(again, taro.session)).status, 303);
     assert.equal(rowOf(taro.session)?.["status"], "ended");
     assert.equal(rowOf(hanako.session)?.["status"], "ongoing");
   });

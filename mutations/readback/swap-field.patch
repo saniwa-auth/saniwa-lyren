@@ -6,6 +6,6 @@
        (| (y : token_slot) -> outcome)
 -      (happened (code_exchanged (code := x2.code, granted := x3, token := x2.token)))
 +      (happened (code_exchanged (code := x2.token, granted := x3, token := x2.code)))
-       (| (b188 : issued_token) -> no_event)
+       (| (b189 : issued_token) -> no_event)
        (x1.tokens x2.token))
  

@@ -6,7 +6,7 @@ English | [日本語](ja/demo.md)
 
 The demo in `demo/` consists of an OpenID Provider that runs on Cloudflare Workers and a demo client that connects to the provider. The demo is for evaluation. You cannot use it for production authentication.
 
-The provider combines TypeScript that is generated from `spec/` with hand-written Lyren and hand-written TypeScript. The generated TypeScript judges authorization requests, sign-in, consent, the issue and the exchange of authorization codes and the acceptance of access tokens. The hand-written code checks the syntax of requests, checks passwords, builds screens and handles sign-out. The build compiles the hand-written Lyren in `demo/lyren/` to Wasm.
+The provider combines TypeScript that is generated from `spec/` with hand-written Lyren and hand-written TypeScript. The generated TypeScript judges authorization requests, sign-in, consent, sign-out, the issue and the exchange of authorization codes and the acceptance of access tokens. The hand-written code checks the syntax of requests, checks passwords and builds screens. The build compiles the hand-written Lyren in `demo/lyren/` to Wasm.
 
 ## Scope of verification
 
@@ -15,6 +15,7 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - `checkRequest`: judges whether the provider may redirect to the `redirect_uri` of an authorization request
 - `readPrompt`: reads the values of `prompt`
 - `loginRule` and `applyLogin`: judge an authorization request, a consent answer and a sign-in with the commands `request_login`, `answer_consent` and `sign_in`, and update the state
+- `logoutRule`: judges a sign-out request and an answer to the confirmation page with the commands `request_logout` and `answer_logout`. It also determines the session to end and the sign-out to store
 - `rule` and `apply`: judge the issue of an authorization code and update the state
 - `exchangeForUser` and `apply`: judge the exchange of a code and update the state. They also judge the revocation of a token when a client presents a used code again
 - `judgeBearer`: judges whether to accept an access token
@@ -33,20 +34,20 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - The client and the session of the token match the binding.
 - The session is ongoing and belongs to the user of the binding.
 
-The demo does not use `grantAccess` or `applyGrant`. Hand-written code computes the expiry time of a token and writes the token row. The demo does not use the command `sign_out` of `loginRule` or the generated rules for sign-out. Sign-out is hand-written. The demo does not use the generated Rust.
+The demo does not use `grantAccess` or `applyGrant`. Hand-written code computes the expiry time of a token and writes the token row. The demo does not use the command `sign_out` of `loginRule`. The demo does not use `applyLogout` either. Instead, `demo/worker/app/provider/domain/logout.ts` converts the result of `logoutRule` into rows. The demo does not use the generated Rust.
 
 The following processing is also hand-written:
 
 - the syntax checks of a request
 - the parsing of forms and Cookies
-- the verification of `id_token_hint`
+- the signature verification of `id_token_hint`, the parsing of the token and the comparison of its issuer, key and algorithm. `logoutRule` judges whether to trust the token at `/logout`. Hand-written Lyren still judges the `id_token_hint` of an authorization request with `read` in `demo/lyren/hint.lyr`
 - client authentication
 - the password check and the limit on the number of attempts
 - the building of screens, headers and the ID Token
 
 For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `rule`, `apply`, `loginRule`, `applyLogin`, `exchangeForUser` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `rule`, `apply`, `loginRule`, `applyLogin`, `logoutRule`, `exchangeForUser` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
@@ -72,6 +73,13 @@ No check compares the hand-written Lyren with the proofs about `spec/`. Paths th
 - building the response from the reply of `loginRule`: `demo/lyren/authorize.lyr` and `demo/lyren/signin.lyr`
 - passing the rows and the time of a userinfo request to the function that calls `judgeBearer`: `app/provider/provider.ts` and `app/provider/access-token.ts`
 - converting the rows of an access token, a session and a code into the state of the rules: `app/provider/domain/access.ts`, `app/provider/domain/token.ts`, `app/provider/domain/session.ts`, `app/provider/domain/code.ts` and `app/provider/domain/login-rule.ts`
+- extracting the facts about a sign-out request and an answer from a request: `demo/lyren/logout.lyr` and `demo/lyren/hint.lyr`
+- comparing the values of `id_token_hint` and the post-logout redirect URI, and building the input of `logoutRule`: `app/provider/domain/logout.ts`, `app/provider/domain/session.ts` and `app/provider/domain/login-rule.ts`
+- converting a sign-out row, and converting the result of `logoutRule` into rows: `app/provider/domain/logout.ts` and `app/provider/domain/session.ts`
+- reading the rows and choosing the numbers for sign-out: `app/provider/logout-flow.ts`
+- the lifetime of a sign-out confirmation: `app/provider/domain/logout.ts`
+- including the session number `shown` in the confirmation page and receiving it with the answer: `demo/lyren/page.lyr` and `demo/lyren/main.lyr`
+- building the response from the reply of `logoutRule`: `demo/lyren/logout.lyr`
 
 The [conformance tests](plugin-verification.md#conformance-tests) of the TypeScript contract test the storage of authorization codes against the generated rules on selected inputs. These tests do not compare the storage with `spec/`.
 
@@ -86,6 +94,11 @@ The provider behaves as follows:
 - The provider refuses the exchange of a code that records no session with `invalid_grant`.
 - The provider refuses an access token whose row records no code with status 401.
 - The provider does not overwrite a row whose number is in use. If the rules find no free number, the provider returns status 500.
+- If the session of the Cookie is ongoing and the Cookie secret matches, the provider shows a confirmation page for every sign-out request that it does not refuse.
+- The confirmation page holds the number of the session that it shows in the hidden field `shown`.
+- If an answer confirms the sign-out but the session that the page showed differs from the recorded session, the provider ends no session and asks for confirmation again. The provider does the same if the Cookie proves an ongoing session other than the recorded one.
+- If the user cancels the sign-out, the provider does not send the user back to the client.
+- If the number of a sign-out is in use, the provider returns status 500.
 
 ## Running the demo
 
@@ -120,12 +133,13 @@ demo/worker/
 ├── plugins/                          hand-written TypeScript for storage and cryptography
 ├── app/                              the rest of the hand-written TypeScript
 │   ├── index.ts                      entry point
-│   ├── provider/                     calls to Wasm, authorization requests, consent, sign-in, codes, userinfo
+│   ├── provider/                     calls to Wasm, authorization requests, consent, sign-in, sign-out, codes, userinfo
 │   │   ├── access-token.ts           judgement of access tokens
 │   │   ├── authorization-code.ts     judgements passed to the storage contract
 │   │   ├── authorization-request.ts  check of client_id and redirect_uri
 │   │   ├── code-storage.ts           conversion between codes and rows
 │   │   ├── login-flow.ts             reading of rows for authorization requests, consent and sign-in
+│   │   ├── logout-flow.ts            reading of rows for sign-out
 │   │   └── domain/                   judgements with the generated rules, update of the state
 │   └── client/                       demo client
 ├── public/                           static files
@@ -163,6 +177,7 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
 - `provider/authorization-request.ts`: passes the facts that `plan` returns as `authorization` and the issuer to `domain/authorization-request.ts` and returns the result of `checkRequest`. It throws an error for facts that cannot be read
 - `provider/code-storage.ts`: converts between codes or tokens and rows, and creates the storage plugin from `plugins/authorization-code.ts`
 - `provider/login-flow.ts`: reads the rows and passes them with the facts to `domain/authorize.ts`, `domain/consent.ts` or `domain/sign-in.ts`. It also calls `Login.gate` for a sign-in
+- `provider/logout-flow.ts`: reads the rows and passes them with the facts to `domain/logout.ts`
 - `provider/domain/`: judges requests with the generated rules and updates the state
   - `rules.ts`: re-exports the generated TypeScript
   - `authorization-request.ts`: reads the facts about an authorization request. It compares `client_id` and `redirect_uri` with the registered values and calls `checkRequest`
@@ -173,10 +188,11 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
   - `authorize.ts`: calls `readPrompt` and judges an authorization request with `request_login`
   - `consent.ts`: judges a consent answer with `answer_consent`
   - `sign-in.ts`: judges a sign-in with `sign_in`
+  - `logout.ts`: judges a sign-out request and an answer with `logoutRule` and converts the result into rows
   - `issuance.ts`: builds a request to issue a code from a binding and calls `rule` and `apply`
   - `redemption.ts`: checks the facts about an exchange, compares `redirect_uri` and `code_verifier`, and calls `exchangeForUser` and `apply`
   - `access.ts`: converts the rows of an access token, a session and a code into the state of the rules and calls `judgeBearer`
-  - `registration.ts`: defines the identifier, the application type, the redirect URI, the OAuth version and the client kind of the demo client and the lifetimes of a code and a token
+  - `registration.ts`: defines the identifier, the application type, the redirect URI, the OAuth version and the client kind of the demo client and the lifetimes of a code and a token. The post-logout redirect URI that the provider registers is defined only in this file
   - `code.ts`: restores a code from a row, builds the state that `rule` and `exchangeForUser` receive and the binding of the code, and converts a code to a row
   - `token.ts`: restores a token from a row, adds it to the state that `exchangeForUser` and `judgeBearer` receive and converts a token to a row
   - `brand.ts`: defines the types of the values and the functions that check them
@@ -228,6 +244,21 @@ For a sign-in with a password, `app/provider/provider.ts` uses two transactions.
 4. In the second transaction, the first call of `decide` receives whether the password matched and returns the facts as `sign_in`. The processing continues with the steps in [Authorization requests, consent and sign-in](#authorization-requests-consent-and-sign-in).
 
 If the hash computation fails, `app/provider/provider.ts` calls `decide` to undo the count for the pair of the username and the sender.
+
+### Sign-out
+
+Before a sign-out request to `/logout` or an answer to `/logout/confirm` is judged, hand-written Lyren checks it:
+
+- Lyren refuses a request or an answer that repeats a parameter.
+- If a POST to `/logout` carries no session Cookie, Lyren redirects the browser to a GET of `/logout` with the same parameters.
+- For an answer, Lyren requires `request`, `binding`, `shown`, `decision` and the Cookie that `binding` names. Lyren also checks that `binding` matches `request`.
+
+For a request or an answer that passes these checks, the first call of `decide` returns the facts as `logout` or `logout_answer`. The processing then takes the following steps in the same transaction:
+
+1. `app/provider/provider.ts` passes the facts to `app/provider/logout-flow.ts`. That file reads the rows that the judgement needs and calls `app/provider/domain/logout.ts`.
+2. The domain calls `logoutRule`. It returns the judgement and the rows to write.
+3. The second call of `decide` receives the judgement as `ruled` and builds the response.
+4. `app/provider/provider.ts` applies the rows that the domain returned and the writes of the second call of `decide`.
 
 ### Exchange of an authorization code
 

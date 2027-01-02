@@ -606,58 +606,6 @@ pub enum DepartureCheck {
     DepartureAllowed(Departure),
 }
 
-@derive(Eq, Show)
-pub enum NonceSlot {
-    NoNonce,
-    NonceOf(NonceValue),
-}
-
-@derive(Eq, Show)
-pub struct IdentityState {
-    pub current: State,
-    pub nonces: Map<AuthorizationCode, NonceSlot>,
-}
-
-@derive(Eq, Show)
-pub struct NotedIssuance {
-    pub issuance: Issuance,
-    pub nonce: NonceSlot,
-}
-
-@derive(Eq, Show)
-pub struct NotedVerdict {
-    pub verdict: Verdict,
-    pub nonce: NonceSlot,
-}
-
-@derive(Eq, Show)
-pub struct IdentityRequest {
-    pub presentation: Presentation,
-    pub expires_at: Time,
-    pub longest: Duration,
-}
-
-@derive(Eq, Show)
-pub struct IdentityClaims {
-    pub audience: ClientId,
-    pub nonce: NonceSlot,
-    pub issued_at: Time,
-    pub expires_at: Time,
-}
-
-@derive(Eq, Show)
-pub struct IssuedResponse {
-    pub verdict: Verdict,
-    pub claims: IdentityClaims,
-}
-
-@derive(Eq, Show)
-pub enum TokenResponse {
-    ResponseWithheld,
-    ResponseRefused(Verdict),
-    ResponseIssued(IssuedResponse),
-}
-
 @derive(Copy, Eq, Show)
 pub enum NumberMatch {
     NumbersMatch,
@@ -973,6 +921,73 @@ pub enum Placement {
 }
 
 @derive(Copy, Eq, Show)
+pub enum Backing {
+    Backed,
+    Unbacked,
+}
+
+@derive(Eq, Show)
+pub enum Bearer {
+    BearerRefused,
+    BearerUser(UserId),
+}
+
+@derive(Eq, Show)
+pub enum NonceSlot {
+    NoNonce,
+    NonceOf(NonceValue),
+}
+
+@derive(Eq, Show)
+pub struct IdentityState {
+    pub current: State,
+    pub nonces: Map<AuthorizationCode, NonceSlot>,
+}
+
+@derive(Eq, Show)
+pub struct NotedIssuance {
+    pub issuance: Issuance,
+    pub nonce: NonceSlot,
+}
+
+@derive(Eq, Show)
+pub struct NotedVerdict {
+    pub verdict: Verdict,
+    pub nonce: NonceSlot,
+}
+
+@derive(Eq, Show)
+pub struct IdentityRequest {
+    pub presentation: Presentation,
+    pub expires_at: Time,
+    pub longest: Duration,
+}
+
+@derive(Eq, Show)
+pub struct IdentityClaims {
+    pub subject: UserId,
+    pub audience: ClientId,
+    pub nonce: NonceSlot,
+    pub issued_at: Time,
+    pub expires_at: Time,
+    pub authenticated_at: Time,
+    pub session: SessionId,
+}
+
+@derive(Eq, Show)
+pub struct IssuedResponse {
+    pub verdict: Verdict,
+    pub claims: IdentityClaims,
+}
+
+@derive(Eq, Show)
+pub enum TokenResponse {
+    ResponseWithheld,
+    ResponseRefused(Verdict),
+    ResponseIssued(IssuedResponse),
+}
+
+@derive(Copy, Eq, Show)
 pub enum LogoutProgress {
     AwaitingAnswer,
     LogoutDone,
@@ -1058,18 +1073,6 @@ pub struct LogoutVerdict {
     pub reply: LogoutReply,
     pub closing: Closing,
     pub change: LogoutChange,
-}
-
-@derive(Copy, Eq, Show)
-pub enum Backing {
-    Backed,
-    Unbacked,
-}
-
-@derive(Eq, Show)
-pub enum Bearer {
-    BearerRefused,
-    BearerUser(UserId),
 }
 
 @derive(Copy, Eq, Show)
@@ -1261,13 +1264,6 @@ pub fn access_state_sessions_at(
     table.get_cloned(key) ?? SessionStatus.UnknownSession
 }
 
-pub fn identity_state_nonces_at(
-    table: Map<AuthorizationCode, NonceSlot>,
-    key: AuthorizationCode,
-) -> NonceSlot {
-    table.get_cloned(key) ?? NonceSlot.NoNonce
-}
-
 pub fn session_record_consents_at(table: Map<ClientId, ConsentMark>, key: ClientId) -> ConsentMark {
     table.get_cloned(key) ?? ConsentMark.NotConsented
 }
@@ -1285,6 +1281,13 @@ pub fn login_state_bindings_at(
     key: AuthorizationCode,
 ) -> BindingSlot {
     table.get_cloned(key) ?? BindingSlot.NoBinding
+}
+
+pub fn identity_state_nonces_at(
+    table: Map<AuthorizationCode, NonceSlot>,
+    key: AuthorizationCode,
+) -> NonceSlot {
+    table.get_cloned(key) ?? NonceSlot.NoNonce
 }
 
 pub fn logout_state_logouts_at(table: Map<LogoutId, LogoutSlot>, key: LogoutId) -> LogoutSlot {
@@ -1970,246 +1973,6 @@ pub fn depart(hint_trust: HintTrust, departure_request: DepartureRequest) -> Dep
 
 pub fn choose_departure(departure_request: DepartureRequest) -> DepartureCheck {
     depart(trust_hint(departure_request.hint), departure_request)
-}
-
-pub fn initial_identity() -> IdentityState {
-    IdentityState {
-        current: State { clock: Time.new(0), codes: Map.new(), tokens: Map.new() },
-        nonces: Map.new(),
-    }
-}
-
-pub fn presence_of_nonce(nonce_slot: NonceSlot) -> NoncePresence {
-    match nonce_slot {
-        .NoNonce => NoncePresence.WithoutNonce,
-        .NonceOf(_) => NoncePresence.WithNonce,
-    }
-}
-
-pub fn issuance_noted(noted_issuance: NotedIssuance) -> Issuance {
-    Issuance {
-        code: noted_issuance.issuance.code.clone(),
-        client: noted_issuance.issuance.client.clone(),
-        expires_at: noted_issuance.issuance.expires_at,
-        version: noted_issuance.issuance.version,
-        challenge: noted_issuance.issuance.challenge,
-        kind: noted_issuance.issuance.kind,
-        nonce: presence_of_nonce(noted_issuance.nonce),
-    }
-}
-
-pub fn issue_noted(state: State, noted_issuance: NotedIssuance) -> NotedVerdict {
-    NotedVerdict {
-        verdict: issue_checked(
-            check_issue(
-                noted_issuance.issuance.version,
-                noted_issuance.issuance.kind,
-                noted_issuance.issuance.challenge,
-                presence_of_nonce(noted_issuance.nonce),
-            ),
-            numbered(issue_at(
-                issuance_noted(noted_issuance),
-                state_codes_at(state.codes, noted_issuance.issuance.code),
-            )),
-        ),
-        nonce: noted_issuance.nonce.clone(),
-    }
-}
-
-pub fn apply_noted_event(
-    identity_state: IdentityState,
-    nonce_slot: NonceSlot,
-    event: Event,
-) -> IdentityState fails { TimeOverflow } {
-    match event {
-        .CodeIssued(issuance) => IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: put(
-                    identity_state.current.codes,
-                    issuance.code,
-                    CodeState.Unused(Grant {
-                        client: issuance.client.clone(),
-                        expires_at: issuance.expires_at,
-                        version: issuance.version,
-                        challenge: issuance.challenge,
-                        kind: issuance.kind,
-                    }),
-                ),
-                tokens: identity_state.current.tokens.clone(),
-            },
-            nonces: put(identity_state.nonces, issuance.code, nonce_slot),
-        },
-        .CodeExchanged(exchange_record) => IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: put(
-                    identity_state.current.codes,
-                    exchange_record.code,
-                    CodeState.Used(Spent {
-                        granted: exchange_record.granted.clone(),
-                        token: exchange_record.token.clone(),
-                    }),
-                ),
-                tokens: put(
-                    identity_state.current.tokens,
-                    exchange_record.token,
-                    TokenSlot.TokenOf(IssuedToken {
-                        code: exchange_record.code.clone(),
-                        client: exchange_record.granted.client.clone(),
-                        status: TokenStatus.Active,
-                    }),
-                ),
-            },
-            nonces: identity_state.nonces.clone(),
-        },
-        .ReplayDetected(replay_record) => IdentityState {
-            current: State {
-                clock: identity_state.current.clock,
-                codes: identity_state.current.codes.clone(),
-                tokens: put(
-                    identity_state.current.tokens,
-                    replay_record.token,
-                    revoke(state_tokens_at(identity_state.current.tokens, replay_record.token)),
-                ),
-            },
-            nonces: identity_state.nonces.clone(),
-        },
-        .TimePassed => IdentityState {
-            current: State {
-                clock: next_time(identity_state.current.clock)?,
-                codes: identity_state.current.codes.clone(),
-                tokens: identity_state.current.tokens.clone(),
-            },
-            nonces: identity_state.nonces.clone(),
-        },
-    }
-}
-
-pub fn apply_noted(
-    identity_state: IdentityState,
-    noted_verdict: NotedVerdict,
-) -> IdentityState fails { TimeOverflow } {
-    match noted_verdict.verdict.outcome {
-        .NoEvent => identity_state.clone(),
-        .Happened(event) => apply_noted_event(identity_state, noted_verdict.nonce, event)?,
-    }
-}
-
-pub fn claims_of(
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-    exchange_record: ExchangeRecord,
-) -> IdentityClaims {
-    IdentityClaims {
-        audience: exchange_record.granted.client.clone(),
-        nonce: identity_state_nonces_at(identity_state.nonces, exchange_record.code),
-        issued_at: identity_state.current.clock,
-        expires_at: identity_request.expires_at,
-    }
-}
-
-pub fn respond_within(
-    lifetime_check: LifetimeCheck,
-    verdict: Verdict,
-    identity_claims: IdentityClaims,
-) -> TokenResponse {
-    match lifetime_check {
-        .LifetimeAllowed => TokenResponse.ResponseIssued(
-            IssuedResponse { verdict: verdict.clone(), claims: identity_claims.clone() },
-        ),
-        .LifetimeEmpty => TokenResponse.ResponseWithheld,
-        .LifetimeTooLong => TokenResponse.ResponseWithheld,
-    }
-}
-
-pub fn respond_event(
-    event: Event,
-    verdict: Verdict,
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-) -> TokenResponse fails { TimeOverflow } {
-    match event {
-        .CodeIssued(_) => TokenResponse.ResponseRefused(verdict.clone()),
-        .CodeExchanged(exchange_record) => respond_within(
-            check_lifetime(
-                identity_state.current.clock,
-                identity_request.expires_at,
-                identity_request.longest,
-            )?,
-            verdict,
-            claims_of(identity_state, identity_request, exchange_record),
-        ),
-        .ReplayDetected(_) => TokenResponse.ResponseRefused(verdict.clone()),
-        .TimePassed => TokenResponse.ResponseRefused(verdict.clone()),
-    }
-}
-
-pub fn respond_outcome(
-    outcome: Outcome,
-    verdict: Verdict,
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-) -> TokenResponse fails { TimeOverflow } {
-    match outcome {
-        .NoEvent => TokenResponse.ResponseRefused(verdict.clone()),
-        .Happened(event) => respond_event(event, verdict, identity_state, identity_request)?,
-    }
-}
-
-pub fn respond_reply(
-    reply: Reply,
-    verdict: Verdict,
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-) -> TokenResponse fails { TimeOverflow } {
-    match reply {
-        .Accepted => respond_outcome(verdict.outcome, verdict, identity_state, identity_request)?,
-        .InvalidClient => TokenResponse.ResponseRefused(verdict.clone()),
-        .InvalidGrant => TokenResponse.ResponseRefused(verdict.clone()),
-        .HostReusedNumber => TokenResponse.ResponseRefused(verdict.clone()),
-        .InvalidRequest => TokenResponse.ResponseRefused(verdict.clone()),
-    }
-}
-
-pub fn respond_verdict(
-    verdict: Verdict,
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-) -> TokenResponse fails { TimeOverflow } {
-    respond_reply(verdict.reply, verdict, identity_state, identity_request)?
-}
-
-pub fn respond(
-    identity_state: IdentityState,
-    identity_request: IdentityRequest,
-) -> TokenResponse fails { TimeOverflow } {
-    respond_verdict(
-        present_at(
-            identity_state.current,
-            identity_request.presentation,
-            state_codes_at(identity_state.current.codes, identity_request.presentation.code),
-        ),
-        identity_state,
-        identity_request,
-    )?
-}
-
-pub fn apply_response(
-    identity_state: IdentityState,
-    token_response: TokenResponse,
-) -> IdentityState fails { TimeOverflow } {
-    match token_response {
-        .ResponseWithheld => identity_state.clone(),
-        .ResponseRefused(verdict) => match verdict.outcome {
-            .NoEvent => identity_state.clone(),
-            .Happened(event) => apply_noted_event(identity_state, NonceSlot.NoNonce, event)?,
-        },
-        .ResponseIssued(issued_response) => match issued_response.verdict.outcome {
-            .NoEvent => identity_state.clone(),
-            .Happened(event2) => apply_noted_event(identity_state, NonceSlot.NoNonce, event2)?,
-        },
-    }
 }
 
 pub fn match_number<Id: Identifier + std.Eq>(identifier1: Id, identifier2: Id) -> NumberMatch {
@@ -4622,6 +4385,518 @@ pub fn apply_login(login_state: LoginState, login_effect: LoginEffect) -> LoginS
     )
 }
 
+pub fn backing_matching(number_match: NumberMatch, backing: Backing) -> Backing {
+    match number_match {
+        .NumbersMatch => backing,
+        .NumbersDiffer => Backing.Unbacked,
+    }
+}
+
+pub fn backing_session(session_slot: SessionSlot, user: UserId) -> Backing {
+    match session_slot {
+        .NoSession => Backing.Unbacked,
+        .SessionRunning(session_record) => {
+            backing_matching(match_number(session_record.user, user), Backing.Backed)
+        },
+        .SessionFinished => Backing.Unbacked,
+    }
+}
+
+pub fn backing_of(login_state: LoginState, client: ClientId, binding_slot: BindingSlot) -> Backing {
+    match binding_slot {
+        .NoBinding => Backing.Unbacked,
+        .BoundTo(code_binding) => backing_matching(
+            match_number(code_binding.client, client),
+            backing_session(
+                login_state_sessions_at(login_state.sessions, code_binding.session),
+                code_binding.user,
+            ),
+        ),
+    }
+}
+
+pub fn backed_verdict(backing: Backing, verdict: Verdict) -> Verdict {
+    match backing {
+        .Backed => verdict.clone(),
+        .Unbacked => Verdict { reply: Reply.InvalidGrant, outcome: Outcome.NoEvent },
+    }
+}
+
+pub fn checked_event(
+    event: Event,
+    login_state: LoginState,
+    code: AuthorizationCode,
+    verdict: Verdict,
+) -> Verdict {
+    match event {
+        .CodeIssued(_) => verdict.clone(),
+        .CodeExchanged(exchange_record) => backed_verdict(
+            backing_of(
+                login_state,
+                exchange_record.granted.client,
+                login_state_bindings_at(login_state.bindings, code),
+            ),
+            verdict,
+        ),
+        .ReplayDetected(_) => verdict.clone(),
+        .TimePassed => verdict.clone(),
+    }
+}
+
+pub fn checked_exchange(
+    outcome: Outcome,
+    login_state: LoginState,
+    code: AuthorizationCode,
+    verdict: Verdict,
+) -> Verdict {
+    match outcome {
+        .NoEvent => verdict.clone(),
+        .Happened(event) => checked_event(event, login_state, code, verdict),
+    }
+}
+
+pub fn checked_verdict(
+    verdict: Verdict,
+    login_state: LoginState,
+    code: AuthorizationCode,
+) -> Verdict {
+    checked_exchange(verdict.outcome, login_state, code, verdict)
+}
+
+pub fn exchange_for_user(
+    state: State,
+    login_state: LoginState,
+    presentation: Presentation,
+) -> Verdict {
+    checked_verdict(
+        present_at(state, presentation, state_codes_at(state.codes, presentation.code)),
+        login_state,
+        presentation.code,
+    )
+}
+
+pub fn access_view(
+    access_state: AccessState,
+    login_state: LoginState,
+    session: SessionId,
+) -> AccessState {
+    AccessState {
+        terms: access_state.terms.clone(),
+        sessions: put(
+            access_state.sessions,
+            session,
+            status_of(login_state_sessions_at(login_state.sessions, session)),
+        ),
+    }
+}
+
+pub fn bearer_backed(backing: Backing, user: UserId) -> Bearer {
+    match backing {
+        .Backed => Bearer.BearerUser(user.clone()),
+        .Unbacked => Bearer.BearerRefused,
+    }
+}
+
+pub fn bearer_session(number_match: NumberMatch, bearer: Bearer) -> Bearer {
+    match number_match {
+        .NumbersMatch => bearer.clone(),
+        .NumbersDiffer => Bearer.BearerRefused,
+    }
+}
+
+pub fn bearer_terms(terms_slot: TermsSlot, code_binding: CodeBinding, backing: Backing) -> Bearer {
+    match terms_slot {
+        .NoTerms => Bearer.BearerRefused,
+        .TermsOf(token_terms) => bearer_session(
+            match_number(token_terms.session, code_binding.session),
+            bearer_backed(backing, code_binding.user),
+        ),
+    }
+}
+
+pub fn bearer_binding(
+    binding_slot: BindingSlot,
+    terms_slot: TermsSlot,
+    backing: Backing,
+) -> Bearer {
+    match binding_slot {
+        .NoBinding => Bearer.BearerRefused,
+        .BoundTo(code_binding) => bearer_terms(terms_slot, code_binding, backing),
+    }
+}
+
+pub fn bearer_token(
+    token_slot: TokenSlot,
+    terms_slot: TermsSlot,
+    login_state: LoginState,
+) -> Bearer {
+    match token_slot {
+        .NoToken => Bearer.BearerRefused,
+        .TokenOf(issued_token) => bearer_binding(
+            login_state_bindings_at(login_state.bindings, issued_token.code),
+            terms_slot,
+            backing_of(
+                login_state,
+                issued_token.client,
+                login_state_bindings_at(login_state.bindings, issued_token.code),
+            ),
+        ),
+    }
+}
+
+pub fn bearer_checked(access_reply: AccessReply, bearer: Bearer) -> Bearer {
+    match access_reply {
+        .AccessAccepted => bearer.clone(),
+        .InvalidToken => Bearer.BearerRefused,
+    }
+}
+
+pub fn judge_recorded(
+    terms_slot: TermsSlot,
+    state: State,
+    access_state: AccessState,
+    login_state: LoginState,
+    token: TokenId,
+) -> Bearer {
+    match terms_slot {
+        .NoTerms => Bearer.BearerRefused,
+        .TermsOf(token_terms) => {
+            let token_slot = state_tokens_at(state.tokens, token)
+            let access_reply = match token_slot {
+                .NoToken => AccessReply.InvalidToken,
+                .TokenOf(issued_token) => {
+                    let terms_slot2 = access_state_terms_at(access_state.terms, token)
+                    match terms_slot2 {
+                        .NoTerms => AccessReply.InvalidToken,
+                        .TermsOf(token_terms2) => decide_access(
+                            issued_token.status,
+                            timeliness_at(state.clock, token_terms2.expires_at),
+                            access_state_sessions_at(
+                                put(
+                                    access_state.sessions,
+                                    token_terms.session,
+                                    status_of(
+                                        login_state_sessions_at(login_state.sessions, token_terms.session),
+                                    ),
+                                ),
+                                token_terms2.session,
+                            ),
+                        ),
+                    }
+                },
+            }
+            let token_slot2 = state_tokens_at(state.tokens, token)
+            let bearer = match token_slot2 {
+                .NoToken => Bearer.BearerRefused,
+                .TokenOf(issued_token2) => {
+                    let binding_slot = login_state_bindings_at(login_state.bindings, issued_token2.code)
+                    match binding_slot {
+                        .NoBinding => Bearer.BearerRefused,
+                        .BoundTo(code_binding) => bearer_session(
+                            match_number(token_terms.session, code_binding.session),
+                            bearer_backed(
+                                backing_of(
+                                    login_state,
+                                    issued_token2.client,
+                                    login_state_bindings_at(login_state.bindings, issued_token2.code),
+                                ),
+                                code_binding.user,
+                            ),
+                        ),
+                    }
+                },
+            }
+            bearer_checked(access_reply, bearer)
+        },
+    }
+}
+
+pub fn judge_bearer(
+    state: State,
+    access_state: AccessState,
+    login_state: LoginState,
+    token: TokenId,
+) -> Bearer {
+    judge_recorded(
+        access_state_terms_at(access_state.terms, token),
+        state,
+        access_state,
+        login_state,
+        token,
+    )
+}
+
+pub fn initial_identity() -> IdentityState {
+    IdentityState {
+        current: State { clock: Time.new(0), codes: Map.new(), tokens: Map.new() },
+        nonces: Map.new(),
+    }
+}
+
+pub fn presence_of_nonce(nonce_slot: NonceSlot) -> NoncePresence {
+    match nonce_slot {
+        .NoNonce => NoncePresence.WithoutNonce,
+        .NonceOf(_) => NoncePresence.WithNonce,
+    }
+}
+
+pub fn issuance_noted(noted_issuance: NotedIssuance) -> Issuance {
+    Issuance {
+        code: noted_issuance.issuance.code.clone(),
+        client: noted_issuance.issuance.client.clone(),
+        expires_at: noted_issuance.issuance.expires_at,
+        version: noted_issuance.issuance.version,
+        challenge: noted_issuance.issuance.challenge,
+        kind: noted_issuance.issuance.kind,
+        nonce: presence_of_nonce(noted_issuance.nonce),
+    }
+}
+
+pub fn issue_noted(state: State, noted_issuance: NotedIssuance) -> NotedVerdict {
+    NotedVerdict {
+        verdict: issue_checked(
+            check_issue(
+                noted_issuance.issuance.version,
+                noted_issuance.issuance.kind,
+                noted_issuance.issuance.challenge,
+                presence_of_nonce(noted_issuance.nonce),
+            ),
+            numbered(issue_at(
+                issuance_noted(noted_issuance),
+                state_codes_at(state.codes, noted_issuance.issuance.code),
+            )),
+        ),
+        nonce: noted_issuance.nonce.clone(),
+    }
+}
+
+pub fn apply_noted_event(
+    identity_state: IdentityState,
+    nonce_slot: NonceSlot,
+    event: Event,
+) -> IdentityState fails { TimeOverflow } {
+    match event {
+        .CodeIssued(issuance) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    identity_state.current.codes,
+                    issuance.code,
+                    CodeState.Unused(Grant {
+                        client: issuance.client.clone(),
+                        expires_at: issuance.expires_at,
+                        version: issuance.version,
+                        challenge: issuance.challenge,
+                        kind: issuance.kind,
+                    }),
+                ),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: put(identity_state.nonces, issuance.code, nonce_slot),
+        },
+        .CodeExchanged(exchange_record) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: put(
+                    identity_state.current.codes,
+                    exchange_record.code,
+                    CodeState.Used(Spent {
+                        granted: exchange_record.granted.clone(),
+                        token: exchange_record.token.clone(),
+                    }),
+                ),
+                tokens: put(
+                    identity_state.current.tokens,
+                    exchange_record.token,
+                    TokenSlot.TokenOf(IssuedToken {
+                        code: exchange_record.code.clone(),
+                        client: exchange_record.granted.client.clone(),
+                        status: TokenStatus.Active,
+                    }),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+        .ReplayDetected(replay_record) => IdentityState {
+            current: State {
+                clock: identity_state.current.clock,
+                codes: identity_state.current.codes.clone(),
+                tokens: put(
+                    identity_state.current.tokens,
+                    replay_record.token,
+                    revoke(state_tokens_at(identity_state.current.tokens, replay_record.token)),
+                ),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+        .TimePassed => IdentityState {
+            current: State {
+                clock: next_time(identity_state.current.clock)?,
+                codes: identity_state.current.codes.clone(),
+                tokens: identity_state.current.tokens.clone(),
+            },
+            nonces: identity_state.nonces.clone(),
+        },
+    }
+}
+
+pub fn apply_noted(
+    identity_state: IdentityState,
+    noted_verdict: NotedVerdict,
+) -> IdentityState fails { TimeOverflow } {
+    match noted_verdict.verdict.outcome {
+        .NoEvent => identity_state.clone(),
+        .Happened(event) => apply_noted_event(identity_state, noted_verdict.nonce, event)?,
+    }
+}
+
+pub fn claims_of(
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+    exchange_record: ExchangeRecord,
+    code_binding: CodeBinding,
+) -> IdentityClaims {
+    IdentityClaims {
+        subject: code_binding.user.clone(),
+        audience: exchange_record.granted.client.clone(),
+        nonce: identity_state_nonces_at(identity_state.nonces, exchange_record.code),
+        issued_at: identity_state.current.clock,
+        expires_at: identity_request.expires_at,
+        authenticated_at: code_binding.signed_in_at,
+        session: code_binding.session.clone(),
+    }
+}
+
+pub fn respond_within(
+    lifetime_check: LifetimeCheck,
+    verdict: Verdict,
+    identity_claims: IdentityClaims,
+) -> TokenResponse {
+    match lifetime_check {
+        .LifetimeAllowed => TokenResponse.ResponseIssued(
+            IssuedResponse { verdict: verdict.clone(), claims: identity_claims.clone() },
+        ),
+        .LifetimeEmpty => TokenResponse.ResponseWithheld,
+        .LifetimeTooLong => TokenResponse.ResponseWithheld,
+    }
+}
+
+pub fn respond_bound(
+    binding_slot: BindingSlot,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    identity_request: IdentityRequest,
+    exchange_record: ExchangeRecord,
+) -> TokenResponse fails { TimeOverflow } {
+    match binding_slot {
+        .NoBinding => TokenResponse.ResponseRefused(
+            Verdict { reply: Reply.InvalidGrant, outcome: Outcome.NoEvent },
+        ),
+        .BoundTo(code_binding) => respond_within(
+            check_lifetime(
+                identity_state.current.clock,
+                identity_request.expires_at,
+                identity_request.longest,
+            )?,
+            verdict,
+            claims_of(identity_state, identity_request, exchange_record, code_binding),
+        ),
+    }
+}
+
+pub fn respond_event(
+    event: Event,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    login_state: LoginState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match event {
+        .CodeIssued(_) => TokenResponse.ResponseRefused(verdict.clone()),
+        .CodeExchanged(exchange_record) => respond_bound(
+            login_state_bindings_at(login_state.bindings, exchange_record.code),
+            verdict,
+            identity_state,
+            identity_request,
+            exchange_record,
+        )?,
+        .ReplayDetected(_) => TokenResponse.ResponseRefused(verdict.clone()),
+        .TimePassed => TokenResponse.ResponseRefused(verdict.clone()),
+    }
+}
+
+pub fn respond_outcome(
+    outcome: Outcome,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    login_state: LoginState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match outcome {
+        .NoEvent => TokenResponse.ResponseRefused(verdict.clone()),
+        .Happened(event) => {
+            respond_event(event, verdict, identity_state, login_state, identity_request)?
+        },
+    }
+}
+
+pub fn respond_reply(
+    reply: Reply,
+    verdict: Verdict,
+    identity_state: IdentityState,
+    login_state: LoginState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    match reply {
+        .Accepted => {
+            respond_outcome(verdict.outcome, verdict, identity_state, login_state, identity_request)?
+        },
+        .InvalidClient => TokenResponse.ResponseRefused(verdict.clone()),
+        .InvalidGrant => TokenResponse.ResponseRefused(verdict.clone()),
+        .HostReusedNumber => TokenResponse.ResponseRefused(verdict.clone()),
+        .InvalidRequest => TokenResponse.ResponseRefused(verdict.clone()),
+    }
+}
+
+pub fn respond_verdict(
+    verdict: Verdict,
+    identity_state: IdentityState,
+    login_state: LoginState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    respond_reply(verdict.reply, verdict, identity_state, login_state, identity_request)?
+}
+
+pub fn respond(
+    identity_state: IdentityState,
+    login_state: LoginState,
+    identity_request: IdentityRequest,
+) -> TokenResponse fails { TimeOverflow } {
+    respond_verdict(
+        exchange_for_user(identity_state.current, login_state, identity_request.presentation),
+        identity_state,
+        login_state,
+        identity_request,
+    )?
+}
+
+pub fn apply_response(
+    identity_state: IdentityState,
+    token_response: TokenResponse,
+) -> IdentityState fails { TimeOverflow } {
+    match token_response {
+        .ResponseWithheld => identity_state.clone(),
+        .ResponseRefused(verdict) => match verdict.outcome {
+            .NoEvent => identity_state.clone(),
+            .Happened(event) => apply_noted_event(identity_state, NonceSlot.NoNonce, event)?,
+        },
+        .ResponseIssued(issued_response) => match issued_response.verdict.outcome {
+            .NoEvent => identity_state.clone(),
+            .Happened(event2) => apply_noted_event(identity_state, NonceSlot.NoNonce, event2)?,
+        },
+    }
+}
+
 pub fn initial_logout() -> LogoutState {
     LogoutState {
         login: LoginState { sessions: Map.new(), logins: Map.new(), bindings: Map.new() },
@@ -5042,247 +5317,6 @@ pub fn apply_logout(logout_state: LogoutState, logout_verdict: LogoutVerdict) ->
             ),
         },
     }
-}
-
-pub fn backing_matching(number_match: NumberMatch, backing: Backing) -> Backing {
-    match number_match {
-        .NumbersMatch => backing,
-        .NumbersDiffer => Backing.Unbacked,
-    }
-}
-
-pub fn backing_session(session_slot: SessionSlot, user: UserId) -> Backing {
-    match session_slot {
-        .NoSession => Backing.Unbacked,
-        .SessionRunning(session_record) => {
-            backing_matching(match_number(session_record.user, user), Backing.Backed)
-        },
-        .SessionFinished => Backing.Unbacked,
-    }
-}
-
-pub fn backing_of(login_state: LoginState, client: ClientId, binding_slot: BindingSlot) -> Backing {
-    match binding_slot {
-        .NoBinding => Backing.Unbacked,
-        .BoundTo(code_binding) => backing_matching(
-            match_number(code_binding.client, client),
-            backing_session(
-                login_state_sessions_at(login_state.sessions, code_binding.session),
-                code_binding.user,
-            ),
-        ),
-    }
-}
-
-pub fn backed_verdict(backing: Backing, verdict: Verdict) -> Verdict {
-    match backing {
-        .Backed => verdict.clone(),
-        .Unbacked => Verdict { reply: Reply.InvalidGrant, outcome: Outcome.NoEvent },
-    }
-}
-
-pub fn checked_event(
-    event: Event,
-    login_state: LoginState,
-    code: AuthorizationCode,
-    verdict: Verdict,
-) -> Verdict {
-    match event {
-        .CodeIssued(_) => verdict.clone(),
-        .CodeExchanged(exchange_record) => backed_verdict(
-            backing_of(
-                login_state,
-                exchange_record.granted.client,
-                login_state_bindings_at(login_state.bindings, code),
-            ),
-            verdict,
-        ),
-        .ReplayDetected(_) => verdict.clone(),
-        .TimePassed => verdict.clone(),
-    }
-}
-
-pub fn checked_exchange(
-    outcome: Outcome,
-    login_state: LoginState,
-    code: AuthorizationCode,
-    verdict: Verdict,
-) -> Verdict {
-    match outcome {
-        .NoEvent => verdict.clone(),
-        .Happened(event) => checked_event(event, login_state, code, verdict),
-    }
-}
-
-pub fn checked_verdict(
-    verdict: Verdict,
-    login_state: LoginState,
-    code: AuthorizationCode,
-) -> Verdict {
-    checked_exchange(verdict.outcome, login_state, code, verdict)
-}
-
-pub fn exchange_for_user(
-    state: State,
-    login_state: LoginState,
-    presentation: Presentation,
-) -> Verdict {
-    checked_verdict(
-        present_at(state, presentation, state_codes_at(state.codes, presentation.code)),
-        login_state,
-        presentation.code,
-    )
-}
-
-pub fn access_view(
-    access_state: AccessState,
-    login_state: LoginState,
-    session: SessionId,
-) -> AccessState {
-    AccessState {
-        terms: access_state.terms.clone(),
-        sessions: put(
-            access_state.sessions,
-            session,
-            status_of(login_state_sessions_at(login_state.sessions, session)),
-        ),
-    }
-}
-
-pub fn bearer_backed(backing: Backing, user: UserId) -> Bearer {
-    match backing {
-        .Backed => Bearer.BearerUser(user.clone()),
-        .Unbacked => Bearer.BearerRefused,
-    }
-}
-
-pub fn bearer_session(number_match: NumberMatch, bearer: Bearer) -> Bearer {
-    match number_match {
-        .NumbersMatch => bearer.clone(),
-        .NumbersDiffer => Bearer.BearerRefused,
-    }
-}
-
-pub fn bearer_terms(terms_slot: TermsSlot, code_binding: CodeBinding, backing: Backing) -> Bearer {
-    match terms_slot {
-        .NoTerms => Bearer.BearerRefused,
-        .TermsOf(token_terms) => bearer_session(
-            match_number(token_terms.session, code_binding.session),
-            bearer_backed(backing, code_binding.user),
-        ),
-    }
-}
-
-pub fn bearer_binding(
-    binding_slot: BindingSlot,
-    terms_slot: TermsSlot,
-    backing: Backing,
-) -> Bearer {
-    match binding_slot {
-        .NoBinding => Bearer.BearerRefused,
-        .BoundTo(code_binding) => bearer_terms(terms_slot, code_binding, backing),
-    }
-}
-
-pub fn bearer_token(
-    token_slot: TokenSlot,
-    terms_slot: TermsSlot,
-    login_state: LoginState,
-) -> Bearer {
-    match token_slot {
-        .NoToken => Bearer.BearerRefused,
-        .TokenOf(issued_token) => bearer_binding(
-            login_state_bindings_at(login_state.bindings, issued_token.code),
-            terms_slot,
-            backing_of(
-                login_state,
-                issued_token.client,
-                login_state_bindings_at(login_state.bindings, issued_token.code),
-            ),
-        ),
-    }
-}
-
-pub fn bearer_checked(access_reply: AccessReply, bearer: Bearer) -> Bearer {
-    match access_reply {
-        .AccessAccepted => bearer.clone(),
-        .InvalidToken => Bearer.BearerRefused,
-    }
-}
-
-pub fn judge_recorded(
-    terms_slot: TermsSlot,
-    state: State,
-    access_state: AccessState,
-    login_state: LoginState,
-    token: TokenId,
-) -> Bearer {
-    match terms_slot {
-        .NoTerms => Bearer.BearerRefused,
-        .TermsOf(token_terms) => {
-            let token_slot = state_tokens_at(state.tokens, token)
-            let access_reply = match token_slot {
-                .NoToken => AccessReply.InvalidToken,
-                .TokenOf(issued_token) => {
-                    let terms_slot2 = access_state_terms_at(access_state.terms, token)
-                    match terms_slot2 {
-                        .NoTerms => AccessReply.InvalidToken,
-                        .TermsOf(token_terms2) => decide_access(
-                            issued_token.status,
-                            timeliness_at(state.clock, token_terms2.expires_at),
-                            access_state_sessions_at(
-                                put(
-                                    access_state.sessions,
-                                    token_terms.session,
-                                    status_of(
-                                        login_state_sessions_at(login_state.sessions, token_terms.session),
-                                    ),
-                                ),
-                                token_terms2.session,
-                            ),
-                        ),
-                    }
-                },
-            }
-            let token_slot2 = state_tokens_at(state.tokens, token)
-            let bearer = match token_slot2 {
-                .NoToken => Bearer.BearerRefused,
-                .TokenOf(issued_token2) => {
-                    let binding_slot = login_state_bindings_at(login_state.bindings, issued_token2.code)
-                    match binding_slot {
-                        .NoBinding => Bearer.BearerRefused,
-                        .BoundTo(code_binding) => bearer_session(
-                            match_number(token_terms.session, code_binding.session),
-                            bearer_backed(
-                                backing_of(
-                                    login_state,
-                                    issued_token2.client,
-                                    login_state_bindings_at(login_state.bindings, issued_token2.code),
-                                ),
-                                code_binding.user,
-                            ),
-                        ),
-                    }
-                },
-            }
-            bearer_checked(access_reply, bearer)
-        },
-    }
-}
-
-pub fn judge_bearer(
-    state: State,
-    access_state: AccessState,
-    login_state: LoginState,
-    token: TokenId,
-) -> Bearer {
-    judge_recorded(
-        access_state_terms_at(access_state.terms, token),
-        state,
-        access_state,
-        login_state,
-        token,
-    )
 }
 
 pub fn check_http(application_type: ApplicationType, uri_host: UriHost) -> UriCheck {

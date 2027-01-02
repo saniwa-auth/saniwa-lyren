@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -4762,7 +4762,7 @@
+         nonce: identity_state_nonces_at(identity_state.nonces, exchange_record.code),
+         issued_at: identity_state.current.clock,
+         expires_at: identity_request.expires_at,
+-        authenticated_at: code_binding.signed_in_at,
++        authenticated_at: identity_state.current.clock,
+         session: code_binding.session.clone(),
+     }
+ }

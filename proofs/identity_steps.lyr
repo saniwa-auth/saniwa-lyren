@@ -1,0 +1,39 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(command)
+let env.rules.(rule)
+let env.login.(login_state)
+let env.identity.(
+  apply_noted, apply_response, identity_request, identity_state, nonce_slot, respond,
+)
+let env.identity_nonces.(command_keeps_nonce, holds_nonce, response_keeps_nonce)
+
+let {pub} plain_command : type 0 := (command : command, nonce : nonce_slot)
+
+// The state of sign-in can be any at each exchange, so the theorems hold for every sequence of sign-ins.
+let {pub} user_request : type 0 := (signed : login_state, request : identity_request)
+
+let {pub} noted_command : type 0 := (
+  | run_command plain_command
+  | answer_exchange user_request
+)
+
+let {pub} noted_step : identity_state -> noted_command -> identity_state :=
+  | t m ->
+    elim (| (y : noted_command) -> identity_state) (
+      | (p : plain_command) -> apply_noted t (
+        verdict := rule t.current p.command, nonce := p.nonce
+      )
+    ) (| (q : user_request) -> apply_response t (respond t q.signed q.request)) m
+
+let {pub} step_keeps_nonce :
+  forall (c : nat) (n : nonce_slot) (t : identity_state) (m : noted_command) ->
+    holds_nonce c n t -> holds_nonce c n (noted_step t m) :=
+  opaque
+    | c n t m held ->
+      elim (| (y : noted_command) -> holds_nonce c n (noted_step t y)) (
+        | (p : plain_command) -> command_keeps_nonce t c p.nonce n p.command held
+      ) (
+        | (q : user_request) -> response_keeps_nonce t q.signed c n q.request held
+      ) m

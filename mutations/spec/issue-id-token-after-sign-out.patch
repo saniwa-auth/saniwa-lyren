@@ -1,0 +1,20 @@
+--- a/spec/identity.lyr
++++ b/spec/identity.lyr
+@@ -4,7 +4,7 @@
+ let env.issue.(nonce_presence, with_nonce, without_nonce)
+ let env.maps.(put)
+ let env.model.(
+-  code_exchanged, code_issued, event, exchange_record, initial, invalid_grant, issuance, issue_code,
++  code_exchanged, code_issued, event, exchange_code, exchange_record, initial, invalid_grant, issuance, issue_code,
+   no_event, outcome, presentation, replay_detected, replay_record, reply, state, time_passed, verdict,
+ )
+ let env.apply.(apply)
+@@ -162,7 +162,7 @@
+   | v t b q -> respond_reply v.reply v t b q
+ 
+ let {pub} respond : identity_state -> login_state -> identity_request -> token_response :=
+-  | t b q -> respond_verdict (exchange_for_user t.current b q.presentation) t b q
++  | t b q -> respond_verdict (rule t.current (exchange_code q.presentation)) t b q
+ 
+ let {pub} apply_response : identity_state -> token_response -> identity_state :=
+   | t x ->

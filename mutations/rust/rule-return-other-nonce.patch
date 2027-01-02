@@ -1,6 +1,6 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -1768,7 +1768,7 @@
+@@ -4923,7 +4923,7 @@
                  &state_codes_at(&state.codes, &noted_issuance.issuance.code),
              )),
          ),

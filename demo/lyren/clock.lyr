@@ -18,15 +18,9 @@ let {pub} later : duration -> ref instant -> option instant :=
     | some sum -> instant_at sum
     | none     -> none
 
-let {pub} request_lifetime : () -> duration :=
-  | () -> duration_of 600
-
 // A code lives 60 seconds, and the token it is exchanged for at its last moment 600 more.
 let {pub} grant_lifetime : () -> duration :=
   | () -> duration_of 660
-
-let {pub} session_idle_lifetime : () -> duration :=
-  | () -> duration_of 86400
 
 let {pub} attempt_window : () -> duration :=
   | () -> duration_of 900

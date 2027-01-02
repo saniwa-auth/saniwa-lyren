@@ -61,9 +61,15 @@ access_examples.*: Examples of the rules in spec/access.lyr, for which no requir
 access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
 access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
 access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.
-identity.*: The rules for the claims aud, nonce, iat and exp of an ID Token. nonce_is_included_in_id_token and nonce_value_is_not_processed declare the requirements about the nonce as host duties, and no claim states them yet. The other requirements of OpenID Connect Core section 2 about these claims are not declared yet.
-identity_claims.*: Shows where the claims of an ID Token come from and when no ID Token is issued. Limiting the lifetime of an ID Token is a design decision of this project. See identity.* for the requirements.
+identity.*: The rules for the claims sub, aud, nonce, iat, exp, auth_time and sid of an ID Token. nonce_is_included_in_id_token and nonce_value_is_not_processed declare the requirements about the nonce as host duties, and no claim states them yet. The other requirements of OpenID Connect Core section 2 about these claims are not declared yet, and neither is the optional sid of OpenID Connect Front-Channel Logout section 3.
+identity_claims.*: Shows where the claims of an ID Token come from and when no ID Token is issued. See identity.* for the requirements.
 identity_examples.*: Examples of the rules in spec/identity.lyr, which no claim uses yet.
+identity_lifetimes.*: Shows the limits on the lifetime of an ID Token. Limiting the lifetime is a design decision of this project. See identity.* for the requirements.
+identity_refusals.*: Shows when an exchange gives no ID Token. This is part of the session design of this project.
+identity_requests.*: See identity_history.*.
+identity_steps.*: Lemmas for identity_history.
+identity_users.*: Shows that sub, auth_time and sid come from the sign-in that allowed the code. See identity.* for the requirements.
+numbers.*: Lemma for logout_answers and user_exchanges.
 identity_history.*: Shows that the nonce of an authorization request reaches the ID Token unchanged. nonce_is_included_in_id_token declares this requirement as a host duty, and no claim states it yet.
 identity_nonces.*: Lemmas for identity_history.
 session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
@@ -79,6 +85,8 @@ login_other_user.*: Part of the session design of this project. The requirements
 login_consent.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_consent_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership_exchanges.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+user_exchanges.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_resend_targets.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_resend_paths.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
