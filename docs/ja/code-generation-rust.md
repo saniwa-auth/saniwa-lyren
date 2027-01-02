@@ -97,6 +97,8 @@ fn main() {
 
 `scripts/observe-rust.sh` は、`codegen/testdata/` の `exchange.exp` と `standard.exp` から Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
 
+`scripts/observe-rust.sh` は、観測用のプログラムと証明モジュールを `generated/program/exchange.json` から作ります。その前にこのスクリプトは、このファイルが生成器の出力と一致することと、生成した Rust の[すべての公開関数を宣言している](code-generation.md#宣言の-json)ことを確認します。
+
 ## 手順
 
 次のツールが必要です。
@@ -114,6 +116,8 @@ sh toolchain/install.sh "$HOME/lyren"
 ```
 
 ### 再生成
+
+`src/exchange.rs` の更新が必要な変更では、[宣言の JSON](development.md#宣言の-json-の再生成) の更新も必要になることがあります。
 
 以下のコマンドは出力を一時ファイルに書き込んだ後、そのファイルを生成先に移動します。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。
 
@@ -172,6 +176,6 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 - 検査は、`rule` と `apply` を代表的な入力でのみ `spec/` と比較します。検査は全入力での一致を保証しません。
 - 検査は、代表的な入力が Rust の全分岐を実行するかを測定していません。TypeScript の分岐は `codegen/coverage.test.ts` が測定します。
-- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` と `codegen/proofs.ts` が正しいことを前提とします。代表的な入力と `rustc` が正しいことも前提とします。
+- 検査は、観測用のプログラムと証明モジュールを生成する `codegen/observe-rust.ts` と `codegen/proofs.ts` が正しいことを前提とします。`codegen/inventory.ts`、`generated/program/exchange.json` の宣言、代表的な入力、`rustc` が正しいことも前提とします。
 - 識別子の比較は定数時間ではありません。
 - `apply` は、イベントのたびに2つのテーブル全体を複製します。

@@ -23,8 +23,8 @@ observe() {
     "$root/codegen/agrees_check_client.lyr" "$root/codegen/agrees_check_verifier.lyr" \
     "$root/codegen/agrees_check_issue.lyr" "$2/proof/"
   node "$root/codegen/table.ts" "$1" \
-    --spec "redemption=$work/spec/redemption.exp" \
-    --spec "issue=$work/spec/issue.exp" \
+    --spec "redemption=$root/generated/program/redemption.json" \
+    --spec "issue=$root/generated/program/issue.json" \
     decide=observed \
     check_redirect=observed_check_redirect \
     check_client=observed_check_client \
@@ -51,6 +51,9 @@ cmp "$root/codegen/testdata/exchange.exp" "$work/base/representation_fields.exp"
   fail "codegen/testdata/exchange.exp differs from the export"
 cmp "$root/codegen/testdata/standard.exp" "$work/base/representation_base.exp" ||
   fail "codegen/testdata/standard.exp differs from the export"
+node "$root/codegen/main.ts" program "$root/spec" "$work/base" >"$work/exchange.json"
+cmp "$root/generated/program/exchange.json" "$work/exchange.json" ||
+  fail "generated/program/exchange.json differs from the generator output"
 
 echo "== read-back proof"
 node "$root/codegen/main.ts" readback "$root/spec" "$work/base"
@@ -90,6 +93,9 @@ mkdir "$work/spec" "$work/table"
 cp "$root"/spec/*.lyr "$work/spec/"
 for module in redemption issue; do
   (cd "$work/spec" && lyr check --dependent --export "$module.exp" "$module.lyr")
+  node "$root/codegen/main.ts" standalone "$work/spec/$module.exp" >"$work/$module.json"
+  cmp "$root/generated/program/$module.json" "$work/$module.json" ||
+    fail "generated/program/$module.json differs from the generator output"
 done
 observe "$root/generated/typescript/exchange.ts" "$work/table"
 (cd "$work/table/proof" && lyr check --dependent agrees.lyr)

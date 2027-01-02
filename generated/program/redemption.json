@@ -1,0 +1,342 @@
+{
+  "declarations": [
+    {
+      "kind": "type",
+      "name": "client_kind",
+      "constructors": [
+        {
+          "name": "confidential",
+          "argument": null
+        },
+        {
+          "name": "public",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_authentication",
+      "constructors": [
+        {
+          "name": "authenticated",
+          "argument": null
+        },
+        {
+          "name": "no_credentials",
+          "argument": null
+        },
+        {
+          "name": "unauthenticated",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_match",
+      "constructors": [
+        {
+          "name": "same_client",
+          "argument": null
+        },
+        {
+          "name": "different_client",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "client_check",
+      "constructors": [
+        {
+          "name": "client_accepted",
+          "argument": null
+        },
+        {
+          "name": "client_rejected",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "code_status",
+      "constructors": [
+        {
+          "name": "code_unused",
+          "argument": null
+        },
+        {
+          "name": "code_redeemed",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "oauth_version",
+      "constructors": [
+        {
+          "name": "oauth_2_0",
+          "argument": null
+        },
+        {
+          "name": "oauth_2_1",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redirect_match",
+      "constructors": [
+        {
+          "name": "same_redirect_uri",
+          "argument": null
+        },
+        {
+          "name": "different_redirect_uri",
+          "argument": null
+        },
+        {
+          "name": "no_redirect_uri",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redirect_check",
+      "constructors": [
+        {
+          "name": "redirect_allowed",
+          "argument": null
+        },
+        {
+          "name": "redirect_mismatch",
+          "argument": null
+        },
+        {
+          "name": "redirect_missing",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "code_challenge",
+      "constructors": [
+        {
+          "name": "with_challenge",
+          "argument": null
+        },
+        {
+          "name": "without_challenge",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "verifier_match",
+      "constructors": [
+        {
+          "name": "verifier_matches",
+          "argument": null
+        },
+        {
+          "name": "verifier_differs",
+          "argument": null
+        },
+        {
+          "name": "no_verifier",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "verifier_check",
+      "constructors": [
+        {
+          "name": "verifier_allowed",
+          "argument": null
+        },
+        {
+          "name": "verifier_mismatch",
+          "argument": null
+        },
+        {
+          "name": "verifier_unpaired",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "timeliness",
+      "constructors": [
+        {
+          "name": "in_time",
+          "argument": null
+        },
+        {
+          "name": "expired",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "redemption",
+      "constructors": [
+        {
+          "name": "redeem",
+          "argument": null
+        },
+        {
+          "name": "report_replay",
+          "argument": null
+        },
+        {
+          "name": "reject_client",
+          "argument": null
+        },
+        {
+          "name": "reject_grant",
+          "argument": null
+        },
+        {
+          "name": "reject_request",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "check_redirect",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "redirect_match"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "redirect_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_client",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "client_authentication"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "client_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_absent_pair",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "verifier_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "check_verifier",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "oauth_version"
+        },
+        {
+          "kind": "sum",
+          "name": "client_kind"
+        },
+        {
+          "kind": "sum",
+          "name": "code_challenge"
+        },
+        {
+          "kind": "sum",
+          "name": "verifier_match"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "verifier_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "decide",
+      "parameters": [
+        {
+          "kind": "sum",
+          "name": "client_check"
+        },
+        {
+          "kind": "sum",
+          "name": "client_match"
+        },
+        {
+          "kind": "sum",
+          "name": "code_status"
+        },
+        {
+          "kind": "sum",
+          "name": "redirect_check"
+        },
+        {
+          "kind": "sum",
+          "name": "verifier_check"
+        },
+        {
+          "kind": "sum",
+          "name": "timeliness"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "redemption"
+      },
+      "fallible": false
+    }
+  ],
+  "tables": []
+}

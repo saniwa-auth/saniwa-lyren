@@ -44,6 +44,8 @@ Two scripts run the generated TypeScript, and the Lyren checker compares the res
 - `scripts/check-codegen.sh`: compares `checkRedirect`, `checkClient`, `checkVerifier`, `checkIssue` and `decide` on all inputs
 - `scripts/check-codegen-rules.sh`: compares the results on representative inputs
 
+Both scripts take the types and signatures from the [declarations in JSON](code-generation.md#declarations-in-json). `scripts/check-codegen.sh` reads `redemption.json` and `issue.json`, and `scripts/check-codegen-rules.sh` reads `exchange.json`.
+
 The [Output check](code-generation.md#output-check) section of Code generation explains the inputs of the comparison and the conditions for failure.
 
 `scripts/check-codegen-rules.sh` takes an optional argument. The argument `correct` checks the generated TypeScript, and the argument `mutations` checks the broken versions. Without an argument, the script runs both checks.
@@ -68,6 +70,8 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. The check
 ## Regeneration
 
 Set up Lyren and Node.js as described in [Development](development.md). Run the following commands from the repository root.
+
+A change that requires a new generated file can also require new [declarations in JSON](development.md#regenerating-the-declarations-in-json).
 
 Write the output to a temporary file and then move the file to its destination. A direct redirection to the destination would empty the file before the generator runs. A failed generation would therefore leave an empty file.
 

@@ -41,7 +41,8 @@ See [Rust code generation](code-generation-rust.md#limitations) for the limitati
 
 ## Assumptions of the checks
 
-- `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` trust the programs in `codegen/` that read the export, write the output and compare the results. The scripts also trust Node.js.
+- `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` trust the programs in `codegen/` that read the export, write the output and the [declarations in JSON](code-generation.md#declarations-in-json), and compare the results. The scripts also trust Node.js.
+- The programs that compare the results take the types, signatures and tables from the JSON files that the generator writes. The scripts therefore trust that the JSON files declare them correctly. The comparison of the JSON files with the generator output does not detect an error of the generator.
 
 ## Constraints of the checker and the generator
 
