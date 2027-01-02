@@ -1,0 +1,25 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(cong, symm)
+let env.std.proof.set.(decision, nat_decided)
+let env.session.(match_number, number_match, numbers_differ, numbers_match)
+let env.reachable.(absurd, one_not_zero)
+
+let match_rank : number_match -> nat :=
+  | m -> elim (| (y : number_match) -> nat) 1 0 m
+
+let read_match : forall (x y : nat) -> decision (x = y) -> number_match :=
+  | x y d ->
+    elim (| (e : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
+      | (other : x = y -> 1 <= 0) -> numbers_differ
+    ) d
+
+let {pub} matched_is_same : forall (x y : nat) -> match_number x y = numbers_match -> x = y :=
+  opaque
+    | x y ->
+      elim (| (d : decision (x = y)) -> read_match x y d = numbers_match -> x = y) (
+        | (same : x = y) (m : numbers_match = numbers_match) -> same
+      ) (
+        | (other : x = y -> 1 <= 0) (m : numbers_differ = numbers_match) ->
+          absurd (x = y) (one_not_zero (symm (cong match_rank m)))
+      ) (nat_decided x y)

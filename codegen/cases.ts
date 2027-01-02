@@ -675,6 +675,53 @@ const identityCases = (program: Program): readonly (readonly [string, readonly C
       ]),
     ],
   });
+  // The values of a binding differ from each other, so that taking one for another is visible.
+  const sessionOf = (user: number): Datum =>
+    tagged(
+      "session_running",
+      one("session_record", {
+        user: naturals(user),
+        signed_in_at: naturals(0),
+        idle_until: naturals(9),
+        expires_at: naturals(9),
+        consents: [table([])],
+      }),
+    );
+  const boundTo = (client: number, user: number, session: number, signedInAt: number): Datum =>
+    tagged(
+      "bound_to",
+      one("code_binding", {
+        client: naturals(client),
+        user: naturals(user),
+        session: naturals(session),
+        signed_in_at: naturals(signedInAt),
+      }),
+    );
+  const loginOf = (first: Datum, session: Datum = sessionOf(2)): Datum =>
+    one("login_state", {
+      sessions: [
+        table([
+          [3, session],
+          [1, sessionOf(3)],
+        ]),
+      ],
+      logins: [table([])],
+      bindings: [
+        table([
+          [1, first],
+          [2, boundTo(2, 3, 1, 2)],
+          [3, boundTo(1, 2, 3, 1)],
+        ]),
+      ],
+    });
+  const signed = loginOf(boundTo(1, 2, 3, 1));
+  const unbacked = [
+    loginOf(tagged("no_binding")),
+    loginOf(boundTo(2, 2, 3, 1)),
+    loginOf(boundTo(1, 2, 3, 1), sessionOf(1)),
+    loginOf(boundTo(1, 2, 3, 1), tagged("session_finished")),
+    loginOf(boundTo(1, 2, 3, 1), tagged("no_session")),
+  ];
   const requested = (code: number, client: number, expiresAt: number): Datum =>
     one("identity_request", {
       presentation: [
@@ -698,7 +745,12 @@ const identityCases = (program: Program): readonly (readonly [string, readonly C
   ] as const;
   const responses = exchanges.flatMap(([code, client]) =>
     [clock, clock + 1, clock + 2, clock + 3].map((expiresAt) =>
-      call("respond", held, requested(code, client, expiresAt)),
+      call("respond", held, signed, requested(code, client, expiresAt)),
+    ),
+  );
+  const refused = unbacked.flatMap((login) =>
+    [clock, clock + 1].map((expiresAt) =>
+      call("respond", held, login, requested(1, 1, expiresAt)),
     ),
   );
 
@@ -730,10 +782,13 @@ const identityCases = (program: Program): readonly (readonly [string, readonly C
             ],
             claims: [
               one("identity_claims", {
+                subject: naturals(2),
                 audience: naturals(1),
                 nonce: [nonceOf(2)],
                 issued_at: naturals(clock),
                 expires_at: naturals(clock + 1),
+                authenticated_at: naturals(1),
+                session: naturals(3),
               }),
             ],
           }),
@@ -743,7 +798,7 @@ const identityCases = (program: Program): readonly (readonly [string, readonly C
 
   const automatic = automaticCases(program);
   return [
-    ["respond", [...automatic("respond"), ...responses]],
+    ["respond", [...automatic("respond"), ...responses, ...refused]],
     ["apply_response", [...automatic("apply_response"), ...applied]],
   ];
 };

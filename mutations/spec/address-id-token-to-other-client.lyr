@@ -5,11 +5,13 @@ let env.identity.(
   apply_noted, identity_request, identity_state, initial_identity, issue_noted, nonce_of, respond,
   response_issued,
 )
-let env.model.(exchange_code, presentation)
+let env.login.(bound_to, initial_login, login_state)
+let env.maps.(put)
+let env.model.(accepted, code_exchanged, happened, presentation)
 let env.redemption.(
   authenticated, confidential, oauth_2_1, same_redirect_uri, verifier_matches, with_challenge,
 )
-let env.rules.(rule)
+let env.session.(not_consented, session_running)
 
 let issued : identity_state :=
   apply_noted initial_identity (
@@ -22,6 +24,19 @@ let issued : identity_state :=
     )
   )
 
+let signed : login_state := (
+  sessions := put initial_login.sessions 8 (
+    session_running (
+      user := 6, signed_in_at := 1, idle_until := 9, expires_at := 9,
+      consents := | (c : nat) -> not_consented
+    )
+  ),
+  logins := initial_login.logins,
+  bindings := put initial_login.bindings 1 (
+    bound_to (client := 2, user := 6, session := 8, signed_in_at := 1)
+  )
+)
+
 let presented : presentation := (
   code := 1, client := 2, token := 3, authentication := authenticated,
   redirect := same_redirect_uri, verifier := verifier_matches
@@ -30,8 +45,23 @@ let presented : presentation := (
 let asked : identity_request := (presentation := presented, expires_at := 4, longest := 4)
 
 let {pub} audience_is_not_the_client :
-  respond issued asked =
+  respond issued signed asked =
     response_issued (
-      verdict := rule issued.current (exchange_code presented),
-      claims := (audience := 3, nonce := nonce_of 7, issued_at := 0, expires_at := 4)
+      verdict := (
+        reply := accepted,
+        outcome := happened (
+          code_exchanged (
+            code := 1,
+            granted := (
+              client := 2, expires_at := 5, version := oauth_2_1, challenge := with_challenge,
+              kind := confidential
+            ),
+            token := 3
+          )
+        )
+      ),
+      claims := (
+        subject := 6, audience := 3, nonce := nonce_of 7, issued_at := 0,
+        expires_at := 4, authenticated_at := 1, session := 8
+      )
     ) := opaque refl

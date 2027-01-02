@@ -1,0 +1,148 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(exchange_record)
+let env.session.(session_record, session_running)
+let env.login.(binding_slot, bound_to, code_binding, login_state)
+let env.identity.(
+  claims_of, identity_claims, identity_request, identity_state, issued_response, respond,
+  response_issued,
+)
+let env.identity_claims.(issued_for, issued_id_token, record_of)
+
+let subject_is_bound_user :
+  forall (t : identity_state) (q : identity_request) (r : exchange_record)
+    (k : code_binding) ->
+    (claims_of t q r k).subject = k.user :=
+  opaque
+    | t q r k -> refl
+
+let authentication_time_is_bound_one :
+  forall (t : identity_state) (q : identity_request) (r : exchange_record)
+    (k : code_binding) ->
+    (claims_of t q r k).authenticated_at = k.signed_in_at :=
+  opaque
+    | t q r k -> refl
+
+let session_is_bound_one :
+  forall (t : identity_state) (q : identity_request) (r : exchange_record)
+    (k : code_binding) ->
+    (claims_of t q r k).session = k.session :=
+  opaque
+    | t q r k -> refl
+
+let issued_subject_is_bound :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (i : issued_for t b q k) -> k.subject = i.backing.binding.user :=
+  opaque
+    | t b q k i ->
+      trans (cong (| (y : identity_claims) -> y.subject) i.claims) (
+        subject_is_bound_user t q (record_of q i.held) i.backing.binding
+      )
+
+let issued_authentication_is_bound :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (i : issued_for t b q k) -> k.authenticated_at = i.backing.binding.signed_in_at :=
+  opaque
+    | t b q k i ->
+      trans (cong (| (y : identity_claims) -> y.authenticated_at) i.claims) (
+        authentication_time_is_bound_one t q (record_of q i.held) i.backing.binding
+      )
+
+let issued_session_is_bound :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (i : issued_for t b q k) -> k.session = i.backing.binding.session :=
+  opaque
+    | t b q k i ->
+      trans (cong (| (y : identity_claims) -> y.session) i.claims) (
+        session_is_bound_one t q (record_of q i.held) i.backing.binding
+      )
+
+let binding_in : code_binding -> binding_slot -> code_binding :=
+  | k x ->
+    elim (| (y : binding_slot) -> code_binding) k (| (held : code_binding) -> held) x
+
+let recorded_user :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (h : code_binding) -> issued_for t b q k -> b.bindings q.presentation.code = bound_to h ->
+    k.subject = h.user :=
+  opaque
+    | t b q k h i bound ->
+      trans (issued_subject_is_bound t b q k i) (
+        cong (| (y : code_binding) -> y.user) (
+          cong (binding_in h) (trans (symm i.backing.bound) bound)
+        )
+      )
+
+let recorded_authentication :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (h : code_binding) -> issued_for t b q k -> b.bindings q.presentation.code = bound_to h ->
+    k.authenticated_at = h.signed_in_at :=
+  opaque
+    | t b q k h i bound ->
+      trans (issued_authentication_is_bound t b q k i) (
+        cong (| (y : code_binding) -> y.signed_in_at) (
+          cong (binding_in h) (trans (symm i.backing.bound) bound)
+        )
+      )
+
+let recorded_session :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims)
+    (h : code_binding) -> issued_for t b q k -> b.bindings q.presentation.code = bound_to h ->
+    k.session = h.session :=
+  opaque
+    | t b q k h i bound ->
+      trans (issued_session_is_bound t b q k i) (
+        cong (| (y : code_binding) -> y.session) (
+          cong (binding_in h) (trans (symm i.backing.bound) bound)
+        )
+      )
+
+let {pub} id_token_names_bound_user :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (h : code_binding) -> b.bindings q.presentation.code = bound_to h ->
+    respond t b q = response_issued x -> x.claims.subject = h.user :=
+  opaque
+    | t b q x h bound p ->
+      recorded_user t b q x.claims h (issued_id_token t b q x p) bound
+
+let {pub} id_token_has_bound_authentication_time :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (h : code_binding) -> b.bindings q.presentation.code = bound_to h ->
+    respond t b q = response_issued x -> x.claims.authenticated_at = h.signed_in_at :=
+  opaque
+    | t b q x h bound p ->
+      recorded_authentication t b q x.claims h (issued_id_token t b q x p) bound
+
+let {pub} id_token_has_bound_session :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response)
+    (h : code_binding) -> b.bindings q.presentation.code = bound_to h ->
+    respond t b q = response_issued x -> x.claims.session = h.session :=
+  opaque
+    | t b q x h bound p ->
+      recorded_session t b q x.claims h (issued_id_token t b q x p) bound
+
+let {pub} running_session_of : login_state -> identity_claims -> type 0 :=
+  | b k -> (
+    owner : session_record,
+    running : b.sessions k.session = session_running owner,
+    same_user : owner.user = k.subject
+  )
+
+let issued_session_is_running :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (k : identity_claims) ->
+    issued_for t b q k -> running_session_of b k :=
+  opaque
+    | t b q k i -> (
+      owner := i.backing.owner,
+      running := trans (cong b.sessions (issued_session_is_bound t b q k i)) i.backing.running,
+      same_user := trans i.backing.same_user (symm (issued_subject_is_bound t b q k i))
+    )
+
+let {pub} id_token_session_is_running_for_subject :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    respond t b q = response_issued x -> running_session_of b x.claims :=
+  opaque
+    | t b q x p ->
+      issued_session_is_running t b q x.claims (issued_id_token t b q x p)

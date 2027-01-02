@@ -1,0 +1,211 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(
+  accepted, code_exchanged, exchange_code, exchange_record, grant, happened, invalid_grant, outcome,
+  presentation, reply, state, unused, verdict,
+)
+let env.rules.(rule)
+let env.session.(
+  match_number, no_session, number_match, numbers_differ, numbers_match, session_finished,
+  session_record, session_running, session_slot,
+)
+let env.login.(binding_slot, bound_to, code_binding, login_state, no_binding)
+let env.ownership.(
+  backed, backing, backing_matching, backing_of, backing_session, exchange_for_user, unbacked,
+)
+let env.numbers.(matched_is_same)
+let env.ownership_exchanges.(
+  backed_exchange_is_unchanged, unbacked_exchange_is_refused, user_verdict_cases,
+)
+let env.reachable.(absurd, one_not_zero)
+let env.replies.(accepted_only_on_exchange)
+
+let backing_rank : backing -> nat := | x -> elim (| (y : backing) -> nat) 1 0 x
+
+let accepted_rank : reply -> nat := | x -> elim (| (y : reply) -> nat) 1 0 0 0 0 x
+
+let matching_backed :
+  forall (m : number_match) (x : backing) -> backing_matching m x = backed ->
+    (matches : m = numbers_match, rest : x = backed) :=
+  opaque
+    | m x ->
+      elim (
+        | (y : number_match) -> backing_matching y x = backed ->
+          (matches : y = numbers_match, rest : x = backed)
+      ) (| (e : x = backed) -> (matches := refl, rest := e)) (
+        | (e : unbacked = backed) ->
+          absurd (matches : numbers_differ = numbers_match, rest : x = backed) (
+            one_not_zero (symm (cong backing_rank e))
+          )
+      ) m
+
+let session_owner : session_slot -> nat -> type 0 :=
+  | x u -> (owner : session_record, running : x = session_running owner, same_user : owner.user = u)
+
+let backed_session_has_owner :
+  forall (x : session_slot) (u : nat) -> backing_session x u = backed -> session_owner x u :=
+  opaque
+    | x u ->
+      elim (| (y : session_slot) -> backing_session y u = backed -> session_owner y u) (
+        | (e : unbacked = backed) ->
+          absurd (session_owner no_session u) (one_not_zero (symm (cong backing_rank e)))
+      ) (
+        | (r : session_record) (e : backing_matching (match_number r.user u) backed = backed) -> (
+          owner := r,
+          running := refl,
+          same_user := matched_is_same r.user u (
+            matching_backed (match_number r.user u) backed e
+          ).matches
+        )
+      ) (
+        | (e : unbacked = backed) ->
+          absurd (session_owner session_finished u) (one_not_zero (symm (cong backing_rank e)))
+      ) x
+
+let {pub} binding_held : login_state -> nat -> binding_slot -> type 0 :=
+  | b client x -> (
+    binding : code_binding,
+    bound : x = bound_to binding,
+    same_client : binding.client = client,
+    owner : session_record,
+    running : b.sessions binding.session = session_running owner,
+    same_user : owner.user = binding.user
+  )
+
+let backed_code_is_bound :
+  forall (b : login_state) (client : nat) (x : binding_slot) ->
+    backing_of b client x = backed -> binding_held b client x :=
+  opaque
+    | b client x ->
+      elim (| (y : binding_slot) -> backing_of b client y = backed -> binding_held b client y) (
+        | (e : unbacked = backed) ->
+          absurd (binding_held b client no_binding) (one_not_zero (symm (cong backing_rank e)))
+      ) (
+        | (k : code_binding) (
+          e : backing_matching (match_number k.client client) (
+            backing_session (b.sessions k.session) k.user
+          ) = backed
+        ) -> (
+          binding := k,
+          bound := refl,
+          same_client := matched_is_same k.client client (
+            matching_backed (match_number k.client client) (
+              backing_session (b.sessions k.session) k.user
+            ) e
+          ).matches,
+          owner := (
+            backed_session_has_owner (b.sessions k.session) k.user (
+              matching_backed (match_number k.client client) (
+                backing_session (b.sessions k.session) k.user
+              ) e
+            ).rest
+          ).owner,
+          running := (
+            backed_session_has_owner (b.sessions k.session) k.user (
+              matching_backed (match_number k.client client) (
+                backing_session (b.sessions k.session) k.user
+              ) e
+            ).rest
+          ).running,
+          same_user := (
+            backed_session_has_owner (b.sessions k.session) k.user (
+              matching_backed (match_number k.client client) (
+                backing_session (b.sessions k.session) k.user
+              ) e
+            ).rest
+          ).same_user
+        )
+      ) x
+
+let accepted_by_rule :
+  forall (w : state) (b : login_state) (p : presentation) ->
+    (exchange_for_user w b p).reply = accepted -> (rule w (exchange_code p)).reply = accepted :=
+  opaque
+    | w b p ->
+      user_verdict_cases w b p (
+        | (v : verdict) -> v.reply = accepted -> (rule w (exchange_code p)).reply = accepted
+      ) (| (ok : (rule w (exchange_code p)).reply = accepted) -> ok) (
+        | (ok : invalid_grant = accepted) ->
+          absurd ((rule w (exchange_code p)).reply = accepted) (
+            one_not_zero (symm (cong accepted_rank ok))
+          )
+      )
+
+let accepted_backing :
+  forall (w : state) (b : login_state) (p : presentation) (r : exchange_record) (x : backing) ->
+    (rule w (exchange_code p)).outcome = happened (code_exchanged r) ->
+    (exchange_for_user w b p).reply = accepted ->
+    backing_of b r.granted.client (b.bindings p.code) = x -> x = backed :=
+  opaque
+    | w b p r x exchanged ok ->
+      elim (
+        | (y : backing) -> backing_of b r.granted.client (b.bindings p.code) = y -> y = backed
+      ) (| (e : backing_of b r.granted.client (b.bindings p.code) = backed) -> refl) (
+        | (e : backing_of b r.granted.client (b.bindings p.code) = unbacked) ->
+          absurd (unbacked = backed) (
+            one_not_zero (
+              symm (
+                cong accepted_rank (
+                  trans (
+                    symm (cong (| (v : verdict) -> v.reply) (unbacked_exchange_is_refused w b p r exchanged e))
+                  ) ok
+                )
+              )
+            )
+          )
+      ) x
+
+// Takes the verdict, so that a proof about it does not unfold the rules.
+let {pub} user_exchange : state -> login_state -> presentation -> verdict -> type 0 :=
+  | w b p v -> (
+    held : grant,
+    code_open : w.codes p.code = unused held,
+    exchange : v.outcome =
+      happened (code_exchanged (code := p.code, granted := held, token := p.token)),
+    backing : binding_held b held.client (b.bindings p.code)
+  )
+
+let backed_exchange :
+  forall (w : state) (b : login_state) (p : presentation) (g : grant) ->
+    w.codes p.code = unused g ->
+    (rule w (exchange_code p)).outcome =
+      happened (code_exchanged (code := p.code, granted := g, token := p.token)) ->
+    backing_of b g.client (b.bindings p.code) = backed ->
+    user_exchange w b p (exchange_for_user w b p) :=
+  opaque
+    | w b p g open exchanged held -> (
+      held := g,
+      code_open := open,
+      exchange := trans (
+        cong (| (v : verdict) -> v.outcome) (
+          backed_exchange_is_unchanged w b p (
+            code := p.code, granted := g, token := p.token
+          ) exchanged held
+        )
+      ) exchanged,
+      backing := backed_code_is_bound b g.client (b.bindings p.code) held
+    )
+
+let {pub} accepted_user_exchange :
+  forall (w : state) (b : login_state) (p : presentation) ->
+    (exchange_for_user w b p).reply = accepted ->
+    user_exchange w b p (exchange_for_user w b p) :=
+  opaque
+    | w b p ok ->
+      backed_exchange w b p (
+        accepted_only_on_exchange w p (accepted_by_rule w b p ok)
+      ).held (accepted_only_on_exchange w p (accepted_by_rule w b p ok)).code_open (
+        accepted_only_on_exchange w p (accepted_by_rule w b p ok)
+      ).exchange (
+        accepted_backing w b p (
+          code := p.code,
+          granted := (accepted_only_on_exchange w p (accepted_by_rule w b p ok)).held,
+          token := p.token
+        ) (
+          backing_of b (
+            accepted_only_on_exchange w p (accepted_by_rule w b p ok)
+          ).held.client (b.bindings p.code)
+        ) (accepted_only_on_exchange w p (accepted_by_rule w b p ok)).exchange ok refl
+      )

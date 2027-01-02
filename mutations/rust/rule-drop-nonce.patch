@@ -1,11 +1,11 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -1862,7 +1862,7 @@
- ) -> IdentityClaims {
+@@ -5019,7 +5019,7 @@
      IdentityClaims {
+         subject: code_binding.user.clone(),
          audience: exchange_record.granted.client.clone(),
 -        nonce: identity_state_nonces_at(&identity_state.nonces, &exchange_record.code),
 +        nonce: NonceSlot::NoNonce,
          issued_at: identity_state.current.clock,
          expires_at: identity_request.expires_at,
-     }
+         authenticated_at: code_binding.signed_in_at,

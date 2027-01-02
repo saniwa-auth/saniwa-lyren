@@ -1,0 +1,47 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(cong, trans)
+let env.model.(accepted)
+let env.login.(login_state)
+let env.identity.(
+  apply_noted, identity_request, identity_state, issue_noted, issued_response, nonce_slot,
+  noted_issuance, respond, response_issued,
+)
+let env.identity_claims.(id_token_has_noted_nonce)
+let env.identity_nonces.(accepted_issue_notes_nonce, holds_nonce)
+let env.identity_steps.(noted_command)
+let env.identity_history.(history_keeps_nonce, noted_after)
+
+let held_nonce_reaches_id_token :
+  forall (t : identity_state) (b : login_state) (c : nat) (n : nonce_slot)
+    (r : identity_request) (x : issued_response) -> holds_nonce c n t ->
+    r.presentation.code = c -> respond t b r = response_issued x -> x.claims.nonce = n :=
+  opaque
+    | t b c n r x held same issued ->
+      trans (id_token_has_noted_nonce t b r x issued) (trans (cong t.nonces same) held.nonce)
+
+let held_after :
+  forall (c : nat) (n : nonce_slot) (start last : identity_state)
+    (commands : nat -> noted_command) (k : nat) -> holds_nonce c n start ->
+    noted_after start commands k = last -> holds_nonce c n last :=
+  opaque
+    | c n start last commands k held ends ->
+      elim (| (t : identity_state) (e : noted_after start commands k = t) -> holds_nonce c n t) (
+        history_keeps_nonce c n start commands k held
+      ) ends
+
+// The last state is a variable, because the checker exceeds its capacity when it evaluates respond on the history.
+let {pub} requested_nonce_reaches_id_token :
+  forall (t last : identity_state) (q : noted_issuance) (commands : nat -> noted_command)
+    (k : nat) (b : login_state) (r : identity_request) (x : issued_response) ->
+    (issue_noted t.current q).verdict.reply = accepted ->
+    noted_after (apply_noted t (issue_noted t.current q)) commands k = last ->
+    r.presentation.code = q.issuance.code -> respond last b r = response_issued x ->
+    x.claims.nonce = q.nonce :=
+  opaque
+    | t last q commands k b r x ok ends ->
+      held_nonce_reaches_id_token last b q.issuance.code q.nonce r x (
+        held_after q.issuance.code q.nonce (
+          apply_noted t (issue_noted t.current q)
+        ) last commands k (accepted_issue_notes_nonce t q ok) ends
+      )

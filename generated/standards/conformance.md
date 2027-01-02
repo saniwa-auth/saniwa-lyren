@@ -863,7 +863,7 @@ What remains: The proposition covers `localhost` and the loopback IP literals `1
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules do not build ID tokens and do not receive the value of `nonce`. The host must store the value with the code and include the same value in the ID token. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the request has a `nonce`. In that case, the client needs this claim to detect the injection of a code. Section 4.5.3.2 of RFC 9700 requires additional precautions for this use, and the rules do not check them.
+What the host must do: The function `rule` receives only whether the request has a `nonce`. The separate function `respond` returns the recorded value for the ID token, but this entry does not cite its theorem yet. The host builds the ID token, so it must include the returned value. A host that does not use `respond` must store the value with the code. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the request has a `nonce`. In that case, the client needs this claim to detect the injection of a code. Section 4.5.3.2 of RFC 9700 requires additional precautions for this use, and the rules do not check them.
 
 ### Section 2, SHOULD: `nonce_value_is_not_processed`
 
@@ -872,7 +872,7 @@ What the host must do: The rules do not build ID tokens and do not receive the v
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The rules receive only whether the authorization request has a `nonce`, and they use this fact to decide whether `code_challenge` is required. They do not receive the value. The host should copy the value to the ID token without any other processing.
+What the host must do: The function `rule` receives only whether the authorization request has a `nonce`, and it uses this fact to decide whether `code_challenge` is required. The function `respond` returns the recorded value without a change. The host should copy the value to the ID token without any other processing.
 
 ### Section 3.1.2.1, MUST: `openid_scope_is_requested`
 

@@ -1,11 +1,11 @@
 --- a/spec/identity.lyr
 +++ b/spec/identity.lyr
-@@ -98,7 +98,7 @@
+@@ -106,7 +106,7 @@
        // OpenID Connect Core section 2: aud must contain the client_id of the Relying Party.
        audience := r.granted.client,
        // OpenID Connect Core section 2: the nonce is passed through unmodified.
 -      nonce := t.nonces r.code,
 +      nonce := no_nonce,
        issued_at := t.current.clock,
-       expires_at := q.expires_at
-     )
+       expires_at := q.expires_at,
+       // OpenID Connect Core requires auth_time only after max_age or a request for it. Including it always is our decision.

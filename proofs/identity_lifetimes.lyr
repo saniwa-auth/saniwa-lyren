@@ -1,0 +1,142 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.model.(accepted, verdict)
+let env.login.(login_state)
+let env.ownership.(exchange_for_user)
+let env.access.(
+  check_lifetime, lifetime_allowed, lifetime_check, lifetime_empty, lifetime_too_long,
+)
+let env.identity.(
+  claims_of, identity_claims, identity_request, identity_state, issued_response, respond,
+  respond_reply, respond_within, response_issued, response_withheld,
+)
+let env.access_lifetime.(allowed_lifetime_is_limited, past_expiry_is_empty)
+let env.reachable.(absurd, one_not_zero)
+let env.user_exchanges.(accepted_user_exchange, user_exchange)
+let env.identity_claims.(
+  id_token_is_issued_now, issued_id_token, judged, lifetime_of, verdict_claims, verdict_response,
+)
+
+let check_rank : lifetime_check -> nat :=
+  | c -> elim (| (y : lifetime_check) -> nat) 1 0 0 c
+
+let allowed_is_issued :
+  forall (c : lifetime_check) (v : verdict) (k : identity_claims) -> c = lifetime_allowed ->
+    respond_within c v k = response_issued (verdict := v, claims := k) :=
+  opaque
+    | c v k fits -> cong (| (y : lifetime_check) -> respond_within y v k) fits
+
+let allowed_verdict_is_issued :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (v : verdict)
+    (e : user_exchange t.current b q.presentation v) -> v.reply = accepted ->
+    lifetime_of t q = lifetime_allowed ->
+    respond_reply v.reply v t b q =
+      response_issued (verdict := v, claims := verdict_claims t b q v e) :=
+  opaque
+    | t b q v e ok fits ->
+      trans (verdict_response t b q v e ok) (
+        allowed_is_issued (lifetime_of t q) v (verdict_claims t b q v e) fits
+      )
+
+let {pub} allowed_exchange_issues_id_token :
+  forall (t : identity_state) (b : login_state) (q : identity_request)
+    (ok : (exchange_for_user t.current b q.presentation).reply = accepted) ->
+    check_lifetime t.current.clock q.expires_at q.longest = lifetime_allowed ->
+    respond t b q =
+      response_issued (
+        verdict := exchange_for_user t.current b q.presentation,
+        claims := claims_of t q (
+          code := q.presentation.code,
+          granted := (accepted_user_exchange t.current b q.presentation ok).held,
+          token := q.presentation.token
+        ) (accepted_user_exchange t.current b q.presentation ok).backing.binding
+      ) :=
+  opaque
+    | t b q ok ->
+      allowed_verdict_is_issued t b q (judged t b q) (
+        accepted_user_exchange t.current b q.presentation ok
+      ) ok
+
+let disallowed_is_withheld :
+  forall (c : lifetime_check) (v : verdict) (k : identity_claims) ->
+    (c = lifetime_allowed -> 1 <= 0) -> respond_within c v k = response_withheld :=
+  opaque
+    | c v k ->
+      elim (
+        | (y : lifetime_check) ->
+          (y = lifetime_allowed -> 1 <= 0) -> respond_within y v k = response_withheld
+      ) (
+        | (no : lifetime_allowed = lifetime_allowed -> 1 <= 0) ->
+          absurd (respond_within lifetime_allowed v k = response_withheld) (no refl)
+      ) (| (no : lifetime_empty = lifetime_allowed -> 1 <= 0) -> refl) (
+        | (no : lifetime_too_long = lifetime_allowed -> 1 <= 0) -> refl
+      ) c
+
+let disallowed_verdict_is_withheld :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (v : verdict) ->
+    user_exchange t.current b q.presentation v -> v.reply = accepted ->
+    (lifetime_of t q = lifetime_allowed -> 1 <= 0) ->
+    respond_reply v.reply v t b q = response_withheld :=
+  opaque
+    | t b q v e ok no ->
+      trans (verdict_response t b q v e ok) (
+        disallowed_is_withheld (lifetime_of t q) v (verdict_claims t b q v e) no
+      )
+
+let {pub} disallowed_lifetime_withholds_response :
+  forall (t : identity_state) (b : login_state) (q : identity_request) ->
+    (exchange_for_user t.current b q.presentation).reply = accepted ->
+    (check_lifetime t.current.clock q.expires_at q.longest = lifetime_allowed -> 1 <= 0) ->
+    respond t b q = response_withheld :=
+  opaque
+    | t b q ok ->
+      disallowed_verdict_is_withheld t b q (judged t b q) (
+        accepted_user_exchange t.current b q.presentation ok
+      ) ok
+
+let {pub} id_token_has_requested_expiry :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    respond t b q = response_issued x -> x.claims.expires_at = q.expires_at :=
+  opaque
+    | t b q x p -> cong (| (k : identity_claims) -> k.expires_at) (issued_id_token t b q x p).claims
+
+let bound_moves :
+  forall (a b c d : nat) -> a = b -> c = d -> a <= c -> b <= d :=
+  opaque
+    | a b c d first second ->
+      elim (| (m : nat) (e : a = m) -> a <= c -> m <= d) (
+        elim (| (m : nat) (e : c = m) -> a <= c -> a <= m) (| (h : a <= c) -> h) second
+      ) first
+
+let {pub} id_token_expires_after_issue :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    respond t b q = response_issued x -> x.claims.expires_at <= x.claims.issued_at -> 1 <= 0 :=
+  opaque
+    | t b q x p late ->
+      one_not_zero (
+        cong check_rank (
+          trans (symm (issued_id_token t b q x p).lifetime) (
+            past_expiry_is_empty t.current.clock q.expires_at q.longest (
+              bound_moves x.claims.expires_at q.expires_at x.claims.issued_at t.current.clock (
+                id_token_has_requested_expiry t b q x p
+              ) (id_token_is_issued_now t b q x p) late
+            )
+          )
+        )
+      )
+
+let {pub} id_token_lifetime_is_limited :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (x : issued_response) ->
+    respond t b q = response_issued x -> x.claims.expires_at <= x.claims.issued_at + q.longest :=
+  opaque
+    | t b q x p ->
+      bound_moves q.expires_at x.claims.expires_at (t.current.clock + q.longest) (
+        x.claims.issued_at + q.longest
+      ) (symm (id_token_has_requested_expiry t b q x p)) (
+        cong (| (m : nat) -> m + q.longest) (symm (id_token_is_issued_now t b q x p))
+      ) (
+        allowed_lifetime_is_limited t.current.clock q.expires_at q.longest (
+          issued_id_token t b q x p
+        ).lifetime
+      )
