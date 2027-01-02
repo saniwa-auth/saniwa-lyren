@@ -753,6 +753,39 @@ describe("a sign-in that was sent twice", () => {
     assert.equal(await answered(session), "Allow access");
   });
 
+  test("a sign-in with the cookie of an expired session refuses the code and the token of that session", async () => {
+    const before = await establish("hanako");
+    for (let use = 0; use < 7; use++) {
+      now += 86_000_000;
+      assert.equal(await answered(before.session), "code");
+    }
+    now += 604_800_000 - 7 * 86_000_000 - 10_000;
+    const issued = await reissued(before.session);
+    const { access_token } = await tokens(issued.code, issued.verifier);
+    const control = await reissued(before.session);
+    const pending = await reissued(before.session);
+    now += 20_000;
+    assert.equal(await answered(before.session), "Sign in");
+    assert.equal(rowOf(before.session)?.["status"], "ongoing");
+    await tokens(control.code, control.verifier);
+    assert.equal(await userinfoStatus(access_token), 200);
+
+    const after = await establish("hanako", before.session);
+    assert.notEqual(parts(after.session).id, parts(before.session).id);
+    assert.deepEqual(rowOf(before.session), { status: "ended", expires_at: second() + 660 });
+    const codes = stored("code");
+    const response = await exchanged(pending.code, pending.verifier);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid_grant" });
+    assert.deepEqual(stored("code"), codes);
+    const row = codes.find(({ key }) => key === digest(pending.code))?.value;
+    assert.ok(row !== undefined && row["token_key"] === undefined);
+    assert.equal(await userinfoStatus(access_token), 401);
+
+    const fresh = await tokens(after.code, after.verifier);
+    assert.equal(await userinfoStatus(fresh.access_token), 200);
+  });
+
   test("sent again, it keeps when the session was last used and what it consented to", async () => {
     const started = await client.start(send, { prompt: "login" });
     const first = client.sessionCookie(await client.login(send, started));
