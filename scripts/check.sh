@@ -72,6 +72,18 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=ownership_refusals file=ownership_refusals lemma=other_user_bearer_is_refused ;;
     exchange-after-sign-out)
       module=ownership_refusals file=ownership_refusals lemma=finished_session_bearer_is_refused ;;
+    trust-unverified-hint)
+      module=logout_departures file=logout_departures lemma=unverified_hint_is_refused ;;
+    return-without-hint)
+      module=logout_departures file=logout_departures lemma=unnamed_never_leaves ;;
+    return-to-other-client) module=logout_departures file=logout_departures lemma=named_elsewhere ;;
+    skip-logout-question)
+      module=logout_answers file=logout_answers lemma=request_closes_no_session ;;
+    answer-from-other-browser)
+      module=logout_answers file=logout_answers lemma=mismatched_is_stale ;;
+    answer-after-expiry) module=logout_answers file=logout_answers lemma=late_is_stale ;;
+    end-changed-session) module=logout_answers file=logout_answers lemma=differing_closes_nothing ;;
+    return-after-cancel) module=logout_answers file=logout_answers lemma=canceled_stays ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

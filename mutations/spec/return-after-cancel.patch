@@ -1,0 +1,11 @@
+--- a/spec/logout.lyr
++++ b/spec/logout.lyr
+@@ -176,7 +176,7 @@
+ let {pub} cancel_logout : presence -> nat -> logout_record -> logout_verdict :=
+   | v l held ->
+     elim (| (y : presence) -> logout_verdict) (
+-      answered (logout_complete stays) closes_nothing l (
++      answered (logout_complete held.leaving) closes_nothing l (
+         moved_logout held held.target stays kept_signed_in
+       )
+     ) (

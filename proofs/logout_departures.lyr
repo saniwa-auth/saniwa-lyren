@@ -1,0 +1,313 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(client_match, different_client, same_client)
+let env.rules.(match_client)
+let env.departure.(
+  algorithm_match, expected_algorithm, signature_verified, choose_departure, depart, depart_named, depart_registered, depart_unnamed, departure,
+  departure_allowed, departure_check, departure_refused, departure_request, hint_audience, hint_claims,
+  hint_signature, hint_trust, issuer_match, key_match, logout_hint, match_asked, names_client, names_nobody,
+  no_hint, other_algorithm, other_issuer, other_key, readable_hint, return_uri, return_uri_absent,
+  return_uri_registered, return_uri_unregistered, returns_to, signature_unverified, stays, subject_presence,
+  trust_claims, trust_hint, trust_parts, unreadable_hint, untrusted,
+)
+let env.reachable.(absurd, one_not_zero, zero)
+
+let untrusted_is_refused :
+  forall (q : departure_request) ->
+    trust_hint q.hint = untrusted -> choose_departure q = departure_refused :=
+  opaque
+    | q bad -> cong (| (t : hint_trust) -> depart t q) bad
+
+let {pub} unverified_hint_is_refused :
+  forall (q : departure_request) (h : hint_claims) ->
+    q.hint = readable_hint h -> h.signature = signature_unverified ->
+    choose_departure q = departure_refused :=
+  opaque
+    | q h found bad ->
+      untrusted_is_refused q (
+        trans (cong trust_hint found) (
+          cong (
+            | (s : hint_signature) ->
+              trust_parts s h.algorithm h.key h.issuer h.subject h.audience
+          ) bad
+        )
+      )
+
+let other_algorithm_is_untrusted :
+  forall (s : hint_signature) (k : key_match) (i : issuer_match) (u : subject_presence)
+    (a : hint_audience) ->
+    trust_parts s other_algorithm k i u a = untrusted :=
+  opaque
+    | s k i u a ->
+      elim (| (y : hint_signature) -> trust_parts y other_algorithm k i u a = untrusted) refl refl s
+
+let other_key_is_untrusted :
+  forall (s : hint_signature) (g : algorithm_match) (i : issuer_match) (u : subject_presence)
+    (a : hint_audience) ->
+    trust_parts s g other_key i u a = untrusted :=
+  opaque
+    | s g i u a ->
+      elim (| (y : hint_signature) -> trust_parts y g other_key i u a = untrusted) (
+        elim (
+          | (z : algorithm_match) -> trust_parts signature_verified z other_key i u a = untrusted
+        ) refl refl g
+      ) refl s
+
+let other_issuer_is_untrusted :
+  forall (s : hint_signature) (g : algorithm_match) (k : key_match) (u : subject_presence)
+    (a : hint_audience) ->
+    trust_parts s g k other_issuer u a = untrusted :=
+  opaque
+    | s g k u a ->
+      elim (| (y : hint_signature) -> trust_parts y g k other_issuer u a = untrusted) (
+        elim (
+          | (z : algorithm_match) -> trust_parts signature_verified z k other_issuer u a = untrusted
+        ) (
+          elim (
+            | (x : key_match) ->
+              trust_parts signature_verified expected_algorithm x other_issuer u a = untrusted
+          ) refl refl k
+        ) refl g
+      ) refl s
+
+let {pub} unreadable_hint_is_refused :
+  forall (q : departure_request) ->
+    q.hint = unreadable_hint -> choose_departure q = departure_refused :=
+  opaque
+    | q found -> untrusted_is_refused q (cong trust_hint found)
+
+let {pub} hint_of_other_algorithm_is_refused :
+  forall (q : departure_request) (h : hint_claims) ->
+    q.hint = readable_hint h -> h.algorithm = other_algorithm ->
+    choose_departure q = departure_refused :=
+  opaque
+    | q h found bad ->
+      untrusted_is_refused q (
+        trans (cong trust_hint found) (
+          trans (
+            cong (
+              | (g : algorithm_match) ->
+                trust_parts h.signature g h.key h.issuer h.subject h.audience
+            ) bad
+          ) (other_algorithm_is_untrusted h.signature h.key h.issuer h.subject h.audience)
+        )
+      )
+
+let {pub} hint_of_other_key_is_refused :
+  forall (q : departure_request) (h : hint_claims) ->
+    q.hint = readable_hint h -> h.key = other_key -> choose_departure q = departure_refused :=
+  opaque
+    | q h found bad ->
+      untrusted_is_refused q (
+        trans (cong trust_hint found) (
+          trans (
+            cong (
+              | (k : key_match) ->
+                trust_parts h.signature h.algorithm k h.issuer h.subject h.audience
+            ) bad
+          ) (other_key_is_untrusted h.signature h.algorithm h.issuer h.subject h.audience)
+        )
+      )
+
+let {pub} hint_of_other_issuer_is_refused :
+  forall (q : departure_request) (h : hint_claims) ->
+    q.hint = readable_hint h -> h.issuer = other_issuer ->
+    choose_departure q = departure_refused :=
+  opaque
+    | q h found bad ->
+      untrusted_is_refused q (
+        trans (cong trust_hint found) (
+          trans (
+            cong (
+              | (i : issuer_match) ->
+                trust_parts h.signature h.algorithm h.key i h.subject h.audience
+            ) bad
+          ) (other_issuer_is_untrusted h.signature h.algorithm h.key h.subject h.audience)
+        )
+      )
+
+let named_unregistered :
+  forall (m r : client_match) (c : nat) ->
+    depart_named m r c return_uri_unregistered = departure_refused :=
+  opaque
+    | m r c ->
+      elim (
+        | (y : client_match) -> depart_named y r c return_uri_unregistered = departure_refused
+      ) refl refl m
+
+let unnamed_unregistered :
+  forall (m : client_match) -> depart_unnamed m return_uri_unregistered = departure_refused :=
+  opaque
+    | m ->
+      elim (
+        | (y : client_match) -> depart_unnamed y return_uri_unregistered = departure_refused
+      ) refl refl m
+
+let {pub} unregistered_uri_is_refused :
+  forall (q : departure_request) ->
+    q.uri = return_uri_unregistered -> choose_departure q = departure_refused :=
+  opaque
+    | q other ->
+      elim (| (t : hint_trust) -> depart t q = departure_refused) (
+        trans (cong (depart_unnamed (match_asked q.asked q.registered)) other) (
+          unnamed_unregistered (match_asked q.asked q.registered)
+        )
+      ) (
+        | (c : nat) ->
+          trans (
+            cong (depart_named (match_asked q.asked c) (match_client c q.registered) c) other
+          ) (named_unregistered (match_asked q.asked c) (match_client c q.registered) c)
+      ) refl (trust_hint q.hint)
+
+let {pub} other_client_id_is_refused :
+  forall (q : departure_request) (c : nat) ->
+    trust_hint q.hint = names_client c -> match_asked q.asked c = different_client ->
+    choose_departure q = departure_refused :=
+  opaque
+    | q c named other ->
+      trans (cong (| (t : hint_trust) -> depart t q) named) (
+        cong (| (m : client_match) -> depart_named m (match_client c q.registered) c q.uri) other
+      )
+
+let named_elsewhere :
+  forall (m : client_match) (c : nat) ->
+    depart_named m different_client c return_uri_registered = departure_refused :=
+  opaque
+    | m c ->
+      elim (
+        | (y : client_match) ->
+          depart_named y different_client c return_uri_registered = departure_refused
+      ) refl refl m
+
+// The URI is registered, but for another client than the one that the hint names.
+let {pub} uri_of_other_client_is_refused :
+  forall (q : departure_request) (c : nat) ->
+    trust_hint q.hint = names_client c -> match_client c q.registered = different_client ->
+    q.uri = return_uri_registered -> choose_departure q = departure_refused :=
+  opaque
+    | q c named other asked ->
+      trans (cong (| (t : hint_trust) -> depart t q) named) (
+        trans (
+          cong (| (r : client_match) -> depart_named (match_asked q.asked c) r c q.uri) other
+        ) (
+          trans (cong (depart_named (match_asked q.asked c) different_client c) asked) (
+            named_elsewhere (match_asked q.asked c) c
+          )
+        )
+      )
+
+let leaving_rank : departure_check -> nat :=
+  | d ->
+    elim (| (y : departure_check) -> nat) 0 (
+      | (e : departure) -> elim (| (z : departure) -> nat) 0 (| (c : nat) -> 1) e
+    ) d
+
+let returned_client : departure_check -> nat :=
+  | d ->
+    elim (| (y : departure_check) -> nat) 0 (
+      | (e : departure) -> elim (| (z : departure) -> nat) 0 (| (c : nat) -> c) e
+    ) d
+
+let unnamed_never_leaves :
+  forall (m : client_match) (u : return_uri) -> leaving_rank (depart_unnamed m u) = zero :=
+  opaque
+    | m u ->
+      elim (| (y : client_match) -> leaving_rank (depart_unnamed y u) = zero) (
+        elim (| (z : return_uri) -> leaving_rank (depart_unnamed same_client z) = zero) refl refl (
+          refl
+        ) u
+      ) refl m
+
+let not_leaving :
+  forall (d : departure_check) (c : nat) ->
+    leaving_rank d = zero -> d = departure_allowed (returns_to c) -> 1 <= 0 :=
+  opaque
+    | d c never left -> one_not_zero (trans (symm (cong leaving_rank left)) never)
+
+let named_returns :
+  forall (m r : client_match) (a : nat) (u : return_uri) (c : nat) ->
+    depart_named m r a u = departure_allowed (returns_to c) -> a = c :=
+  opaque
+    | m r a u c ->
+      elim (
+        | (y : client_match) -> depart_named y r a u = departure_allowed (returns_to c) -> a = c
+      ) (
+        elim (
+          | (z : return_uri) ->
+            depart_named same_client r a z = departure_allowed (returns_to c) -> a = c
+        ) (
+          | (left : depart_named same_client r a return_uri_absent = departure_allowed (returns_to c)) ->
+            absurd (a = c) (not_leaving (departure_allowed stays) c refl left)
+        ) (
+          elim (
+            | (x : client_match) ->
+              depart_named same_client x a return_uri_registered = departure_allowed (returns_to c) ->
+                a = c
+          ) (
+            | (left : departure_allowed (returns_to a) = departure_allowed (returns_to c)) ->
+              cong returned_client left
+          ) (
+            | (left : departure_refused = departure_allowed (returns_to c)) ->
+              absurd (a = c) (not_leaving departure_refused c refl left)
+          ) r
+        ) (
+          | (left : departure_refused = departure_allowed (returns_to c)) ->
+            absurd (a = c) (not_leaving departure_refused c refl left)
+        ) u
+      ) (
+        | (left : departure_refused = departure_allowed (returns_to c)) ->
+          absurd (a = c) (not_leaving departure_refused c refl left)
+      ) m
+
+let {pub} only_the_named_client_is_returned_to :
+  forall (q : departure_request) (c : nat) ->
+    choose_departure q = departure_allowed (returns_to c) -> trust_hint q.hint = names_client c :=
+  opaque
+    | q c ->
+      elim (
+        | (t : hint_trust) -> depart t q = departure_allowed (returns_to c) -> t = names_client c
+      ) (
+        | (left : depart names_nobody q = departure_allowed (returns_to c)) ->
+          absurd (names_nobody = names_client c) (
+            not_leaving (depart names_nobody q) c (
+              unnamed_never_leaves (match_asked q.asked q.registered) q.uri
+            ) left
+          )
+      ) (
+        | (a : nat) (left : depart (names_client a) q = departure_allowed (returns_to c)) ->
+          cong names_client (
+            named_returns (match_asked q.asked a) (match_client a q.registered) a q.uri c left
+          )
+      ) (
+        | (left : depart untrusted q = departure_allowed (returns_to c)) ->
+          absurd (untrusted = names_client c) (not_leaving departure_refused c refl left)
+      ) (trust_hint q.hint)
+
+let {pub} request_without_hint_never_returns :
+  forall (q : departure_request) (c : nat) ->
+    q.hint = no_hint -> choose_departure q = departure_allowed (returns_to c) -> 1 <= 0 :=
+  opaque
+    | q c none ->
+      not_leaving (choose_departure q) c (
+        trans (cong (| (h : logout_hint) -> leaving_rank (depart (trust_hint h) q)) none) (
+          unnamed_never_leaves (match_asked q.asked q.registered) q.uri
+        )
+      )
+
+let {pub} registered_uri_of_named_client_is_returned_to :
+  forall (q : departure_request) (c : nat) ->
+    trust_hint q.hint = names_client c -> match_asked q.asked c = same_client ->
+    match_client c q.registered = same_client -> q.uri = return_uri_registered ->
+    choose_departure q = departure_allowed (returns_to c) :=
+  opaque
+    | q c named agreed own asked ->
+      trans (cong (| (t : hint_trust) -> depart t q) named) (
+        trans (
+          cong (| (m : client_match) -> depart_named m (match_client c q.registered) c q.uri) agreed
+        ) (
+          trans (cong (| (r : client_match) -> depart_named same_client r c q.uri) own) (
+            cong (depart_named same_client same_client c) asked
+          )
+        )
+      )

@@ -1,0 +1,96 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.session.(
+  not_consented, session_finished, session_proof, session_proven, session_running, session_unproven,
+)
+let env.login.(initial_login)
+let env.departure.(
+  client_asked, client_omitted, departure_request, expected_algorithm, no_hint, own_issuer, own_key,
+  readable_hint, return_uri_registered, returns_to, signature_verified, single_audience, stays,
+  with_subject,
+)
+let env.logout.(
+  answer_logout, apply_logout, cancel_page, confirmation_page, initial_logout, logout_canceled,
+  logout_command, logout_complete, logout_confirmed, logout_decision, logout_number_in_use,
+  logout_rule, logout_state, request_logout,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let named : departure_request := (
+  hint := readable_hint (
+    signature := signature_verified,
+    algorithm := expected_algorithm,
+    key := own_key,
+    issuer := own_issuer,
+    subject := with_subject,
+    audience := single_audience 1
+  ),
+  asked := client_asked 1,
+  registered := 1,
+  uri := return_uri_registered
+)
+
+let unnamed : departure_request := (
+  hint := no_hint,
+  asked := client_omitted,
+  registered := 1,
+  uri := return_uri_registered
+)
+
+// Every session runs until 20.
+let signed_in_state : logout_state := (
+  login := (
+    sessions := | (s : nat) ->
+      session_running (
+        user := 5, signed_in_at := 0, idle_until := 20, expires_at := 20, consents := | (c : nat) -> not_consented
+      ),
+    logins := initial_login.logins,
+    bindings := initial_login.bindings
+  ),
+  logouts := initial_logout.logouts
+)
+
+let ask : departure_request -> logout_command :=
+  | d ->
+    request_logout (departure := d, session := 2, proof := session_proven, logout := 1, browser := 7)
+
+let reply_with : logout_decision -> nat -> session_proof -> logout_command :=
+  | d s p -> answer_logout (logout := 1, browser := 7, decision := d, session := s, proof := p)
+
+let after : nat -> logout_state -> logout_command -> logout_state :=
+  | now o c -> apply_logout o (logout_rule (at_time now) o 10 c)
+
+let asked : logout_state := after 1 signed_in_state (ask named)
+
+let {pub} request_shows_the_confirmation_page :
+  (logout_rule (at_time 1) signed_in_state 10 (ask named)).reply = confirmation_page := opaque refl
+
+let {pub} request_without_session_returns_at_once :
+  (logout_rule (at_time 1) initial_logout 10 (ask named)).reply = logout_complete (returns_to 1) :=
+  opaque refl
+
+let {pub} request_without_hint_stays :
+  (logout_rule (at_time 1) initial_logout 10 (ask unnamed)).reply = logout_complete stays :=
+  opaque refl
+
+let {pub} request_with_a_used_number_is_refused :
+  (logout_rule (at_time 2) asked 10 (ask named)).reply = logout_number_in_use := opaque refl
+
+let {pub} confirmation_returns_to_the_client :
+  (logout_rule (at_time 2) asked 10 (reply_with logout_confirmed 2 session_proven)).reply =
+    logout_complete (returns_to 1) := opaque refl
+
+let {pub} confirmation_ends_the_session :
+  (after 2 asked (reply_with logout_confirmed 2 session_proven)).login.sessions 2 = session_finished :=
+  opaque refl
+
+let {pub} cancel_shows_the_cancel_page :
+  (logout_rule (at_time 2) asked 10 (reply_with logout_canceled 2 session_proven)).reply = cancel_page :=
+  opaque refl
+
+let {pub} cancel_without_a_proven_session_stays :
+  (logout_rule (at_time 2) asked 10 (reply_with logout_canceled 2 session_unproven)).reply =
+    logout_complete stays := opaque refl

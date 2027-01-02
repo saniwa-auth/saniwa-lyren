@@ -1,0 +1,15 @@
+--- a/spec/logout.lyr
++++ b/spec/logout.lyr
+@@ -118,7 +118,11 @@
+   | v d now lifetime q x ->
+     elim (| (y : presence) -> logout_verdict) (reply_only (logout_complete d)) (
+       // RP-Initiated Logout 1.0 section 2 lets the OP skip the question for a hint of the current session. We always ask.
+-      | (r : session_record) -> when_logout_free x (ask_logout now lifetime q d)
++      | (r : session_record) -> (
++        reply := logout_complete d,
++        closing := closes_session q.session,
++        change := logout_unchanged
++      )
+     ) v
+ 
+ let {pub} request_checked :

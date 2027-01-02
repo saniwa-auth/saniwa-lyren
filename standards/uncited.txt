@@ -30,3 +30,9 @@ login_codes.*: Part of the session design of this project. The requirements of O
 login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+departure.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_departures.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_answers.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_repeats.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

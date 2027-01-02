@@ -1,0 +1,11 @@
+--- a/spec/departure.lyr
++++ b/spec/departure.lyr
+@@ -130,7 +130,7 @@
+ let {pub} depart_registered : client_match -> nat -> departure_check :=
+   | r c ->
+     elim (| (y : client_match) -> departure_check) (departure_allowed (returns_to c)) (
+-      departure_refused
++      departure_allowed (returns_to c)
+     ) r
+ 
+ let {pub} depart_named : client_match -> client_match -> nat -> return_uri -> departure_check :=

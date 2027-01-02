@@ -1,0 +1,23 @@
+let env.core.proof.(refl)
+let env.departure.(
+  choose_departure, client_omitted, departure_allowed, departure_request, expected_algorithm,
+  own_issuer, own_key, readable_hint, return_uri_registered, returns_to, signature_unverified,
+  single_audience, with_subject,
+)
+
+let asked : departure_request := (
+  hint := readable_hint (
+    signature := signature_unverified,
+    algorithm := expected_algorithm,
+    key := own_key,
+    issuer := own_issuer,
+    subject := with_subject,
+    audience := single_audience 1
+  ),
+  asked := client_omitted,
+  registered := 1,
+  uri := return_uri_registered
+)
+
+let {pub} unverified_hint_returns :
+  choose_departure asked = departure_allowed (returns_to 1) := opaque refl

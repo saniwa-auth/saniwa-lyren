@@ -14,7 +14,7 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。[ログインの例](#ログインの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -23,6 +23,9 @@
 - 再提示: 使用済みのコードをもう一度提示すること
 - 有効条件: アクセストークンに対して記録した、セッションと有効期限
 - コードの対応: `login_rule` がコードに対して記録した、クライアント、利用者、セッション、サインインの時刻
+- ヒント: ログアウトのリクエストの `id_token_hint`
+- 信頼できるヒント: [`id_token_hint` の確認](rules.md#id_token_hint-の確認)に合格したヒント
+- 有効なセッション: 規則が利用者をログイン中と扱うセッション
 
 ## 定理
 
@@ -172,6 +175,62 @@
 - `replay_is_unchanged`: `rule` が再提示を記録する場合、`exchange_for_user` は `rule` と同じ結果を返します。
   - 証明: [`proofs/ownership_refusals.lyr`](../../proofs/ownership_refusals.lyr)
 
+### ログアウト後の戻り先
+
+`choose_departure` は[規則](rules.md#ログアウト後の戻り先)で説明しています。定理は、記載した条件を満たすすべての `departure_request` で成り立ちます。
+
+- `unverified_hint_is_refused`・`hint_of_other_algorithm_is_refused`・`hint_of_other_key_is_refused`・`hint_of_other_issuer_is_refused`: 読み取れるヒントの署名が未検証の場合、`choose_departure` はリクエストを拒否します。アルゴリズム、鍵、発行者が違う場合も同じです。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `unreadable_hint_is_refused`: `choose_departure` は、読み取れないヒントを持つリクエストを拒否します。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `unregistered_uri_is_refused`: `choose_departure` は、URI が `return_uri_unregistered` のリクエストを拒否します。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `other_client_id_is_refused`: 信頼できるヒントを持つリクエストの `client_id` がヒントの対象者と違えば、`choose_departure` はそのリクエストを拒否します。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `uri_of_other_client_is_refused`: 対象は、信頼できるヒントと登録済みの URI を持つリクエストです。`registered` がヒントの対象者と違えば、`choose_departure` は拒否します。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `only_the_named_client_is_returned_to`: `choose_departure` が利用者をクライアントに戻す場合、リクエストには信頼できるヒントがあります。そのクライアントはヒントの対象者です。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `request_without_hint_never_returns`: `no_hint` のリクエストは、利用者をクライアントに戻しません。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+- `registered_uri_of_named_client_is_returned_to`: 規則は、次の条件をすべて満たすと利用者をヒントの対象者に戻します。ヒントは信頼できます。`client_id` は省略されるか対象者と一致します。`registered` は対象者です。URI は `return_uri_registered` です。このため、規則はすべての戻りを拒否するわけではありません。
+  - 証明: [`proofs/logout_departures.lyr`](../../proofs/logout_departures.lyr)
+
+`sub` のないヒントと `unusable_audience` のヒントを対象とする定理はありません。
+
+### サインアウトの確認
+
+`logout_rule` は[規則](rules.md#ログアウト)で説明しています。この節の定理で「記録」とは、コマンドが指定するログアウトのリクエストの番号を持つ `logouts` の記録です。
+
+- `request_closes_no_session`: `request_logout` はセッションを終了しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `refused_request_changes_nothing`: `choose_departure` がログアウトのリクエストを拒否すると、`logout_rule` は `logout_refused` を返して何も変更しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `signed_in_user_is_asked`: 次の条件をすべて満たすと、`logout_rule` はヒントの有無にかかわらず `confirmation_page` を返します。`choose_departure` はリクエストを受け付けます。有効なセッションがあります。記録はありません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `request_without_user_completes`: `choose_departure` が受け付けるリクエストに有効なセッションがなければ、`logout_rule` は戻り先を持つ `logout_complete` を返して何も変更しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `answer_to_unknown_request_changes_nothing`: 記録のない回答には、`stale_logout` を返して何も変更しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `answer_from_other_browser_changes_nothing`: 記録と違うブラウザーからの回答には、`stale_logout` を返して何も変更しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `answer_after_expiry_changes_nothing`: 現在の時刻が記録の有効期限に達した後の回答には、`stale_logout` を返して何も変更しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `canceled_logout_closes_no_session` と `canceled_logout_never_returns`: `logout_canceled` の回答はセッションを終了せず、利用者をクライアントに戻しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `changed_session_closes_no_session`: 記録がある回答の有効なセッションが記録のセッションと違う場合、その回答はセッションを終了しません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `changed_session_is_asked_about`: 次の条件をすべて満たすと、規則はもう一度 `confirmation_page` を返します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。回答の有効なセッションは、記録のセッションと違います。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `only_the_target_is_closed`: 記録がある場合、回答が終了できるのは記録のセッションだけです。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `confirmed_logout_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答が持つセッションの番号は、記録のセッションです。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `confirmed_logout_without_user_finishes_the_session`: 次の条件をすべて満たすと、確認は記録のセッションを終了します。記録は `awaiting_answer` で、有効期限内です。回答は、記録のブラウザーからの `logout_confirmed` です。記録のセッションは `session_running` です。回答には有効なセッションがありません。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+- `finished_session_stays_finished_after_logout`: `logout_rule` のどの操作の結果を `apply_logout` で適用しても、終了したセッションは終了したままです。
+  - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+
 ### ログインの例
 
 この節の定理は、特定の状態と値に対する `login_rule` と `read_prompt` の結果を示します。一般の性質ではありません。
@@ -190,3 +249,22 @@
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
 - `resent_sign_in_keeps_the_session`: 同意の回答より前にサインインを再送しても、セッションは保たれます。
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
+
+### ログアウトの例
+
+この節の定理は、特定の状態と値に対する `logout_rule` の結果を示します。一般の性質ではありません。
+
+- `request_shows_the_confirmation_page`・`confirmation_returns_to_the_client`・`confirmation_ends_the_session`: 信頼できるヒントと有効なセッションを持つリクエストは、確認画面になります。確認は利用者をクライアントに戻し、セッションを終了します。
+  - 証明: [`proofs/logout_examples.lyr`](../../proofs/logout_examples.lyr)
+- `request_without_session_returns_at_once` と `request_without_hint_stays`: セッションがない場合、信頼できるヒントを持つリクエストはすぐに利用者をクライアントに戻します。ヒントのないリクエストは `stays` になります。
+  - 証明: [`proofs/logout_examples.lyr`](../../proofs/logout_examples.lyr)
+- `request_with_a_used_number_is_refused`: 有効なセッションを持つ同じ番号の2回目のリクエストは、`logout_number_in_use` になります。
+  - 証明: [`proofs/logout_examples.lyr`](../../proofs/logout_examples.lyr)
+- `cancel_shows_the_cancel_page` と `cancel_without_a_proven_session_stays`: 取り消しは取り消しの画面になります。`session_unproven` の取り消しは `stays` になります。
+  - 証明: [`proofs/logout_examples.lyr`](../../proofs/logout_examples.lyr)
+- `confirmation_sent_twice_returns_again` と `confirmation_sent_twice_with_another_session_is_stale`: 確認がセッションを終了した後の2回目の確認は、利用者をもう一度クライアントに戻します。別の有効なセッションを持つ2回目の確認は `stale_logout` になります。
+  - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
+- `second_confirmation_ends_the_other_session`: 規則が別のセッションについて確認し直した後、2回目の確認はそのセッションを終了します。
+  - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
+- `cancel_after_the_confirmation_is_stale` と `confirmation_after_the_cancel_is_stale`: 確認後の取り消しと、取り消し後の確認は `stale_logout` になります。
+  - 証明: [`proofs/logout_repeats.lyr`](../../proofs/logout_repeats.lyr)
