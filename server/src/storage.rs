@@ -19,7 +19,13 @@ use crate::domain::attempt::{
 use crate::domain::connection::{
     CaCertificates, ConnectionSettings, Endpoint, SessionOptions, TimeLimits,
 };
+use crate::domain::record::UnreadableRows;
 use crate::domain::schema::{Migration, RecordedVersion, SchemaVersion};
+
+pub mod bearer;
+pub mod exchange;
+mod rows;
+pub mod session;
 
 const POOL_SIZE: usize = 10;
 const MIGRATION_LOCK: i64 = 0x7361_6e69_7761_0001;
@@ -29,8 +35,82 @@ const READ_STATE: &str = "SELECT (SELECT version FROM saniwa_schema_version), \
 const FIND_TABLE: &str = "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables \
     WHERE schemaname = current_schema() AND tablename = 'saniwa_schema_version')";
 const READ_VERSION: &str = "SELECT version FROM saniwa_schema_version";
-const CREATE_TABLE: &str = "CREATE TABLE saniwa_schema_version (version integer NOT NULL); \
-    CREATE UNIQUE INDEX saniwa_schema_version_one_row ON saniwa_schema_version ((true))";
+const CREATE_TABLE: &str = "CREATE TABLE saniwa_schema_version (version integer NOT NULL);
+CREATE UNIQUE INDEX saniwa_schema_version_one_row ON saniwa_schema_version ((true));
+CREATE TABLE saniwa_session (
+    session_digest bytea NOT NULL,
+    user_id text NOT NULL,
+    signed_in_at bigint NOT NULL,
+    idle_until bigint NOT NULL,
+    expires_at bigint NOT NULL,
+    ended boolean NOT NULL,
+    CONSTRAINT saniwa_session_pkey PRIMARY KEY (session_digest),
+    CONSTRAINT saniwa_session_digest_length CHECK (octet_length(session_digest) = 32),
+    CONSTRAINT saniwa_session_user_id_filled CHECK (user_id <> ''),
+    CONSTRAINT saniwa_session_times_not_negative
+        CHECK (signed_in_at >= 0 AND idle_until >= 0 AND expires_at >= 0)
+);
+CREATE TABLE saniwa_authorization_code (
+    code_digest bytea NOT NULL,
+    client_id text NOT NULL,
+    oauth_version text NOT NULL,
+    client_kind text NOT NULL,
+    expires_at bigint NOT NULL,
+    redirect_uri text NOT NULL,
+    code_challenge text,
+    nonce text,
+    used_token_digest bytea,
+    CONSTRAINT saniwa_authorization_code_pkey PRIMARY KEY (code_digest),
+    CONSTRAINT saniwa_authorization_code_client_key UNIQUE (code_digest, client_id),
+    CONSTRAINT saniwa_authorization_code_used_token_digest_key UNIQUE (used_token_digest),
+    CONSTRAINT saniwa_authorization_code_digest_length CHECK (octet_length(code_digest) = 32),
+    CONSTRAINT saniwa_authorization_code_client_id_filled CHECK (client_id <> ''),
+    CONSTRAINT saniwa_authorization_code_oauth_version_known
+        CHECK (oauth_version IN ('oauth_2_0', 'oauth_2_1')),
+    CONSTRAINT saniwa_authorization_code_client_kind_known
+        CHECK (client_kind IN ('confidential', 'public')),
+    CONSTRAINT saniwa_authorization_code_expires_at_not_negative CHECK (expires_at >= 0),
+    CONSTRAINT saniwa_authorization_code_redirect_uri_filled CHECK (redirect_uri <> ''),
+    CONSTRAINT saniwa_authorization_code_code_challenge_form
+        CHECK (code_challenge ~ '^[A-Za-z0-9_-]{43}$'),
+    CONSTRAINT saniwa_authorization_code_nonce_filled CHECK (nonce <> ''),
+    CONSTRAINT saniwa_authorization_code_used_token_digest_length
+        CHECK (octet_length(used_token_digest) = 32),
+    CONSTRAINT saniwa_authorization_code_challenge_or_nonce CHECK (
+        code_challenge IS NOT NULL
+        OR (oauth_version = 'oauth_2_0' AND client_kind = 'confidential' AND nonce IS NOT NULL)
+    )
+);
+CREATE TABLE saniwa_code_binding (
+    code_digest bytea NOT NULL,
+    client_id text NOT NULL,
+    user_id text NOT NULL,
+    session_digest bytea NOT NULL,
+    signed_in_at bigint NOT NULL,
+    CONSTRAINT saniwa_code_binding_pkey PRIMARY KEY (code_digest),
+    CONSTRAINT saniwa_code_binding_code_fkey FOREIGN KEY (code_digest, client_id)
+        REFERENCES saniwa_authorization_code (code_digest, client_id),
+    CONSTRAINT saniwa_code_binding_user_id_filled CHECK (user_id <> ''),
+    CONSTRAINT saniwa_code_binding_session_digest_length
+        CHECK (octet_length(session_digest) = 32),
+    CONSTRAINT saniwa_code_binding_signed_in_at_not_negative CHECK (signed_in_at >= 0)
+);
+CREATE TABLE saniwa_access_token (
+    token_digest bytea NOT NULL,
+    code_digest bytea NOT NULL,
+    client_id text NOT NULL,
+    session_digest bytea NOT NULL,
+    expires_at bigint NOT NULL,
+    revoked boolean NOT NULL,
+    CONSTRAINT saniwa_access_token_pkey PRIMARY KEY (token_digest),
+    CONSTRAINT saniwa_access_token_code_digest_key UNIQUE (code_digest),
+    CONSTRAINT saniwa_access_token_code_fkey FOREIGN KEY (code_digest, client_id)
+        REFERENCES saniwa_authorization_code (code_digest, client_id),
+    CONSTRAINT saniwa_access_token_digest_length CHECK (octet_length(token_digest) = 32),
+    CONSTRAINT saniwa_access_token_session_digest_length
+        CHECK (octet_length(session_digest) = 32),
+    CONSTRAINT saniwa_access_token_expires_at_not_negative CHECK (expires_at >= 0)
+)";
 const WRITE_VERSION: &str = "INSERT INTO saniwa_schema_version (version) VALUES ($1)";
 
 pub trait Operation: Sync {
@@ -114,6 +194,12 @@ pub struct StatementFailed(Cause);
 pub enum OperationError {
     Statement(StatementFailed),
     UnreadableRow,
+}
+
+impl From<UnreadableRows> for OperationError {
+    fn from(_: UnreadableRows) -> Self {
+        Self::UnreadableRow
+    }
 }
 
 impl OperationError {
@@ -385,6 +471,10 @@ async fn upgrade(
             .map_err(before_commit)?;
     }
     Ok((transaction, ()))
+}
+
+fn one_row(changed: u64) -> Result<(), OperationError> {
+    (changed == 1).then_some(()).ok_or(OperationError::UnreadableRow)
 }
 
 fn database(stage: Stage, cause: Cause) -> Failure {
