@@ -93,6 +93,7 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 - [ライブラリ](docs/ja/libraries.md): 生成コードのパッケージ・版・公開の手順
 - [デモ](docs/ja/demo.md): OpenID Provider のデモ・実行方法・検証の範囲
 - [サーバーの設計](docs/ja/server.md): 認可サーバーの設計の提案と実装の順序
+- [脅威モデル](docs/ja/threat-model.md): 攻撃者・ブラウザー・複数のタブのモデルの設計
 - [制限事項](docs/ja/limitations.md): モデルと検査の対象外となる事項
 - [開発](docs/ja/development.md): ディレクトリ構成・コマンド・CI
 

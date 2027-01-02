@@ -1,0 +1,27 @@
+let env.core.num.(nat)
+let env.core.universe.(type)
+let env.session.(session_finished)
+let env.logout.(logout_state)
+let env.sequences.(folded, reached_keeps)
+let env.browser_requests.(arrival, arrive)
+let env.browser_ended.(ended, ended_of, ended_slot)
+let env.browser_ended_steps.(arrive_keeps)
+
+// The step is a variable, because the checker exceeds its capacity when it evaluates the rules here.
+let any_step_keeps :
+  forall (next : logout_state -> arrival -> logout_state) ->
+    (forall (s : nat) (o : logout_state) (a : arrival) -> ended s o -> ended s (next o a)) ->
+    forall (o last : logout_state) (arrivals : nat -> arrival) (s k : nat) ->
+      folded logout_state arrival next o arrivals k = last ->
+      o.login.sessions s = session_finished -> last.login.sessions s = session_finished :=
+  opaque
+    | next keeps o last arrivals s k reached held ->
+      ended_slot s last (
+        reached_keeps logout_state arrival next (ended s) (keeps s) o last arrivals k reached (ended_of held)
+      )
+
+let {pub} ended_session_never_resumes :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (s k : nat) ->
+    folded logout_state arrival arrive o arrivals k = last ->
+    o.login.sessions s = session_finished -> last.login.sessions s = session_finished :=
+  opaque any_step_keeps arrive arrive_keeps

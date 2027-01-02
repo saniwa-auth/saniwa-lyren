@@ -14,7 +14,7 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外は `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -283,6 +283,28 @@
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
 - `finished_session_stays_finished_after_logout`: `logout_rule` のどの操作の結果を `apply_logout` で適用しても、終了したセッションは終了したままです。
   - 証明: [`proofs/logout_answers.lyr`](../../proofs/logout_answers.lyr)
+
+### セッションの終了後のリクエスト
+
+次の定理は、`login_rule` と `logout_rule` のコマンドを任意の順序で並べた、任意の長さのすべての列を対象とします。列には、複数のタブからのリクエスト、再送されたリクエスト、攻撃者のリクエストも含まれます。列は、セッションが終了している任意の状態から始まります。時刻、有効期間、`rule` の状態は、コマンドの間でどのように変わってもかまいません。モデルは[脅威モデル](threat-model.md)で説明しています。
+
+- `ended_session_never_resumes`: どの列の後も、セッションは終了したままです。
+  - 証明: [`proofs/browser_ended_sessions.lyr`](../../proofs/browser_ended_sessions.lyr)
+- `ended_session_code_is_never_exchanged`: どの列の後も、`exchange_for_user` は、対応がこのセッションを示すコードの交換を受理しません。
+  - 証明: [`proofs/browser_ended_codes.lyr`](../../proofs/browser_ended_codes.lyr)
+- `ended_session_never_gets_id_token`: どの列の後も、`respond` は、対応がこのセッションを示すコードに ID トークンを発行しません。
+  - 証明: [`proofs/browser_ended_id_tokens.lyr`](../../proofs/browser_ended_id_tokens.lyr)
+- `ended_session_bearer_is_always_refused`: どの列の後も、`judge_bearer` は、コードの対応がこのセッションを示すアクセストークンを拒否します。
+  - 証明: [`proofs/browser_ended_tokens.lyr`](../../proofs/browser_ended_tokens.lyr)
+
+後の3つの定理は、列の後の状態にあるコードの対応を使います。コードの対応が変わらないことは示していません。
+
+次の例は、この拒否が実際に起こることを示します。どちらの例でも、コードのセッションは終了しています。
+
+- `code_of_ended_session_passes_the_other_checks`: `rule` はセッションを確認しないため、交換を受理します。
+  - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
+- `code_of_ended_session_is_refused`: 同じリクエストに、`exchange_for_user` は `invalid_grant` を返します。
+  - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
 
 ### ログインの例
 

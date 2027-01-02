@@ -1,0 +1,21 @@
+let env.core.num.(nat)
+let env.session.(session_finished)
+let env.login.(bound_to, code_binding)
+let env.logout.(logout_state)
+let env.identity.(identity_request, identity_state, issued_response, respond, response_issued)
+let env.identity_refusals.(finished_session_gets_no_id_token)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_ended_sessions.(ended_session_never_resumes)
+
+let {pub} ended_session_never_gets_id_token :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (n : nat) (t : identity_state)
+    (q : identity_request) (x : issued_response) (k : code_binding) ->
+    folded logout_state arrival arrive o arrivals n = last ->
+    o.login.sessions k.session = session_finished -> last.login.bindings q.presentation.code = bound_to k ->
+    respond t last.login q = response_issued x -> 1 <= 0 :=
+  opaque
+    | o last arrivals n t q x k reached over bound ->
+      finished_session_gets_no_id_token t last.login q x k bound (
+        ended_session_never_resumes o last arrivals k.session n reached over
+      )
