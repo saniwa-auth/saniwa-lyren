@@ -8,6 +8,7 @@ import {
   duration,
   loginId,
   logoutId,
+  nonceValue,
   round,
   sessionId,
   time,
@@ -22,6 +23,7 @@ import {
   type Duration,
   type LoginId,
   type LogoutId,
+  type NonceValue,
   type Parsed,
   type Round,
   type SessionId,
@@ -38,7 +40,7 @@ export type ParameterValue = Brand<string, "ParameterValue">;
 export type RedirectUri = Brand<string, "RedirectUri">;
 export type Challenge = Brand<string, "Challenge">;
 export type Subject = Brand<string, "Subject">;
-export type Nonce = Brand<string, "Nonce">;
+export type Nonce = NonceValue;
 export type Scope = Brand<string, "Scope">;
 export type SessionKey = Brand<string, "SessionKey">;
 export type SecretDigest = Brand<string, "SecretDigest">;
@@ -63,7 +65,6 @@ export const ParameterValue = spelled<ParameterValue>(filled);
 export const RedirectUri = spelled<RedirectUri>(filled);
 export const Challenge = spelled<Challenge>(digest);
 export const Subject = spelled<Subject>(/^[\x20-\x7e]{1,255}$/);
-export const Nonce = spelled<Nonce>(filled);
 export const Scope = spelled<Scope>(filled);
 export const SessionKey = spelled<SessionKey>(digest);
 export const SecretDigest = spelled<SecretDigest>(digest);
@@ -81,6 +82,9 @@ export const cookieValue = (id: CookieId, secret: CookieSecret | null): CookieVa
 export const Seconds = (value: number): Seconds => Math.max(0, Math.floor(value)) as Seconds;
 
 const accepted = <Value>(parsed: Parsed<Value>): Value | undefined => (parsed.kind === "ok" ? parsed.value : undefined);
+
+export const Nonce = (value: unknown): Nonce | undefined =>
+  typeof value === "string" ? accepted(nonceValue(value)) : undefined;
 
 export const clientOf = (value: unknown): ClientId | undefined =>
   typeof value === "string" ? accepted(clientId(value)) : undefined;

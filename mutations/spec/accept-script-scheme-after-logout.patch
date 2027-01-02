@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -157,7 +157,7 @@
+       ) uri_accepted a
+     ) (
+       // Refusing schemes such as javascript is our decision. RFC 8252 section 8.4 covers only the redirect URI of an authorization request.
+-      scheme_refused
++      uri_accepted
+     ) s
+ 
+ let {pub} check_post_logout_parts : application_type -> uri_parts -> uri_check :=

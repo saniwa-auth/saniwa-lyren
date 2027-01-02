@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(cleared_tally, no_tally)
+
+let {pub} a_cleared_missing_record_ends_later :
+  cleared_tally 1 no_tally = (made := 0, until := 2, round := 0) := opaque refl

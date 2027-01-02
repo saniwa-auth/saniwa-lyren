@@ -143,9 +143,34 @@ for patch in "$root"/mutations/spec/*.patch; do
     return-to-later-window)
       module=attempts_numbers file=attempts_numbers lemma=matched_ends_are_equal ;;
     keep-round-on-right-password)
-      module=attempts_rules file=attempts_rules lemma=clearing_opens_a_new_round code=E38 ;;
+      module=attempts_rules file=attempts_rules lemma=clearing_opens_a_new_round ;;
     clear-source-on-right-password)
       module=attempts_rules file=attempts_rules lemma=clearing_keeps_the_sources code=E38 ;;
+    keep-count-on-right-password | end-window-on-right-password)
+      module=attempts_rules file=attempts_rules lemma=clearing_opens_a_new_round ;;
+    delay-end-of-cleared-missing-record)
+      module=attempts_rules file=attempts_rules
+      lemma=clearing_a_pair_without_a_record_stores_an_ended_window ;;
+    return-after-window-end | answer-no-return-as-admission)
+      module=attempts_rules file=attempts_rules lemma=an_ended_window_takes_nothing_back code=E38 ;;
+    delay-end-of-refusal | answer-refusal-as-no-return)
+      module=attempts_rules file=attempts_rules
+      lemma=a_full_source_is_refused_with_its_end code=E38 ;;
+    drop-source-of-admitted-attempt)
+      module=attempts_properties file=attempts_properties
+      lemma=an_admitted_attempt_writes_both_records ;;
+    start-first-window-at-zero)
+      module=attempts_properties file=attempts_properties
+      lemma=a_first_attempt_of_a_source_starts_its_window code=E38 ;;
+    refuse-every-return | open-round-on-return | keep-count-on-return)
+      module=attempts_returns file=attempts_returns
+      lemma=a_return_in_its_own_window_counts_one_off ;;
+    accept-http-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_http_is_refused ;;
+    accept-script-scheme-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_scheme_without_period_is_refused ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

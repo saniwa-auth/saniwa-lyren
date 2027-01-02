@@ -18,6 +18,7 @@ The package in `generated/blood/` is named `saniwa_oauth`. The package has no de
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
 - `Count` and `Round` are separate types, and each holds a `u64`. Each type has the functions `new` and `get`. `Round` implements the trait `Identifier`.
+- `TimeOverflow` is the error type for a result outside the range of `u64`. A function fails with `TimeOverflow` if the sum of a time and a duration exceeds this range. A function also fails with `TimeOverflow` if adding 1 to a time, a `Count` or a `Round` gives a result outside this range. The name `TimeOverflow` does not mention counts or rounds.
 - `AttemptState` holds the records of sources and of pairs in two `Map` tables. A missing key means `TallySlot.NoTally`. The functions `attempt_state_sources_at` and `attempt_state_pairs_at` read the tables with this default.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
 - `AccessState` holds the terms of access tokens and the status of sessions in two `Map` tables. A missing key in `terms` means `TermsSlot.NoTerms`. A missing key in `sessions` means `SessionStatus.UnknownSession`.
@@ -135,7 +136,7 @@ The checks run the generated Blood, and the Lyren checker compares each result w
 
 The comparison has two stages:
 
-1. Observation: `scripts/observe-blood.sh` uses Node.js and Blood but not Lyren. The script runs the generated Blood and writes the results into Lyren proof modules. The script builds the observation program in both the dev and release profiles and confirms that both builds produce the same output.
+1. Observation: `scripts/observe-blood.sh` uses Node.js and Blood but not Lyren. The script runs the generated Blood and writes the results into Lyren proof modules. The script automatically splits the observation program into several files of the same namespace so that no file exceeds 8 MiB. The reason is that Blood refuses to build a source file larger than 16 MiB. The script builds the observation program in both the dev and release profiles and confirms that both builds produce the same output.
 2. Check: `scripts/check-blood.sh` uses only Lyren. The Lyren checker checks the proof modules.
 
 The two scripts also confirm the following:

@@ -38,7 +38,6 @@ pub struct ClientReport {
     pub client_id: ClientId,
     pub verdict: Verdict,
     pub findings: Vec<Finding>,
-    pub not_judged: Vec<&'static str>,
 }
 
 pub struct Report {
@@ -90,11 +89,6 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
                     client_id: client.client_id().clone(),
                     verdict: verdict(&findings),
                     findings,
-                    not_judged: if client.has_post_logout_redirect_uris() {
-                        vec!["post_logout_redirect_uris"]
-                    } else {
-                        Vec::new()
-                    },
                 }),
                 Err(rules::Disagreement) => problems.push(Problem {
                     file: source.file.clone(),
@@ -107,18 +101,6 @@ pub fn check(idp: &Source, clients: &[Source]) -> Report {
     }
 
     Report { problems, clients: reports }
-}
-
-pub fn exit_code(report: &Report, deny_warnings: bool) -> u8 {
-    if !report.problems.is_empty() {
-        return 2;
-    }
-    let fails = |client: &ClientReport| match client.verdict {
-        Verdict::Refused => true,
-        Verdict::Warned => deny_warnings,
-        Verdict::Accepted => false,
-    };
-    u8::from(report.clients.iter().any(fails))
 }
 
 fn check_idp(source: &Source, problems: &mut Vec<Problem>) -> Option<IdpDeclaration> {
@@ -177,7 +159,7 @@ fn verdict(findings: &[Finding]) -> Verdict {
 
 #[cfg(test)]
 mod tests {
-    use super::{Source, check, exit_code};
+    use super::{Source, check};
 
     fn source(content: Result<&str, &'static str>) -> Source {
         Source {
@@ -190,6 +172,5 @@ mod tests {
     fn a_file_that_cannot_be_read_leaves_the_report_incomplete() {
         let report = check(&source(Err("cannot read the file")), &[]);
         assert_eq!(report.result(), "incomplete");
-        assert_eq!(exit_code(&report, false), 2);
     }
 }

@@ -26,7 +26,7 @@ prepare() {
   mkdir -p "$1/generated/rust" "$1/observer/src"
   cp "$root/generated/rust/Cargo.toml" "$root/generated/rust/Cargo.lock" "$1/generated/rust/"
   cp -R "$root/generated/rust/src" "$1/generated/rust/src"
-  cp "$out/build/observer.rs" "$1/observer/src/main.rs"
+  cp "$out/build/observer/main.rs" "$1/observer/src/main.rs"
   cat >"$1/observer/Cargo.toml" <<'TOML'
 [package]
 name = "observer"
@@ -53,7 +53,7 @@ cp "$root/generated/rust/rust-toolchain.toml" "$out/"
 cd "$out"
 
 echo "== generate"
-write_observer generated/rust/src/exchange.rs observer.rs
+write_observer generated/rust/src/exchange.rs
 
 echo "== observe"
 prepare "$out/build/correct"

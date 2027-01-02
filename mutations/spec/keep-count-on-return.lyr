@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(taken_back)
+
+let {pub} a_returned_attempt_stays_counted :
+  (taken_back (made := 1, until := 4, round := 0)).made = 1 := opaque refl

@@ -1,3 +1,4 @@
+import { BLOOD_FILE_BYTES, splitBloodFiles } from "./blood-files.ts";
 import { IDENTIFIERS, identifier } from "./data.ts";
 import type { Program } from "./declarations.ts";
 import { assertBloodDeclared } from "./inventory.ts";
@@ -159,7 +160,6 @@ const blood = (program: Program): Dialect => {
         [`fn ${name}() -> ${type}${failing()} {`, body, "}"].join("\n"),
       );
       const blocks = [
-        "namespace observer",
         [
           "fn number_of(text: str) -> str {",
           "    match text {",
@@ -199,7 +199,7 @@ const blood = (program: Program): Dialect => {
           "}",
         ].join("\n"),
       ];
-      return `${blocks.join("\n\n")}\n`;
+      return splitBloodFiles("namespace observer", blocks, BLOOD_FILE_BYTES);
     },
   };
 };

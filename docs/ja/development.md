@@ -25,6 +25,7 @@
   - `standards/` の宣言と、そこから生成した対応表
 - `declarations/`: IdP とクライアントの宣言の JSON Schema・例・テストデータ。詳しくは [クライアントの定義](client-definitions.md) で説明します
 - `cli/`: クライアントの定義を検査する CLI `saniwa`
+- `cli/declarations/`: CLI のために宣言を読み込んで判定するライブラリ crate
 - `scripts/`: 検査・生成・パッケージ作成のスクリプト
 - `toolchain/`: 使用する Lyren のバージョンの指定と、インストール用および Docker 用のスクリプト。使用する Blood のバージョンの指定と、インストール用のスクリプト
 - `docs/`: 詳しい説明の文書
@@ -197,7 +198,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/ch
 
 ## CLI の検査
 
-`scripts/check-cli.sh` は `cli/` の CLI を検査します。このスクリプトには rustup と Cargo が必要です。Lyren は不要です。
+`scripts/check-cli.sh` は `cli/` の CLI とライブラリ crate を検査します。このスクリプトには rustup と Cargo が必要です。Lyren は不要です。
 
 ```sh
 sh scripts/check-cli.sh

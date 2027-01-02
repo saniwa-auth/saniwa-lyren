@@ -145,6 +145,40 @@ let {pub} check_uri : application_type -> declared_uri -> uri_check :=
       uri_not_absolute
     ) (| (p : uri_parts) -> check_parts a p) u
 
+let {pub} check_post_logout_scheme : application_type -> uri_scheme -> uri_host -> uri_check :=
+  | a s h ->
+    elim (| (s0 : uri_scheme) -> uri_check) (check_host h) (
+      // RP-Initiated Logout 1.0 section 2 permits http only for a confidential client and only if the OP allows it. Not allowing it is our decision.
+      http_refused
+    ) (
+      elim (| (a0 : application_type) -> uri_check) (
+        // No standard forbids this. Warning a web application is our decision.
+        private_scheme_discouraged
+      ) uri_accepted a
+    ) (
+      // Refusing schemes such as javascript is our decision. RFC 8252 section 8.4 covers only the redirect URI of an authorization request.
+      scheme_refused
+    ) s
+
+let {pub} check_post_logout_parts : application_type -> uri_parts -> uri_check :=
+  | a p ->
+    elim (| (f0 : fragment_presence) -> uri_check) (
+      // RP-Initiated Logout 1.0 does not mention fragments. Refusing them is our decision.
+      fragment_refused
+    ) (
+      elim (| (w0 : wildcard_presence) -> uri_check) (
+        // Refusing wildcards is our decision, because RP-Initiated Logout 1.0 section 3 requires an exact match.
+        wildcard_refused
+      ) (check_post_logout_scheme a p.scheme p.host) p.wildcard
+    ) p.fragment
+
+let {pub} check_post_logout_uri : application_type -> declared_uri -> uri_check :=
+  | a u ->
+    elim (| (u0 : declared_uri) -> uri_check) (
+      // A browser cannot be redirected to a registered relative URI without a base. Refusing it is our decision.
+      uri_not_absolute
+    ) (| (p : uri_parts) -> check_post_logout_parts a p) u
+
 let {pub} check_pkce : oauth_version -> client_kind -> pkce_policy -> pkce_check :=
   | o k p ->
     elim (| (p0 : pkce_policy) -> pkce_check) pkce_accepted (
@@ -215,3 +249,6 @@ let {pub} judge_client : client_declaration -> severity :=
 
 let {pub} judge_uri : severity -> application_type -> declared_uri -> severity :=
   | s a u -> worse s (uri_severity (check_uri a u))
+
+let {pub} judge_post_logout_uri : severity -> application_type -> declared_uri -> severity :=
+  | s a u -> worse s (uri_severity (check_post_logout_uri a u))

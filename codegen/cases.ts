@@ -1180,9 +1180,17 @@ const writtenCases = (program: Program): ReadonlyMap<string, readonly Case[]> =>
     ["state.tokens", updates({ record: "state", field: "tokens" }, tokens, UPDATE_KEYS, slots)],
     calls("check_parts", pairs(applications, parts)),
     calls("check_uri", pairs(applications, declaredUris)),
+    calls("check_post_logout_parts", pairs(applications, parts)),
+    calls("check_post_logout_uri", pairs(applications, declaredUris)),
     calls("judge_client", records("client_declaration", {}).map((value) => [value])),
     calls(
       "judge_uri",
+      pairs(pairs(every("severity"), applications), declaredUris).map(
+        ([[severity, application], uri]) => [severity, application, uri],
+      ),
+    ),
+    calls(
+      "judge_post_logout_uri",
       pairs(pairs(every("severity"), applications), declaredUris).map(
         ([[severity, application], uri]) => [severity, application, uri],
       ),

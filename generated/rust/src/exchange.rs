@@ -6237,6 +6237,50 @@ pub fn check_uri(application_type: &ApplicationType, declared_uri: &DeclaredUri)
 }
 
 #[must_use]
+pub fn check_post_logout_scheme(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        UriScheme::HttpsScheme => check_host(uri_host),
+        UriScheme::HttpScheme => UriCheck::HttpRefused,
+        UriScheme::SchemeWithPeriod => match application_type {
+            ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+            ApplicationType::NativeApplication => UriCheck::UriAccepted,
+        },
+        UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
+    }
+}
+
+#[must_use]
+pub fn check_post_logout_parts(
+    application_type: &ApplicationType,
+    uri_parts: &UriParts,
+) -> UriCheck {
+    match uri_parts.fragment {
+        FragmentPresence::WithFragment => UriCheck::FragmentRefused,
+        FragmentPresence::WithoutFragment => match uri_parts.wildcard {
+            WildcardPresence::WithWildcard => UriCheck::WildcardRefused,
+            WildcardPresence::WithoutWildcard => {
+                check_post_logout_scheme(application_type, &uri_parts.scheme, &uri_parts.host)
+            }
+        },
+    }
+}
+
+#[must_use]
+pub fn check_post_logout_uri(
+    application_type: &ApplicationType,
+    declared_uri: &DeclaredUri,
+) -> UriCheck {
+    match declared_uri {
+        DeclaredUri::RelativeUri => UriCheck::UriNotAbsolute,
+        DeclaredUri::AbsoluteUri(uri_parts) => check_post_logout_parts(application_type, uri_parts),
+    }
+}
+
+#[must_use]
 pub fn check_pkce(
     oauth_version: &OauthVersion,
     client_kind: &ClientKind,
@@ -6365,6 +6409,15 @@ pub fn judge_uri(
     declared_uri: &DeclaredUri,
 ) -> Severity {
     worse(severity, &uri_severity(&check_uri(application_type, declared_uri)))
+}
+
+#[must_use]
+pub fn judge_post_logout_uri(
+    severity: &Severity,
+    application_type: &ApplicationType,
+    declared_uri: &DeclaredUri,
+) -> Severity {
+    worse(severity, &uri_severity(&check_post_logout_uri(application_type, declared_uri)))
 }
 
 #[must_use]

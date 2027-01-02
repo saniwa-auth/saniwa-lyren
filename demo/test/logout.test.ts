@@ -347,6 +347,8 @@ describe("the tokens of a session that was signed out", () => {
 });
 
 describe("the end session endpoint", () => {
+  const noSession = /<h1>Not signed in<\/h1><p>This browser has no signed-in session at the IdP\.<\/p>/;
+
   test("discovery names it", async () => {
     const metadata = (await (await send("/.well-known/openid-configuration")).json()) as Record<string, unknown>;
     assert.equal(metadata["end_session_endpoint"], `${issuer}/logout`);
@@ -356,7 +358,7 @@ describe("the end session endpoint", () => {
   test("without a session it completes with no question, and redirects only with a hint", async () => {
     const done = await leave();
     assert.equal(done.status, 200);
-    assert.match(await done.text(), /<h1>Signed out<\/h1><p>You are signed out of the IdP\.<\/p>/);
+    assert.match(await done.text(), noSession);
     assert.equal((await leave({ post_logout_redirect_uri: signedOutUri, state: "out-1" })).status, 200);
     assert.equal((await leave({ client_id: client.clientId, logout_hint: "hanako", other: "x" })).status, 200);
 
@@ -482,6 +484,19 @@ describe("the end session endpoint", () => {
     assert.deepEqual(stored("session"), before);
     assert.equal(await userinfoStatus(access_token), 200);
     await assertRefused(await confirm(asked, session), "a sign-out after the cancel");
+  });
+
+  test("canceling with an ongoing session never shows the page without a session", async () => {
+    const { session, id_token } = await signedIn();
+    for (const parameters of [{}, full(id_token)]) {
+      const asked = await confirmation(await leave(parameters, session));
+      for (let press = 0; press < 2; press++) {
+        const html = await (await confirm(asked, session, "cancel")).text();
+        assert.match(html, /<h1>Sign-out canceled<\/h1><p>You are still signed in to the IdP\.<\/p>/);
+        assert.doesNotMatch(html, noSession);
+      }
+      assert.equal(rowOf(session)?.["status"], "ongoing");
+    }
   });
 
   test("a user who changed meanwhile is asked about before anything ends", async () => {
@@ -620,11 +635,39 @@ describe("the end session endpoint", () => {
     assert.ok(!(await response.text()).includes('href="/logout'));
   });
 
-  test("a session that ended meanwhile completes", async () => {
+  test("a session that ended while the confirmation was open is not reported as signed out now", async () => {
     const { session } = await signedIn();
     const asked = await confirmation(await leave({}, session));
+    const other = await confirmation(await leave({}, session));
+    assert.equal(await title(await confirm(other, session)), "Signed out");
+    const response = await confirm(asked, session);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), noSession);
+
+    const removed = await signedIn();
+    const open = await confirmation(await leave({}, removed.session));
     sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    assert.match(await (await confirm(open, removed.session)).text(), noSession);
+  });
+
+  test("a second press of the button finds no session to end", async () => {
+    const { session } = await signedIn();
+    const asked = await confirmation(await leave({}, session));
     assert.equal(await title(await confirm(asked, session)), "Signed out");
+    assert.match(await (await confirm(asked, session)).text(), noSession);
+  });
+
+  test("the page without a session is the same whether a session remains elsewhere or not", async () => {
+    const { session } = await signedIn();
+    const cookies = ["", idOnly(session), `${idOnly(session)}.${"A".repeat(43)}`];
+    const pages = async (): Promise<string[]> =>
+      Promise.all(cookies.map(async (cookie) => (await leave({}, cookie)).text()));
+    const remaining = await pages();
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+    sql.all("DELETE FROM rows WHERE tbl = 'session'");
+    const [first = "", ...others] = [...remaining, ...(await pages())];
+    assert.match(first, noSession);
+    for (const other of others) assert.equal(other, first);
   });
 
   test("a cancel after the session has ended elsewhere completes, and does not redirect", async () => {
@@ -636,7 +679,7 @@ describe("the end session endpoint", () => {
       const response = await confirm(asked, session, "cancel");
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("location"), null);
-      assert.match(await response.text(), /<h1>Signed out<\/h1><p>You are signed out of the IdP\.<\/p>/);
+      assert.match(await response.text(), noSession);
     }
     await assertRefused(await confirm(asked, session), "a sign-out after the cancel");
   });
@@ -649,7 +692,7 @@ describe("the end session endpoint", () => {
     now += 500_000;
     const response = await confirm(asked, session, "cancel");
     assert.equal(response.headers.get("location"), null);
-    assert.equal(await title(response), "Signed out");
+    assert.equal(await title(response), "Not signed in");
   });
 
   // Near the end of the 7 days, so that the session expires while its access token is still valid.
@@ -684,7 +727,7 @@ describe("the end session endpoint", () => {
 
   test("a cancel after the session has expired ends no token", async () => {
     const { session, access_token, asked } = await askedAtTheEnd();
-    assert.equal(await title(await confirm(asked, session, "cancel")), "Signed out");
+    assert.equal(await title(await confirm(asked, session, "cancel")), "Not signed in");
     assert.equal(rowOf(session)?.["status"], "ongoing");
     assert.equal(await userinfoStatus(access_token), 200);
   });
@@ -788,8 +831,13 @@ describe("the end session endpoint", () => {
     assert.ok(kept.includes("<h1>ログアウトのキャンセル</h1><p>IdP にログインしたままです。</p>"), kept);
     const next = await confirmation(await leave({}, session));
     assert.equal(await title(await confirm(next, session)), "Signed out");
-    const done = await (await send("/logout", { headers: { "accept-language": "ja" } })).text();
+    const last = await signedIn();
+    const ending = await confirmation(await leave({ ui_locales: "ja" }, last.session));
+    const done = await (await confirm(ending, last.session)).text();
     assert.ok(done.includes("<h1>ログアウトの完了</h1><p>IdP からログアウトしました。</p>"), done);
+    const none = await (await send("/logout", { headers: { "accept-language": "ja" } })).text();
+    const text = "<h1>未ログイン</h1><p>このブラウザには、IdP にログイン中のセッションがありません。</p>";
+    assert.ok(none.includes(text), none);
     const refused = await (await leave({ client_id: "other", ui_locales: "ja" })).text();
     assert.ok(refused.includes("ログアウトの要求が正しくありません。"), refused);
   });

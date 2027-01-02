@@ -1,9 +1,19 @@
 use std::io::{self, Write};
 
+use saniwa_declarations::{Basis, ClientReport, Finding, Problem, Report, Verdict};
 use serde_json::{Value, json};
 
-use crate::check::{ClientReport, Problem, Report, Verdict};
-use crate::rules::{Basis, Finding};
+pub fn exit_code(report: &Report, deny_warnings: bool) -> u8 {
+    if !report.problems.is_empty() {
+        return 2;
+    }
+    let fails = |client: &ClientReport| match client.verdict {
+        Verdict::Refused => true,
+        Verdict::Warned => deny_warnings,
+        Verdict::Accepted => false,
+    };
+    u8::from(report.clients.iter().any(fails))
+}
 
 pub fn write_text(report: &Report, out: &mut impl Write, err: &mut impl Write) -> io::Result<()> {
     for problem in &report.problems {
@@ -32,9 +42,6 @@ pub fn write_text(report: &Report, out: &mut impl Write, err: &mut impl Write) -
                 finding.rule
             )?;
             writeln!(out, "    basis: {}", basis_text(&finding.basis))?;
-        }
-        for member in &client.not_judged {
-            writeln!(out, "  not judged: {member}")?;
         }
     }
     let count = |verdict: Verdict| {
@@ -100,7 +107,6 @@ fn client_value(client: &ClientReport) -> Value {
         "client_id": client.client_id.as_str(),
         "result": client.verdict.name(),
         "findings": client.findings.iter().map(finding_value).collect::<Vec<_>>(),
-        "not_judged": client.not_judged,
     })
 }
 
@@ -151,7 +157,20 @@ fn basis_text(basis: &Basis) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{printable, printable_file};
+    use saniwa_declarations::{Problem, Report};
+
+    use super::{exit_code, printable, printable_file};
+
+    #[test]
+    fn a_problem_fails_the_check() {
+        let problem = Problem {
+            file: "file.json".to_owned(),
+            field: None,
+            message: "cannot read the file".to_owned(),
+        };
+        let report = Report { problems: vec![problem], clients: Vec::new() };
+        assert_eq!(exit_code(&report, false), 2);
+    }
 
     #[test]
     fn escapes_what_can_forge_a_line_or_a_command() {

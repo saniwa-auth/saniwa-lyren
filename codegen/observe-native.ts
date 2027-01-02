@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { casesFor, type Case } from "./cases.ts";
 import { identifier, natural, PROBES, record, table, tagged, type Datum } from "./data.ts";
@@ -53,6 +53,8 @@ export type PrintedField =
       readonly entries: (source: string) => readonly (readonly [number, string])[];
     };
 
+export type SourceFile = { readonly name: string; readonly text: string };
+
 export type Dialect = {
   readonly number: (meaning: NumberMeaning, number: number) => string;
   readonly identifier: (meaning: IdentifierMeaning, number: number) => string;
@@ -77,7 +79,7 @@ export type Dialect = {
     readonly inputs: readonly string[];
     readonly groups: readonly (readonly string[])[];
     readonly probes: readonly string[];
-  }) => string;
+  }) => readonly SourceFile[];
 };
 
 export type Target = {
@@ -238,7 +240,7 @@ const writer = (program: Program, dialect: Dialect) => {
     );
   };
 
-  return (selectedCases: readonly Case[]): string => {
+  return (selectedCases: readonly Case[]): readonly SourceFile[] => {
     const groups: (readonly Case[])[] = [];
     for (let start = 0; start < selectedCases.length; start += CASES_PER_FUNCTION) {
       groups.push(selectedCases.slice(start, start + CASES_PER_FUNCTION));
@@ -362,7 +364,7 @@ const proofsFrom = (
 
 const run = (args: readonly string[], target: Target): string => {
   const usage =
-    `usage: node codegen/observe-${target.language}.ts program PROGRAM SOURCE, ` +
+    `usage: node codegen/observe-${target.language}.ts program PROGRAM SOURCE DIR, ` +
     "or proofs SPEC PROGRAM WORK OUTPUT";
   const observed = (path: string) => {
     const program = readProgram(path);
@@ -373,13 +375,21 @@ const run = (args: readonly string[], target: Target): string => {
 
   const [command, ...operands] = args;
   if (command === "program") {
-    const [programPath, sourcePath, ...rest] = operands;
-    if (programPath === undefined || sourcePath === undefined || rest.length > 0) {
+    const [programPath, sourcePath, directory, ...rest] = operands;
+    if (
+      programPath === undefined ||
+      sourcePath === undefined ||
+      directory === undefined ||
+      rest.length > 0
+    ) {
       throw new Error(usage);
     }
     const { program, selected } = observed(programPath);
     target.assertDeclared(readFileSync(sourcePath, "utf8"), program);
-    return writer(program, target.dialect(program))(selected);
+    const files = writer(program, target.dialect(program))(selected);
+    mkdirSync(directory);
+    for (const { name, text } of files) writeFileSync(join(directory, name), text);
+    return "";
   }
   const [spec, programPath, work, output, ...rest] = operands;
   if (

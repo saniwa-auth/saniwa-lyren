@@ -297,25 +297,27 @@ No theorem covers a hint without `sub` or with `unusable_audience`.
 
 [Rules](rules.md#limit-on-sign-in-attempts) describes `attempt_rule`. The theorems about a sequence of operations allow any command and any time at each step. In these sequences only the rules change the records, so the theorems do not cover a host that changes or deletes a record.
 
-- `source_admissions_stay_within_the_limit`: In one window, the rules admit at most `source_limit` attempts of a source. The theorem assumes a `window` of at least 1, a sequence that starts from `initial_attempts` and the same limits at every step.
+- `source_admissions_stay_within_the_limit`: In one window, the rules admit at most `source_limit` attempts of a source. The theorem assumes a `window` of at least 1, a sequence that starts from `initial_attempts` and the same limits and the same `window` at every step.
   - Proof: [`proofs/attempts_admissions.lyr`](../proofs/attempts_admissions.lyr)
-- `pair_admissions_stay_within_the_limit`: In one period of a pair, the number of admitted attempts minus the number of returned attempts is at most `pair_limit`. A period ends when a correct password clears the pair or when an admitted attempt gets a window with another end. The count of admitted attempts starts again in the next period. The theorem assumes a `window` of at least 1, a sequence that starts from `initial_attempts` and the same limits at every step.
+- `pair_admissions_stay_within_the_limit`: In one period of a pair, the number of admitted attempts minus the number of returned attempts is at most `pair_limit`. A period ends when a correct password clears the pair or when an admitted attempt gets a window with another end. The count of admitted attempts starts again in the next period. The theorem assumes a `window` of at least 1, a sequence that starts from `initial_attempts` and the same limits and the same `window` at every step.
   - Proof: [`proofs/attempts_admissions.lyr`](../proofs/attempts_admissions.lyr)
-- `source_counts_stay_within_the_limit` and `pair_counts_stay_within_the_limit`: The count in the record of a source never exceeds `source_limit`, and the count in the record of a pair never exceeds `pair_limit`. The theorems assume a sequence that starts from `initial_attempts` and the same limits at every step.
+- `source_counts_stay_within_the_limit` and `pair_counts_stay_within_the_limit`: The count in the record of a source never exceeds `source_limit`, and the count in the record of a pair never exceeds `pair_limit`. The theorems assume a sequence that starts from `initial_attempts` and the same limits and the same `window` at every step.
   - Proof: [`proofs/attempts_history.lyr`](../proofs/attempts_history.lyr)
-- `a_limit_of_zero_admits_nothing`: With a `source_limit` of 0, the rules admit no attempt in any state at any time, even after a window ends. The theorem does not cover a `pair_limit` of 0.
+- `a_limit_of_zero_admits_nothing` and `a_pair_limit_of_zero_admits_nothing`: With a `source_limit` of 0 or a `pair_limit` of 0, the rules admit no attempt in any state at any time, even after a window ends.
   - Proof: [`proofs/attempts_properties.lyr`](../proofs/attempts_properties.lyr)
 - `an_admission_needs_room_on_both_sides`: The rules admit an attempt only if the counts of the source and of the pair are both below their limits.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
-- `a_full_source_is_refused_with_its_end` and `a_full_pair_is_refused_with_its_end`: A source at its limit gets `attempt_limited` with the end of its window. If the source is below its limit, a pair at its limit gets `attempt_limited` with the end of the window of the pair.
+- `a_full_source_is_refused_with_its_end` and `a_full_pair_is_refused_with_its_end`: A source at its limit gets `attempt_limited` with the end of its window. If the source is below its limit, a pair at its limit gets `attempt_limited` with the end of the window of the pair. Both refusals store nothing.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
 - `a_refusal_changes_nothing`: A command that gets `attempt_limited` changes nothing.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
-- `an_admitted_attempt_writes_both_records`: An admitted attempt stores both the record of the source and the record of the pair.
+- `an_admitted_attempt_writes_both_records`: An admitted attempt stores both the record of the source and the record of the pair. Each stored record has a count that is 1 higher than the count that the rules judged, with the same end and the same round.
+  - Proof: [`proofs/attempts_properties.lyr`](../proofs/attempts_properties.lyr)
+- `a_first_attempt_of_a_source_starts_its_window` and `a_first_attempt_of_a_pair_starts_its_window`: Suppose that a source or a pair has no record. An admitted attempt then stores a record with a count of 1 and a round of 0. The end of its window is the current time plus `window`.
   - Proof: [`proofs/attempts_properties.lyr`](../proofs/attempts_properties.lyr)
 - `an_admission_counts_one_at_the_source` and `an_admission_counts_one_at_the_pair`: Suppose that the window of a record is running and the record counts at least one attempt. An admitted attempt then adds 1 to the count and keeps the end and the round.
   - Proof: [`proofs/attempts_properties.lyr`](../proofs/attempts_properties.lyr)
-- `a_running_window_is_kept`, `an_ended_window_starts_again` and `a_window_with_nothing_counted_starts_again`: The rules keep a record whose window is running and which counts at least one attempt. They start a new window for a record whose window has ended or which counts no attempt. The new record keeps the round.
+- `a_running_window_is_kept`, `an_ended_window_starts_again` and `a_window_with_nothing_counted_starts_again`: These theorems are about the record that the rules use to judge a reservation. The rules use the stored record unchanged if its window is running and it counts at least one attempt. They use a new window with a count of 0 if the window has ended or the record counts no attempt. The new window keeps the round. The rules store the record only when they admit the attempt.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
 - `a_source_window_never_moves_back`: No command moves the end of the window of a source to an earlier time, if the record counts at least one attempt.
   - Proof: [`proofs/attempts_windows.lyr`](../proofs/attempts_windows.lyr)
@@ -325,13 +327,17 @@ No theorem covers a hint without `sub` or with `unusable_audience`.
   - Proof: [`proofs/attempts_properties.lyr`](../proofs/attempts_properties.lyr)
 - `clearing_keeps_the_sources` and `returning_keeps_the_sources`: `clear_failures` and `return_attempt` change no record of a source.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
-- `clearing_opens_a_new_round`: Clearing an existing record sets its count to 0, keeps the end and adds 1 to the round.
+- `clearing_opens_a_new_round`: `clear_failures` for a pair with a record gets `failures_cleared`. The stored record has a count of 0, the same end and a round that is 1 higher.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
-- `an_ended_window_takes_nothing_back`, `another_window_takes_nothing_back` and `another_round_takes_nothing_back`: A return gets `nothing_returned` if the end in the command has been reached, or if the end or the round differs from the record.
+- `clearing_a_pair_without_a_record_stores_an_ended_window`: `clear_failures` for a pair without a record gets `failures_cleared`. The stored record has a count of 0, the current time as its end and a round of 0.
   - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
-- `rounds_never_fall`: In any sequence of operations, the record of a pair does not disappear and its round never decreases.
+- `a_return_in_its_own_window_counts_one_off`: Suppose that the record of a pair counts at least one attempt and its window is running. A return with the same end and the same round gets `attempt_returned`. The stored count is 1 lower, and the end and the round do not change.
+  - Proof: [`proofs/attempts_returns.lyr`](../proofs/attempts_returns.lyr)
+- `an_ended_window_takes_nothing_back`, `another_window_takes_nothing_back`, `another_round_takes_nothing_back`, `a_pair_without_a_record_takes_nothing_back` and `an_empty_count_takes_nothing_back`: A return gets `nothing_returned` and stores nothing in each of the following cases. The end in the command has been reached. The end or the round differs from the record. The pair has no record. The record counts no attempt.
+  - Proof: [`proofs/attempts_rules.lyr`](../proofs/attempts_rules.lyr)
+- `rounds_never_fall`: In any sequence of operations, the record of a pair does not disappear and its round never decreases. The theorem assumes the same limits and the same `window` at every step.
   - Proof: [`proofs/attempts_rounds.lyr`](../proofs/attempts_rounds.lyr)
-- `nothing_is_returned_after_a_clear` and `a_reservation_from_before_a_clear_is_never_returned`: After a correct password for a pair, no later return of a reservation made before it lowers a count. This holds after any further operations. The first theorem takes a return whose round is not later than the round of the record at the time of the correct password. The second takes the end and the round of a record that the pair had before.
+- `nothing_is_returned_after_a_clear` and `a_reservation_from_before_a_clear_is_never_returned`: After a correct password for a pair, no later return of a reservation made before it lowers a count. This holds after any further operations. The first theorem takes a return whose round is not later than the round of the record at the time of the correct password. The second takes the end and the round of a record that the pair had before. Both theorems assume the same limits and the same `window` at every step.
   - Proof: [`proofs/attempts_rounds.lyr`](../proofs/attempts_rounds.lyr)
 
 ### Examples of sign-in
@@ -396,9 +402,9 @@ These theorems state the results of the [rules for sign-in attempts](rules.md#li
   - Proof: [`proofs/attempts_examples.lyr`](../proofs/attempts_examples.lyr)
 - `the_first_attempt_is_counted_on_both_sides` and `a_source_and_a_pair_with_one_number_stay_apart`: The first admitted attempt is counted for the source and for the pair. A source and a pair with the same number have separate records.
   - Proof: [`proofs/attempts_rule_examples.lyr`](../proofs/attempts_rule_examples.lyr)
-- `the_right_password_keeps_the_end_and_opens_a_round` and `a_window_cleared_in_one_second_starts_again`: A correct password keeps the end of the window and adds 1 to the round. A later attempt starts a new window for the cleared record.
+- `the_right_password_keeps_the_end_and_opens_a_round` and `a_window_cleared_in_one_second_starts_again`: A correct password keeps the end of the window and adds 1 to the round. An attempt at the same time as the correct password starts a new window. In this example the new window has the same end as the previous one.
   - Proof: [`proofs/attempts_clear_examples.lyr`](../proofs/attempts_clear_examples.lyr)
-- `an_attempt_from_before_the_clear_is_not_returned` and `an_attempt_of_the_new_round_is_returned`: An attempt of an earlier round is not returned. An attempt of the current round is returned.
+- `an_attempt_from_before_the_clear_is_not_returned` and `an_attempt_of_the_new_round_is_returned`: The end in the command equals the end of the record in both examples. An attempt of an earlier round is not returned. An attempt of the current round is returned.
   - Proof: [`proofs/attempts_clear_examples.lyr`](../proofs/attempts_clear_examples.lyr)
 - `a_returned_attempt_is_counted_off`, `an_attempt_is_not_returned_when_its_window_ends` and `nothing_is_returned_from_an_empty_count`: A return in a running window lowers the count. A return at the end of the window, or from a count of 0, returns nothing.
   - Proof: [`proofs/attempts_return_examples.lyr`](../proofs/attempts_return_examples.lyr)
@@ -425,6 +431,14 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `refused_uri_refuses_client` and `refused_client_stays_refused`: A refused URI makes the result of `judge_uri` `refused`. A later URI does not change `refused`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `relative_post_logout_uri_is_refused`, `post_logout_fragment_is_refused`, `post_logout_wildcard_is_refused`, `post_logout_http_is_refused` and `post_logout_scheme_without_period_is_refused`: For a post-logout redirect URI, the rules refuse a URI that is not absolute, a URI with a fragment, a URI with a wildcard, every `http` URI, and a URI whose scheme is neither `https` nor `http` and has no period.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `web_post_logout_private_scheme_is_warned`: For a web application, the rules warn about a post-logout redirect URI whose scheme is neither `https` nor `http` and has a period, if the URI has no fragment and no wildcard.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `refused_post_logout_uri_refuses_client` and `refused_client_stays_refused_after_post_logout_uri`: A refused post-logout redirect URI makes the result of `judge_post_logout_uri` `refused`. A later URI does not change `refused`.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
+- `https_post_logout_uri_is_clean` and `native_private_post_logout_scheme_is_clean`: These examples get `nothing_found`.
+  - Proof: [`proofs/registration_post_logout.lyr`](../proofs/registration_post_logout.lyr)
 - `refused_omission_never_issues`: If the registration check refuses a declaration that allows a client of a version and a client kind to omit PKCE, `check_issue` returns `challenge_missing` for a request without `code_challenge`, with or without `nonce`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: If the registration check only warns about a declaration that allows a client to omit PKCE, `check_issue` returns `issue_allowed` for a request with `nonce` and without `code_challenge`.

@@ -21,7 +21,7 @@ Available now:
 
 Planned, but not available yet:
 
-- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
+- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet. The [design](docs/server.md) describes the plan.
 - Rules with proofs for the user, the authentication time and the session in an ID token
 - Rules with proofs for the rest of authorization requests
 - Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
@@ -94,6 +94,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [Blood code generation](docs/code-generation-blood.md): API, checks and regeneration
 - [Libraries](docs/libraries.md): the packages of the generated code, their versions and how to publish them
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
+- [Server design](docs/server.md): the proposed design of the authorization server and its implementation order
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI
 

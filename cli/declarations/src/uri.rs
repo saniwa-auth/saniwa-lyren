@@ -206,7 +206,7 @@ mod tests {
     fn classifies_every_uri_of_the_shared_table() {
         let table: Value = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../declarations/testdata/uris.json"
+            "/../../declarations/testdata/uris.json"
         )))
         .unwrap();
         let rows = table.as_array().unwrap();

@@ -1,8 +1,10 @@
 let env.core.num.(nat)
 let env.core.proof.(refl)
+let env.model.(initial, state)
 let env.attempts.(
-  admit_both, attempt_limits, attempt_request, attempt_tally, judge_attempt, no_tally,
-  running_tally, tally_held, turned_down,
+  attempt_admitted, attempt_limited, attempt_limits, attempt_request, attempt_rule, attempt_state,
+  attempt_tally, initial_attempts, no_tally, pair_stored, pair_unchanged, reserve_attempt,
+  running_tally, source_stored, source_unchanged, tally_held,
 )
 
 let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
@@ -12,24 +14,46 @@ let request : attempt_request := (source := 1, pair := 1)
 let counted : nat -> attempt_tally :=
   | made -> (made := made, until := 10, round := 0)
 
+let at_zero : state := (clock := 0, codes := initial.codes, tokens := initial.tokens)
+
+let holding : attempt_tally -> attempt_tally -> attempt_state :=
+  | source pair ->
+    (sources := | (s : nat) -> tally_held source, pairs := | (p : nat) -> tally_held pair)
+
 let {pub} one_below_the_limit_of_the_pair_is_admitted :
-  judge_attempt limits request (counted 1) (counted 1) =
-    admit_both request (counted 1) (counted 1) := opaque refl
+  attempt_rule at_zero (holding (counted 1) (counted 1)) limits (reserve_attempt request) = (
+    reply := attempt_admitted,
+    from_source := source_stored (source := 1, record := (made := 2, until := 10, round := 0)),
+    from_pair := pair_stored (pair := 1, record := (made := 2, until := 10, round := 0))
+  ) := opaque refl
 
 let {pub} the_limit_of_the_pair_is_refused :
-  judge_attempt limits request (counted 2) (counted 2) = turned_down 10 := opaque refl
+  attempt_rule at_zero (holding (counted 2) (counted 2)) limits (reserve_attempt request) = (
+    reply := attempt_limited 10,
+    from_source := source_unchanged,
+    from_pair := pair_unchanged
+  ) := opaque refl
 
 let {pub} the_limit_of_the_source_is_refused_with_its_own_end :
-  judge_attempt limits request (made := 3, until := 12, round := 0) (counted 2) = turned_down 12 :=
-  opaque refl
+  attempt_rule at_zero (holding (made := 3, until := 12, round := 0) (counted 2)) limits (
+    reserve_attempt request
+  ) = (
+    reply := attempt_limited 12,
+    from_source := source_unchanged,
+    from_pair := pair_unchanged
+  ) := opaque refl
 
 let {pub} a_limit_of_zero_refuses_the_first_attempt :
-  judge_attempt (window := 10, source_limit := 0, pair_limit := 2) request (counted 0) (
-    counted 0
-  ) = turned_down 10 := opaque refl
+  attempt_rule at_zero initial_attempts (window := 10, source_limit := 0, pair_limit := 2) (
+    reserve_attempt request
+  ) = (
+    reply := attempt_limited 10,
+    from_source := source_unchanged,
+    from_pair := pair_unchanged
+  ) := opaque refl
 
 let {pub} the_first_attempt_starts_the_window :
-  running_tally 0 10 no_tally = (made := 0, until := 10, round := 0) := opaque refl
+  running_tally 7 10 no_tally = (made := 0, until := 17, round := 0) := opaque refl
 
 let {pub} a_window_still_runs_one_second_before_its_end :
   running_tally 9 10 (tally_held (counted 2)) = counted 2 := opaque refl

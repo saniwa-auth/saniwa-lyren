@@ -32,7 +32,7 @@ let env.wire.(flag, items, json, members, null, text)
 let env.words
 let env.shared.(
   error_page, stale_page, failure_page, cookie_prefix, session_cookie, lookup, linked,
-  wanted, word, member_at, digest_at, fresh_part, env_part,
+  wanted, word, digest_at, fresh_part, env_part,
   unchanged, broken, cookie_digests,
 )
 let env.hint
@@ -455,9 +455,7 @@ let planned : intent -> json / alloc, fail oom :=
       verifier     := verifier
     )
   ) ->
-    wanted (
-      cons (word secret, cons (word code, optional_word verifier))
-    ) (cons (lookup "code" 1, nil))
+    wanted (cons (word secret, cons (word code, optional_word verifier))) nil
   | read_user token ->
     wanted (cons (word token, nil)) (
       cons (
@@ -687,11 +685,11 @@ let encoded : str -> string / alloc, fail oom :=
 
 let issuance : ref json -> str -> ref instant -> ref json -> json / alloc, fail oom :=
   | ruled issuer now input ->
-    match (rows.instant_in "token_expires_at" ruled, member_at "rows" 0 input) with
-      | (some end, some row) -> (
+    match (rows.instant_in "token_expires_at" ruled, wire.member "claims" ruled) with
+      | (some end, some held) -> (
         match (
           env_part "kid" input,
-          rows.claims_from_row (ref end) now row,
+          rows.claims_from held,
           fresh_part "value" 0 input
         ) with
           | (some kid, some claimed, some token) -> (

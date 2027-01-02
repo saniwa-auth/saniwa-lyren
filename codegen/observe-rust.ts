@@ -122,7 +122,7 @@ const rust: Dialect = {
       ...functions,
       ["fn main() {", ...groups.map((_, index) => `    cases_${index + 1}();`), "}"].join("\n"),
     ];
-    return `${blocks.join("\n\n")}\n`;
+    return [{ name: "main.rs", text: `${blocks.join("\n\n")}\n` }];
   },
 };
 
