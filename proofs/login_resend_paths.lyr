@@ -1,0 +1,296 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.session.(match_number, number_match, numbers_differ, numbers_match, session_limits)
+let env.prompts.(match_expected)
+let env.login.(
+  admitted, awaiting_consent, awaiting_user, enter_session, expected_sign_in, first_sign_in, guarded_login,
+  keep_session, login_done, login_of, login_progress, login_record, login_reply, login_slot, login_state,
+  login_verdict, no_target, number_in_use, password_of, password_result, password_wrong, placing, placing_of,
+  progress_sign_in, resent_sign_in, same_user_sign_in, settle, sign_in_mark, sign_in_request, sign_in_to,
+  stale_login, target, target_at, targeted, turned_away, unchanged_with, wrong_password, placement, no_login,
+)
+let env.reachable.(one)
+let env.login_resend_targets.(same_matches, reply_rank, carry, suits, fits, enter_fits, keep_fits)
+
+let turned_unanswered :
+  forall (p : placing) (t : target) (n : nat) (held : login_record) ->
+    reply_rank (turned_away (settle t p) n held).reply = one :=
+  opaque
+    | p t n held ->
+      elim (| (y : target) -> reply_rank (turned_away (settle y p) n held).reply = one) refl (
+        | (x : targeted) -> refl
+      ) t
+
+let refusal : (login_verdict -> type 0) -> type 0 :=
+  | goal -> forall (v : login_verdict) -> reply_rank v.reply = one -> goal v
+
+let {pub} admission : (login_verdict -> type 0) -> login_state -> sign_in_request -> type 0 :=
+  | goal b q ->
+    forall (now : nat) (limits : session_limits) (held : login_record) (u : nat) (mark : sign_in_mark)
+      (x : targeted) ->
+      suits (placing_of now limits u b held.opened q) x -> match_number held.browser q.browser = numbers_match ->
+      q.password = password_of u -> match_number mark.user u = numbers_match ->
+      goal (
+        admitted (settle (target_at x) (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)
+      )
+
+let as_verdict :
+  forall (goal : login_verdict -> type 0) (x y : login_verdict) -> x = y -> goal x -> goal y :=
+  opaque
+    | goal x y same kept -> carry login_verdict goal x y same kept
+
+let refused_as :
+  forall (goal : login_verdict -> type 0) (reply : login_reply) (v : login_verdict) ->
+    refusal goal -> reply_rank (unchanged_with reply).reply = one -> unchanged_with reply = v -> goal v :=
+  opaque
+    | goal reply v refused other same ->
+      as_verdict goal (unchanged_with reply) v same (refused (unchanged_with reply) other)
+
+let targeted_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (u : nat) (mark : sign_in_mark) (t : target) ->
+    refusal goal -> admission goal b q -> fits (placing_of now limits u b held.opened q) t ->
+    match_number held.browser q.browser = numbers_match -> q.password = password_of u ->
+    match_number mark.user u = numbers_match ->
+    goal (admitted (settle t (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)) :=
+  opaque
+    | goal now limits b q held u mark t refused admit suited browser password marked ->
+      elim (
+        | (y : target) ->
+          fits (placing_of now limits u b held.opened q) y ->
+            goal (
+              admitted (settle y (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)
+            )
+      ) (
+        | (none : fits (placing_of now limits u b held.opened q) no_target) ->
+          as_verdict goal (unchanged_with number_in_use) (
+            admitted (settle no_target (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)
+          ) refl (refused (unchanged_with number_in_use) refl)
+      ) (
+        | (x : targeted) (ok : fits (placing_of now limits u b held.opened q) (target_at x)) ->
+          admit now limits held u mark x ok browser password marked
+      ) t suited
+
+let expected_reaches :
+  forall (goal : login_verdict -> type 0) (m : number_match) (at_place : placement) (now u n : nat)
+    (held : login_record) ->
+    goal (admitted at_place n held (awaiting_consent (user := u, at := now))) ->
+    goal (turned_away at_place n held) -> goal (expected_sign_in m at_place now u n held) :=
+  opaque
+    | goal m at_place now u n held same other ->
+      elim (| (y : number_match) -> goal (expected_sign_in y at_place now u n held)) (
+        as_verdict goal (admitted at_place n held (awaiting_consent (user := u, at := now))) (
+          expected_sign_in numbers_match at_place now u n held
+        ) refl same
+      ) (
+        as_verdict goal (turned_away at_place n held) (expected_sign_in numbers_differ at_place now u n held) refl other
+      ) m
+
+let first_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (u : nat) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = numbers_match ->
+    q.password = password_of u -> goal (first_sign_in (password_of u) now limits b q held) :=
+  opaque
+    | goal now limits b q held u refused admit browser password ->
+      as_verdict goal (
+        expected_sign_in (match_expected held.expected u) (
+          settle (enter_session (placing_of now limits u b held.opened q)) (placing_of now limits u b held.opened q)
+        ) now u q.login held
+      ) (first_sign_in (password_of u) now limits b q held) refl (
+        expected_reaches goal (match_expected held.expected u) (
+          settle (enter_session (placing_of now limits u b held.opened q)) (placing_of now limits u b held.opened q)
+        ) now u q.login held (
+          targeted_reaches goal now limits b q held u (user := u, at := now) (
+            enter_session (placing_of now limits u b held.opened q)
+          ) refused admit (enter_fits (placing_of now limits u b held.opened q)) browser password (same_matches u)
+        ) (
+          refused (
+            turned_away (
+              settle (enter_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held
+          ) (
+            turned_unanswered (placing_of now limits u b held.opened q) (
+              enter_session (placing_of now limits u b held.opened q)
+            ) q.login held
+          )
+        )
+      )
+
+let password_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = numbers_match ->
+    goal (first_sign_in q.password now limits b q held) :=
+  opaque
+    | goal now limits b q held refused admit browser ->
+      elim (
+        | (a : password_result) -> q.password = a -> goal (first_sign_in a now limits b q held)
+      ) (
+        | (wrong : q.password = password_wrong) ->
+          refused_as goal wrong_password (first_sign_in password_wrong now limits b q held) refused refl refl
+      ) (
+        | (u : nat) ->
+          (| (password : q.password = password_of u) ->
+            first_reaches goal now limits b q held u refused admit browser password)
+      ) q.password refl
+
+let marked_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (mark : sign_in_mark) (u : nat) (m : number_match) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = numbers_match ->
+    q.password = password_of u -> match_number mark.user u = m ->
+    goal (
+      same_user_sign_in m (
+        settle (keep_session (placing_of now limits u b held.opened q)) (placing_of now limits u b held.opened q)
+      ) q.login held mark
+    ) :=
+  opaque
+    | goal now limits b q held mark u m refused admit browser password ->
+      elim (
+        | (y : number_match) ->
+          match_number mark.user u = y ->
+            goal (
+              same_user_sign_in y (
+                settle (keep_session (placing_of now limits u b held.opened q)) (
+                  placing_of now limits u b held.opened q
+                )
+              ) q.login held mark
+            )
+      ) (
+        | (marked : match_number mark.user u = numbers_match) ->
+          as_verdict goal (
+            admitted (
+              settle (keep_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held (awaiting_consent mark)
+          ) (
+            same_user_sign_in numbers_match (
+              settle (keep_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held mark
+          ) refl (
+            targeted_reaches goal now limits b q held u mark (keep_session (placing_of now limits u b held.opened q))
+              refused admit (keep_fits (placing_of now limits u b held.opened q)) browser password marked
+          )
+      ) (
+        | (other : match_number mark.user u = numbers_differ) ->
+          refused_as goal stale_login (
+            same_user_sign_in numbers_differ (
+              settle (keep_session (placing_of now limits u b held.opened q)) (
+                placing_of now limits u b held.opened q
+              )
+            ) q.login held mark
+          ) refused refl refl
+      ) m
+
+let resent_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (mark : sign_in_mark) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = numbers_match ->
+    goal (resent_sign_in q.password now limits b q held mark) :=
+  opaque
+    | goal now limits b q held mark refused admit browser ->
+      elim (
+        | (a : password_result) -> q.password = a -> goal (resent_sign_in a now limits b q held mark)
+      ) (
+        | (wrong : q.password = password_wrong) ->
+          refused_as goal stale_login (resent_sign_in password_wrong now limits b q held mark) refused refl refl
+      ) (
+        | (u : nat) ->
+          (| (password : q.password = password_of u) ->
+            as_verdict goal (
+              same_user_sign_in (match_number mark.user u) (
+                settle (keep_session (placing_of now limits u b held.opened q)) (
+                  placing_of now limits u b held.opened q
+                )
+              ) q.login held mark
+            ) (resent_sign_in (password_of u) now limits b q held mark) refl (
+              marked_reaches goal now limits b q held mark u (match_number mark.user u) refused admit browser password
+                refl
+            ))
+      ) q.password refl
+
+let progress_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = numbers_match ->
+    goal (progress_sign_in held.progress now limits b q held) :=
+  opaque
+    | goal now limits b q held refused admit browser ->
+      elim (| (g : login_progress) -> goal (progress_sign_in g now limits b q held)) (
+        as_verdict goal (first_sign_in q.password now limits b q held) (
+          progress_sign_in awaiting_user now limits b q held
+        ) refl (password_reaches goal now limits b q held refused admit browser)
+      ) (
+        | (mark : sign_in_mark) ->
+          as_verdict goal (resent_sign_in q.password now limits b q held mark) (
+            progress_sign_in (awaiting_consent mark) now limits b q held
+          ) refl (resent_reaches goal now limits b q held mark refused admit browser)
+      ) (refused_as goal stale_login (progress_sign_in login_done now limits b q held) refused refl refl) held.progress
+
+let guarded_reaches :
+  forall (goal : login_verdict -> type 0) (m : number_match) (t : timeliness) (v : login_verdict) ->
+    refusal goal -> goal v -> goal (guarded_login m t v) :=
+  opaque
+    | goal m t v refused kept ->
+      elim (| (y : number_match) -> goal (guarded_login y t v)) (
+        elim (| (z : timeliness) -> goal (guarded_login numbers_match z v)) (
+          as_verdict goal v (guarded_login numbers_match in_time v) refl kept
+        ) (refused_as goal stale_login (guarded_login numbers_match expired v) refused refl refl) t
+      ) (refused_as goal stale_login (guarded_login numbers_differ t v) refused refl refl) m
+
+let held_reaches :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (m : number_match) ->
+    refusal goal -> admission goal b q -> match_number held.browser q.browser = m ->
+    goal (guarded_login m (timeliness_at now held.expires_at) (progress_sign_in held.progress now limits b q held)) :=
+  opaque
+    | goal now limits b q held m refused admit ->
+      elim (
+        | (y : number_match) ->
+          match_number held.browser q.browser = y ->
+            goal (
+              guarded_login y (timeliness_at now held.expires_at) (
+                progress_sign_in held.progress now limits b q held
+              )
+            )
+      ) (
+        | (browser : match_number held.browser q.browser = numbers_match) ->
+          guarded_reaches goal numbers_match (timeliness_at now held.expires_at) (
+            progress_sign_in held.progress now limits b q held
+          ) refused (progress_reaches goal now limits b q held refused admit browser)
+      ) (
+        | (other : match_number held.browser q.browser = numbers_differ) ->
+          refused_as goal stale_login (
+            guarded_login numbers_differ (timeliness_at now held.expires_at) (
+              progress_sign_in held.progress now limits b q held
+            )
+          ) refused refl refl
+      ) m
+
+let {pub} sign_in_reaches :
+  forall (goal : login_verdict -> type 0) (x : login_slot) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) ->
+    refusal goal -> admission goal b q -> goal (sign_in_to x now limits b q) :=
+  opaque
+    | goal x now limits b q refused admit ->
+      elim (| (y : login_slot) -> goal (sign_in_to y now limits b q)) (
+        refused_as goal stale_login (sign_in_to no_login now limits b q) refused refl refl
+      ) (
+        | (held : login_record) ->
+          as_verdict goal (
+            guarded_login (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+              progress_sign_in held.progress now limits b q held
+            )
+          ) (sign_in_to (login_of held) now limits b q) refl (
+            held_reaches goal now limits b q held (match_number held.browser q.browser) refused admit refl
+          )
+      ) x

@@ -326,7 +326,7 @@ The host may send the same sign-in again before the consent answer. The rules ke
 
 - The session is ongoing and within its deadlines.
 - The session belongs to the same user.
-- The number of the session equals the number of the Cookie or the candidate number.
+- The number of the session equals the number of the Cookie, the candidate number or the spare number.
 
 Otherwise the rules choose the number as above.
 

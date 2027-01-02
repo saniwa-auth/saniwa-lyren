@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 544" width="880" height="544" role="img" aria-labelledby="title desc" lang="ja">
   <title id="title">saniwa-lyren のコード生成と検証の流れ</title>
-  <desc id="desc">人が標準仕様と命題を見比べます。Lyren の証明は、規則が命題を満たすことを示します。生成器は Lyren で実装したプログラムで、規則から TypeScript と Rust を生成します。読み取りの検査は、生成器が読み取った規則を元の規則と比べます。出力の検査は、生成コードの実行結果を規則と比べます。デモは生成した TypeScript を使います。</desc>
+  <desc id="desc">人が標準仕様と命題を見比べます。Lyren の証明は、規則が命題を満たすことを示します。生成器は Lyren で実装したプログラムで、規則から TypeScript・Rust・Blood を生成します。読み取りの検査は、生成器が読み取った規則を元の規則と比べます。出力の検査は、生成コードの実行結果を規則と比べます。デモは生成した TypeScript を使います。</desc>
   <defs>
     <marker id="flow" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#7d858b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
     <marker id="check" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#3d7a80" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></marker>
@@ -75,7 +75,7 @@
     <rect class="node" x="340" y="392" width="200" height="96" rx="10"/>
     <text class="name" x="440" y="425">生成コード</text>
     <text class="path" x="440" y="447">generated/</text>
-    <text class="note" x="440" y="468">TypeScript と Rust</text>
+    <text class="note" x="440" y="468">TypeScript・Rust・Blood</text>
   </g>
   <g>
     <rect class="node" x="640" y="392" width="200" height="96" rx="10"/>

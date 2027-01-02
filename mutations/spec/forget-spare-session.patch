@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -351,7 +351,7 @@
+   | at_cookie at_candidate at_spare k p ->
+     elim (| (y : number_match) -> target) (kept_at k) (
+       elim (| (z : number_match) -> target) (kept_at k) (
+-        elim (| (t : number_match) -> target) (kept_at k) (enter_session p) at_spare
++        elim (| (t : number_match) -> target) (enter_session p) (enter_session p) at_spare
+       ) at_candidate
+     ) at_cookie
+ 

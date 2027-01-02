@@ -587,7 +587,7 @@ let value_blocks : list string -> ref (list declaration) -> ref context -> ref (
 
 let started : str -> bool -> list string / alloc, fail oom :=
   | source tabled -> (
-    let header := "// Generated from ${source} by codegen/main.ts. Do not edit.";
+    let header := "// Generated from ${source} by codegen/lyren/main_rust.lyr. Do not edit.";
     let first := cons (header, nil);
     match tabled with
       | true  -> cons ("${"use std::collections::BTreeMap;"}", first)
