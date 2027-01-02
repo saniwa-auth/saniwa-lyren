@@ -12,6 +12,10 @@ fn sample_token() -> TokenId fails { EmptyIdentifier } {
     TokenId.new("do-not-print-token")?
 }
 
+fn sample_session() -> SessionId fails { EmptyIdentifier } {
+    SessionId.new("do-not-print-session")?
+}
+
 fn sample_issuance() -> Issuance fails { EmptyIdentifier } {
     Issuance {
         code: sample_code()?,
@@ -46,21 +50,29 @@ test "empty identifiers are rejected" {
     assert (try AuthorizationCode.new("")) is .Err(_)
     assert (try ClientId.new("")) is .Err(_)
     assert (try TokenId.new("")) is .Err(_)
+    assert (try SessionId.new("")) is .Err(_)
     assert sample_code()?.as_str() == "do-not-print-code"
     assert sample_client()?.as_str() == "do-not-print-client"
     assert sample_token()?.as_str() == "do-not-print-token"
+    assert sample_session()?.as_str() == "do-not-print-session"
 }
 
 test "time overflow is a failure" {
     assert (try apply(state_at(std.u64.MAX), Event.TimePassed)) is .Err(_)
     let advanced = apply(state_at(std.u64.MAX - 1), Event.TimePassed)?
     assert advanced.clock == Time.new(std.u64.MAX)
+
+    let now = Time.new(std.u64.MAX - 1)
+    let limit = Time.new(std.u64.MAX)
+    assert (try check_lifetime(now, limit, Duration.new(2))) is .Err(_)
+    assert check_lifetime(now, limit, Duration.new(1))? == LifetimeCheck.LifetimeAllowed
 }
 
 test "shown values and errors hide identifiers" {
     assert "${sample_code()?}" == "AuthorizationCode(..)"
     assert "${sample_client()?}" == "ClientId(..)"
     assert "${sample_token()?}" == "TokenId(..)"
+    assert "${sample_session()?}" == "SessionId(..)"
     assert "${EmptyIdentifier {}}" == "EmptyIdentifier {}"
     assert "${TimeOverflow {}}" == "TimeOverflow {}"
 

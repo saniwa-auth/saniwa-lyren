@@ -13,6 +13,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/`: generated TypeScript, the crate that contains the generated Rust and the package that contains the generated Blood
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
+- `packages/`: hand-written parts of the Rust and npm packages. See [Libraries](libraries.md)
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
@@ -22,7 +23,7 @@ This document explains the directory layout and how to run the checks. It also l
   - the generated Rust
   - the generated Blood
   - the declarations in `standards/` and the tables generated from them
-- `scripts/`: check scripts and generation scripts
+- `scripts/`: scripts for the checks, the generation and the packages
 - `toolchain/`: pinned Lyren version with install and Docker scripts, and pinned Blood version with an install script
 - `docs/`: detailed documentation
 - `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers. See [Demo](demo.md)
@@ -189,7 +190,7 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 
 ## CI
 
-GitHub Actions runs the following eight jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
+GitHub Actions runs the following nine jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
 - `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
@@ -199,6 +200,9 @@ GitHub Actions runs the following eight jobs on every pull request and every pus
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
 - `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
+- `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`
+
+`.github/workflows/publish.yml` publishes the libraries after a person publishes a GitHub Release and approves the publication. See [Libraries](libraries.md#publishing).
 
 ## Adding a function to `spec/`
 

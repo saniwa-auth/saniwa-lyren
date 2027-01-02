@@ -15,14 +15,15 @@ Available now:
 - Rules for the issuance and the exchange of codes, and machine-checked proofs about them
 - TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
-- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
+- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes and for the decision to accept an access token. The other rules are hand-written, and the proofs do not cover them
 
 Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for authorization requests, sessions, sign-in and logout
-- Libraries of the generated code, and a CLI for verification
+- Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
+- A CLI for verification
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
@@ -85,6 +86,7 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
 - [Blood code generation](docs/code-generation-blood.md): API, checks and regeneration
+- [Libraries](docs/libraries.md): the packages of the generated code, their versions and how to publish them
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI

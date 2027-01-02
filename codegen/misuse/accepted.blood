@@ -9,13 +9,13 @@ fn usage(
     session: saniwa_lyren_exchange.SessionId,
     time: saniwa_lyren_exchange.Time,
     duration: saniwa_lyren_exchange.Duration,
-) -> str {
+) -> str fails { saniwa_lyren_exchange.TimeOverflow } {
     let matched = saniwa_lyren_exchange.match_client(client, client)
     let code_state = saniwa_lyren_exchange.state_codes_at(state.codes, code)
     let token_slot = saniwa_lyren_exchange.state_tokens_at(state.tokens, token)
     let timeliness = saniwa_lyren_exchange.timeliness_at(time, time)
     let terms = saniwa_lyren_exchange.access_state_terms_at(access.terms, token)
     let status = saniwa_lyren_exchange.access_state_sessions_at(access.sessions, session)
-    let lifetime = saniwa_lyren_exchange.check_lifetime(time, time, duration)
+    let lifetime = saniwa_lyren_exchange.check_lifetime(time, time, duration)?
     "$matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }
