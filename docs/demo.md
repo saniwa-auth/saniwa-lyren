@@ -170,7 +170,7 @@ demo/worker/
 
 The Wasm module has no imports. The module therefore cannot store data, generate random values, perform cryptography or read the current time by itself. The hand-written TypeScript in `plugins/` performs the work that relates to storage and cryptography. `app/` passes the current time to the module.
 
-- `store.ts`: reading and writing of rows, limits on the number of rows, deletion of old rows
+- `store.ts`: reading and writing of rows, limits on the number of rows, deletion of expired rows, and deletion of rows to make room in a full table
 - `crypto.ts`: random values, hashes, signing and signature verification
 - `keys.ts`: creation and storage of the signing key and the secret values
 - `password.ts`: password hashing
@@ -259,6 +259,8 @@ For a sign-in with a password, `app/provider/provider.ts` uses two transactions.
 4. In the second transaction, the first call of `decide` receives whether the password matched and returns the facts as `sign_in`. The processing continues with the steps in [Authorization requests, consent and sign-in](#authorization-requests-consent-and-sign-in). If the password is correct, the same transaction also sets the count of the pair to 0 with `clear_failures`. The count of the source does not change.
 
 If the hash computation fails, `app/provider/provider.ts` returns the attempt with `return_attempt` in another transaction. The return lowers only the count of the pair. It has no effect after the window has ended or after a correct password for the pair.
+
+The `throttle` table, which stores the counts, holds at most 10,000 rows. When the table is full and the provider writes a new row, `plugins/store.ts` deletes half of the rows of the site that holds the most rows, starting with those that expire first. A site is one IPv4 address or one IPv6 /48. The deletion includes rows whose window has not ended, so the count of a pair that the provider is refusing can return to 0. The demo does not refuse the new row instead, because one site could then fill the table and stop other users from signing in. [Limitations](limitations.md#what-the-checks-do-not-guarantee) describes the effect of this deletion.
 
 ### Sign-out
 
