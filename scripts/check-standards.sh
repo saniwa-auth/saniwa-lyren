@@ -141,6 +141,39 @@ list_theorems() {
   ' "$out/claim_names" "$@" >"$out/cited.lyr"
 }
 
+# A comment "// standards: <name>, <name>. <text>" in spec/ refers to declarations by name.
+check_references() {
+  awk '
+    FILENAME != ARGV[1] && FILENAME != ARGV[2] && FILENAME != ARGV[3] {
+      if (!match($0, /\/\/[ \t]*[Ss]tandards?[ \t]*:/)) next
+      place = FILENAME
+      sub(/^.*\/spec\//, "spec/", place)
+      place = place ":" FNR
+      comment = substr($0, RSTART)
+      if (comment !~ /^\/\/ standards: [a-z0-9_]+(, [a-z0-9_]+)*(\. .+)?$/) {
+        printf "FAIL: %s has a malformed reference: %s\n", place, comment >"/dev/stderr"
+        failed = 1
+        next
+      }
+      sub(/^\/\/ standards: /, "", comment)
+      sub(/\. .*$/, "", comment)
+      count = split(comment, name, /, /)
+      for (i = 1; i <= count; i++) {
+        references++
+        if (name[i] in declared) continue
+        printf "FAIL: %s refers to %s, which standards/ does not declare\n", place, name[i] >"/dev/stderr"
+        failed = 1
+      }
+      next
+    }
+    { declared[$1] = 1 }
+    END {
+      if (!references) { print "FAIL: spec/ has no reference to a declaration" >"/dev/stderr"; failed = 1 }
+      exit failed
+    }
+  ' "$2/requirement_id" "$2/decision_id" "$2/effect_id" "$1"/spec/*.lyr
+}
+
 # Over-approximates use: a local variable that is named like a definition counts as a use of it.
 check_citations() {
   awk '
@@ -353,6 +386,8 @@ check_tree() {
   check_versions "$1" "$2" || return
   echo "== theorems"
   list_theorems "$1" "$2" || return
+  echo "== references"
+  check_references "$1" "$2" || return
   echo "== program"
   build_tables "$1" "$2" || return
   echo "== completeness"
@@ -455,6 +490,13 @@ for patch in "$root"/mutations/standards/*.patch; do
     add-rule-named-as-field)
       stage=citations errors=0
       message='FAIL: model.client is used by no claim' cause='is not in standards/uncited.txt' ;;
+    unknown-reference)
+      stage=references errors=0
+      message='FAIL: spec/redemption.lyr:183 refers to invalid_client_errors'
+      cause='which standards/ does not declare' ;;
+    malformed-reference)
+      stage=references errors=0
+      message='FAIL: spec/redemption.lyr:156 has a malformed reference' cause='code_reuse_denied code_reuse_revokes' ;;
     add-version)
       stage=versions errors=0
       message='FAIL: oauth_version differs' cause='standards/ids.lyr' ;;

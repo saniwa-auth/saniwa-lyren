@@ -92,6 +92,17 @@ For each claim file, the table links to the file and lists theorems. `scripts/ch
 
 A theorem that the evidence uses only through another definition in the same file does not appear. Put such a helper lemma in `proofs/`.
 
+### References from the rules
+
+A comment in `spec/` names the declarations that a branch of a rule follows. It does not repeat the section or the text of the standard. The comment has the following form:
+
+```
+// standards: code_reuse_denied, code_reuse_revokes
+// standards: invalid_client_error. <a reason that the declaration does not give>
+```
+
+Each name is the identifier of a requirement, a design decision or an effect. Look up the name in the [conformance table](../generated/standards/conformance.md). If a requirement is not declared yet, a comment may still cite the standard directly.
+
 ### Design decisions
 
 A design decision is a judgment of this project, such as an interpretation of a standard. `standards/decisions.lyr` records the following items for each decision:
@@ -125,10 +136,11 @@ The only declared effect is the omission of `redirect_uri` in the token request.
 - The evidence in every claim file passes the type check.
 - The lists contain every identifier in `standards/ids.lyr` exactly once. This applies to documents, requirements, design decisions, effects, OAuth versions and parties. The check counts requirements document by document, so it also rejects a requirement whose document is missing from the list of documents.
 - The list of OAuth versions in `standards/ids.lyr` is the same as in `spec/redemption.lyr`. The program that generates the table cannot import `spec/`, so the list is written in both places.
+- Every name in a `// standards:` comment in `spec/` is the identifier of a requirement, a design decision or an effect, and the comment has the form that [References from the rules](#references-from-the-rules) describes.
 - Every definition in `spec/` and every public theorem in `proofs/` is used by a claim or listed in `standards/uncited.txt`. [Rules and theorems without a claim](#rules-and-theorems-without-a-claim) describes this check.
 - The tables in `generated/standards/` are identical to the output of the program.
 
-The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. Both stages cover requirements, design decisions and effects. The `citations` stage finds the rules and theorems that no claim uses.
+The script runs the check in stages. The `theorems` stage checks the imports of the claim files and whether each evidence uses a theorem of `proofs/`. The `references` stage checks the `// standards:` comments in `spec/`. The `evidence` stage checks which claim files exist and whether the evidence type checks. The `theorems` and `evidence` stages cover requirements, design decisions and effects. The `citations` stage finds the rules and theorems that no claim uses.
 
 The script also applies each patch in `mutations/standards/` to its own copy of the files. Each patch introduces an error into the declarations, the claim files, `uncited.txt`, a rule or the table. The script fails if the check does not reject the copy at the expected stage with the expected error. For a patched copy, the `evidence` stage always checks which claim files exist. It type-checks evidence only for `wrong-theorem.patch`, `wrong-effect-theorem.patch` and `rename-module.patch`, and only the proposition that the patch targets.
 
@@ -165,6 +177,7 @@ A person has to review the following points:
 - Each design decision and explanation of an effect that has no proposition is correct.
 - Each explanation of a treatment or of what remains matches the proposition and the theorems.
 - Each reason in `standards/uncited.txt` is correct.
+- Each `// standards:` comment in `spec/` names the declaration that applies to the branch.
 
 ## Adding a requirement
 
@@ -259,6 +272,11 @@ Run the commands from the repository root. Install Lyren first as shown in [Chec
    - `add-uncited-rule.patch`: adds a rule to `spec/issue.lyr` that no claim uses
    - `add-rule-of-exception.patch`: adds a rule that only a theorem in `uncited.txt` uses
    - `add-rule-named-as-field.patch`: adds a definition to `spec/model.lyr` with the name of a record field
+
+   The following patches test the check of the references from `spec/`:
+
+   - `unknown-reference.patch`: changes a name in a comment to one that is not declared
+   - `malformed-reference.patch`: removes the comma between two names
 
    Recreate each patch that the following command reports:
 
