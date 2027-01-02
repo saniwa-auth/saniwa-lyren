@@ -22,7 +22,7 @@ let {pub} consent_mark : type 0 := (
   | consented
 )
 
-let {pub} session_limits : type 0 := (idle : nat, longest : nat, login : nat)
+let {pub} session_limits : type 0 := (idle : nat, longest : nat, login_lifetime : nat)
 
 let {pub} session_record : type 0 := (
   user : nat,

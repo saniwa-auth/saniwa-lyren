@@ -181,7 +181,7 @@ let {pub} new_login : nat -> session_limits -> login_request -> login_progress -
     (
       browser := q.browser,
       client := q.client,
-      expires_at := now + limits.login,
+      expires_at := now + limits.login_lifetime,
       expected := q.expected,
       opened := none_opened,
       progress := progress
