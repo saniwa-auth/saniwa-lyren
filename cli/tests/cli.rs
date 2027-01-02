@@ -315,8 +315,8 @@ fn reports_every_row_of_the_findings_table() {
             "refused",
             "token_endpoint_auth_method",
             decision(
-                "the client could exchange a code without the credential, so a client that \
-                 holds credentials must be confidential",
+                "the client could exchange a code without the credential, so the credential \
+                 would not authenticate it",
             ),
         ),
         (
@@ -612,6 +612,66 @@ fn never_prints_a_value_of_a_declaration() {
             }
         }
     }
+}
+
+#[test]
+fn checks_a_file_once_when_two_paths_name_it() {
+    let scratch = Scratch::new("same-file");
+    let idp_file = scratch.json("idp.json", &idp());
+    let file = scratch.json("clients/web.json", &web());
+    let clients = scratch.0.join("clients");
+    let indirect = clients.join("../clients/web.json");
+
+    let run = check_json(&idp_file, &[&clients, &file, &indirect]);
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    assert_eq!(client_ids(&run.report()), ["web-app"]);
+
+    let copy = scratch.json("copy.json", &web());
+    let run = check_json(&idp_file, &[&clients, &copy]);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(problem_fields(&run.report()), ["client_id"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn checks_a_file_once_when_a_symbolic_link_names_it() {
+    let scratch = Scratch::new("symbolic-link");
+    let idp_file = scratch.json("idp.json", &idp());
+    let file = scratch.json("clients/web.json", &web());
+    std::os::unix::fs::symlink(&file, scratch.0.join("clients/alias.json")).unwrap();
+
+    let run = check_json(&idp_file, &[&scratch.0.join("clients")]);
+    assert_eq!(run.code, Some(0), "{}", run.stdout);
+    assert_eq!(client_ids(&run.report()), ["web-app"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_name_cannot_forge_a_line_or_a_command() {
+    let scratch = Scratch::new("forged");
+    let idp_file = scratch.json("idp.json", &idp());
+    let forged = "a\n::error::forged\r\u{1b}[2K##[error]forged.json";
+    let client_id = "##[error]forged";
+    let client = changed(web(), json!({"client_id": client_id}));
+    scratch.json(&format!("clients/{forged}"), &client);
+    scratch.json("clients/b.json", &client);
+    scratch.json(&format!("clients/c{forged}"), &json!({"##[error]forged": 1}));
+    let clients = scratch.0.join("clients");
+
+    let run = check(&idp_file, &[], &[&clients]);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(run.stdout.lines().count(), 3, "{:?}", run.stdout);
+    assert!(run.stderr.lines().all(|line| line.starts_with("error: ")), "{:?}", run.stderr);
+    for output in [&run.stdout, &run.stderr] {
+        assert!(!output.contains(['\r', '\u{1b}']), "{output:?}");
+        assert!(!output.contains("##["), "{output:?}");
+    }
+
+    let run = check_json(&idp_file, &[&clients]);
+    assert!(!run.stdout.contains("##["), "{}", run.stdout);
+    let report = run.report();
+    assert_eq!(client_ids(&report), [client_id, client_id]);
+    assert!(report["clients"][0]["file"].as_str().unwrap().ends_with(forged));
 }
 
 #[test]

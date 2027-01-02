@@ -350,16 +350,16 @@ fn method_reason(check: &spec::MethodCheck) -> Option<Reason> {
             "secret_of_public_client",
             "a public client must not authenticate with a client secret",
             Basis::ProjectDecision {
-                reason: "the client could exchange a code without the credential, so a client that \
-                         holds credentials must be confidential",
+                reason: "the client could exchange a code without the credential, so the credential \
+                         would not authenticate it",
             },
         ),
         spec::MethodCheck::KeyOfPublicClient => (
             "key_of_public_client",
             "a public client must not authenticate with a key or a certificate",
             Basis::ProjectDecision {
-                reason: "the client could exchange a code without the credential, so a client that \
-                         holds credentials must be confidential",
+                reason: "the client could exchange a code without the credential, so the credential \
+                         would not authenticate it",
             },
         ),
         spec::MethodCheck::MethodMissing => (

@@ -8,6 +8,7 @@ mod report;
 mod rules;
 mod uri;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -40,8 +41,7 @@ fn help() -> u8 {
 
 fn check_clients(options: &Options) -> u8 {
     let idp = read_source(&options.idp);
-    let clients: Vec<Source> =
-        options.paths.iter().map(PathBuf::as_path).flat_map(client_sources).collect();
+    let clients = client_sources(&options.paths);
     let report = check::check(&idp, &clients);
 
     let mut out = io::stdout().lock();
@@ -59,23 +59,41 @@ fn check_clients(options: &Options) -> u8 {
     }
 }
 
-fn client_sources(path: &Path) -> Vec<Source> {
+fn client_sources(paths: &[PathBuf]) -> Vec<Source> {
+    let mut seen = BTreeSet::new();
+    let mut sources = Vec::new();
+    for found in paths.iter().flat_map(|path| client_files(path)) {
+        match found {
+            Ok(file) => {
+                // Two paths to one file must not look like two clients with one client_id.
+                let repeated = fs::canonicalize(&file).is_ok_and(|real| !seen.insert(real));
+                if !repeated {
+                    sources.push(read_source(&file));
+                }
+            }
+            Err(source) => sources.push(source),
+        }
+    }
+    sources
+}
+
+fn client_files(path: &Path) -> Vec<Result<PathBuf, Source>> {
     let metadata = match fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return vec![unreadable(path, "the path does not exist")];
+            return vec![Err(unreadable(path, "the path does not exist"))];
         }
-        Err(_) => return vec![unreadable(path, "cannot read the path")],
+        Err(_) => return vec![Err(unreadable(path, "cannot read the path"))],
     };
     if !metadata.is_dir() {
-        return vec![read_source(path)];
+        return vec![Ok(path.to_owned())];
     }
     match json_files(path) {
         Ok(files) if files.is_empty() => {
-            vec![unreadable(path, "the directory has no .json file")]
+            vec![Err(unreadable(path, "the directory has no .json file"))]
         }
-        Ok(files) => files.iter().map(PathBuf::as_path).map(read_source).collect(),
-        Err(_) => vec![unreadable(path, "cannot read the directory")],
+        Ok(files) => files.into_iter().map(Ok).collect(),
+        Err(_) => vec![Err(unreadable(path, "cannot read the directory"))],
     }
 }
 

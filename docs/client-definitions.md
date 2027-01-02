@@ -137,6 +137,8 @@ If a client file has a `client_secret` member, the CLI reports a problem and exi
 
 A secret that remains in the history of the repository has leaked. Replace such a secret.
 
+If every installation of an app contains the same secret, the secret does not identify the client. Declare such an app with the `client_kind` `public` and the `token_endpoint_auth_method` `none`, and do not use the secret for authentication.
+
 The format permits two reference names so that you can rotate a secret without downtime in the future. The server that reads the names does not exist yet.
 
 ## Results
@@ -192,7 +194,7 @@ The code `2` takes precedence over the code `1`. For wrong usage, the CLI writes
 
 ### Text output
 
-This is the default format. The CLI writes the clients and the summary to stdout and the problems to stderr. In the following example, the `...` line stands for the other two clients.
+This is the default format. The CLI writes the clients and the summary to stdout and the problems to stderr. The CLI escapes control characters and the markers of GitHub Actions workflow commands in file names and other input. A file name in a pull request therefore cannot add a line or a command to the log. In the following example, the `...` line stands for the other two clients.
 
 ```text
 clients/web.json (web-app): refused
@@ -281,7 +283,7 @@ The command has this form:
 saniwa check-clients --idp FILE [--format text|json] [--deny-warnings] PATH...
 ```
 
-`PATH` is a client file or a directory. For a directory, the CLI reads the `*.json` files directly in the directory, sorted by name. The CLI does not read subdirectories.
+`PATH` is a client file or a directory. For a directory, the CLI reads the `*.json` files directly in the directory, sorted by name. The CLI does not read subdirectories. If several paths or symbolic links refer to the same file, the CLI checks the file once.
 
 ## Running the check in CI
 
