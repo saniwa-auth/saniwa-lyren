@@ -7,7 +7,7 @@ This directory contains small, deliberate mistakes. The check scripts apply each
 ## Directories
 
 - `spec/`: mistakes in the rules. A theorem in `proofs/` must fail. This shows that the theorems are strong enough to rule out the mistake. Each `.patch` has a `.lyr` file of the same name with a counterexample, which proves that the changed rules really behave wrongly.
-- `readback/`: mistakes in how the generator reads the rules. The proof that compares the result with `spec/` must fail.
+- `readback/`: mistakes in how the generator reads the rules. The proof that compares the result with `spec/` must fail. `drop-declaration` leaves out a constant together with its proof, and the comparison of the proved names with `generated/program/exchange.json` must find it.
 - `typescript/` and `rust/`: mistakes in the generated code. The comparison with `spec/` must fail. Files that start with `rule-` or `apply-` change the state transitions. The other files change the individual decisions.
 - `standards/`: mistakes in the declarations in `standards/` and in the generated tables, and a rule that no claim uses. `scripts/check-standards.sh` must fail.
 

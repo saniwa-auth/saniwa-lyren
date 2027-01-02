@@ -4,7 +4,7 @@
 
 ## 概要
 
-生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/representation.ts` の宣言も同じ文書で説明しています。
+生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/lyren/representation.lyr` の宣言も同じ文書で説明しています。
 
 `generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
 
@@ -95,9 +95,9 @@ fn main() {
 - クレートを正しく使用する `codegen/misuse/accepted.rs` がコンパイルできること。
 - `codegen/misuse/` のほかの各ファイルを、`rustc` が想定どおりのエラーで拒否すること。各ファイルは、`ClientId` を `AuthorizationCode` として渡すといった誤用を含みます。
 
-`scripts/observe-rust.sh` は、`codegen/testdata/` の `exchange.exp` と `standard.exp` から Rust を生成します。これらのファイルと Lyren の型検査器のエクスポートとの一致は、`scripts/check-codegen.sh` が確認します。そのため `spec/` の変更でエクスポートが変わる場合は、`codegen/testdata/` のファイルも更新する必要があります。
+`scripts/observe-rust.sh` はコミットした `generated/rust/src/exchange.rs` を実行し、生成器を実行しません。このファイルと `generated/program/exchange.json` が生成器の出力と完全に一致することは、`scripts/check-codegen.sh` が確認します。
 
-`scripts/observe-rust.sh` は、観測用のプログラムと証明モジュールを `generated/program/exchange.json` から作ります。その前にこのスクリプトは、このファイルが生成器の出力と一致することと、生成した Rust の[すべての公開関数を宣言している](code-generation.md#宣言の-json)ことを確認します。
+`scripts/observe-rust.sh` は、観測用のプログラムと証明モジュールを `generated/program/exchange.json` から作ります。その前にこのスクリプトは、このファイルが生成した Rust の[すべての公開関数を宣言している](code-generation.md#宣言の-json)ことを確認します。
 
 ## 手順
 
@@ -117,22 +117,18 @@ sh toolchain/install.sh "$HOME/lyren"
 
 ### 再生成
 
-`src/exchange.rs` の更新が必要な変更では、[宣言の JSON](development.md#宣言の-json-の再生成) の更新も必要になることがあります。
-
-以下のコマンドは出力を一時ファイルに書き込んだ後、そのファイルを生成先に移動します。出力先に直接リダイレクトすると、生成器が実行される前にファイルが空になります。
+このコマンドは、`src/exchange.rs` と生成した TypeScript と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。再生成には Node.js が不要です。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 Linux x86_64 で再生成します。
 
 ```sh
-PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/generate.sh rust > generated/rust/src/exchange.rs.tmp &&
-  mv generated/rust/src/exchange.rs.tmp generated/rust/src/exchange.rs
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh generate
 ```
 
 macOS で Docker を使って再生成します。
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/generate.sh rust > generated/rust/src/exchange.rs.tmp &&
-  mv generated/rust/src/exchange.rs.tmp generated/rust/src/exchange.rs
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh generate
 ```
 
 ### クレートの検査

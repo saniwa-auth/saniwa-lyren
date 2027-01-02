@@ -1,0 +1,27 @@
+saniwa-program 1
+3
+type
+side
+1
+side_value
+none
+function
+pick_1
+1
+sum
+side
+sum
+side
+argument
+0
+function
+pick1
+1
+sum
+side
+sum
+side
+argument
+0
+0
+end

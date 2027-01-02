@@ -1,0 +1,14 @@
+--- a/readback.lyr
++++ b/readback.lyr
+@@ -159,11 +159,6 @@
+   forall (x1 : oauth_version) (x2 : client_kind) (x3 : code_challenge) (x4 : nonce_presence) -> check_issue x1 x2 x3 x4 = gen_check_issue x1 x2 x3 x4 :=
+   opaque | x1 x2 x3 x4 -> refl
+ 
+-let {pub} gen_initial : state :=
+-  (clock := 0, codes := (| (k : nat) -> absent), tokens := (| (k : nat) -> no_token))
+-
+-let {pub} same_initial : initial = gen_initial := opaque refl
+-
+ let {pub} gen_revoke : token_slot -> token_slot :=
+   | x1 ->
+     (elim
