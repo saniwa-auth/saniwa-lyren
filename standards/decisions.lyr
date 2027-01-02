@@ -1,12 +1,14 @@
 let env.core.(effect.(fail), failure.(oom), mem.(alloc, ref))
 let env.std.(list, list.(cons, nil))
 let env.ids.(
-  code_reuse_revokes, decision_id, invalid_replay_keeps_tokens, mismatched_redirect_uri_is_invalid,
+  code_reuse_revokes, decision_id, invalid_replay_keeps_tokens, invalid_request_error,
+  mismatched_redirect_uri_is_invalid, omitted_verifier_is_a_mismatch, verifier_is_required,
+  verifier_mismatch_rejected, verifier_presence_matches_challenge,
 )
 let env.types.(decision, partly_proven)
 
 let {pub} all_decisions : () -> list.list decision_id / alloc, fail oom :=
-  | () -> cons (mismatched_redirect_uri_is_invalid, nil)
+  | () -> cons (mismatched_redirect_uri_is_invalid, cons (omitted_verifier_is_a_mismatch, nil))
 
 let {pub} decision_of : ref decision_id -> decision / alloc, fail oom :=
   | mismatched_redirect_uri_is_invalid -> (
@@ -23,5 +25,23 @@ let {pub} decision_of : ref decision_id -> decision / alloc, fail oom :=
     support := partly_proven (
       en := "The proposition covers only what the rules do. It does not show what the draft says, so a person has to confirm the reading of section 7.5.3.",
       ja := "命題が示すのは規則の動作だけです。命題は草案の内容を示さないため、7.5.3 節の読み方は人が確認する必要があります。",
+    ),
+  )
+  | omitted_verifier_is_a_mismatch -> (
+    name := "omitted_verifier_is_a_mismatch",
+    title := (
+      en := "A missing `code_verifier` is reported as a mismatch",
+      ja := "`code_verifier` がない場合は、不一致として報告する",
+    ),
+    reason := (
+      en := "If a code has a `code_challenge` and the request has no `code_verifier`, the rules return `invalid_grant`, as they do for a `code_verifier` that differs. Neither RFC 7636 nor the OAuth 2.1 draft names the error for this case. Section 4.6 of RFC 7636 names `invalid_grant` only for values that are not equal. RFC 6749 and the draft define `invalid_request` for a request that lacks a required parameter, so `invalid_request` is another possible reading. This project chose `invalid_grant` because the parameter is required only if the code has a `code_challenge`. The server finds the error by checking the request against the code, not by parsing the request alone. This decision is an interpretation of this project.",
+      ja := "コードに `code_challenge` があり、リクエストに `code_verifier` がない場合、規則は `invalid_grant` を返します。`code_verifier` が一致しない場合と同じエラーです。RFC 7636 と OAuth 2.1 の草案は、どちらもこの場合のエラーを名指ししていません。RFC 7636 の 4.6 節が `invalid_grant` を指定するのは、値が等しくない場合だけです。RFC 6749 と草案は、必須のパラメーターがないリクエストを `invalid_request` と定義しています。そのため、`invalid_request` を返すという読み方もできます。このプロジェクトが `invalid_grant` を選んだ理由は、このパラメーターが必須になるのは、コードに `code_challenge` がある場合だけだからです。サーバーは、リクエストの解析だけではこのエラーを検出できず、コードとの照合で検出します。この判断はこのプロジェクトの解釈です。",
+    ),
+    requirements := cons (verifier_is_required, cons (verifier_mismatch_rejected, cons (
+      invalid_request_error, cons (verifier_presence_matches_challenge, nil)
+    ))),
+    support := partly_proven (
+      en := "The theorems cover a request from the client that received the code and that passes client authentication. If a request for an OAuth 2.0 code also lacks `redirect_uri`, the rules return `invalid_request` instead. The proposition does not show what the standards say, so a person has to confirm the reading. The host must report whether the request contains `code_verifier` and compare the values.",
+      ja := "定理の対象は、コードの発行先でクライアント認証を通ったクライアントのリクエストです。OAuth 2.0 の区分のコードで `redirect_uri` もない場合、規則は代わりに `invalid_request` を返します。命題は標準仕様の内容を示さないため、読み方は人が確認する必要があります。ホストは、リクエストに `code_verifier` があるかどうかを規則に渡し、値を比較する必要があります。",
     ),
   )

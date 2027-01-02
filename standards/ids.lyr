@@ -55,6 +55,15 @@ let {pub} requirement_id : type 0 := (
   | verifier_uses_bound_method
   | verifier_mismatch_rejected
   | matching_verifier_continues
+  | credentials_in_body_are_supported
+  | basic_authentication_may_be_supported
+  | unexpected_verifier_error
+  | challenge_method_is_required
+  | challenge_use_is_enforced
+  | request_without_challenge_is_rejected
+  | access_token_is_returned_once
+  | verifier_presence_matches_challenge
+  | plain_method_is_forbidden
   | invalid_replay_keeps_tokens
   | redirect_uri_compatibility
   | redirect_uri_is_compared_exactly
@@ -68,6 +77,8 @@ let {pub} requirement_id : type 0 := (
   | authorization_response_is_encrypted
   | http_redirect_uri_is_not_allowed
   | native_app_localhost_port_may_vary
+  | native_app_pkce_is_supported
+  | native_app_without_pkce_is_rejected
   | loopback_redirect_port_may_vary
   | native_app_is_public_client
   | client_type_is_recorded
@@ -97,6 +108,7 @@ let {pub} requirement_id : type 0 := (
 
 let {pub} decision_id : type 0 := (
   | mismatched_redirect_uri_is_invalid
+  | omitted_verifier_is_a_mismatch
 )
 
 let {pub} effect_id : type 0 := (

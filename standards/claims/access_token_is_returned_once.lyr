@@ -1,0 +1,20 @@
+let env.core.num.(nat)
+let env.core.universe.(type)
+let env.model.(accepted, command, exchange_code, presentation)
+let env.rules.(rule)
+let env.history.(reach, run, world)
+let env.counts.(accepted_exchange_is_counted)
+let env.properties.(at_most_once)
+
+let {pub} access_token_is_returned_once_claim : type 0 := (
+  each_accepted_exchange_is_counted :
+    forall (w : world) (p : presentation) -> (rule w.current (exchange_code p)).reply = accepted ->
+      (run w (exchange_code p)).past.exchanges p.code = w.past.exchanges p.code + 1,
+  each_code_is_exchanged_at_most_once :
+    forall (commands : nat -> command) (n c : nat) -> (reach commands n).past.exchanges c <= 1
+)
+
+let {pub} access_token_is_returned_once_evidence : access_token_is_returned_once_claim := (
+  each_accepted_exchange_is_counted := accepted_exchange_is_counted,
+  each_code_is_exchanged_at_most_once := at_most_once
+)

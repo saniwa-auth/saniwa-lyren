@@ -6,7 +6,7 @@
 
 `standards/` は、このリポジトリが標準仕様の要求をどう扱うかを Lyren で宣言します。プログラムがこの宣言から対応表を生成します。対応表には [英語版](../../generated/standards/conformance.md) と [日本語版](../../generated/standards/conformance.ja.md) があります。
 
-`standards/` はいま、認可コードの発行と交換に関する RFC 6749・RFC 7636・RFC 8252・RFC 8414・RFC 9700・OpenID Connect Core 1.0 の要求を宣言しています。`standards/` は OAuth 2.1 の草案の要求も一部だけ宣言しています。`standards/` が宣言している要求は、対象の標準仕様の全要求ではありません。規則の正本は `spec/` のままです。`standards/` は規則を変えません。
+`standards/` はいま、認可コードの発行と交換に関する RFC 6749・RFC 7636・RFC 8252・RFC 8414・RFC 9700・OpenID Connect Core 1.0 の要求を宣言しています。`standards/` は、同じ範囲にある OAuth 2.1 の草案の要求のうち、宣言済みの RFC の要求と異なるものと、草案が追加したものも宣言しています。`standards/` が宣言している要求は、対象の標準仕様の全要求ではありません。規則の正本は `spec/` のままです。`standards/` は規則を変えません。
 
 ## 宣言の内容
 
@@ -49,6 +49,7 @@
 - 対象の区分: `both_versions`・`only_2_0`・`only_2_1`
   - RFC の要求が OAuth 2.1 の草案と矛盾する場合は、`only_2_0` を宣言する。草案がその点をどう定めているかは、扱いの説明に書く。たとえば草案は `plain` を禁止しているため、`challenge_method_defaults_to_plain` の区分は `only_2_0`
   - RFC の文言が草案の文言と違っていても要求が草案と矛盾しない場合は、`both_versions` を宣言する
+  - OAuth 2.1 の草案の要求のうち、OAuth 2.1 だけに適用する要求には `only_2_1` を宣言する。たとえば `plain_method_is_forbidden` は `only_2_1` である。`both_versions` で宣言済みの RFC の要求を草案が繰り返しているだけの場合は、重ねて宣言しない
 
 同じ分岐が、その要求の扱いを1つ宣言します。扱いは次の5種類です。
 

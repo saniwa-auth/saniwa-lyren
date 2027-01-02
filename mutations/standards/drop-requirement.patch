@@ -1,7 +1,7 @@
 diff --git a/standards/requirements.lyr b/standards/requirements.lyr
 --- a/standards/requirements.lyr
 +++ b/standards/requirements.lyr
-@@ -126,7 +126,6 @@
+@@ -143,7 +143,6 @@ let oauth21_sections_2_4_1_to_7_5_2 := [
  ]
  
  let oauth21_sections_7_5_3_and_10_2 := [
@@ -9,10 +9,10 @@ diff --git a/standards/requirements.lyr b/standards/requirements.lyr
    ids.redirect_uri_compatibility,
  ]
  
-@@ -144,7 +143,7 @@
-     slice.each f rfc9700_sections_2_5_to_4_1_3[0..4];
+@@ -163,7 +162,7 @@ let {pub} each_requirement : (ref requirement_id -> () / e) -> () / e :=
      slice.each f openid_core_sections_2_to_3_1_3_1[0..8];
      slice.each f openid_core_sections_3_1_3_2_and_9[0..8];
+     slice.each f oauth21_sections_2_4_1_to_7_5_2[0..9];
 -    slice.each f oauth21_sections_7_5_3_and_10_2[0..2]
 +    slice.each f oauth21_sections_7_5_3_and_10_2[0..1]
    )

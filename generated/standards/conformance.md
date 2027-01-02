@@ -546,6 +546,38 @@ What remains: The theorems show this for two examples and not for every state. T
 - Maturity: published
 - URL: <https://www.rfc-editor.org/rfc/rfc8252>
 
+### Section 6, MUST: `native_app_pkce_is_supported`
+
+> Public native app clients MUST implement the Proof Key for Code Exchange (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such clients, for the reasons detailed in Section 8.1.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`native_app_pkce_is_supported.lyr`](../../standards/claims/native_app_pkce_is_supported.lyr)
+
+Theorems:
+
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+
+What remains: The first part is a requirement on the client. For the second part, the theorems show only two examples and not every state. Both examples use an OAuth 2.1 code of a public client. The rules accept the exchange with a matching `code_verifier` and refuse the exchange without `code_verifier`. The rules do not know whether a client is a native app. The host must supply `public` for the app, store `code_challenge` and compare it with `code_verifier`.
+
+### Section 8.1, SHOULD: `native_app_without_pkce_is_rejected`
+
+> Authorization servers SHOULD reject authorization requests from native apps that don't use PKCE by returning an error message, as defined in Section 4.4.1 of PKCE [RFC7636].
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`native_app_without_pkce_is_rejected.lyr`](../../standards/claims/native_app_without_pkce_is_rejected.lyr)
+
+Theorems:
+
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+- [`public_client_issue_requires_challenge`](../../proofs/pkce.lyr)
+
+What remains: The theorem shows that the rules reply with `invalid_request` and issue no code if a public client sends no `code_challenge`. The rules do not know whether a client is a native app, so the host must supply `public` for the app. If the host supplies `confidential` for an app whose instances have their own secrets, the theorem does not cover the app. For OAuth 2.0, the rules then issue a code without `code_challenge` if the request has a `nonce`. The host must send the error response to the client.
+
 ### Section 7.3, MUST: `loopback_redirect_port_may_vary`
 
 > The authorization server MUST allow any port to be specified at the time of the request for loopback IP redirect URIs, to accommodate clients that obtain an available ephemeral port from the operating system at the time of the request.
@@ -996,6 +1028,134 @@ What the host must do: The rules do not receive the authentication method of the
 - Maturity: Internet-Draft. This document is a draft, not a published standard.
 - URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
 
+### Section 2.4.1, MUST: `credentials_in_body_are_supported`
+
+> To support confidential clients in possession of a client secret, the authorization server MUST support the client including the client credentials in the request content using the following parameters:
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: host duty
+
+What the host must do: The rules receive only the result of client authentication and do not handle HTTP. A host that issues client secrets must accept `client_id` and `client_secret` in the request content for OAuth 2.1. Section 2.3.1 of RFC 6749 makes this support optional for OAuth 2.0.
+
+### Section 2.4.1, MAY: `basic_authentication_may_be_supported`
+
+> The authorization server MAY support the HTTP Basic authentication scheme for authenticating clients that were issued a client secret.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: not applicable
+
+Reason: This sentence permits a behavior and does not require it. The host chooses whether to support HTTP Basic authentication for OAuth 2.1. Section 2.3.1 of RFC 6749 makes this support mandatory for OAuth 2.0.
+
+### Section 3.2.4, No keyword: `unexpected_verifier_error`
+
+> The request is missing a required parameter, includes an unsupported parameter value (other than grant type), repeats a parameter, includes multiple credentials, utilizes more than one mechanism for authenticating the client, contains a code_verifier although no code_challenge was sent in the authorization request, or is otherwise malformed.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: partly met
+
+Proposition and proof: [`unexpected_verifier_error.lyr`](../../standards/claims/unexpected_verifier_error.lyr)
+
+Theorems:
+
+- [`owner_unpaired_verifier_is_invalid_request`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
+
+What remains: This sentence defines `invalid_request`. This declaration covers only the case that the draft adds to RFC 6749: a `code_verifier` without a `code_challenge`. `invalid_request_error` declares the other cases. The theorems show that the rules return `invalid_request` and change nothing in this case. They cover a request from the client that received the code and that passes client authentication. The rules issue no OAuth 2.1 code without `code_challenge`, so the example of such a code uses OAuth 2.0. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.
+
+### Section 4.1.1, MUST: `challenge_method_is_required`
+
+> REQUIRED. The code challenge transformation method: either S256 or a value defined by a future extension.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: host duty
+
+What the host must do: REQUIRED applies to the client, which must send `code_challenge_method`. The rules do not receive this parameter. For OAuth 2.1, the host must not treat a missing parameter as `plain`. It must return `invalid_request` if the parameter is missing or names a method that it does not support.
+
+### Section 4.1.1, MUST: `challenge_use_is_enforced`
+
+> Clients MUST use code_challenge and code_verifier, and authorization servers MUST enforce their use except under the conditions described in Section 7.5.1.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: partly met
+
+Proposition and proof: [`challenge_use_is_enforced.lyr`](../../standards/claims/challenge_use_is_enforced.lyr)
+
+Theorems:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`failed_check_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`oauth_2_1_requires_pkce`](../../proofs/pkce.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+
+What remains: The first part is a requirement on the client. For the second part, the theorems show that the rules do not accept the exchange of an OAuth 2.1 code if `code_verifier` is missing or differs. `request_without_challenge_is_rejected` declares the refusal to issue a code. The rules do not use the exception in section 7.5.1. No theorem shows for every code that the code records the OAuth version of the client. One example shows this record for one issued code. The host must supply the OAuth version, compare the values and pass the result to the rules.
+
+### Section 4.1.2.1, MUST: `request_without_challenge_is_rejected`
+
+> An authorization server MUST reject requests without a code_challenge from public clients, and MUST reject such requests from other clients unless there is reasonable assurance that the client mitigates authorization code injection in other ways.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: partly met
+
+Proposition and proof: [`request_without_challenge_is_rejected.lyr`](../../standards/claims/request_without_challenge_is_rejected.lyr)
+
+Theorems:
+
+- [`missing_challenge_issues_nothing`](../../proofs/pkce.lyr)
+- [`oauth_2_1_issue_requires_challenge`](../../proofs/pkce.lyr)
+
+What remains: The theorem shows that the rules reply with `invalid_request` and issue no code if a request for OAuth 2.1 has no `code_challenge`. This holds for every kind of client, with or without a `nonce`. The rules are therefore stricter than the draft, which permits an exception for confidential clients. The host must supply the OAuth version, report whether the request contains `code_challenge` and send the error response.
+
+### Section 4.1.3, MUST: `access_token_is_returned_once`
+
+> The authorization server MUST return an access token only once for a given authorization code.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: partly met
+
+Proposition and proof: [`access_token_is_returned_once.lyr`](../../standards/claims/access_token_is_returned_once.lyr)
+
+Theorems:
+
+- [`accepted_exchange_is_counted`](../../proofs/counts.lyr)
+- [`at_most_once`](../../proofs/properties.lyr)
+
+What remains: The theorems show that the history counts each accepted exchange and that the count for a code never exceeds one. The host returns the access token, so it must return one only when the rules accept the exchange. The model in `spec/` runs one command at a time and does not cover concurrent requests. The host must store the state so that two requests cannot exchange the same code.
+
+### Section 4.1.3, MUST: `verifier_presence_matches_challenge`
+
+> In addition to the processing rules in Section 3.2.2, the authorization server MUST: verify that the code_verifier parameter is present if and only if a code_challenge parameter was present in the authorization request
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: partly met
+
+Proposition and proof: [`verifier_presence_matches_challenge.lyr`](../../standards/claims/verifier_presence_matches_challenge.lyr)
+
+Theorems:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`missing_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
+
+What remains: The theorems show that the rules do not accept a request in two cases. In one case, the code has a `code_challenge` and the request has no `code_verifier`. In the other case, the code has no `code_challenge` and the request has a `code_verifier`. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. Two examples show the path from the issuance, one with and one without `code_challenge`. The example without it uses OAuth 2.0, because the rules issue no such code for OAuth 2.1. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.
+
+### Section 7.5.2, No keyword: `plain_method_is_forbidden`
+
+> The plain code challenge method, defined in [RFC7636], is explicitly forbidden in OAuth 2.1.
+
+- OAuth versions: OAuth 2.1 only
+- Treatment: host duty
+
+What the host must do: The rules do not receive `code_challenge_method`, so they cannot refuse `plain`. For OAuth 2.1, the host must return `invalid_request` for `plain` before it issues a code. Section 4.2 of RFC 7636 permits `plain` for OAuth 2.0 under certain conditions.
+
 ### Section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
 
 > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
@@ -1058,6 +1218,28 @@ Related requirements:
 
 - OAuth 2.1 draft, section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
 - RFC 6749, section 4.1.2, SHOULD: `code_reuse_revokes`
+
+### A missing `code_verifier` is reported as a mismatch
+
+Reason: If a code has a `code_challenge` and the request has no `code_verifier`, the rules return `invalid_grant`, as they do for a `code_verifier` that differs. Neither RFC 7636 nor the OAuth 2.1 draft names the error for this case. Section 4.6 of RFC 7636 names `invalid_grant` only for values that are not equal. RFC 6749 and the draft define `invalid_request` for a request that lacks a required parameter, so `invalid_request` is another possible reading. This project chose `invalid_grant` because the parameter is required only if the code has a `code_challenge`. The server finds the error by checking the request against the code, not by parsing the request alone. This decision is an interpretation of this project.
+
+- Proof: partly proven
+
+Proposition and proof: [`omitted_verifier_is_a_mismatch.lyr`](../../standards/claims/omitted_verifier_is_a_mismatch.lyr)
+
+Theorems:
+
+- [`owner_missing_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+- [`owner_wrong_verifier_is_invalid_grant`](../../proofs/owner_mismatch.lyr)
+
+What remains: The theorems cover a request from the client that received the code and that passes client authentication. If a request for an OAuth 2.0 code also lacks `redirect_uri`, the rules return `invalid_request` instead. The proposition does not show what the standards say, so a person has to confirm the reading. The host must report whether the request contains `code_verifier` and compare the values.
+
+Related requirements:
+
+- RFC 7636, section 4.5, MUST: `verifier_is_required`
+- RFC 7636, section 4.6, MUST: `verifier_mismatch_rejected`
+- RFC 6749, section 5.2, No keyword: `invalid_request_error`
+- OAuth 2.1 draft, section 4.1.3, MUST: `verifier_presence_matches_challenge`
 
 ## Effects of choices
 
