@@ -80,7 +80,7 @@ const blood = (program: Program): Dialect => {
         "}",
       ].join("\n"),
     term: (name, source) => `term_${name}(${source})${readsTable(name) ? "?" : ""}`,
-    numberTerm: (source) => `${source}.get()`,
+    numberTerm: (source) => `number_text(${source}.get())`,
     identifierTerm: (source) => `number_of(${source}.as_str())`,
     readName: bloodReadName,
     call: (name, values) => `${qualified(name)}(${values.join(", ")})`,
@@ -174,6 +174,11 @@ const blood = (program: Program): Dialect => {
         [
           "fn probed(text: str) -> bool {",
           `    ${probes.map((probe) => `text == ${JSON.stringify(probe)}`).join(" || ")}`,
+          "}",
+        ].join("\n"),
+        [
+          "fn number_text(number: u64) -> str {",
+          '    "${number}"',
           "}",
         ].join("\n"),
         [
