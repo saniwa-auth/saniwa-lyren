@@ -755,6 +755,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "saniwa-declarations",
+ "saniwa-lyren-exchange",
  "serde",
  "serde_json",
  "tokio",
