@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -1207,7 +1207,7 @@
+         ApplicationType::NativeApplication => match uri_host {
+             UriHost::LoopbackAddress => UriCheck::UriAccepted,
+             UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+-            UriHost::OtherHost => UriCheck::HttpRefused,
++            UriHost::OtherHost => UriCheck::UriAccepted,
+         },
+     }
+ }

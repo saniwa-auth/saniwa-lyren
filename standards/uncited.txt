@@ -17,7 +17,8 @@ properties.replayed_tokens_are_revoked: The claim of code_reuse_revokes states t
 replies.authenticated_client_is_accepted: Shows when the premise about the client check in the claims holds.
 replies.public_client_is_accepted: Shows when the premise about the client check in the claims holds.
 registration.authentication_method: The input of check_method, which no claim states yet.
-registration.check_method: No claim states it yet. RFC 6749 section 10.1, which forbids issuing a secret to a native application, is not declared. Refusing to register a confidential client without an authentication method is a design decision of this project.
+registration.check_credentials_holder: A part of check_method, which no claim states yet.
+registration.check_method: No claim states it yet. RFC 6749 section 10.1, which forbids issuing a secret to a native application for authentication, is not declared. native_app_is_public_client declares RFC 8252 section 8.4 as a host duty, and the rules only warn about a confidential native application with a secret or a key. Refusing a key of a public client and refusing a confidential client without an authentication method are design decisions of this project.
 registration.check_pkce: No declared requirement covers refusing or warning about a client registration because of its PKCE setting.
 registration.client_declaration: The input of judge_client, which no claim states yet.
 registration.count_severity: A part of judge_client, which no claim states yet.
@@ -35,9 +36,10 @@ registration_refusals.confidential_client_needs_method: Refusing to register a c
 registration_refusals.discouraged_omission_issues_with_nonce: Relates the registration judgment to check_issue. No declared requirement covers this relation.
 registration_refusals.fragment_is_refused: RFC 6749 section 3.1.2, which forbids a fragment in a redirection URI, is not declared.
 registration_refusals.missing_redirect_uris_refuse_client: No claim states judge_client. native_app_redirect_uri_is_registered, which concerns registration of redirection URIs, is still a host duty.
-registration_refusals.native_application_cannot_have_secret: RFC 6749 section 10.1, which forbids issuing a secret to a native application, is not declared.
+registration_refusals.native_credentials_are_warned: native_app_is_public_client declares RFC 8252 section 8.4 as a host duty, and no claim states it. The declaration does not show whether each instance gets its own credentials, so the rules warn instead of refusing. RFC 6749 section 10.1, which forbids issuing a secret to a native application for authentication, is not declared.
 registration_refusals.oauth_2_1_client_cannot_omit_pkce: No declared requirement covers refusing a client registration because of its PKCE setting. request_without_challenge_is_rejected is about authorization requests.
-registration_refusals.public_client_cannot_have_secret: RFC 6749 section 10.1, which forbids issuing a secret to a native application or a user-agent-based application, is not declared.
+registration_refusals.public_client_cannot_have_key: Refusing a key of a public client is a design decision of this project. It follows the premise of client_authentication_is_required, the server side of clients_with_credentials_authenticate, that a client with credentials is confidential. standards/decisions.lyr does not declare it.
+registration_refusals.public_client_cannot_have_secret: RFC 6749 section 10.1, which forbids issuing a secret to a native application or a user-agent-based application, is not declared. native_app_is_public_client declares that RFC 8252 section 8.4 classifies a native app without its own credentials as a public client, as a host duty.
 registration_refusals.public_client_cannot_omit_pkce: No declared requirement covers refusing a client registration because of its PKCE setting.
 registration_refusals.refused_client_stays_refused: Shows that judge_uri keeps a refusal. No claim states judge_uri.
 registration_refusals.refused_method_refuses_client: Shows that judge_client keeps a refusal of the authentication method. No claim states judge_client.
@@ -46,6 +48,7 @@ registration_refusals.refused_pkce_refuses_client: Shows that judge_client keeps
 registration_refusals.refused_uri_refuses_client: Shows that judge_uri keeps a refusal of a URI. No claim states judge_uri.
 registration_refusals.relative_uri_is_refused: RFC 6749 section 3.1.2, which requires an absolute redirection URI, is not declared.
 registration_refusals.scheme_without_period_is_refused: private_use_scheme_without_period_is_rejected declares this requirement of RFC 8252 section 8.4 as a host duty, and no claim states it yet.
+registration_refusals.web_private_scheme_is_warned: Warning a web application about a private-use URI scheme is a design decision of this project. standards/decisions.lyr does not declare it.
 registration_refusals.wildcard_is_refused: Refusing wildcards is a design decision of this project. standards/decisions.lyr does not declare it.
 request_refusals.missing_client_id_is_refused: RFC 6749 section 4.1.2.1, which forbids a redirection when the client identifier is missing or invalid, is not declared.
 request_refusals.missing_redirect_uri_is_refused: openid_request_contains_redirect_uri declares this parameter as a host duty, and no claim states it yet.
@@ -53,3 +56,8 @@ request_refusals.repeated_client_id_is_refused: RFC 6749 section 3.1, which forb
 request_refusals.repeated_redirect_uri_is_refused: RFC 6749 section 3.1, which forbids a repeated parameter, is not declared.
 request_refusals.same_uri_may_redirect: Shows that the request rules do not refuse every request. No declared requirement requires this redirection.
 request_refusals.unknown_client_id_is_refused: RFC 6749 section 4.1.2.1, which forbids a redirection when the client identifier is missing or invalid, is not declared.
+access.*: The rules for accepting an access token. The declarations cover the issuance and exchange of codes, and no requirement of RFC 6750 is declared yet.
+access_examples.*: Examples of the rules in spec/access.lyr, for which no requirement is declared yet.
+access_lifetime.*: Shows the limits on the lifetime of an access token. RFC 6750 section 5.2 requires a limited lifetime, which is not declared yet.
+access_refusals.*: Shows when an access token is refused and accepted. RFC 6750 section 3.1 defines the error, which is not declared yet.
+access_replays.*: Connects the revocation after a replay, which claims use, with the refusal of the token. The refusal is not declared yet.

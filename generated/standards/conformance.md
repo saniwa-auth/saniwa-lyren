@@ -600,7 +600,7 @@ What remains: The proposition covers a native app that uses an `http` URI. The h
 - OAuth versions: OAuth 2.0 and OAuth 2.1
 - Treatment: host duty
 
-What the host must do: The host registers clients and supplies the kind of the client when it issues a code. The host must supply `public` for a native app unless each instance of the app has its own secret. The rules then issue no code without `code_challenge`.
+What the host must do: The host registers clients and supplies the kind of the client when it issues a code. The host must supply `public` for a native app unless each instance of the app has its own secret. The rules then issue no code without `code_challenge`. At registration, `check_method` warns about a confidential native app that uses a client secret or a key. The rules cannot tell whether each instance gets its own credentials, so the host must confirm it.
 
 ### Section 8.4, MUST: `client_type_is_recorded`
 

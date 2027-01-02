@@ -1,15 +1,25 @@
-import { IDENTIFIER_MEANINGS, type Program } from "./declarations.ts";
-import { rustReadName, rustTypeName, typescriptName, typescriptReadName } from "./names.ts";
+import { IDENTIFIER_MEANINGS, MEANINGS, NUMBER_MEANINGS, type Program } from "./declarations.ts";
+import {
+  BLOOD_NAMESPACE,
+  bloodReadName,
+  bloodTypeName,
+  rustReadName,
+  rustTypeName,
+  typescriptName,
+  typescriptReadName,
+} from "./names.ts";
 
-const TYPESCRIPT_HELPERS = ["authorizationCode", "clientId", "tokenId", "time"];
+const TYPESCRIPT_HELPERS = MEANINGS.map(typescriptName);
 
 const RUST_METHODS: ReadonlySet<string> = new Set([
   ...IDENTIFIER_MEANINGS.flatMap((meaning) => [
     `${rustTypeName(meaning)}::new`,
     `${rustTypeName(meaning)}::as_str`,
   ]),
-  "Time::new",
-  "Time::get",
+  ...NUMBER_MEANINGS.flatMap((meaning) => [
+    `${rustTypeName(meaning)}::new`,
+    `${rustTypeName(meaning)}::get`,
+  ]),
 ]);
 
 const RUST_ITEM = /^pub (fn|struct|enum) ([A-Za-z0-9_]+)/;
@@ -17,10 +27,51 @@ const RUST_METHOD =
   /^\s+pub(?:\([^)]*\))?\s+(?:(?:const|async|unsafe|extern(?:\s+"[^"]*")?)\s+)*fn\s+(\w+)/;
 const RUST_IMPL = /^impl(?:<[^>]*>)?\s+(?:.*\sfor\s+)?(\w+)/;
 
+const BLOOD_METHODS: ReadonlyMap<string, boolean> = new Map([
+  ...IDENTIFIER_MEANINGS.flatMap((meaning) => [
+    [`${bloodTypeName(meaning)}.new`, true] as const,
+    [`${bloodTypeName(meaning)}.as_str`, false] as const,
+  ]),
+  ...NUMBER_MEANINGS.flatMap((meaning) => [
+    [`${bloodTypeName(meaning)}.new`, false] as const,
+    [`${bloodTypeName(meaning)}.get`, false] as const,
+  ]),
+]);
+const BLOOD_FUNCTION = /^pub fn ([A-Za-z0-9_.]+)[(<]/;
+const BLOOD_OTHER_LINE = new RegExp(
+  [
+    "^$",
+    "^\\s(?!\\s*pub fn )",
+    "^//",
+    `^namespace ${BLOOD_NAMESPACE}$`,
+    "^@derive\\([A-Za-z, ]+\\)$",
+    "^pub (?:struct|enum) \\w+ \\{\\}?$",
+    "^impl std\\.Show for \\w+ \\{$",
+    "^priv fn ",
+    "^[)>}]",
+  ].join("|"),
+);
+
 const values = (program: Program) =>
   program.declarations.filter(
     (declaration) => declaration.kind !== "type" && declaration.kind !== "record",
   );
+
+const fallibilityOf = (
+  program: Program,
+  readName: (table: Program["tables"][number]) => string,
+): ReadonlyMap<string, boolean> =>
+  new Map([
+    ...program.tables.map((table) => [readName(table), false] as const),
+    ...values(program).map(
+      (found) => [found.name, found.kind === "function" && found.fallible] as const,
+    ),
+  ]);
+
+const signatureAt = (lines: readonly string[], index: number): string | null => {
+  const end = lines.findIndex((other, at) => at >= index && other.endsWith("{"));
+  return end < 0 ? null : lines.slice(index, end + 1).join(" ");
+};
 
 export const assertTypeScriptDeclared = (
   exported: readonly string[],
@@ -38,12 +89,7 @@ export const assertTypeScriptDeclared = (
 };
 
 export const assertRustDeclared = (source: string, program: Program): void => {
-  const fallible = new Map<string, boolean>([
-    ...program.tables.map((table) => [rustReadName(table), false] as const),
-    ...values(program).map(
-      (found) => [found.name, found.kind === "function" && found.fallible] as const,
-    ),
-  ]);
+  const fallible = fallibilityOf(program, rustReadName);
   const lines = source.split("\n");
   let implemented = "";
   for (const [index, line] of lines.entries()) {
@@ -60,11 +106,35 @@ export const assertRustDeclared = (source: string, program: Program): void => {
     if (expected === undefined) {
       throw new Error(`the generated Rust has "${name}", which is not declared`);
     }
-    const end = lines.findIndex((other, at) => at >= index && other.endsWith("{"));
-    if (end < 0) throw new Error(`the signature of "${name}" in the generated Rust has no body`);
-    const signature = lines.slice(index, end + 1).join(" ");
+    const signature = signatureAt(lines, index);
+    if (signature === null) {
+      throw new Error(`the signature of "${name}" in the generated Rust has no body`);
+    }
     if (signature.includes("-> Result<") !== expected) {
       throw new Error(`"${name}" is declared with another fallibility than the generated Rust`);
+    }
+  }
+};
+
+export const assertBloodDeclared = (source: string, program: Program): void => {
+  const fallible = new Map([...BLOOD_METHODS, ...fallibilityOf(program, bloodReadName)]);
+  const lines = source.split("\n");
+  for (const [index, line] of lines.entries()) {
+    const name = BLOOD_FUNCTION.exec(line)?.[1];
+    if (name === undefined) {
+      if (BLOOD_OTHER_LINE.test(line)) continue;
+      throw new Error(`the generated Blood has an unknown item "${line}"`);
+    }
+    const expected = fallible.get(name);
+    if (expected === undefined) {
+      throw new Error(`the generated Blood has "${name}", which is not declared`);
+    }
+    const signature = signatureAt(lines, index);
+    if (signature === null) {
+      throw new Error(`the signature of "${name}" in the generated Blood has no body`);
+    }
+    if (signature.includes(" fails {") !== expected) {
+      throw new Error(`"${name}" is declared with another fallibility than the generated Blood`);
     }
   }
 };

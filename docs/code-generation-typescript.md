@@ -16,26 +16,33 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `rule`: the function that returns a reply and at most one event
 - `apply`: the function that applies an event to a state
 - `initial`: the initial state
-- `authorizationCode`, `clientId` and `tokenId`: the functions that create identifiers
-- `time`: the function that creates a time
+- `judgeAccess`: the function that decides whether to accept an access token
+- `grantAccess` and `applyGrant`: the functions that limit the lifetime of an access token and record its terms
+- `initialAccess`: the initial state of the terms and the sessions
+- `judgeClient` and `judgeUri`: the functions that judge a client registration. The rules name these functions `judge_client` and `judge_uri`
+- `checkRequest`: the function that decides whether the host may redirect to the requested `redirect_uri`. The rules name this function `check_request`
+- `authorizationCode`, `clientId`, `tokenId` and `sessionId`: the functions that create identifiers
+- `time` and `duration`: the functions that create a time and a duration
 - `stateCodesAt`: the function that reads one entry from the table of authorization codes
 - `stateTokensAt`: the function that reads one entry from the table of tokens
+- `accessStateTermsAt`: the function that reads one entry from the table of token terms
+- `accessStateSessionsAt`: the function that reads one entry from the table of sessions
 
-The file also exports the functions that `rule` and `apply` use and the implementations of the primitives.
+The file also exports the functions that these functions use and the implementations of the primitives.
 
 ## Branded types and integer times
 
-The generated TypeScript uses branded types for identifiers and times:
+The generated TypeScript uses branded types for identifiers, times and durations:
 
-- `AuthorizationCode`, `ClientId` and `TokenId`: separate branded string types
-- `Time`: a branded integer type
+- `AuthorizationCode`, `ClientId`, `TokenId` and `SessionId`: separate branded string types
+- `Time` and `Duration`: separate branded integer types
 
 A creation function validates a value and returns a result of type `Parsed`. The result is `{ kind: "ok", value }` for an accepted value and `{ kind: "rejected" }` for a rejected one. The functions reject the following values:
 
 - an empty string as an identifier
-- a time that is not a safe integer of 0 or more
+- a time or a duration that is not a safe integer of 0 or more
 
-`pnpm typecheck` also checks that mixing up identifiers is a type error. `codegen/identifiers.types.ts` contains this check.
+`pnpm typecheck` also checks that mixing up identifiers, or a time and a duration, is a type error. `codegen/identifiers.types.ts` contains this check.
 
 ## Output check
 
@@ -71,7 +78,7 @@ Each patch in `mutations/typescript/` breaks the generated TypeScript. The check
 
 Install Lyren as shown in [Check the proofs](../README.md#check-the-proofs). Regeneration does not need Node.js. Run the following commands from the repository root.
 
-The command regenerates every generated file, including the generated Rust and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. See [Generating and checking code](development.md#generating-and-checking-code) for details.
+The command regenerates every generated file, including the generated Rust, the generated Blood and the [declarations in JSON](code-generation.md#declarations-in-json). It changes the files in the repository only if every step succeeds. See [Generating and checking code](development.md#generating-and-checking-code) for details.
 
 Regenerate on Linux x86_64:
 

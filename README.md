@@ -8,24 +8,23 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, and the judgement of client registrations and of the redirect of an authorization request. Generated code does not include the last two judgements yet. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token.
 
 Available now:
 
 - Rules for the issuance and the exchange of codes, and machine-checked proofs about them
-- TypeScript and Rust generated from the rules
+- TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
 - A CLI that [checks client definitions](docs/client-definitions.md). You build it from source
-- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes. The other rules are hand-written, and the proofs do not cover them
+- A [demo](docs/demo.md) of an OpenID Provider for evaluation. You cannot use it for production authentication. It uses the generated TypeScript only for the issuance and the exchange of codes and for the decision to accept an access token. The other rules are hand-written, and the proofs do not cover them
 
 Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
 - Rules with proofs for the rest of authorization requests, and for sessions, sign-in and logout
-- Libraries of the generated code, and releases of the CLI
-- CLI commands that verify storage plugins and other implementations
-- Generated code for Blood
+- Publication of the libraries of the generated code. The [libraries](docs/libraries.md) are prepared but not published, so you cannot install them yet
+- Releases of the CLI, and CLI commands that verify storage plugins and other implementations
 
 The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
@@ -37,6 +36,7 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - When a replay of a used code is recorded, every token issued from that code is revoked.
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
+- An access token that is revoked, has expired or belongs to an ended session is refused.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 
@@ -44,9 +44,9 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in Lyren, turns the rules into TypeScript, Rust and Blood, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
 
-The rules in `spec/` are the source of truth. The generator in `codegen/lyren/` is a program written in Lyren. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+The rules in `spec/` are the source of truth. The generator in `codegen/lyren/` is a program written in Lyren. The generator reads the rules that the Lyren checker exports and writes TypeScript, Rust and Blood.
 
 The results are checked as follows:
 
@@ -87,6 +87,8 @@ These commands check the rules in `spec/` and the theorems in `proofs/`. Separat
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration
+- [Blood code generation](docs/code-generation-blood.md): API, checks and regeneration
+- [Libraries](docs/libraries.md): the packages of the generated code, their versions and how to publish them
 - [Demo](docs/demo.md): the OpenID Provider demo, how to run it and the scope of its verification
 - [Limitations](docs/limitations.md): what the model and the checks do not cover
 - [Development](docs/development.md): the repository layout, commands and CI

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -1408,7 +1408,7 @@
+         UriDifference::OnlyPortDiffers => {
+             check_port(application_type, &uri_comparison.scheme, &uri_comparison.host)
+         }
+-        UriDifference::UriDiffers => RequestCheck::RedirectRefused,
++        UriDifference::UriDiffers => RequestCheck::MayRedirect,
+     }
+ }
+ 

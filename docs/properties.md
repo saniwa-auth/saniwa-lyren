@@ -14,13 +14,14 @@ The model starts from an empty state and runs one command at a time. There are t
 
 Apart from the state, the proofs keep a history of the exchanges and replays of each code. [`proofs/history.lyr`](../proofs/history.lyr) defines this history. The rules cannot read it.
 
-Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely on the model starting from an empty state. `owner_replay_is_detected` and the theorems about requests that change nothing and about replies hold in any state, whether or not the model can reach the state.
+Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `replayed_code_token_is_refused` rely on the model starting from an empty state. `owner_replay_is_detected`, the theorems about requests that change nothing, the theorems about replies and the other theorems about access tokens hold in any state, whether or not the model can reach the state.
 
 ## Terms
 
 - Code: an authorization code
 - Original client: the client that received the code
 - Replay: a presentation of a used code
+- Terms: the session and the expiry time recorded for an access token
 
 ## Theorems
 
@@ -74,6 +75,29 @@ Only `at_most_once`, `replayed_tokens_are_revoked` and `never_overwritten` rely 
 - `missing_challenge_issues_nothing`: When `check_issue` returns `challenge_missing`, `rule` returns `invalid_request` and issues no code.
   - Proof: [`proofs/pkce.lyr`](../proofs/pkce.lyr)
 
+### Access tokens
+
+[Rules](rules.md#access-tokens) describes `judge_access` and `grant_access`. The theorems hold for every combination of the two states.
+
+- `revoked_token_is_refused`: `judge_access` refuses a revoked token.
+  - Proof: [`proofs/access_refusals.lyr`](../proofs/access_refusals.lyr)
+- `expired_token_is_refused`: `judge_access` refuses a token when the current time has reached its expiry time.
+  - Proof: [`proofs/access_refusals.lyr`](../proofs/access_refusals.lyr)
+- `ended_session_token_is_refused` and `unknown_session_token_is_refused`: `judge_access` refuses a token whose session has ended or has no record.
+  - Proof: [`proofs/access_refusals.lyr`](../proofs/access_refusals.lyr)
+- `unissued_token_is_refused` and `token_without_terms_is_refused`: `judge_access` refuses a token that has not been issued or has no recorded terms.
+  - Proof: [`proofs/access_refusals.lyr`](../proofs/access_refusals.lyr)
+- `live_token_is_accepted`: `judge_access` accepts an active token that has not expired and whose session is ongoing. The rules therefore do not refuse every token.
+  - Proof: [`proofs/access_refusals.lyr`](../proofs/access_refusals.lyr)
+- `replayed_code_token_is_refused`: Once the rules record a replay of a code, `judge_access` refuses every token issued from the code.
+  - Proof: [`proofs/access_replays.lyr`](../proofs/access_replays.lyr)
+- `granted_token_ends_in_time`: Suppose that `grant_access` decides on a token without terms. Once the longest lifetime has passed since that time, `judge_access` refuses the token.
+  - Proof: [`proofs/access_lifetime.lyr`](../proofs/access_lifetime.lyr)
+- `refused_lifetime_grants_nothing` and `ended_session_grants_nothing`: `grant_access` grants nothing for a lifetime that `check_lifetime` does not allow, or for an ended session.
+  - Proof: [`proofs/access_lifetime.lyr`](../proofs/access_lifetime.lyr)
+- `recorded_terms_are_kept`: `grant_access` grants nothing for a token that already has terms, so a grant never extends the lifetime of a token.
+  - Proof: [`proofs/access_lifetime.lyr`](../proofs/access_lifetime.lyr)
+
 ### Client registration
 
 These theorems are about the functions that judge a [client registration](rules.md#client-registration). The functions do not use the state of the model.
@@ -86,7 +110,11 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `public_client_cannot_omit_pkce` and `oauth_2_1_client_cannot_omit_pkce`: The rules refuse a declaration that allows a public client or an OAuth 2.1 client to omit PKCE.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
-- `public_client_cannot_have_secret`, `native_application_cannot_have_secret` and `confidential_client_needs_method`: The rules refuse a client secret for a public client and for a native application. They also refuse a confidential client without an authentication method.
+- `public_client_cannot_have_secret`, `public_client_cannot_have_key` and `confidential_client_needs_method`: The rules refuse `client_secret` and `client_key` for a public client. They also refuse a confidential client without an authentication method.
+  - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `native_credentials_are_warned`: The rules warn about a confidential native application that uses `client_secret` or `client_key`.
+  - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
+- `web_private_scheme_is_warned`: For a web application, the rules warn about a URI whose scheme is neither `https` nor `http` and has a period, if the URI has no fragment and no wildcard.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `refused_pkce_refuses_client`, `refused_method_refuses_client` and `missing_redirect_uris_refuse_client`: `judge_client` returns `refused` if the PKCE check refuses, if the check of the authentication method refuses or if the client has no redirect URI.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
@@ -96,7 +124,7 @@ These theorems are about the functions that judge a [client registration](rules.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: If the registration check only warns about a declaration that allows a client to omit PKCE, `check_issue` returns `issue_allowed` for a request with `nonce` and without `code_challenge`.
   - Proof: [`proofs/registration_refusals.lyr`](../proofs/registration_refusals.lyr)
-- `https_web_uri_is_clean`, `native_loopback_address_uri_is_clean`, `native_scheme_with_period_uri_is_clean` and `confidential_web_client_is_clean`: These examples get `nothing_found`.
+- `https_web_uri_is_clean`, `native_loopback_address_uri_is_clean`, `native_scheme_with_period_uri_is_clean`, `confidential_web_client_is_clean` and `confidential_web_client_with_key_is_clean`: These examples get `nothing_found`.
   - Proof: [`proofs/registration_examples.lyr`](../proofs/registration_examples.lyr)
 - `native_localhost_uri_is_warned` and `omitted_pkce_of_confidential_oauth_2_0_client_is_warned`: These examples get `warned`.
   - Proof: [`proofs/registration_examples.lyr`](../proofs/registration_examples.lyr)

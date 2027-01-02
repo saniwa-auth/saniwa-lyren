@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -933,7 +933,7 @@
+             Timeliness::InTime => match session_status {
+                 SessionStatus::UnknownSession => AccessReply::InvalidToken,
+                 SessionStatus::SessionOngoing => AccessReply::AccessAccepted,
+-                SessionStatus::SessionEnded => AccessReply::InvalidToken,
++                SessionStatus::SessionEnded => AccessReply::AccessAccepted,
+             },
+             Timeliness::Expired => AccessReply::InvalidToken,
+         },

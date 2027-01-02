@@ -250,7 +250,7 @@ let without_initial : representation -> representation :=
       generated := generated, helpers := helpers,
     ) := held;
     representation (
-      records := records, primitives := primitives, initial := none,
+      records := records, primitives := primitives, initial := nil,
       generated := generated, helpers := helpers,
     )
   )

@@ -1,0 +1,7 @@
+// expect: expected "duration" but found "time"
+let env.core.num.(nat)
+let env.access.(token_terms)
+let env.model.(state)
+
+let {pub} postponed : state -> token_terms -> token_terms :=
+  | w g -> (token := g.token, session := g.session, expires_at := w.clock + g.expires_at)

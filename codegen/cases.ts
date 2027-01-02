@@ -1,7 +1,10 @@
 import { constantNamed, natural, record, table, tagged, type Datum } from "./data.ts";
 import type { Declaration, Program } from "./declarations.ts";
 
-export type TableName = "codes" | "tokens";
+export type TableName = {
+  readonly record: "state" | "access_state";
+  readonly field: "codes" | "tokens" | "terms" | "sessions";
+};
 
 export type Case =
   | { readonly kind: "call"; readonly name: string; readonly arguments: readonly Datum[] }
@@ -386,6 +389,78 @@ export const casesFor = (program: Program): readonly Case[] => {
 
   const initial = constantNamed("initial");
 
+  const sessionStatuses = every("session_status");
+  const termsWith = (token: number, session: number, expiresAt: number): Datum =>
+    one("token_terms", {
+      token: naturals(token),
+      session: naturals(session),
+      expires_at: naturals(expiresAt),
+    });
+  const termsSlots = complete("terms_slot", [
+    tagged("no_terms"),
+    ...product([1, 2, 3], [2, 3]).map(([session, expiresAt]) =>
+      tagged("terms_of", termsWith(1, session, expiresAt)),
+    ),
+  ]);
+  const sessions = table([
+    [1, tagged("session_ongoing")],
+    [2, tagged("session_ended")],
+  ]);
+  const accessWith = (terms: Datum): Datum =>
+    one("access_state", { terms: [terms], sessions: [sessions] });
+  // Token 2 was never issued and token 3 is revoked, so only token 1 can be accepted.
+  const terms = table(
+    [1, 2, 3].map((token) => [token, tagged("terms_of", termsWith(token, 1, 3))] as const),
+  );
+  const access = accessWith(terms);
+  const accesses = [
+    access,
+    accessWith(table([])),
+    ...[2, 3].map((session) =>
+      accessWith(table([[1, tagged("terms_of", termsWith(1, session, 3))]])),
+    ),
+  ];
+  const initialAccess = constantNamed("initial_access");
+
+  const grantsOf = (
+    tokensGiven: readonly number[],
+    sessionsGiven: readonly number[],
+    expiries: readonly number[],
+    longest: readonly number[],
+  ): readonly Datum[] =>
+    records("access_grant", {
+      token: naturals(...tokensGiven),
+      session: naturals(...sessionsGiven),
+      expires_at: naturals(...expiries),
+      longest: naturals(...longest),
+    });
+  const lifetimeChecks = every("lifetime_check");
+  const grantOutcomes = complete("grant_outcome", [
+    tagged("nothing_granted"),
+    ...[1, 2, 4].map((token) => tagged("access_granted", termsWith(token, 2, 4))),
+  ]);
+  const [accessGrant] = grantsOf([4], [1], [3], [2]);
+  if (accessGrant === undefined) throw new Error("no sample grant of an access token");
+
+  const applications = every("application_type");
+  const parts = records("uri_parts", {});
+  const declaredUris = complete("declared_uri", [
+    tagged("relative_uri"),
+    ...parts.map((value) => tagged("absolute_uri", value)),
+  ]);
+  const comparisons = records("uri_comparison", {});
+  const requestedClients = complete("requested_client", [
+    tagged("no_client_id"),
+    tagged("repeated_client_id"),
+    tagged("unknown_client_id"),
+    ...applications.map((application) => tagged("known_client_id", application)),
+  ]);
+  const requestedRedirects = complete("requested_redirect", [
+    tagged("redirect_uri_absent"),
+    tagged("redirect_uri_repeated"),
+    ...comparisons.map((value) => tagged("redirect_uri_sent", value)),
+  ]);
+
   const updates = (name: TableName, base: Datum, values: readonly Datum[]): readonly Case[] =>
     product(product([0, 1, 2, 3], [0, 1, 2, 3]), values).map(([[key, at], value]) => ({
       kind: "update",
@@ -445,7 +520,76 @@ export const casesFor = (program: Program): readonly Case[] => {
     ...product(OPERANDS, OPERANDS).map(([now, limit]) =>
       call("timeliness_at", natural(now), natural(limit)),
     ),
-    ...updates("codes", codesOf(pkce20, pkce21), codeStates),
-    ...updates("tokens", tokens, slots),
+    ...updates({ record: "state", field: "codes" }, codesOf(pkce20, pkce21), codeStates),
+    ...updates({ record: "state", field: "tokens" }, tokens, slots),
+
+    call("initial_access"),
+    ...product(product(states, accesses), [1, 2, 3, 4]).map(([[current, held], token]) =>
+      call("judge_access", current, held, natural(token)),
+    ),
+    call("judge_access", initial, initialAccess, natural(1)),
+    ...product(states, [
+      ...grantsOf([4], [1, 2, 3], [1, 2, 3, 4], [0, 1, 2]),
+      ...grantsOf([1], [1], [3, 4], [2]),
+    ]).map(([current, value]) => call("grant_access", current, access, value)),
+    ...product([access, initialAccess], grantOutcomes).map(([held, outcome]) =>
+      call("apply_grant", held, outcome),
+    ),
+    ...["lifetime_within", "decide_access"].flatMap((name) =>
+      inputs(name).map((values) => call(name, ...values)),
+    ),
+    ...product(product([0, 1, 2], [0, 1, 2, 3, 4]), [0, 1, 2]).map(([[now, limit], longest]) =>
+      call("check_lifetime", natural(now), natural(limit), natural(longest)),
+    ),
+    ...lifetimeChecks.map((check) => call("grant_checked", accessGrant, check)),
+    ...product(sessionStatuses, lifetimeChecks).map(([status, check]) =>
+      call("grant_for", accessGrant, status, check),
+    ),
+    ...product(termsSlots, lifetimeChecks).map(([slot, check]) =>
+      call("grant_at", accessGrant, tagged("session_ongoing"), check, slot),
+    ),
+    ...product(every("token_status"), termsSlots).map(([status, slot]) =>
+      call("judge_terms", state, access, status, slot),
+    ),
+    ...product(termsSlots, slots).map(([held, slot]) =>
+      call("judge_token", state, access, held, slot),
+    ),
+    ...updates({ record: "access_state", field: "terms" }, terms, termsSlots.slice(0, 2)),
+    ...updates({ record: "access_state", field: "sessions" }, sessions, sessionStatuses),
+
+    ...[
+      "check_http",
+      "check_host",
+      "check_scheme",
+      "check_pkce",
+      "check_credentials_holder",
+      "check_method",
+      "uri_severity",
+      "pkce_severity",
+      "method_severity",
+      "count_severity",
+      "worse",
+      "check_port",
+    ].flatMap((name) => inputs(name).map((values) => call(name, ...values))),
+    ...product(applications, parts).map(([application, value]) =>
+      call("check_parts", application, value),
+    ),
+    ...product(applications, declaredUris).map(([application, uri]) =>
+      call("check_uri", application, uri),
+    ),
+    ...records("client_declaration", {}).map((value) => call("judge_client", value)),
+    ...product(product(every("severity"), applications), declaredUris).map(
+      ([[severity, application], uri]) => call("judge_uri", severity, application, uri),
+    ),
+    ...product(applications, comparisons).map(([application, value]) =>
+      call("check_comparison", application, value),
+    ),
+    ...product(applications, requestedRedirects).map(([application, redirect]) =>
+      call("check_requested_redirect", application, redirect),
+    ),
+    ...records("authorization_request", {
+      client: requestedClients,
+      redirect: requestedRedirects,
+    }).map((value) => call("check_request", value)),
   ];
 };

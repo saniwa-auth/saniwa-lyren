@@ -1,0 +1,11 @@
+--- a/spec/access.lyr
++++ b/spec/access.lyr
+@@ -58,7 +58,7 @@
+   | beyond ->
+     elim (| (y : timeliness) -> lifetime_check) (
+       // RFC 6750 section 5.2: the lifetime of the token must be limited.
+-      lifetime_too_long
++      lifetime_allowed
+     ) lifetime_allowed beyond
+ 
+ let {pub} check_lifetime : nat -> nat -> nat -> lifetime_check :=

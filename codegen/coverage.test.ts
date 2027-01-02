@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MEANINGS } from "./declarations.ts";
+import { typescriptName } from "./names.ts";
 
 const root = mkdtempSync(join(tmpdir(), "codegen-coverage-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -23,7 +25,7 @@ type Script = {
   }[];
 };
 
-const HELPERS = ["unexpected", "requireTime", "authorizationCode", "clientId", "tokenId", "time"];
+const HELPERS = ["unexpected", "requireTime", ...MEANINGS.map(typescriptName)];
 const DEFAULT = /^default:\s+return unexpected\([\w.]+, "\w+"\);$/;
 const NOT_A_TABLE = /^catch \{\s+throw new TypeError\("unexpected table"\);\s+\}$/;
 

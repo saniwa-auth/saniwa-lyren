@@ -1,0 +1,7 @@
+// expect: adding a duration to "authorization_code" is not supported
+let env.core.num.(nat)
+let env.access.(access_grant)
+let env.model.(replay_record)
+
+let {pub} later_code : replay_record -> access_grant -> replay_record :=
+  | r q -> (code := r.code + q.longest, token := r.token)

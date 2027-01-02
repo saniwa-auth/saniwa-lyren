@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(state: saniwa_lyren_exchange.State, token: saniwa_lyren_exchange.TokenId) -> str {
+    "${saniwa_lyren_exchange.state_codes_at(state.codes, token)}"
+}

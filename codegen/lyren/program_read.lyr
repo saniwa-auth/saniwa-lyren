@@ -25,11 +25,13 @@ let env.ir.(
   constructor, declaration, empty_table, expression, field_read, function_declared,
   function_definition, matched, number_type, primitive, primitive_declared, program,
   record_declared, record_definition, record_field, record_made, record_type, successor,
-  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+  sum_declared, sum_definition, sum_type, table, table_read, table_type, time_after, time_literal,
+  value_type,
 )
 let env.representation.(
-  authorization_code, client_id, identified, identifier_match, identifier_meaning, meaning,
-  operation, table_update, time_before, time_meaning, token_id,
+  authorization_code, client_id, duration_meaning, identified, identifier_match,
+  identifier_meaning, meaning, operation, session_id, table_update, time_before, time_meaning,
+  token_id,
 )
 let env.program_format.(text_header)
 
@@ -135,6 +137,7 @@ let identifier : mut {r} (vec string) -> identifier_meaning /
       | "authorization_code" -> authorization_code
       | "client_id"          -> client_id
       | "token_id"           -> token_id
+      | "session_id"         -> session_id
       | _                    -> fail (unknown "identifier" (string.view found))
   )
 
@@ -146,6 +149,8 @@ let measured : mut {r} (vec string) -> meaning / alloc, fail oom, fail codegen_e
       | "authorization_code" -> identified authorization_code
       | "client_id"          -> identified client_id
       | "token_id"           -> identified token_id
+      | "session_id"         -> identified session_id
+      | "duration"           -> duration_meaning
       | _                    -> fail (unknown "meaning" (string.view found))
   )
 
@@ -301,7 +306,16 @@ let read_expression : mut {r} (vec string) -> expression /
       | "empty"       -> read_empty input
       | "time"        -> time_literal (time_value_of (number 9007199254740991 input))
       | "successor"   -> successor (read_expression input)
+      | "time_after"  -> read_time_after input
       | _             -> fail (unknown "expression" (string.view found))
+  )
+
+let read_time_after : mut {r} (vec string) -> expression /
+    alloc, diverge, fail oom, fail codegen_error, state r :=
+  | input -> (
+    let start := read_expression input;
+    let duration := read_expression input;
+    time_after (start, duration)
   )
 
 let constructors : u32 -> list constructor -> mut {r} (vec string) ->

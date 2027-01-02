@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -363,7 +363,7 @@
+     match oauth_version {
+         .Oauth20 => match client_kind {
+             .Confidential => VerifierCheck.VerifierAllowed,
+-            .Public => VerifierCheck.VerifierUnpaired,
++            .Public => VerifierCheck.VerifierAllowed,
+         },
+         .Oauth21 => VerifierCheck.VerifierUnpaired,
+     }

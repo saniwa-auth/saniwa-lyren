@@ -1,0 +1,12 @@
+// Generated from spec/ by codegen/lyren/main_blood.lyr. Do not edit.
+
+namespace saniwa_lyren_exchange
+
+@derive(Copy, Eq, Show)
+pub enum Side {
+    SideValue,
+}
+
+pub fn pick(side: Side) -> Side {
+    side
+}

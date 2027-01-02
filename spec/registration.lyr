@@ -45,6 +45,7 @@ let {pub} declared_uri : type 0 := (
 let {pub} uri_check : type 0 := (
   | uri_accepted
   | localhost_discouraged
+  | private_scheme_discouraged
   | uri_not_absolute
   | fragment_refused
   | wildcard_refused
@@ -71,8 +72,9 @@ let {pub} authentication_method : type 0 := (
 
 let {pub} method_check : type 0 := (
   | method_accepted
+  | native_credentials_discouraged
   | secret_of_public_client
-  | secret_of_native_application
+  | key_of_public_client
   | method_missing
 )
 
@@ -114,7 +116,12 @@ let {pub} check_host : uri_host -> uri_check :=
 
 let {pub} check_scheme : application_type -> uri_scheme -> uri_host -> uri_check :=
   | a s h ->
-    elim (| (s0 : uri_scheme) -> uri_check) (check_host h) (check_http a h) uri_accepted (
+    elim (| (s0 : uri_scheme) -> uri_check) (check_host h) (check_http a h) (
+      elim (| (a0 : application_type) -> uri_check) (
+        // No standard forbids this. Warning a web application is our decision.
+        private_scheme_discouraged
+      ) uri_accepted a
+    ) (
       // standards: private_use_scheme_without_period_is_rejected
       scheme_refused
     ) s
@@ -155,17 +162,22 @@ let {pub} check_pkce : oauth_version -> client_kind -> pkce_policy -> pkce_check
       ) o
     ) p
 
+let {pub} check_credentials_holder : application_type -> method_check :=
+  | a ->
+    elim (| (a0 : application_type) -> method_check) method_accepted (
+      // standards: native_app_is_public_client. The declaration does not show whether each instance gets its own credentials.
+      native_credentials_discouraged
+    ) a
+
 let {pub} check_method :
   client_kind -> application_type -> authentication_method -> method_check :=
   | k a m ->
     elim (| (m0 : authentication_method) -> method_check) (
-      elim (| (k0 : client_kind) -> method_check) (
-        elim (| (a0 : application_type) -> method_check) method_accepted (
-          // RFC 6749 section 10.1: no secret may be issued to a native application for authentication.
-          secret_of_native_application
-        ) a
-      ) secret_of_public_client k
-    ) method_accepted (
+      elim (| (k0 : client_kind) -> method_check) (check_credentials_holder a) secret_of_public_client
+        k
+    ) (
+      elim (| (k0 : client_kind) -> method_check) (check_credentials_holder a) key_of_public_client k
+    ) (
       elim (| (k0 : client_kind) -> method_check) (
         // standards: client_authentication_is_required
         method_missing
@@ -174,14 +186,15 @@ let {pub} check_method :
 
 let {pub} uri_severity : uri_check -> severity :=
   | c ->
-    elim (| (c0 : uri_check) -> severity) nothing_found warned refused refused refused refused
-      refused c
+    elim (| (c0 : uri_check) -> severity) nothing_found warned warned refused refused refused
+      refused refused c
 
 let {pub} pkce_severity : pkce_check -> severity :=
   | c -> elim (| (c0 : pkce_check) -> severity) nothing_found warned refused c
 
 let {pub} method_severity : method_check -> severity :=
-  | c -> elim (| (c0 : method_check) -> severity) nothing_found refused refused refused c
+  | c ->
+    elim (| (c0 : method_check) -> severity) nothing_found warned refused refused refused c
 
 let {pub} count_severity : redirect_count -> severity :=
   | n -> elim (| (n0 : redirect_count) -> severity) refused nothing_found n

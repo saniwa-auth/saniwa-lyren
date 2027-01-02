@@ -7,13 +7,13 @@ let env.redemption.(
 )
 let env.issue.(challenge_missing, check_issue, issue_allowed, nonce_presence, with_nonce)
 let env.registration.(
-  absolute_uri, application_type, check_method, check_parts, check_pkce, check_uri,
+  absolute_uri, application_type, check_method, check_parts, check_pkce, check_uri, client_key,
   client_declaration, client_secret, count_severity, declared_uri, fragment_presence, http_scheme,
   judge_client, judge_uri, method_severity, native_application, no_client_authentication,
   no_redirect_uris, omission_discouraged, omission_refused, other_host, pkce_check, pkce_optional,
-  pkce_severity, redirect_count, refused, relative_uri, scheme_without_period, severity, uri_host,
-  uri_parts, uri_scheme, uri_severity, web_application, wildcard_presence, with_fragment,
-  with_wildcard, without_fragment, without_wildcard, worse,
+  pkce_severity, redirect_count, refused, relative_uri, scheme_with_period, scheme_without_period,
+  severity, uri_host, uri_parts, uri_scheme, uri_severity, warned, web_application,
+  wildcard_presence, with_fragment, with_wildcard, without_fragment, without_wildcard, worse,
 )
 let env.reachable.(absurd, one_not_zero)
 
@@ -195,6 +195,45 @@ let {pub} web_http_is_refused :
         ) p.fragment
       )
 
+let {pub} web_private_scheme_is_warned :
+  forall (p : uri_parts) -> p.scheme = scheme_with_period -> p.fragment = without_fragment ->
+    p.wildcard = without_wildcard ->
+    uri_severity (check_uri web_application (absolute_uri p)) = warned :=
+  opaque
+    | p dotted whole exact ->
+      trans (
+        cong (
+          | (s : uri_scheme) ->
+            uri_severity (
+              check_parts web_application (
+                scheme := s, host := p.host, fragment := p.fragment, wildcard := p.wildcard
+              )
+            )
+        ) dotted
+      ) (
+        trans (
+          cong (
+            | (f : fragment_presence) ->
+              uri_severity (
+                check_parts web_application (
+                  scheme := scheme_with_period, host := p.host, fragment := f,
+                  wildcard := p.wildcard
+                )
+              )
+          ) whole
+        ) (
+          cong (
+            | (w : wildcard_presence) ->
+              uri_severity (
+                check_parts web_application (
+                  scheme := scheme_with_period, host := p.host, fragment := without_fragment,
+                  wildcard := w
+                )
+              )
+          ) exact
+        )
+      )
+
 let {pub} public_client_cannot_omit_pkce :
   forall (o : oauth_version) ->
     pkce_severity (check_pkce o public pkce_optional) = refused :=
@@ -272,15 +311,20 @@ let {pub} public_client_cannot_have_secret :
           method_severity (check_method public x client_secret) = refused
       ) refl refl a
 
-let {pub} native_application_cannot_have_secret :
-  forall (k : client_kind) ->
-    method_severity (check_method k native_application client_secret) = refused :=
+let {pub} public_client_cannot_have_key :
+  forall (a : application_type) ->
+    method_severity (check_method public a client_key) = refused :=
   opaque
-    | k ->
+    | a ->
       elim (
-        | (y : client_kind) ->
-          method_severity (check_method y native_application client_secret) = refused
-      ) refl refl k
+        | (x : application_type) -> method_severity (check_method public x client_key) = refused
+      ) refl refl a
+
+let {pub} native_credentials_are_warned : (
+  with_secret :
+    method_severity (check_method confidential native_application client_secret) = warned,
+  with_key : method_severity (check_method confidential native_application client_key) = warned
+) := opaque (with_secret := refl, with_key := refl)
 
 let {pub} confidential_client_needs_method :
   forall (a : application_type) ->

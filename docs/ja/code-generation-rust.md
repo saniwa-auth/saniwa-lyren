@@ -4,20 +4,21 @@
 
 ## 概要
 
-生成器は Lyren の規則から Rust のコードを生成します。Rust と TypeScript の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/lyren/representation.lyr` の宣言も同じ文書で説明しています。
+生成器は Lyren の規則から Rust のコードを生成します。TypeScript・Rust・Blood の生成には同じ中間表現を使用します。規則の読み取り方法とその証明は[コード生成](code-generation.md)で説明しています。`codegen/lyren/representation.lyr` の宣言も同じ文書で説明しています。
 
-`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
+`generated/rust/` のクレートの名前は `saniwa-lyren-exchange` です。このクレートは依存するクレートを持たず、規則の型と `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`・`rule`・`apply`・`initial`・`judge_client`・`judge_uri`・`check_request` の各関数を提供します。`rule` と `apply` が使う関数と、プリミティブの実装も公開します。
 
-生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトはクレートを crates.io に公開しません。
+生成器が出力するのは `src/exchange.rs` だけです。`Cargo.toml`、`rust-toolchain.toml`、`src/lib.rs`、`tests/` は開発者が手書きします。このプロジェクトは、この名前のクレートを公開しません。まだ公開していない `saniwa-oauth` クレートが、生成した `exchange.rs` を含む予定です。詳しくは[ライブラリ](libraries.md)で説明しています。
 
 ## API
 
 ### 型
 
-- `AuthorizationCode`、`ClientId`、`TokenId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
+- `AuthorizationCode`、`ClientId`、`TokenId`、`SessionId` は識別子を表すそれぞれ別の newtype です。各型の `new` 関数は、空文字列に対して `Err(EmptyIdentifier)` を返します。
 - 識別子の `Debug` 出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
-- `Time` は `u64` を保持します。
+- `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。時刻と期間の和が `u64` の範囲を超える場合、`check_lifetime` と `grant_access` は `Err(TimeOverflow)` を返します。
 - `State` は時刻と2つの `BTreeMap` テーブルを保持します。`codes` に存在しないキーは `CodeState::Absent` を意味します。`tokens` に存在しないキーは `TokenSlot::NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
+- `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `BTreeMap` テーブルで保持します。存在しないキーは `TermsSlot::NoTerms` か `SessionStatus::UnknownSession` を意味します。
 - 規則の直和型は列挙型です。生成した `match` 式には `_` の分岐がありません。列挙型には `#[non_exhaustive]` を付けていません。そのため規則の値が増えると、呼び出し側の `_` の分岐がない `match` 式は新しい値に対応するまでコンパイルできません。
 - クレートは `unsafe` のコードを禁止しています。
 
@@ -31,7 +32,7 @@
 - `check_issue` は OAuth の区分・クライアントの種類・`code_challenge` の有無・`nonce` の有無を受け取り、`IssueCheck` を返します。
 - `decide` は `ClientCheck`・`RedirectCheck`・`VerifierCheck` を含むリクエストの事実を受け取り、`Redemption` を返します。
 - `rule` は状態とコマンドを受け取ります。戻り値の `Verdict` は、応答と最大1つのイベントを保持します。
-- `apply` は状態とイベントを受け取り、新しい状態を返します。`Err(TimeOverflow)` を返すのは `apply` だけです。時刻が `u64::MAX` を超える場合に、`apply` はこのエラーを返します。
+- `apply` は状態とイベントを受け取り、新しい状態を返します。時刻が `u64::MAX` を超える場合に、`apply` は `Err(TimeOverflow)` を返します。
 - `initial` は、時刻が0でテーブルが空の状態を返します。
 
 ### 使用例
@@ -117,7 +118,7 @@ sh toolchain/install.sh "$HOME/lyren"
 
 ### 再生成
 
-このコマンドは、`src/exchange.rs` と生成した TypeScript と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。再生成には Node.js が不要です。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
+このコマンドは、`src/exchange.rs` と生成した TypeScript と生成した Blood と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。再生成には Node.js が不要です。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 Linux x86_64 で再生成します。
 
@@ -152,21 +153,25 @@ sh scripts/observe-rust.sh .work/rust
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-rust.sh .work/rust
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
 
 ```sh
 sh scripts/observe-rust.sh .work/rust
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust decision-mutations
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust rule-mutations
 ```
+
+`scripts/check-rust.sh` の第2引数は、実行する検査の範囲を指定します。
+
+- `correct`: 生成した Rust を検査
+- `mutations`: 誤りを加えたすべての Rust を検査
+- `decision-mutations`: 名前が `rule-` と `apply-` のどちらでも始まらないパッチを検査
+- `rule-mutations`: 名前が `rule-` か `apply-` で始まるパッチだけを検査
+
+第2引数を省略した場合、スクリプトは `correct` と `mutations` の検査を実行します。
 
 コンテナがマウントするのはリポジトリと Lyren だけで、どちらも読み取り専用です。そのため出力ディレクトリはリポジトリ内に置き、相対パスで指定してください。
-
-`toolchain/docker.sh` は、170秒を超えるとコマンドを停止します。実行が遅い環境では、検査を2つに分けて実行してください。引数 `correct` は生成した Rust を検査し、引数 `mutations` は誤りを加えた Rust を検査します。
-
-```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust mutations
-```
 
 ## 制限事項
 

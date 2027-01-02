@@ -314,7 +314,10 @@ fn reports_every_row_of_the_findings_table() {
             "secret_of_public_client",
             "refused",
             "token_endpoint_auth_method",
-            decision("the client kind and the authentication method contradict each other"),
+            decision(
+                "the client could exchange a code without the credential, so a client that \
+                 holds credentials must be confidential",
+            ),
         ),
         (
             without_refs(web(), "none"),

@@ -1,0 +1,48 @@
+// Generated from spec/ by codegen/lyren/main_blood.lyr. Do not edit.
+
+namespace saniwa_lyren_exchange
+
+@derive(Copy, Eq, Ord, Show)
+pub struct Time {
+    priv value: u64,
+}
+
+pub fn Time.new(value: u64) -> Time {
+    Time { value }
+}
+
+pub fn Time.get(time: Time) -> u64 {
+    time.value
+}
+
+@derive(Copy, Eq, Show)
+pub struct TimeOverflow {}
+
+@derive(Eq, Show)
+pub struct Holder {
+    pub at: Time,
+    pub since: Time,
+}
+
+priv fn next_time(previous: Time) -> Time fails { TimeOverflow } {
+    let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Time { value }
+}
+
+pub fn tick(holder: Holder) -> Holder fails { TimeOverflow } {
+    Holder { at: next_time(holder.at)?, since: Time.new(0) }
+}
+
+pub fn relay(holder: Holder) -> Holder fails { TimeOverflow } {
+    tick(holder)?
+}
+
+pub fn twice(holder: Holder) -> Holder fails { TimeOverflow } {
+    tick(relay(holder)?)?
+}
+
+pub fn kept(holder: Holder) -> Holder {
+    Holder { at: holder.at, since: Time.new(0) }
+}

@@ -16,26 +16,33 @@
 - `rule`: 応答と最大1つのイベントを返す関数
 - `apply`: イベントを状態に適用する関数
 - `initial`: 初期状態
-- `authorizationCode` と `clientId` と `tokenId`: 識別子の作成関数
-- `time`: 時刻の作成関数
+- `judgeAccess`: アクセストークンを受理するかどうかを判定する関数
+- `grantAccess` と `applyGrant`: アクセストークンの有効期間を制限する関数と、有効条件を記録する関数
+- `initialAccess`: 有効条件とセッションの初期状態
+- `judgeClient` と `judgeUri`: クライアントの登録を判定する関数。規則での名前は `judge_client` と `judge_uri`
+- `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
+- `authorizationCode` と `clientId` と `tokenId` と `sessionId`: 識別子の作成関数
+- `time` と `duration`: 時刻の作成関数と期間の作成関数
 - `stateCodesAt`: 認可コードの表から1件を読み取る関数
 - `stateTokensAt`: トークンの表から1件を読み取る関数
+- `accessStateTermsAt`: トークンの有効条件の表から1件を読み取る関数
+- `accessStateSessionsAt`: セッションの表から1件を読み取る関数
 
-このファイルは、`rule` と `apply` が使う関数とプリミティブの実装も公開します。
+このファイルは、これらの関数が使う関数とプリミティブの実装も公開します。
 
 ## ブランド型と整数の時刻
 
-生成した TypeScript は、識別子と時刻にブランド型を使用します。
+生成した TypeScript は、識別子・時刻・期間にブランド型を使用します。
 
-- `AuthorizationCode` と `ClientId` と `TokenId`: それぞれ別の文字列のブランド型
-- `Time`: 整数のブランド型
+- `AuthorizationCode` と `ClientId` と `TokenId` と `SessionId`: それぞれ別の文字列のブランド型
+- `Time` と `Duration`: それぞれ別の整数のブランド型
 
 作成関数は値を検証して、`Parsed` 型の結果を返します。受け付けた値の結果は `{ kind: "ok", value }` で、拒否した値の結果は `{ kind: "rejected" }` です。作成関数は次の値を拒否します。
 
 - 空文字列の識別子
-- 0以上の安全な整数でない時刻
+- 0以上の安全な整数でない時刻と期間
 
-`pnpm typecheck` は、識別子の取り違えが型エラーになることも検査します。この検査は `codegen/identifiers.types.ts` にあります。
+`pnpm typecheck` は、識別子の取り違えと、時刻と期間の取り違えが型エラーになることも検査します。この検査は `codegen/identifiers.types.ts` にあります。
 
 ## 出力の検査
 
@@ -71,7 +78,7 @@
 
 [証明の検査](../../README.ja.md#証明の検査) の手順で Lyren をインストールしてください。再生成には Node.js が不要です。以下のコマンドは、リポジトリのルートディレクトリで実行してください。
 
-このコマンドは、生成した Rust と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
+このコマンドは、生成した Rust と生成した Blood と[宣言の JSON](code-generation.md#宣言の-json) を含むすべての生成ファイルを再生成します。リポジトリのファイルが変わるのは、すべての手順が成功した場合だけです。詳しくは [コードの生成と検査](development.md#コードの生成と検査) で説明します。
 
 Linux x86_64 で再生成します。
 

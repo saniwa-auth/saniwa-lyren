@@ -1,10 +1,10 @@
 let env.core.proof.(refl)
 let env.redemption.(confidential, oauth_2_0, oauth_2_1)
 let env.registration.(
-  absolute_uri, check_uri, client_declaration, client_secret, http_scheme, https_scheme,
-  judge_client, localhost_name, loopback_address, native_application, nothing_found, other_host,
-  pkce_optional, pkce_required, scheme_with_period, some_redirect_uris, uri_severity, warned,
-  web_application, without_fragment, without_wildcard,
+  absolute_uri, check_uri, client_declaration, client_key, client_secret, http_scheme,
+  https_scheme, judge_client, localhost_name, loopback_address, native_application, nothing_found,
+  other_host, pkce_optional, pkce_required, scheme_with_period, some_redirect_uris, uri_severity,
+  warned, web_application, without_fragment, without_wildcard,
 )
 
 let {pub} https_web_uri_is_clean :
@@ -57,8 +57,16 @@ let confidential_web_without_pkce : client_declaration := (
   pkce := pkce_optional, method := client_secret, redirects := some_redirect_uris
 )
 
+let confidential_web_with_key : client_declaration := (
+  kind := confidential, application := web_application, version := oauth_2_1,
+  pkce := pkce_required, method := client_key, redirects := some_redirect_uris
+)
+
 let {pub} confidential_web_client_is_clean :
   judge_client confidential_web = nothing_found := opaque refl
+
+let {pub} confidential_web_client_with_key_is_clean :
+  judge_client confidential_web_with_key = nothing_found := opaque refl
 
 let {pub} omitted_pkce_of_confidential_oauth_2_0_client_is_warned :
   judge_client confidential_web_without_pkce = warned := opaque refl

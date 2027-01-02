@@ -1,4 +1,4 @@
-// Generated from spec/ by codegen/main.ts. Do not edit.
+// Generated from spec/ by codegen/lyren/main_rust.lyr. Do not edit.
 
 use std::collections::BTreeMap;
 
@@ -74,10 +74,49 @@ impl std::fmt::Debug for TokenId {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SessionId(String);
+
+impl SessionId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SessionId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SessionId(..)")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Time(u64);
 
 impl Time {
+    #[must_use]
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Duration(u64);
+
+impl Duration {
     #[must_use]
     pub fn new(value: u64) -> Self {
         Self(value)
@@ -311,8 +350,218 @@ pub struct Verdict {
     pub outcome: Outcome,
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AccessGrant {
+    pub token: TokenId,
+    pub session: SessionId,
+    pub expires_at: Time,
+    pub longest: Duration,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TokenTerms {
+    pub token: TokenId,
+    pub session: SessionId,
+    pub expires_at: Time,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum TermsSlot {
+    NoTerms,
+    TermsOf(TokenTerms),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SessionStatus {
+    UnknownSession,
+    SessionOngoing,
+    SessionEnded,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AccessState {
+    pub terms: BTreeMap<TokenId, TermsSlot>,
+    pub sessions: BTreeMap<SessionId, SessionStatus>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LifetimeCheck {
+    LifetimeAllowed,
+    LifetimeEmpty,
+    LifetimeTooLong,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum GrantOutcome {
+    NothingGranted,
+    AccessGranted(TokenTerms),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AccessReply {
+    AccessAccepted,
+    InvalidToken,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ApplicationType {
+    WebApplication,
+    NativeApplication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriScheme {
+    HttpsScheme,
+    HttpScheme,
+    SchemeWithPeriod,
+    SchemeWithoutPeriod,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriHost {
+    LoopbackAddress,
+    LocalhostName,
+    OtherHost,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FragmentPresence {
+    WithFragment,
+    WithoutFragment,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WildcardPresence {
+    WithWildcard,
+    WithoutWildcard,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriParts {
+    pub scheme: UriScheme,
+    pub host: UriHost,
+    pub fragment: FragmentPresence,
+    pub wildcard: WildcardPresence,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum DeclaredUri {
+    RelativeUri,
+    AbsoluteUri(UriParts),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriCheck {
+    UriAccepted,
+    LocalhostDiscouraged,
+    PrivateSchemeDiscouraged,
+    UriNotAbsolute,
+    FragmentRefused,
+    WildcardRefused,
+    HttpRefused,
+    SchemeRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkcePolicy {
+    PkceRequired,
+    PkceOptional,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PkceCheck {
+    PkceAccepted,
+    OmissionDiscouraged,
+    OmissionRefused,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AuthenticationMethod {
+    ClientSecret,
+    ClientKey,
+    NoClientAuthentication,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MethodCheck {
+    MethodAccepted,
+    NativeCredentialsDiscouraged,
+    SecretOfPublicClient,
+    KeyOfPublicClient,
+    MethodMissing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RedirectCount {
+    NoRedirectUris,
+    SomeRedirectUris,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Severity {
+    NothingFound,
+    Warned,
+    Refused,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ClientDeclaration {
+    pub kind: ClientKind,
+    pub application: ApplicationType,
+    pub version: OauthVersion,
+    pub pkce: PkcePolicy,
+    pub method: AuthenticationMethod,
+    pub redirects: RedirectCount,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UriDifference {
+    SameUri,
+    OnlyPortDiffers,
+    UriDiffers,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UriComparison {
+    pub difference: UriDifference,
+    pub scheme: UriScheme,
+    pub host: UriHost,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedClient {
+    NoClientId,
+    RepeatedClientId,
+    UnknownClientId,
+    KnownClientId(ApplicationType),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum RequestedRedirect {
+    RedirectUriAbsent,
+    RedirectUriRepeated,
+    RedirectUriSent(UriComparison),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AuthorizationRequest {
+    pub client: RequestedClient,
+    pub redirect: RequestedRedirect,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RequestCheck {
+    MayRedirect,
+    ClientRefused,
+    RedirectRefused,
+}
+
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
     previous.0.checked_add(1).map(Time).ok_or(TimeOverflow)
+}
+
+fn time_after(start: &Time, duration: &Duration) -> Result<Time, TimeOverflow> {
+    start.0.checked_add(duration.0).map(Time).ok_or(TimeOverflow)
 }
 
 #[must_use]
@@ -329,14 +578,16 @@ pub fn state_tokens_at(table: &BTreeMap<TokenId, TokenSlot>, key: &TokenId) -> T
 }
 
 #[must_use]
-pub fn put<Key: Clone + Ord, Value: Clone>(
-    table: &BTreeMap<Key, Value>,
-    key: &Key,
-    value: &Value,
-) -> BTreeMap<Key, Value> {
-    let mut updated = table.clone();
-    updated.insert(key.clone(), value.clone());
-    updated
+pub fn access_state_terms_at(table: &BTreeMap<TokenId, TermsSlot>, key: &TokenId) -> TermsSlot {
+    table.get(key).cloned().unwrap_or(TermsSlot::NoTerms)
+}
+
+#[must_use]
+pub fn access_state_sessions_at(
+    table: &BTreeMap<SessionId, SessionStatus>,
+    key: &SessionId,
+) -> SessionStatus {
+    table.get(key).cloned().unwrap_or(SessionStatus::UnknownSession)
 }
 
 #[must_use]
@@ -466,72 +717,6 @@ pub fn check_issue(
 #[must_use]
 pub fn initial() -> State {
     State { clock: Time(0), codes: BTreeMap::new(), tokens: BTreeMap::new() }
-}
-
-#[must_use]
-pub fn revoke(token_slot: &TokenSlot) -> TokenSlot {
-    match token_slot {
-        TokenSlot::NoToken => TokenSlot::NoToken,
-        TokenSlot::TokenOf(issued_token) => TokenSlot::TokenOf(IssuedToken {
-            code: issued_token.code.clone(),
-            client: issued_token.client.clone(),
-            status: TokenStatus::Revoked,
-        }),
-    }
-}
-
-pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
-    match event {
-        Event::CodeIssued(issuance) => Ok(State {
-            clock: state.clock,
-            codes: put(
-                &state.codes,
-                &issuance.code,
-                &CodeState::Unused(Grant {
-                    client: issuance.client.clone(),
-                    expires_at: issuance.expires_at,
-                    version: issuance.version,
-                    challenge: issuance.challenge,
-                    kind: issuance.kind,
-                }),
-            ),
-            tokens: state.tokens.clone(),
-        }),
-        Event::CodeExchanged(exchange_record) => Ok(State {
-            clock: state.clock,
-            codes: put(
-                &state.codes,
-                &exchange_record.code,
-                &CodeState::Used(Spent {
-                    granted: exchange_record.granted.clone(),
-                    token: exchange_record.token.clone(),
-                }),
-            ),
-            tokens: put(
-                &state.tokens,
-                &exchange_record.token,
-                &TokenSlot::TokenOf(IssuedToken {
-                    code: exchange_record.code.clone(),
-                    client: exchange_record.granted.client.clone(),
-                    status: TokenStatus::Active,
-                }),
-            ),
-        }),
-        Event::ReplayDetected(replay_record) => Ok(State {
-            clock: state.clock,
-            codes: state.codes.clone(),
-            tokens: put(
-                &state.tokens,
-                &replay_record.token,
-                &revoke(&state_tokens_at(&state.tokens, &replay_record.token)),
-            ),
-        }),
-        Event::TimePassed => Ok(State {
-            clock: next_time(&state.clock)?,
-            codes: state.codes.clone(),
-            tokens: state.tokens.clone(),
-        }),
-    }
 }
 
 #[must_use]
@@ -785,6 +970,485 @@ pub fn rule(state: &State, command: &Command) -> Verdict {
         }
         Command::PassTime => {
             Verdict { reply: Reply::Accepted, outcome: Outcome::Happened(Event::TimePassed) }
+        }
+    }
+}
+
+#[must_use]
+pub fn put<Key: Clone + Ord, Value: Clone>(
+    table: &BTreeMap<Key, Value>,
+    key: &Key,
+    value: &Value,
+) -> BTreeMap<Key, Value> {
+    let mut updated = table.clone();
+    updated.insert(key.clone(), value.clone());
+    updated
+}
+
+#[must_use]
+pub fn initial_access() -> AccessState {
+    AccessState { terms: BTreeMap::new(), sessions: BTreeMap::new() }
+}
+
+#[must_use]
+pub fn lifetime_within(timeliness: &Timeliness) -> LifetimeCheck {
+    match timeliness {
+        Timeliness::InTime => LifetimeCheck::LifetimeTooLong,
+        Timeliness::Expired => LifetimeCheck::LifetimeAllowed,
+    }
+}
+
+pub fn check_lifetime(
+    current_time1: &Time,
+    current_time2: &Time,
+    duration: &Duration,
+) -> Result<LifetimeCheck, TimeOverflow> {
+    let timeliness = timeliness_at(current_time1, current_time2);
+    match timeliness {
+        Timeliness::InTime => {
+            Ok(lifetime_within(&timeliness_at(&time_after(current_time1, duration)?, current_time2)))
+        }
+        Timeliness::Expired => Ok(LifetimeCheck::LifetimeEmpty),
+    }
+}
+
+#[must_use]
+pub fn grant_checked(access_grant: &AccessGrant, lifetime_check: &LifetimeCheck) -> GrantOutcome {
+    match lifetime_check {
+        LifetimeCheck::LifetimeAllowed => GrantOutcome::AccessGranted(TokenTerms {
+            token: access_grant.token.clone(),
+            session: access_grant.session.clone(),
+            expires_at: access_grant.expires_at,
+        }),
+        LifetimeCheck::LifetimeEmpty => GrantOutcome::NothingGranted,
+        LifetimeCheck::LifetimeTooLong => GrantOutcome::NothingGranted,
+    }
+}
+
+#[must_use]
+pub fn grant_for(
+    access_grant: &AccessGrant,
+    session_status: &SessionStatus,
+    lifetime_check: &LifetimeCheck,
+) -> GrantOutcome {
+    match session_status {
+        SessionStatus::UnknownSession => GrantOutcome::NothingGranted,
+        SessionStatus::SessionOngoing => grant_checked(access_grant, lifetime_check),
+        SessionStatus::SessionEnded => GrantOutcome::NothingGranted,
+    }
+}
+
+#[must_use]
+pub fn grant_at(
+    access_grant: &AccessGrant,
+    session_status: &SessionStatus,
+    lifetime_check: &LifetimeCheck,
+    terms_slot: &TermsSlot,
+) -> GrantOutcome {
+    match terms_slot {
+        TermsSlot::NoTerms => grant_for(access_grant, session_status, lifetime_check),
+        TermsSlot::TermsOf(_) => GrantOutcome::NothingGranted,
+    }
+}
+
+pub fn grant_access(
+    state: &State,
+    access_state: &AccessState,
+    access_grant: &AccessGrant,
+) -> Result<GrantOutcome, TimeOverflow> {
+    Ok(grant_at(
+        access_grant,
+        &access_state_sessions_at(&access_state.sessions, &access_grant.session),
+        &check_lifetime(&state.clock, &access_grant.expires_at, &access_grant.longest)?,
+        &access_state_terms_at(&access_state.terms, &access_grant.token),
+    ))
+}
+
+#[must_use]
+pub fn apply_grant(access_state: &AccessState, grant_outcome: &GrantOutcome) -> AccessState {
+    match grant_outcome {
+        GrantOutcome::NothingGranted => access_state.clone(),
+        GrantOutcome::AccessGranted(token_terms) => AccessState {
+            terms: put(&access_state.terms, &token_terms.token, &TermsSlot::TermsOf(token_terms.clone())),
+            sessions: access_state.sessions.clone(),
+        },
+    }
+}
+
+#[must_use]
+pub fn decide_access(
+    token_status: &TokenStatus,
+    timeliness: &Timeliness,
+    session_status: &SessionStatus,
+) -> AccessReply {
+    match token_status {
+        TokenStatus::Active => match timeliness {
+            Timeliness::InTime => match session_status {
+                SessionStatus::UnknownSession => AccessReply::InvalidToken,
+                SessionStatus::SessionOngoing => AccessReply::AccessAccepted,
+                SessionStatus::SessionEnded => AccessReply::InvalidToken,
+            },
+            Timeliness::Expired => AccessReply::InvalidToken,
+        },
+        TokenStatus::Revoked => AccessReply::InvalidToken,
+    }
+}
+
+#[must_use]
+pub fn judge_terms(
+    state: &State,
+    access_state: &AccessState,
+    token_status: &TokenStatus,
+    terms_slot: &TermsSlot,
+) -> AccessReply {
+    match terms_slot {
+        TermsSlot::NoTerms => AccessReply::InvalidToken,
+        TermsSlot::TermsOf(token_terms) => decide_access(
+            token_status,
+            &timeliness_at(&state.clock, &token_terms.expires_at),
+            &access_state_sessions_at(&access_state.sessions, &token_terms.session),
+        ),
+    }
+}
+
+#[must_use]
+pub fn judge_token(
+    state: &State,
+    access_state: &AccessState,
+    terms_slot: &TermsSlot,
+    token_slot: &TokenSlot,
+) -> AccessReply {
+    match token_slot {
+        TokenSlot::NoToken => AccessReply::InvalidToken,
+        TokenSlot::TokenOf(issued_token) => {
+            judge_terms(state, access_state, &issued_token.status, terms_slot)
+        }
+    }
+}
+
+#[must_use]
+pub fn judge_access(state: &State, access_state: &AccessState, token: &TokenId) -> AccessReply {
+    judge_token(
+        state,
+        access_state,
+        &access_state_terms_at(&access_state.terms, token),
+        &state_tokens_at(&state.tokens, token),
+    )
+}
+
+#[must_use]
+pub fn revoke(token_slot: &TokenSlot) -> TokenSlot {
+    match token_slot {
+        TokenSlot::NoToken => TokenSlot::NoToken,
+        TokenSlot::TokenOf(issued_token) => TokenSlot::TokenOf(IssuedToken {
+            code: issued_token.code.clone(),
+            client: issued_token.client.clone(),
+            status: TokenStatus::Revoked,
+        }),
+    }
+}
+
+pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
+    match event {
+        Event::CodeIssued(issuance) => Ok(State {
+            clock: state.clock,
+            codes: put(
+                &state.codes,
+                &issuance.code,
+                &CodeState::Unused(Grant {
+                    client: issuance.client.clone(),
+                    expires_at: issuance.expires_at,
+                    version: issuance.version,
+                    challenge: issuance.challenge,
+                    kind: issuance.kind,
+                }),
+            ),
+            tokens: state.tokens.clone(),
+        }),
+        Event::CodeExchanged(exchange_record) => Ok(State {
+            clock: state.clock,
+            codes: put(
+                &state.codes,
+                &exchange_record.code,
+                &CodeState::Used(Spent {
+                    granted: exchange_record.granted.clone(),
+                    token: exchange_record.token.clone(),
+                }),
+            ),
+            tokens: put(
+                &state.tokens,
+                &exchange_record.token,
+                &TokenSlot::TokenOf(IssuedToken {
+                    code: exchange_record.code.clone(),
+                    client: exchange_record.granted.client.clone(),
+                    status: TokenStatus::Active,
+                }),
+            ),
+        }),
+        Event::ReplayDetected(replay_record) => Ok(State {
+            clock: state.clock,
+            codes: state.codes.clone(),
+            tokens: put(
+                &state.tokens,
+                &replay_record.token,
+                &revoke(&state_tokens_at(&state.tokens, &replay_record.token)),
+            ),
+        }),
+        Event::TimePassed => Ok(State {
+            clock: next_time(&state.clock)?,
+            codes: state.codes.clone(),
+            tokens: state.tokens.clone(),
+        }),
+    }
+}
+
+#[must_use]
+pub fn check_http(application_type: &ApplicationType, uri_host: &UriHost) -> UriCheck {
+    match application_type {
+        ApplicationType::WebApplication => UriCheck::HttpRefused,
+        ApplicationType::NativeApplication => match uri_host {
+            UriHost::LoopbackAddress => UriCheck::UriAccepted,
+            UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+            UriHost::OtherHost => UriCheck::HttpRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_host(uri_host: &UriHost) -> UriCheck {
+    match uri_host {
+        UriHost::LoopbackAddress => UriCheck::UriAccepted,
+        UriHost::LocalhostName => UriCheck::LocalhostDiscouraged,
+        UriHost::OtherHost => UriCheck::UriAccepted,
+    }
+}
+
+#[must_use]
+pub fn check_scheme(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> UriCheck {
+    match uri_scheme {
+        UriScheme::HttpsScheme => check_host(uri_host),
+        UriScheme::HttpScheme => check_http(application_type, uri_host),
+        UriScheme::SchemeWithPeriod => match application_type {
+            ApplicationType::WebApplication => UriCheck::PrivateSchemeDiscouraged,
+            ApplicationType::NativeApplication => UriCheck::UriAccepted,
+        },
+        UriScheme::SchemeWithoutPeriod => UriCheck::SchemeRefused,
+    }
+}
+
+#[must_use]
+pub fn check_parts(application_type: &ApplicationType, uri_parts: &UriParts) -> UriCheck {
+    match uri_parts.fragment {
+        FragmentPresence::WithFragment => UriCheck::FragmentRefused,
+        FragmentPresence::WithoutFragment => match uri_parts.wildcard {
+            WildcardPresence::WithWildcard => UriCheck::WildcardRefused,
+            WildcardPresence::WithoutWildcard => {
+                check_scheme(application_type, &uri_parts.scheme, &uri_parts.host)
+            }
+        },
+    }
+}
+
+#[must_use]
+pub fn check_uri(application_type: &ApplicationType, declared_uri: &DeclaredUri) -> UriCheck {
+    match declared_uri {
+        DeclaredUri::RelativeUri => UriCheck::UriNotAbsolute,
+        DeclaredUri::AbsoluteUri(uri_parts) => check_parts(application_type, uri_parts),
+    }
+}
+
+#[must_use]
+pub fn check_pkce(
+    oauth_version: &OauthVersion,
+    client_kind: &ClientKind,
+    pkce_policy: &PkcePolicy,
+) -> PkceCheck {
+    match pkce_policy {
+        PkcePolicy::PkceRequired => PkceCheck::PkceAccepted,
+        PkcePolicy::PkceOptional => match oauth_version {
+            OauthVersion::Oauth20 => match client_kind {
+                ClientKind::Confidential => PkceCheck::OmissionDiscouraged,
+                ClientKind::Public => PkceCheck::OmissionRefused,
+            },
+            OauthVersion::Oauth21 => PkceCheck::OmissionRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_credentials_holder(application_type: &ApplicationType) -> MethodCheck {
+    match application_type {
+        ApplicationType::WebApplication => MethodCheck::MethodAccepted,
+        ApplicationType::NativeApplication => MethodCheck::NativeCredentialsDiscouraged,
+    }
+}
+
+#[must_use]
+pub fn check_method(
+    client_kind: &ClientKind,
+    application_type: &ApplicationType,
+    authentication_method: &AuthenticationMethod,
+) -> MethodCheck {
+    match authentication_method {
+        AuthenticationMethod::ClientSecret => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::SecretOfPublicClient,
+        },
+        AuthenticationMethod::ClientKey => match client_kind {
+            ClientKind::Confidential => check_credentials_holder(application_type),
+            ClientKind::Public => MethodCheck::KeyOfPublicClient,
+        },
+        AuthenticationMethod::NoClientAuthentication => match client_kind {
+            ClientKind::Confidential => MethodCheck::MethodMissing,
+            ClientKind::Public => MethodCheck::MethodAccepted,
+        },
+    }
+}
+
+#[must_use]
+pub fn uri_severity(uri_check: &UriCheck) -> Severity {
+    match uri_check {
+        UriCheck::UriAccepted => Severity::NothingFound,
+        UriCheck::LocalhostDiscouraged => Severity::Warned,
+        UriCheck::PrivateSchemeDiscouraged => Severity::Warned,
+        UriCheck::UriNotAbsolute => Severity::Refused,
+        UriCheck::FragmentRefused => Severity::Refused,
+        UriCheck::WildcardRefused => Severity::Refused,
+        UriCheck::HttpRefused => Severity::Refused,
+        UriCheck::SchemeRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn pkce_severity(pkce_check: &PkceCheck) -> Severity {
+    match pkce_check {
+        PkceCheck::PkceAccepted => Severity::NothingFound,
+        PkceCheck::OmissionDiscouraged => Severity::Warned,
+        PkceCheck::OmissionRefused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn method_severity(method_check: &MethodCheck) -> Severity {
+    match method_check {
+        MethodCheck::MethodAccepted => Severity::NothingFound,
+        MethodCheck::NativeCredentialsDiscouraged => Severity::Warned,
+        MethodCheck::SecretOfPublicClient => Severity::Refused,
+        MethodCheck::KeyOfPublicClient => Severity::Refused,
+        MethodCheck::MethodMissing => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn count_severity(redirect_count: &RedirectCount) -> Severity {
+    match redirect_count {
+        RedirectCount::NoRedirectUris => Severity::Refused,
+        RedirectCount::SomeRedirectUris => Severity::NothingFound,
+    }
+}
+
+#[must_use]
+pub fn worse(severity1: &Severity, severity2: &Severity) -> Severity {
+    match severity1 {
+        Severity::NothingFound => *severity2,
+        Severity::Warned => match severity2 {
+            Severity::NothingFound => Severity::Warned,
+            Severity::Warned => Severity::Warned,
+            Severity::Refused => Severity::Refused,
+        },
+        Severity::Refused => Severity::Refused,
+    }
+}
+
+#[must_use]
+pub fn judge_client(client_declaration: &ClientDeclaration) -> Severity {
+    worse(
+        &pkce_severity(&check_pkce(
+            &client_declaration.version,
+            &client_declaration.kind,
+            &client_declaration.pkce,
+        )),
+        &worse(
+            &method_severity(&check_method(
+                &client_declaration.kind,
+                &client_declaration.application,
+                &client_declaration.method,
+            )),
+            &count_severity(&client_declaration.redirects),
+        ),
+    )
+}
+
+#[must_use]
+pub fn judge_uri(
+    severity: &Severity,
+    application_type: &ApplicationType,
+    declared_uri: &DeclaredUri,
+) -> Severity {
+    worse(severity, &uri_severity(&check_uri(application_type, declared_uri)))
+}
+
+#[must_use]
+pub fn check_port(
+    application_type: &ApplicationType,
+    uri_scheme: &UriScheme,
+    uri_host: &UriHost,
+) -> RequestCheck {
+    match application_type {
+        ApplicationType::WebApplication => RequestCheck::RedirectRefused,
+        ApplicationType::NativeApplication => match uri_scheme {
+            UriScheme::HttpsScheme => RequestCheck::RedirectRefused,
+            UriScheme::HttpScheme => match uri_host {
+                UriHost::LoopbackAddress => RequestCheck::MayRedirect,
+                UriHost::LocalhostName => RequestCheck::MayRedirect,
+                UriHost::OtherHost => RequestCheck::RedirectRefused,
+            },
+            UriScheme::SchemeWithPeriod => RequestCheck::RedirectRefused,
+            UriScheme::SchemeWithoutPeriod => RequestCheck::RedirectRefused,
+        },
+    }
+}
+
+#[must_use]
+pub fn check_comparison(
+    application_type: &ApplicationType,
+    uri_comparison: &UriComparison,
+) -> RequestCheck {
+    match uri_comparison.difference {
+        UriDifference::SameUri => RequestCheck::MayRedirect,
+        UriDifference::OnlyPortDiffers => {
+            check_port(application_type, &uri_comparison.scheme, &uri_comparison.host)
+        }
+        UriDifference::UriDiffers => RequestCheck::RedirectRefused,
+    }
+}
+
+#[must_use]
+pub fn check_requested_redirect(
+    application_type: &ApplicationType,
+    requested_redirect: &RequestedRedirect,
+) -> RequestCheck {
+    match requested_redirect {
+        RequestedRedirect::RedirectUriAbsent => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriRepeated => RequestCheck::RedirectRefused,
+        RequestedRedirect::RedirectUriSent(uri_comparison) => {
+            check_comparison(application_type, uri_comparison)
+        }
+    }
+}
+
+#[must_use]
+pub fn check_request(authorization_request: &AuthorizationRequest) -> RequestCheck {
+    match &authorization_request.client {
+        RequestedClient::NoClientId => RequestCheck::ClientRefused,
+        RequestedClient::RepeatedClientId => RequestCheck::ClientRefused,
+        RequestedClient::UnknownClientId => RequestCheck::ClientRefused,
+        RequestedClient::KnownClientId(application_type) => {
+            check_requested_redirect(application_type, &authorization_request.redirect)
         }
     }
 }

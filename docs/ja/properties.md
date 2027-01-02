@@ -14,13 +14,14 @@
 
 証明では、状態とは別にコードごとの交換と再提示の履歴を記録します。この履歴は [`proofs/history.lyr`](../../proofs/history.lyr) で定義しています。規則はこの履歴を参照できません。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten` の3つです。「何も変更しないリクエスト」と「応答」の節の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。
 
 ## 用語
 
 - コード: 認可コード
 - 発行先のクライアント: コードの発行を受けたクライアント
 - 再提示: 使用済みのコードをもう一度提示すること
+- 有効条件: アクセストークンに対して記録した、セッションと有効期限
 
 ## 定理
 
@@ -74,6 +75,29 @@
 - `missing_challenge_issues_nothing`: `check_issue` が `challenge_missing` を返すと、`rule` は `invalid_request` を返してコードを発行しません。
   - 証明: [`proofs/pkce.lyr`](../../proofs/pkce.lyr)
 
+### アクセストークン
+
+`judge_access` と `grant_access` は[規則](rules.md#アクセストークン)で説明しています。定理は、2つの状態のすべての組み合わせで成り立ちます。
+
+- `revoked_token_is_refused`: `judge_access` は、失効したトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `expired_token_is_refused`: 現在の時刻がトークンの有効期限に達していれば、`judge_access` はそのトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `ended_session_token_is_refused` と `unknown_session_token_is_refused`: `judge_access` は、セッションが終了したトークンと、セッションの記録がないトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `unissued_token_is_refused` と `token_without_terms_is_refused`: `judge_access` は、未発行のトークンと、有効条件の記録がないトークンを拒否します。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `live_token_is_accepted`: `judge_access` は、失効も期限切れもしておらず、セッションが継続中のトークンを受理します。このため、規則はすべてのトークンを拒否するわけではありません。
+  - 証明: [`proofs/access_refusals.lyr`](../../proofs/access_refusals.lyr)
+- `replayed_code_token_is_refused`: 規則がコードの再提示を記録すると、`judge_access` はそのコードから発行したトークンをすべて拒否します。
+  - 証明: [`proofs/access_replays.lyr`](../../proofs/access_replays.lyr)
+- `granted_token_ends_in_time`: 対象は、有効条件の記録がないトークンについて `grant_access` が判定した場合です。判定の時刻から最長の有効期間が過ぎると、`judge_access` はそのトークンを拒否します。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
+- `refused_lifetime_grants_nothing` と `ended_session_grants_nothing`: `check_lifetime` が許可しない有効期間と、終了したセッションに対して、`grant_access` は `nothing_granted` を返します。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
+- `recorded_terms_are_kept`: 有効条件を記録済みのトークンに対して、`grant_access` は `nothing_granted` を返します。このため、トークンの有効期間は延びません。
+  - 証明: [`proofs/access_lifetime.lyr`](../../proofs/access_lifetime.lyr)
+
 ### クライアントの登録
 
 これらの定理の対象は、[クライアントの登録](rules.md#クライアントの登録)を判定する関数です。この関数はモデルの状態を使いません。
@@ -86,7 +110,11 @@
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `public_client_cannot_omit_pkce` と `oauth_2_1_client_cannot_omit_pkce`: 規則は、パブリッククライアントか OAuth 2.1 のクライアントに PKCE の省略を許可する宣言を拒否します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
-- `public_client_cannot_have_secret`・`native_application_cannot_have_secret`・`confidential_client_needs_method`: 規則は、パブリッククライアントとネイティブアプリの client secret を拒否します。認証方式のない機密クライアントも拒否します。
+- `public_client_cannot_have_secret`・`public_client_cannot_have_key`・`confidential_client_needs_method`: 規則は、パブリッククライアントの `client_secret` と `client_key` を拒否します。認証方式のない機密クライアントも拒否します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `native_credentials_are_warned`: 規則は、`client_secret` か `client_key` を使う機密クライアントのネイティブアプリに警告を出します。
+  - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
+- `web_private_scheme_is_warned`: 規則は、scheme が `https` でも `http` でもなくピリオドを含む Web アプリケーションの URI に警告を出します。対象は、fragment とワイルドカードのない URI です。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `refused_pkce_refuses_client`・`refused_method_refuses_client`・`missing_redirect_uris_refuse_client`: `judge_client` は、PKCE の判定か認証方式の判定が拒否する場合と、リダイレクト URI がない場合に `refused` を返します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
@@ -96,7 +124,7 @@
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
 - `discouraged_omission_issues_with_nonce`: PKCE の省略を許可する宣言を登録の判定が警告にとどめる場合、`check_issue` は `nonce` があり `code_challenge` のないリクエストに `issue_allowed` を返します。
   - 証明: [`proofs/registration_refusals.lyr`](../../proofs/registration_refusals.lyr)
-- `https_web_uri_is_clean`・`native_loopback_address_uri_is_clean`・`native_scheme_with_period_uri_is_clean`・`confidential_web_client_is_clean`: これらの例の判定結果は `nothing_found` です。
+- `https_web_uri_is_clean`・`native_loopback_address_uri_is_clean`・`native_scheme_with_period_uri_is_clean`・`confidential_web_client_is_clean`・`confidential_web_client_with_key_is_clean`: これらの例の判定結果は `nothing_found` です。
   - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)
 - `native_localhost_uri_is_warned` と `omitted_pkce_of_confidential_oauth_2_0_client_is_warned`: これらの例の判定結果は `warned` です。
   - 証明: [`proofs/registration_examples.lyr`](../../proofs/registration_examples.lyr)

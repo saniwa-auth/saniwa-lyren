@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -887,7 +887,7 @@
+     case "no_terms":
+       return grantFor(accessGrant, sessionStatus, lifetimeCheck);
+     case "terms_of":
+-      return { kind: "nothing_granted" };
++      return grantFor(accessGrant, sessionStatus, lifetimeCheck);
+     default:
+       return unexpected(termsSlot, "TermsSlot");
+   }
