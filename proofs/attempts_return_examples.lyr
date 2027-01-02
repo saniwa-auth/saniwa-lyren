@@ -1,0 +1,32 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial)
+let env.attempts.(
+  attempt_limits, attempt_returned, attempt_rule, attempt_state, attempt_tally, initial_attempts,
+  pair_stored, return_attempt, return_none, return_to, source_unchanged, tally_held,
+)
+
+let counted : nat -> attempt_tally :=
+  | made -> (made := made, until := 10, round := 0)
+
+let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
+
+let holding : attempt_tally -> attempt_state :=
+  | t -> (sources := initial_attempts.sources, pairs := | (p : nat) -> tally_held t)
+
+let {pub} a_returned_attempt_is_counted_off :
+  attempt_rule (clock := 9, codes := initial.codes, tokens := initial.tokens) (
+    holding (counted 2)
+  ) limits (return_attempt (pair := 1, until := 10, round := 0)) = (
+    reply := attempt_returned,
+    from_source := source_unchanged,
+    from_pair := pair_stored (pair := 1, record := (made := 1, until := 10, round := 0))
+  ) := opaque refl
+
+let {pub} an_attempt_is_not_returned_when_its_window_ends :
+  return_to 10 (pair := 1, until := 10, round := 0) (tally_held (counted 2)) = return_none :=
+  opaque refl
+
+let {pub} nothing_is_returned_from_an_empty_count :
+  return_to 9 (pair := 1, until := 10, round := 0) (tally_held (counted 0)) = return_none :=
+  opaque refl

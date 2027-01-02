@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2326,7 +2326,7 @@
+ 
+ pub fn taken_back(attempt_tally: AttemptTally) -> AttemptTally {
+     AttemptTally {
+-        made: one_fewer(attempt_tally.made),
++        made: attempt_tally.made,
+         until: attempt_tally.until,
+         round: attempt_tally.round,
+     }

@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2362,7 +2362,7 @@
+ ) -> Result<AttemptVerdict, TimeOverflow> {
+     match room_check {
+         RoomCheck::RoomLeft => admit_both(attempt_request, attempt_tally1, attempt_tally2),
+-        RoomCheck::NoRoom => Ok(turned_down(&attempt_tally2.until)),
++        RoomCheck::NoRoom => admit_both(attempt_request, attempt_tally1, attempt_tally2),
+     }
+ }
+ 

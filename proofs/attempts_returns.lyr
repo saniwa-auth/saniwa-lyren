@@ -1,0 +1,86 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(match_number, number_match, numbers_differ, numbers_match)
+let env.attempts.(
+  apply_attempt, attempt_limits, attempt_return, attempt_returned, attempt_rule, attempt_state,
+  attempt_verdict, match_ends, pair_stored, return_attempt, return_matching, return_one, return_to,
+  room_left, source_unchanged, tally_held,
+)
+let env.reachable.(absurd, put_here)
+let env.attempts_numbers.(equal_ends_match, number_cases)
+
+let same_number : forall (x : nat) -> match_number x x = numbers_match :=
+  opaque
+    | x ->
+      number_cases x x (| (m : number_match) -> m = numbers_match) (| (same : x = x) -> refl) (
+        | (other : x = x -> 1 <= 0) -> absurd (numbers_differ = numbers_match) (other refl)
+      )
+
+// It names return_one and return_to, so that a wrong rule fails in the public theorem.
+let matched :
+  forall (w : state) (a : attempt_state) (q : attempt_return) (n : nat) ->
+    a.pairs q.pair = tally_held (made := n + 1, until := q.until, round := q.round) ->
+    timeliness_at w.clock q.until = in_time ->
+    return_to w.clock q (a.pairs q.pair) =
+      return_one q.pair (made := n + 1, until := q.until, round := q.round) :=
+  opaque
+    | w a q n stored running ->
+      trans (cong (return_to w.clock q) stored) (
+        trans (
+          cong (
+            | (t : timeliness) ->
+              return_matching t (
+                match_ends (timeliness_at q.until q.until) (timeliness_at q.until q.until)
+              ) (match_number q.round q.round) room_left q.pair (
+                made := n + 1, until := q.until, round := q.round
+              )
+          ) running
+        ) (
+          trans (
+            cong (
+              | (m : number_match) ->
+                return_matching in_time m (match_number q.round q.round) room_left q.pair (
+                  made := n + 1, until := q.until, round := q.round
+                )
+            ) (equal_ends_match q.until q.until refl)
+          ) (
+            cong (
+              | (r : number_match) ->
+                return_matching in_time numbers_match r room_left q.pair (
+                  made := n + 1, until := q.until, round := q.round
+                )
+            ) (same_number q.round)
+          )
+        )
+      )
+
+let {pub} a_return_in_its_own_window_counts_one_off :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_return) (n : nat) ->
+    a.pairs q.pair = tally_held (made := n + 1, until := q.until, round := q.round) ->
+    timeliness_at w.clock q.until = in_time ->
+    (
+      first : attempt_rule w a limits (return_attempt q) = (
+        reply := attempt_returned,
+        from_source := source_unchanged,
+        from_pair := pair_stored (
+          pair := q.pair, record := (made := n, until := q.until, round := q.round)
+        )
+      ),
+      second : (apply_attempt a (attempt_rule w a limits (return_attempt q))).pairs q.pair =
+        tally_held (made := n, until := q.until, round := q.round)
+    ) :=
+  opaque
+    | w a limits q n stored running ->
+      (
+        first := matched w a q n stored running,
+        second := trans (
+          cong (| (v : attempt_verdict) -> (apply_attempt a v).pairs q.pair) (
+            matched w a q n stored running
+          )
+        ) (put_here a.pairs q.pair (tally_held (made := n, until := q.until, round := q.round)))
+      )

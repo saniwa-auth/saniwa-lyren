@@ -1,0 +1,18 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2169,14 +2169,7 @@
+     case "in_time":
+       return "numbers_differ";
+     case "expired":
+-      switch (timeliness2) {
+-        case "in_time":
+-          return "numbers_differ";
+-        case "expired":
+-          return "numbers_match";
+-        default:
+-          return unexpected(timeliness2, "Timeliness");
+-      }
++      return "numbers_match";
+     default:
+       return unexpected(timeliness1, "Timeliness");
+   }

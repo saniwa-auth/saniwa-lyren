@@ -235,8 +235,8 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
     text := "Since this client authentication method involves a password, the authorization server MUST protect any endpoint utilizing it against brute force attacks.",
     versions := both_versions,
     treatment := host_duty (
-      en := "The rules do not count failed attempts. The host must protect the endpoint, for example by limiting the number of attempts.",
-      ja := "規則は失敗の回数を数えません。ホストは、試行回数の制限などでエンドポイントを保護する必要があります。",
+      en := "The rules limit the attempts of users to sign in, and not the attempts to authenticate a client. The host must protect the endpoint, for example by limiting the number of attempts.",
+      ja := "規則が制限するのは利用者のサインインの試行であり、クライアント認証の試行は制限しません。ホストは、試行回数の制限などでエンドポイントを保護する必要があります。",
     ),
   )
   | ids.credentials_in_body_may_be_supported -> (

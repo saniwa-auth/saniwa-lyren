@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2264,7 +2264,7 @@
+ ) -> AttemptVerdict fails { TimeOverflow } {
+     match room_check {
+         .RoomLeft => admit_both(attempt_request, attempt_tally1, attempt_tally2)?,
+-        .NoRoom => turned_down(attempt_tally2.until),
++        .NoRoom => admit_both(attempt_request, attempt_tally1, attempt_tally2)?,
+     }
+ }
+ 

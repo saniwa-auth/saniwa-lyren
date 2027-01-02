@@ -1,0 +1,87 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.numbers.(at_most)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.attempts.(
+  apply_attempt, attempt_command, attempt_limits, attempt_request, attempt_return, attempt_rule,
+  attempt_state, attempt_tally, attempt_verdict, counted_once, no_room, room_left, room_under,
+  running_tally, tally_held, tally_slot,
+)
+let env.reachable.(absurd, at_put, one_not_zero)
+let env.attempts_numbers.(at_most_chain, room_rank, under_is_room)
+let env.attempts_rules.(
+  clearing_keeps_the_sources, judged_cases, pair_now, returning_keeps_the_sources, slot_until,
+  source_now,
+)
+let env.attempts_properties.(running_cases)
+
+// The proof history of a source starts again at a new end, so an end must never come back.
+let running_moves_forward :
+  forall (now window : nat) (t : attempt_tally) -> 1 <= t.made ->
+    t.until <= (running_tally now window (tally_held t)).until :=
+  opaque
+    | now window t some ->
+      running_cases now window t (| (r : attempt_tally) -> t.until <= r.until) (
+        | (late : t.until <= now) -> at_most_chain t.until now (now + window) late refl
+      ) (
+        | (none : room_under 0 t.made = no_room) ->
+          absurd (t.until <= now + window) (
+            one_not_zero (cong room_rank (trans (symm (under_is_room 0 t.made some)) none))
+          )
+      ) (| (early : timeliness_at now t.until = in_time) (counted : 1 <= t.made) -> refl)
+
+let {pub} a_source_window_never_moves_back :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (c : attempt_command)
+    (k : nat) (t : attempt_tally) -> a.sources k = tally_held t -> 1 <= t.made ->
+    t.until <= slot_until ((apply_attempt a (attempt_rule w a limits c)).sources k) :=
+  opaque
+    | w a limits c k t stored some ->
+      elim (
+        | (y : attempt_command) ->
+          t.until <= slot_until ((apply_attempt a (attempt_rule w a limits y)).sources k)
+      ) (
+        | (q : attempt_request) ->
+          judged_cases limits q (source_now w a limits q) (pair_now w a limits q) (
+            | (v : attempt_verdict) -> t.until <= slot_until ((apply_attempt a v).sources k)
+          ) (
+            | (first : room_under (source_now w a limits q).made limits.source_limit = room_left)
+              (second : room_under (pair_now w a limits q).made limits.pair_limit = room_left) ->
+              at_put a.sources q.source (tally_held (counted_once (source_now w a limits q))) k (
+                | (y : tally_slot) -> t.until <= slot_until y
+              ) (
+                | (same : q.source = k) ->
+                  elim (
+                    | (y : tally_slot) (e : tally_held t = y) ->
+                      t.until <= (running_tally w.clock limits.window y).until
+                  ) (running_moves_forward w.clock limits.window t some) (
+                    trans (symm stored) (cong a.sources (symm same))
+                  )
+              ) (| (other : q.source = k -> 1 <= 0) -> unchanged a k t stored)
+          ) (
+            | (full : room_under (source_now w a limits q).made limits.source_limit = no_room) ->
+              unchanged a k t stored
+          ) (
+            | (full : room_under (pair_now w a limits q).made limits.pair_limit = no_room) ->
+              unchanged a k t stored
+          )
+      ) (
+        | (pair : nat) ->
+          elim (| (f : nat -> tally_slot) (e : a.sources = f) -> t.until <= slot_until (f k)) (
+            unchanged a k t stored
+          ) (symm (clearing_keeps_the_sources w a limits pair))
+      ) (
+        | (q : attempt_return) ->
+          elim (| (f : nat -> tally_slot) (e : a.sources = f) -> t.until <= slot_until (f k)) (
+            unchanged a k t stored
+          ) (symm (returning_keeps_the_sources w a limits q))
+      ) c
+
+let unchanged :
+  forall (a : attempt_state) (k : nat) (t : attempt_tally) -> a.sources k = tally_held t ->
+    t.until <= slot_until (a.sources k) :=
+  opaque
+    | a k t stored -> at_most (symm (cong slot_until stored))

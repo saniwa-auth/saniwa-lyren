@@ -1,0 +1,255 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.attempts.(
+  apply_attempt, attempt_command, attempt_limits, attempt_request, attempt_return, attempt_rule,
+  attempt_state, attempt_tally, attempt_verdict, clear_failures, cleared_tally, counted_once,
+  no_room, no_tally, return_attempt, return_none, room_left, room_under, running_tally, taken_back,
+  tally_held, tally_slot,
+)
+let env.reachable.(absurd, at_put, put_here)
+let env.attempts_numbers.(at_most_chain)
+let env.attempts_rules.(
+  a_return_counts_only_in_its_own_window, another_round_is_not_matched, judged_cases,
+  pair_now, slot_round, source_now,
+)
+let env.attempts_properties.(running_cases)
+let env.attempts_links.(nothing_exceeds_itself)
+let env.attempts_history.(attempt_moment, attempt_step, attempts_from, steps_keep)
+
+// A record never disappears and its round never falls, so a cleared pair stays ahead of older returns.
+let {pub} reaches : nat -> tally_slot -> type 0 :=
+  | r x ->
+    elim (| (y : tally_slot) -> type 0) (1 <= 0) (| (t : attempt_tally) -> r <= t.round) x
+
+let running_keeps_round :
+  forall (now window : nat) (t : attempt_tally) ->
+    (running_tally now window (tally_held t)).round = t.round :=
+  opaque
+    | now window t ->
+      running_cases now window t (| (r : attempt_tally) -> r.round = t.round) (
+        | (late : t.until <= now) -> refl
+      ) (| (none : room_under 0 t.made = no_room) -> refl) (
+        | (early : timeliness_at now t.until = in_time) (counted : 1 <= t.made) -> refl
+      )
+
+let admitted_keeps_round :
+  forall (now window : nat) (x : tally_slot) (r : nat) -> reaches r x ->
+    reaches r (tally_held (counted_once (running_tally now window x))) :=
+  opaque
+    | now window x r ->
+      elim (
+        | (y : tally_slot) ->
+          reaches r y -> reaches r (tally_held (counted_once (running_tally now window y)))
+      ) (
+        | (none : 1 <= 0) ->
+          absurd (reaches r (tally_held (counted_once (running_tally now window no_tally)))) none
+      ) (
+        | (t : attempt_tally) (high : r <= t.round) ->
+          elim (| (j : nat) (e : t.round = j) -> r <= j) high (
+            symm (running_keeps_round now window t)
+          )
+      ) x
+
+let cleared_keeps_round :
+  forall (now : nat) (x : tally_slot) (r : nat) -> reaches r x ->
+    reaches r (tally_held (cleared_tally now x)) :=
+  opaque
+    | now x r ->
+      elim (
+        | (y : tally_slot) -> reaches r y -> reaches r (tally_held (cleared_tally now y))
+      ) (
+        | (none : 1 <= 0) -> absurd (reaches r (tally_held (cleared_tally now no_tally))) none
+      ) (
+        | (t : attempt_tally) (high : r <= t.round) ->
+          at_most_chain r t.round (t.round + 1) high refl
+      ) x
+
+let keeps_round :
+  forall (limits : attempt_limits) (r k : nat) (a : attempt_state) (m : attempt_moment) ->
+    reaches r (a.pairs k) -> reaches r ((attempt_step limits m a).pairs k) :=
+  opaque
+    | limits r k a m held ->
+      elim (
+        | (y : attempt_command) ->
+          reaches r ((apply_attempt a (attempt_rule m.world a limits y)).pairs k)
+      ) (
+        | (q : attempt_request) ->
+          judged_cases limits q (source_now m.world a limits q) (pair_now m.world a limits q) (
+            | (v : attempt_verdict) -> reaches r ((apply_attempt a v).pairs k)
+          ) (
+            | (first : room_under (source_now m.world a limits q).made limits.source_limit
+                = room_left)
+              (second : room_under (pair_now m.world a limits q).made limits.pair_limit
+                = room_left) ->
+              at_put a.pairs q.pair (
+                tally_held (counted_once (pair_now m.world a limits q))
+              ) k (| (y : tally_slot) -> reaches r y) (
+                | (same : q.pair = k) ->
+                  admitted_keeps_round m.world.clock limits.window (a.pairs q.pair) r (
+                    elim (| (j : nat) (e : k = j) -> reaches r (a.pairs j)) held (symm same)
+                  )
+              ) (| (other : q.pair = k -> 1 <= 0) -> held)
+          ) (
+            | (full : room_under (source_now m.world a limits q).made limits.source_limit
+                = no_room) -> held
+          ) (
+            | (full : room_under (pair_now m.world a limits q).made limits.pair_limit = no_room) ->
+              held
+          )
+      ) (
+        | (pair : nat) ->
+          at_put a.pairs pair (tally_held (cleared_tally m.world.clock (a.pairs pair))) k (
+            | (y : tally_slot) -> reaches r y
+          ) (
+            | (same : pair = k) ->
+              cleared_keeps_round m.world.clock (a.pairs pair) r (
+                elim (| (j : nat) (e : k = j) -> reaches r (a.pairs j)) held (symm same)
+              )
+          ) (| (other : pair = k -> 1 <= 0) -> held)
+      ) (
+        | (q : attempt_return) ->
+          a_return_counts_only_in_its_own_window m.world.clock q (a.pairs q.pair) (
+            | (v : attempt_verdict) -> reaches r ((apply_attempt a v).pairs k)
+          ) held (
+            | (t : attempt_tally) (e : a.pairs q.pair = tally_held t)
+              (running : timeliness_at m.world.clock t.until = in_time)
+              (same_end : t.until = q.until) (same_round : t.round = q.round)
+              (some : room_under 0 t.made = room_left) ->
+              at_put a.pairs q.pair (tally_held (taken_back t)) k (
+                | (y : tally_slot) -> reaches r y
+              ) (
+                | (same : q.pair = k) ->
+                  elim (| (y : tally_slot) (p : a.pairs q.pair = y) -> reaches r y) (
+                    elim (| (j : nat) (p : k = j) -> reaches r (a.pairs j)) held (symm same)
+                  ) e
+              ) (| (other : q.pair = k -> 1 <= 0) -> held)
+          )
+      ) m.command
+
+let {pub} rounds_never_fall :
+  forall (limits : attempt_limits) (moments : nat -> attempt_moment) (a : attempt_state)
+    (r k n : nat) -> reaches r (a.pairs k) ->
+    reaches r ((attempts_from a limits moments n).pairs k) :=
+  opaque
+    | limits moments a r k n held ->
+      steps_keep attempt_state attempt_moment a (
+        | (b : attempt_state) (m : attempt_moment) -> attempt_step limits m b
+      ) (| (b : attempt_state) -> reaches r (b.pairs k)) held (keeps_round limits r k) moments n
+
+let older_than_the_record :
+  forall (x : tally_slot) (r : nat) -> reaches (r + 1) x -> slot_round x = r -> 1 <= 0 :=
+  opaque
+    | x r ->
+      elim (| (y : tally_slot) -> reaches (r + 1) y -> slot_round y = r -> 1 <= 0) (
+        | (none : 1 <= 0) (same : 0 = r) -> none
+      ) (
+        | (t : attempt_tally) (high : r + 1 <= t.round) (same : t.round = r) ->
+          nothing_exceeds_itself r (
+            elim (| (j : nat) (e : t.round = j) -> r + 1 <= j) high same
+          )
+      ) x
+
+let {pub} nothing_is_returned_after_a_clear :
+  forall (clearing last : state) (a : attempt_state) (limits : attempt_limits)
+    (moments : nat -> attempt_moment) (n : nat) (q : attempt_return) (t : attempt_tally) ->
+    a.pairs q.pair = tally_held t -> q.round <= t.round ->
+    attempt_rule last (
+      attempts_from (
+        apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+      ) limits moments n
+    ) limits (return_attempt q) = return_none :=
+  opaque
+    | clearing last a limits moments n q t stored older ->
+      another_round_is_not_matched last.clock q (
+        (attempts_from (
+          apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+        ) limits moments n).pairs q.pair
+      ) (
+        older_than_the_record (
+          (attempts_from (
+            apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+          ) limits moments n).pairs q.pair
+        ) q.round (
+          rounds_never_fall limits moments (
+            apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+          ) (q.round + 1) q.pair n (
+            elim (
+              | (y : tally_slot)
+                (e : tally_held (cleared_tally clearing.clock (a.pairs q.pair)) = y) ->
+                reaches (q.round + 1) y
+            ) (
+              elim (
+                | (y : tally_slot) (e : tally_held t = y) ->
+                  reaches (q.round + 1) (tally_held (cleared_tally clearing.clock y))
+              ) older (symm stored)
+            ) (
+              symm (
+                put_here a.pairs q.pair (
+                  tally_held (cleared_tally clearing.clock (a.pairs q.pair))
+                )
+              )
+            )
+          )
+        )
+      )
+
+let {pub} a_reservation_from_before_a_clear_is_never_returned :
+  forall (clearing last : state) (a : attempt_state) (limits : attempt_limits)
+    (first later : nat -> attempt_moment) (n m p : nat) (s : attempt_tally) ->
+    a.pairs p = tally_held s ->
+    attempt_rule last (
+      attempts_from (
+        apply_attempt (attempts_from a limits first n) (
+          attempt_rule clearing (attempts_from a limits first n) limits (clear_failures p)
+        )
+      ) limits later m
+    ) limits (return_attempt (pair := p, until := s.until, round := s.round)) = return_none :=
+  opaque
+    | clearing last a limits first later n m p s stored ->
+      after_any_operations clearing last (attempts_from a limits first n) limits later m (
+        pair := p,
+        until := s.until,
+        round := s.round
+      ) (
+        rounds_never_fall limits first a s.round p n (
+          elim (| (y : tally_slot) (e : tally_held s = y) -> reaches s.round y) refl (symm stored)
+        )
+      )
+
+let after_any_operations :
+  forall (clearing last : state) (a : attempt_state) (limits : attempt_limits)
+    (later : nat -> attempt_moment) (m : nat) (q : attempt_return) ->
+    reaches q.round (a.pairs q.pair) ->
+    attempt_rule last (
+      attempts_from (
+        apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+      ) limits later m
+    ) limits (return_attempt q) = return_none :=
+  opaque
+    | clearing last a limits later m q reached ->
+      elim (
+        | (y : tally_slot) ->
+          a.pairs q.pair = y -> reaches q.round y ->
+            attempt_rule last (
+              attempts_from (
+                apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+              ) limits later m
+            ) limits (return_attempt q) = return_none
+      ) (
+        | (e : a.pairs q.pair = no_tally) (none : 1 <= 0) ->
+          absurd (
+            attempt_rule last (
+              attempts_from (
+                apply_attempt a (attempt_rule clearing a limits (clear_failures q.pair))
+              ) limits later m
+            ) limits (return_attempt q) = return_none
+          ) none
+      ) (
+        | (t : attempt_tally) (e : a.pairs q.pair = tally_held t) (older : q.round <= t.round) ->
+          nothing_is_returned_after_a_clear clearing last a limits later m q t e older
+      ) (a.pairs q.pair) refl reached

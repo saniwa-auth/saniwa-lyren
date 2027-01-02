@@ -97,15 +97,23 @@ Fields with the same name have the same kind in all records. A number has one of
 - `login_id`
 - `logout_id`
 - `browser_id`
+- `attempt_source`
+- `attempt_pair`
 - `time_meaning`
 - `duration_meaning`
+- `count_meaning`
+- `round_meaning`
+
+`attempt_source` and `attempt_pair` are kinds of identifiers, and their generated types are `AttemptSource` and `AttemptPair`. `count_meaning` is a number of attempts or a limit on it, and its generated type is `Count`. `round_meaning` is the round of an attempt record, and its generated type is `Round`.
 
 The generator treats the following functions as primitives:
 
 - `match_client`: tests whether identifiers match
 - `timeliness_at`: compares times
-- `match_number`: tests whether two identifiers of one kind match. Each call takes the kind from its first argument
+- `match_number`: tests whether two identifiers of one kind, or two rounds, match. Each call takes the kind from its first argument
 - `put`: updates a table
+- `room_under`: tests whether a count is less than a limit
+- `one_fewer`: subtracts 1 from a count and keeps a count of 0
 
 The generator derives the following from `spec/`, so `representation.lyr` does not list them:
 
@@ -123,10 +131,11 @@ The generator reports an error in the following cases:
 - A record has more than one initial constant.
 - `empty_values` names a table that no record has, or a table of a record that has an initial constant, or a value that is not a constructor without an argument of the value type of the table.
 - A constant table in a rule gives another value than the value for missing keys.
-- A rule passes anything other than an identifier to `match_number`.
+- A rule passes anything other than an identifier or a round to `match_number`.
 - A rule compares identifiers of different kinds.
 - A rule orders identifiers or calculates with them.
-- A rule uses a time as a duration, or a duration as a time.
+- A rule uses a number of one kind as a number of another kind, such as a time as a duration or a round as a count.
+- A rule writes a number other than 0 as a count or a round.
 
 ## Supported and unsupported constructs
 
@@ -140,6 +149,10 @@ The generator handles the following:
 - case analysis
 - constants
 - the addition of the number 1 or a duration to a time
+- the number 0 as a count or a round
+- the addition of the number 1 to a count or a round
+
+A rule compares a count with a limit through `room_under` and subtracts 1 from a count through `one_fewer`. An addition to a count or a round can overflow, and the generated code then fails in the same way as for a time.
 
 The generator does not handle the following:
 
@@ -147,6 +160,9 @@ The generator does not handle the following:
 - type parameters
 - multiplication
 - the addition of two times, or of a number other than 1 to a time
+- a number other than 0 as a count or a round
+- the addition of two counts, or of a duration to a count or a round
+- the subtraction of 1 from a round
 - a read of a table that the same expression has updated twice or more
 - `opaque` definitions
 
@@ -158,7 +174,7 @@ If the generator cannot handle a term, it reports an error and writes no output.
 
 The generator writes the rules that it has read back into Lyren. The Lyren checker then verifies that each written function and constant equals the authoritative rules on all inputs. `scripts/check-codegen.sh` also confirms that the names of these proofs match the functions and constants in `generated/program/exchange.json`, so a rule that is missing from the written rules makes the check fail.
 
-The four primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
+The six primitives are outside this proof. Only the comparison of the generated code on representative inputs checks them.
 
 The proofs do not confirm that the declared kinds of numbers are correct. See [Limitations](limitations.md#what-the-checks-do-not-guarantee).
 
@@ -182,7 +198,7 @@ The check also fails if a table in a result has a key that the check does not co
 
 A result can hold a table inside a record or a sum type. The check program reads every such table of a result through its generated function at every compared key. The Lyren checker then replaces every table in the rule result and in the observed result by a table that gives the entry at one key, and compares the two values. A table inside another table gets its own key. The check program therefore compares every field of the value and every compared key of every table.
 
-`match_number` is compared for every kind of identifier that the generated code uses.
+`match_number` is compared for every kind of identifier that the generated code uses, and for rounds.
 
 The comparisons are split into modules of `cases_N.lyr`. A module can be beyond the capacity of the Lyren checker. `scripts/check-cases.sh` then checks the module as two halves, so no comparison is dropped.
 
@@ -216,6 +232,14 @@ The inputs of the rules for sessions and sign-in keep the automatic inputs and a
 - a sign-in that ends both the session of the login and the session of the cookie
 - a code and a token that differ from their session only in the user, only in the client or only in the session
 
+The inputs of the rules for sign-in attempts also keep the automatic inputs and add hand-written ones from `codegen/attempt-cases.ts`. The automatic values do not put a count next to its limit, or a return next to the record that it names. The hand-written inputs cover the following situations:
+
+- a source and a pair below and at their limits, and a limit of 0
+- a window that ends just before, at and just after the current time
+- a return whose end or round differs from the record
+- a source and a pair that have different records under the same number
+- a table without a record for the number
+
 ### Declarations in JSON
 
 The programs that compare the run results are written in TypeScript and use no code of the generator. They read the types, the signatures of the functions and the tables from the JSON files in `generated/program/`. The programs also derive the names in the generated code on their own, in `codegen/names.ts`. The repository commits the following files:
@@ -227,9 +251,9 @@ The programs that compare the run results are written in TypeScript and use no c
 
 The generator could omit a declaration from the JSON. The programs for the comparison on representative inputs therefore also check the generated code against `exchange.json`:
 
-- TypeScript: the check fails if the module exports a value that the JSON does not declare. The functions that create identifiers and times are exceptions
+- TypeScript: the check fails if the module exports a value that the JSON does not declare. The functions that create identifiers, times, durations, counts and rounds are exceptions
 - Rust: the check fails if the code has a public function that the JSON does not declare, a public item other than a function, a struct or an enum, or an unknown public method. The check also fails if the code and the JSON disagree on whether a function returns `Result`
-- Blood: the check fails if the code has a public function that the JSON does not declare or an item of an unknown form. The functions that create identifiers and times and the functions that read their values are exceptions. The check also fails if the code and the JSON disagree on whether a function can fail, which the code expresses with `fails`
+- Blood: the check fails if the code has a public function that the JSON does not declare or an item of an unknown form. The functions that create identifiers, times, durations, counts and rounds and the functions that read their values are exceptions. The check also fails if the code and the JSON disagree on whether a function can fail, which the code expresses with `fails`
 
 These checks do not compare the types, constructors, fields or parameter types in the JSON with the generated code. A public struct or enum that the JSON does not declare therefore does not make the Rust check fail.
 

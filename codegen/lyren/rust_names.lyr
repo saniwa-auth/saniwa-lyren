@@ -17,13 +17,14 @@ let env.ids.(
   function_view, record_name, record_view, sum_name, sum_view,
 )
 let env.ir.(
-  called, constant_declared, declaration, expression, function_declared, number_type, program,
-  record_type, successor, sum_type, table_type, time_after, value_type,
+  called, constant_declared, declaration, expression, function_declared, number_next, number_type,
+  program, record_type, successor, sum_type, table_type, time_after, value_type,
 )
 let env.model.(model, sum_of, table_of)
 let env.representation.(
-  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_meaning, login_id,
-  logout_id, meaning, nonce_value, session_id, time_meaning, token_id, user_id,
+  attempt_pair, attempt_source, authorization_code, browser_id, client_id, count_meaning,
+  duration_meaning, identified, identifier_meaning, login_id, logout_id, meaning, nonce_value,
+  round_meaning, session_id, time_meaning, token_id, user_id,
 )
 let env.walk.(is_enumeration, pascal_name, some_expression)
 
@@ -43,11 +44,15 @@ let {pub} identifier_type_name : ref identifier_meaning -> string / alloc, fail 
   | login_id           -> "${"LoginId"}"
   | logout_id          -> "${"LogoutId"}"
   | browser_id         -> "${"BrowserId"}"
+  | attempt_source     -> "${"AttemptSource"}"
+  | attempt_pair       -> "${"AttemptPair"}"
 
 let {pub} meaning_type : ref meaning -> string / alloc, fail oom :=
   | (identified identifier) -> identifier_type_name identifier
   | time_meaning            -> "${"Time"}"
   | duration_meaning        -> "${"Duration"}"
+  | count_meaning           -> "${"Count"}"
+  | round_meaning           -> "${"Round"}"
 
 let {pub} identifier_variable : ref identifier_meaning -> string / alloc, fail oom :=
   | authorization_code -> "${"code"}"
@@ -59,11 +64,15 @@ let {pub} identifier_variable : ref identifier_meaning -> string / alloc, fail o
   | login_id           -> "${"login"}"
   | logout_id          -> "${"logout"}"
   | browser_id         -> "${"browser"}"
+  | attempt_source     -> "${"source"}"
+  | attempt_pair       -> "${"pair"}"
 
 let meaning_variable : ref meaning -> string / alloc, fail oom :=
   | (identified identifier) -> identifier_variable identifier
   | time_meaning            -> "${"current_time"}"
   | duration_meaning        -> "${"duration"}"
+  | count_meaning           -> "${"current_count"}"
+  | round_meaning           -> "${"current_round"}"
 
 let {pub} type_name : ref sum_name -> string / alloc, fail oom :=
   | name -> pascal_name (sum_view name)
@@ -91,6 +100,7 @@ let {pub} listed_function : ref function_name -> ref (list function_name) -> boo
 let {pub} fails : ref (list function_name) -> ref expression -> bool :=
   | _ (successor _) -> true
   | _ (time_after _) -> true
+  | _ (number_next _) -> true
   | found (called (callee, _, _)) -> listed_function callee found
   | _ _ -> false
 
@@ -151,4 +161,6 @@ let {pub} is_copy : ref value_type -> ref model -> bool / diverge, fail codegen_
   )
   | (number_type time_meaning) _ -> true
   | (number_type duration_meaning) _ -> true
+  | (number_type count_meaning) _ -> true
+  | (number_type round_meaning) _ -> true
   | _ _ -> false

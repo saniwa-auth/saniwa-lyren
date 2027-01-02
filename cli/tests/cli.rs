@@ -85,6 +85,9 @@ fn idp() -> Value {
         "allowed_oauth_versions": ["2.0", "2.1"],
         "authorization_code_lifetime_seconds": 60,
         "access_token_lifetime_seconds": 3600,
+        "id_token_lifetime_seconds": 300,
+        "session_idle_lifetime_seconds": 3600,
+        "session_lifetime_seconds": 43200,
     })
 }
 
@@ -517,6 +520,33 @@ fn accepts_post_logout_redirect_uris_that_the_rules_permit() {
 }
 
 #[test]
+fn the_digests_follow_the_content_and_not_the_files() {
+    let scratch = Scratch::new("digests");
+    let idp_file = scratch.json("idp.json", &idp());
+    let web_file = scratch.json("a.json", &web());
+    let native_file = scratch.json("b.json", &native());
+    let digests = |run: Run| run.report()["digests"].clone();
+    let first = digests(check_json(&idp_file, &[&web_file, &native_file]));
+    assert_eq!(first["version"], 1);
+    assert_eq!(first["clients"][0]["client_id"], "native-app");
+    assert_eq!(first["clients"][1]["client_id"], "web-app");
+
+    let compact = scratch.write("z.json", &web().to_string());
+    assert_eq!(digests(check_json(&idp_file, &[&native_file, &compact])), first);
+
+    let changed_file =
+        scratch.json("changed.json", &changed(web(), json!({"change_reason": "a new owner"})));
+    let second = digests(check_json(&idp_file, &[&changed_file, &native_file]));
+    assert_ne!(second["overall"], first["overall"]);
+    assert_eq!(second["idp"], first["idp"]);
+    assert_eq!(second["clients"][0], first["clients"][0]);
+    assert_ne!(second["clients"][1], first["clients"][1]);
+
+    let broken = scratch.write("broken.json", "{");
+    assert_eq!(digests(check_json(&idp_file, &[&web_file, &broken])), Value::Null);
+}
+
+#[test]
 fn a_warning_fails_only_when_warnings_are_denied() {
     let scratch = Scratch::new("warned");
     let idp_file = scratch.json("idp.json", &idp());
@@ -545,9 +575,12 @@ fn prints_the_clients_and_the_summary_as_text() {
          http is allowed only for a native application that uses the loopback interface \
          [http_refused]\n    basis: RFC 9700 section 2.6, MUST NOT, \
          http_redirect_uri_is_not_allowed\n{} (native-app): accepted\n\
-         2 clients: 1 accepted, 0 warned, 1 refused\n",
+         2 clients: 1 accepted, 0 warned, 1 refused\ndigest: {}\n",
         refused_file.display(),
-        accepted_file.display()
+        accepted_file.display(),
+        check_json(&idp_file, &[&refused_file, &accepted_file]).report()["digests"]["overall"]
+            .as_str()
+            .unwrap()
     );
     assert_eq!(run.stdout, expected);
 }

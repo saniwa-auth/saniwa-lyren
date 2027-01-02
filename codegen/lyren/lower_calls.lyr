@@ -23,9 +23,11 @@ let env.ids.(
 )
 let env.ir.(constructor, number_type, sum_type, value_type)
 let env.representation.(
-  authorization_code, browser_id, client_id, function_representation, identified, identifier_match,
+  attempt_pair, attempt_source, authorization_code, browser_id, client_id, count_below,
+  count_meaning, count_previous, function_representation, identified, identifier_match,
   identifier_meaning, login_id, logout_id, meaning, nonce_value, operation, primitive_representation,
-  representation, same_kind_match, session_id, table_update, time_before, time_meaning, token_id, user_id,
+  representation, same_kind_match, session_id, table_update, time_before, time_meaning, token_id,
+  user_id,
 )
 let env.model.(constructor_in, model, sum_of)
 let env.restore.(applied_count_of, pattern, restorer, size_of, tree_size, tree_size_of)
@@ -233,6 +235,8 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | login_id           -> login_id
   | logout_id          -> logout_id
   | browser_id         -> browser_id
+  | attempt_source     -> attempt_source
+  | attempt_pair       -> attempt_pair
 
 let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=
   | (identifier_match (identifier, same, different)) -> identifier_match (
@@ -249,6 +253,11 @@ let {pub} copy_operation : ref operation -> operation / alloc, fail oom :=
     constructor_name_of "${constructor_view different}"
   )
   | table_update -> table_update
+  | (count_below (below, otherwise)) -> count_below (
+    constructor_name_of "${constructor_view below}",
+    constructor_name_of "${constructor_view otherwise}"
+  )
+  | count_previous -> count_previous
 
 let all_natural : ref (list binder) -> ref export_file ->
     bool / alloc, fail oom, fail codegen_error :=
@@ -314,6 +323,21 @@ let matched_kinds : ref entry -> str -> ref constructor_name -> ref constructor_
     signature (parameters := nil, result := type,)
   )
 
+let stepped_signature : ref entry -> str -> ref (list binder) -> ref node_id -> ref export_file ->
+    signature / alloc, fail oom, fail codegen_error :=
+  | found name binders result file -> (
+    let shaped := match decide_bool (list.size binders = 1) with
+      | false -> false
+      | true  -> match all_natural binders file with
+        | false -> false
+        | true  -> natural_typed result file;
+    match shaped with
+      | false -> fail (refused_primitive found name)
+      | true  -> signature (
+        parameters := cons (number_type count_meaning, nil), result := number_type count_meaning,
+      )
+  )
+
 let primitive_signature : ref entry -> str -> ref operation -> ref node_id -> ref known_types ->
     ref model -> ref export_file ->
     option signature / alloc, diverge, fail oom, fail codegen_error :=
@@ -337,6 +361,11 @@ let primitive_signature : ref entry -> str -> ref operation -> ref node_id -> re
       | (same_kind_match (same, different)) -> some (
         matched_kinds found name same different (ref binders) (ref result) known sums file
       )
+      | (count_below (below, otherwise)) -> some (
+        compared found name count_meaning count_meaning below otherwise (ref binders) (ref result)
+          known sums file
+      )
+      | count_previous -> some (stepped_signature found name (ref binders) (ref result) file)
   )
 
 let refused : ref entry -> str -> str -> codegen_error / alloc, fail oom :=
@@ -470,8 +499,9 @@ let primitive_callable : ref definition -> ref entry -> str -> ref operation -> 
     let signature :=
       primitive_signature found name held (ref target.type) known sums file;
     let operands := match held with
-      | table_update -> 3
-      | _            -> 2;
+      | table_update   -> 3
+      | count_previous -> 1
+      | _              -> 2;
     let pattern := pattern_of (ref target.type) (ref target.value) (some operands) memo file;
     callable (
       name := function_name_of "${name}",

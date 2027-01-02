@@ -1,0 +1,6 @@
+// expect: expected "duration" but found "count"
+let env.core.num.(nat)
+let env.attempts.(attempt_tally)
+
+let {pub} postponed_tally : attempt_tally -> attempt_tally :=
+  | t -> (made := t.made, until := t.until + t.made, round := t.round)

@@ -20,9 +20,17 @@ export type LogoutId = string & { readonly [brand]: "LogoutId" };
 
 export type BrowserId = string & { readonly [brand]: "BrowserId" };
 
+export type AttemptSource = string & { readonly [brand]: "AttemptSource" };
+
+export type AttemptPair = string & { readonly [brand]: "AttemptPair" };
+
 export type Time = number & { readonly [brand]: "Time" };
 
 export type Duration = number & { readonly [brand]: "Duration" };
+
+export type Count = number & { readonly [brand]: "Count" };
+
+export type Round = number & { readonly [brand]: "Round" };
 
 export type Parsed<Value> =
   | { readonly kind: "ok"; readonly value: Value }
@@ -82,6 +90,18 @@ const isBrowserId = (value: string): value is BrowserId =>
 export const browserId = (value: string): Parsed<BrowserId> =>
   isBrowserId(value) ? { kind: "ok", value } : { kind: "rejected" };
 
+const isAttemptSource = (value: string): value is AttemptSource =>
+  value !== "";
+
+export const attemptSource = (value: string): Parsed<AttemptSource> =>
+  isAttemptSource(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isAttemptPair = (value: string): value is AttemptPair =>
+  value !== "";
+
+export const attemptPair = (value: string): Parsed<AttemptPair> =>
+  isAttemptPair(value) ? { kind: "ok", value } : { kind: "rejected" };
+
 const isTime = (value: number): value is Time =>
   Number.isSafeInteger(value) && value >= 0;
 
@@ -93,6 +113,18 @@ const isDuration = (value: number): value is Duration =>
 
 export const duration = (value: number): Parsed<Duration> =>
   isDuration(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isCount = (value: number): value is Count =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const count = (value: number): Parsed<Count> =>
+  isCount(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isRound = (value: number): value is Round =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export const round = (value: number): Parsed<Round> =>
+  isRound(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 export type ClientKind = "confidential" | "public";
 
@@ -244,6 +276,118 @@ export type GrantOutcome =
 
 export type AccessReply = "access_accepted" | "invalid_token";
 
+export type NumberMatch = "numbers_match" | "numbers_differ";
+
+export type SessionProof = "session_proven" | "session_unproven";
+
+export type ConsentMark = "not_consented" | "consented";
+
+export type SessionLimits = {
+  readonly idle: Duration;
+  readonly longest: Duration;
+  readonly loginLifetime: Duration;
+};
+
+export type SessionRecord = {
+  readonly user: UserId;
+  readonly signedInAt: Time;
+  readonly idleUntil: Time;
+  readonly expiresAt: Time;
+  readonly consents: ReadonlyMap<ClientId, ConsentMark>;
+};
+
+export type SessionSlot =
+  | { readonly kind: "no_session" }
+  | { readonly kind: "session_running"; readonly value: SessionRecord }
+  | { readonly kind: "session_finished" };
+
+export type Presence =
+  | { readonly kind: "nobody" }
+  | { readonly kind: "signed_in"; readonly value: SessionRecord };
+
+export type StoredSession = {
+  readonly session: SessionId;
+  readonly record: SessionRecord;
+};
+
+export type SessionChange =
+  | { readonly kind: "session_unchanged" }
+  | { readonly kind: "session_stored"; readonly value: StoredSession };
+
+export type Closing =
+  | { readonly kind: "closes_nothing" }
+  | { readonly kind: "closes_session"; readonly value: SessionId };
+
+export type AttemptLimits = {
+  readonly window: Duration;
+  readonly sourceLimit: Count;
+  readonly pairLimit: Count;
+};
+
+export type AttemptTally = {
+  readonly made: Count;
+  readonly until: Time;
+  readonly round: Round;
+};
+
+export type TallySlot =
+  | { readonly kind: "no_tally" }
+  | { readonly kind: "tally_held"; readonly value: AttemptTally };
+
+export type AttemptState = {
+  readonly sources: ReadonlyMap<AttemptSource, TallySlot>;
+  readonly pairs: ReadonlyMap<AttemptPair, TallySlot>;
+};
+
+export type AttemptRequest = {
+  readonly source: AttemptSource;
+  readonly pair: AttemptPair;
+};
+
+export type AttemptReturn = {
+  readonly pair: AttemptPair;
+  readonly until: Time;
+  readonly round: Round;
+};
+
+export type AttemptCommand =
+  | { readonly kind: "reserve_attempt"; readonly value: AttemptRequest }
+  | { readonly kind: "clear_failures"; readonly value: AttemptPair }
+  | { readonly kind: "return_attempt"; readonly value: AttemptReturn };
+
+export type AttemptReply =
+  | { readonly kind: "attempt_admitted" }
+  | { readonly kind: "attempt_limited"; readonly value: Time }
+  | { readonly kind: "failures_cleared" }
+  | { readonly kind: "attempt_returned" }
+  | { readonly kind: "nothing_returned" };
+
+export type StoredSource = {
+  readonly source: AttemptSource;
+  readonly record: AttemptTally;
+};
+
+export type SourceChange =
+  | { readonly kind: "source_unchanged" }
+  | { readonly kind: "source_stored"; readonly value: StoredSource };
+
+export type StoredPair = {
+  readonly pair: AttemptPair;
+  readonly record: AttemptTally;
+};
+
+export type PairChange =
+  | { readonly kind: "pair_unchanged" }
+  | { readonly kind: "pair_stored"; readonly value: StoredPair };
+
+export type AttemptVerdict = {
+  readonly reply: AttemptReply;
+  readonly fromSource: SourceChange;
+  readonly fromPair: PairChange;
+};
+
+export type RoomCheck = "room_left" | "no_room";
+
 export type HintSignature = "signature_verified" | "signature_unverified";
 
 export type AlgorithmMatch = "expected_algorithm" | "other_algorithm";
@@ -297,48 +441,6 @@ export type Departure =
 export type DepartureCheck =
   | { readonly kind: "departure_refused" }
   | { readonly kind: "departure_allowed"; readonly value: Departure };
-
-export type NumberMatch = "numbers_match" | "numbers_differ";
-
-export type SessionProof = "session_proven" | "session_unproven";
-
-export type ConsentMark = "not_consented" | "consented";
-
-export type SessionLimits = {
-  readonly idle: Duration;
-  readonly longest: Duration;
-  readonly loginLifetime: Duration;
-};
-
-export type SessionRecord = {
-  readonly user: UserId;
-  readonly signedInAt: Time;
-  readonly idleUntil: Time;
-  readonly expiresAt: Time;
-  readonly consents: ReadonlyMap<ClientId, ConsentMark>;
-};
-
-export type SessionSlot =
-  | { readonly kind: "no_session" }
-  | { readonly kind: "session_running"; readonly value: SessionRecord }
-  | { readonly kind: "session_finished" };
-
-export type Presence =
-  | { readonly kind: "nobody" }
-  | { readonly kind: "signed_in"; readonly value: SessionRecord };
-
-export type StoredSession = {
-  readonly session: SessionId;
-  readonly record: SessionRecord;
-};
-
-export type SessionChange =
-  | { readonly kind: "session_unchanged" }
-  | { readonly kind: "session_stored"; readonly value: StoredSession };
-
-export type Closing =
-  | { readonly kind: "closes_nothing" }
-  | { readonly kind: "closes_session"; readonly value: SessionId };
 
 export type Demand = "demanded" | "undemanded";
 
@@ -718,6 +820,20 @@ const nextTime = (previous: Time): Time => requireTime(previous + 1);
 const timeAfter = (start: Time, duration: Duration): Time =>
   requireTime(start + duration);
 
+const requireCount = (value: number): Count => {
+  if (!isCount(value)) throw new RangeError("not a count");
+  return value;
+};
+
+const nextCount = (previous: Count): Count => requireCount(previous + 1);
+
+const requireRound = (value: number): Round => {
+  if (!isRound(value)) throw new RangeError("not a round");
+  return value;
+};
+
+const nextRound = (previous: Round): Round => requireRound(previous + 1);
+
 export const stateCodesAt = (
   table: ReadonlyMap<AuthorizationCode, CodeState>,
   key: AuthorizationCode,
@@ -742,6 +858,16 @@ export const sessionRecordConsentsAt = (
   table: ReadonlyMap<ClientId, ConsentMark>,
   key: ClientId,
 ): ConsentMark => table.get(key) ?? "not_consented";
+
+export const attemptStateSourcesAt = (
+  table: ReadonlyMap<AttemptSource, TallySlot>,
+  key: AttemptSource,
+): TallySlot => table.get(key) ?? { kind: "no_tally" };
+
+export const attemptStatePairsAt = (
+  table: ReadonlyMap<AttemptPair, TallySlot>,
+  key: AttemptPair,
+): TallySlot => table.get(key) ?? { kind: "no_tally" };
 
 export const loginStateSessionsAt = (
   table: ReadonlyMap<SessionId, SessionSlot>,
@@ -1621,6 +1747,562 @@ export const apply = (
   }
 };
 
+export const matchNumber: {
+  (identifier1: AuthorizationCode, identifier2: AuthorizationCode): NumberMatch;
+  (identifier1: ClientId, identifier2: ClientId): NumberMatch;
+  (identifier1: TokenId, identifier2: TokenId): NumberMatch;
+  (identifier1: NonceValue, identifier2: NonceValue): NumberMatch;
+  (identifier1: SessionId, identifier2: SessionId): NumberMatch;
+  (identifier1: UserId, identifier2: UserId): NumberMatch;
+  (identifier1: LoginId, identifier2: LoginId): NumberMatch;
+  (identifier1: LogoutId, identifier2: LogoutId): NumberMatch;
+  (identifier1: BrowserId, identifier2: BrowserId): NumberMatch;
+  (identifier1: AttemptSource, identifier2: AttemptSource): NumberMatch;
+  (identifier1: AttemptPair, identifier2: AttemptPair): NumberMatch;
+  (identifier1: Round, identifier2: Round): NumberMatch;
+} = (identifier1: string | number, identifier2: string | number): NumberMatch =>
+  identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
+
+export const statusOf = (
+  sessionSlot: SessionSlot,
+): SessionStatus => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return "unknown_session";
+    case "session_running":
+      return "session_ongoing";
+    case "session_finished":
+      return "session_ended";
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const startSession = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  user: UserId,
+): SessionRecord => {
+  return {
+    user,
+    signedInAt: currentTime,
+    idleUntil: timeAfter(currentTime, sessionLimits.idle),
+    expiresAt: timeAfter(currentTime, sessionLimits.longest),
+    consents: new Map(),
+  };
+};
+
+export const touchSession = (
+  currentTime: Time,
+  sessionLimits: SessionLimits,
+  sessionRecord: SessionRecord,
+): SessionRecord => {
+  return {
+    user: sessionRecord.user,
+    signedInAt: sessionRecord.signedInAt,
+    idleUntil: timeAfter(currentTime, sessionLimits.idle),
+    expiresAt: sessionRecord.expiresAt,
+    consents: sessionRecord.consents,
+  };
+};
+
+export const addConsent = (
+  sessionRecord: SessionRecord,
+  client: ClientId,
+): SessionRecord => {
+  return {
+    user: sessionRecord.user,
+    signedInAt: sessionRecord.signedInAt,
+    idleUntil: sessionRecord.idleUntil,
+    expiresAt: sessionRecord.expiresAt,
+    consents: put(sessionRecord.consents, client, "consented"),
+  };
+};
+
+export const bothInTime = (
+  timeliness1: Timeliness,
+  timeliness2: Timeliness,
+): Timeliness => {
+  switch (timeliness1) {
+    case "in_time":
+      return timeliness2;
+    case "expired":
+      return "expired";
+    default:
+      return unexpected(timeliness1, "Timeliness");
+  }
+};
+
+export const sessionStanding = (
+  currentTime: Time,
+  sessionRecord: SessionRecord,
+): Timeliness => {
+  return bothInTime(
+    timelinessAt(currentTime, sessionRecord.idleUntil),
+    timelinessAt(currentTime, sessionRecord.expiresAt),
+  );
+};
+
+export const presentedSlot = (
+  sessionProof: SessionProof,
+  sessionSlot: SessionSlot,
+): SessionSlot => {
+  switch (sessionProof) {
+    case "session_proven":
+      return sessionSlot;
+    case "session_unproven":
+      return { kind: "no_session" };
+    default:
+      return unexpected(sessionProof, "SessionProof");
+  }
+};
+
+export const presenceWithin = (
+  timeliness: Timeliness,
+  sessionRecord: SessionRecord,
+): Presence => {
+  switch (timeliness) {
+    case "in_time":
+      return { kind: "signed_in", value: sessionRecord };
+    case "expired":
+      return { kind: "nobody" };
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const presenceOf = (
+  currentTime: Time,
+  sessionSlot: SessionSlot,
+): Presence => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "nobody" };
+    case "session_running": {
+      const sessionRecord = sessionSlot.value;
+      return presenceWithin(sessionStanding(currentTime, sessionRecord), sessionRecord);
+    }
+    case "session_finished":
+      return { kind: "nobody" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const presenceAt = (
+  currentTime: Time,
+  sessionProof: SessionProof,
+  sessionSlot: SessionSlot,
+): Presence => {
+  return presenceOf(currentTime, presentedSlot(sessionProof, sessionSlot));
+};
+
+export const finishedSlot = (
+  sessionSlot: SessionSlot,
+): SessionSlot => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return { kind: "no_session" };
+    case "session_running":
+      return { kind: "session_finished" };
+    case "session_finished":
+      return { kind: "session_finished" };
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const initialAttempts: AttemptState = { sources: new Map(), pairs: new Map() };
+
+export const roomUnder = (currentCount: Count, limit: Count): RoomCheck =>
+  currentCount < limit ? "room_left" : "no_room";
+
+export const oneFewer = (previous: Count): Count =>
+  requireCount(previous === 0 ? 0 : previous - 1);
+
+export const freshTally = (
+  currentTime: Time,
+  duration2: Duration,
+  currentRound: Round,
+): AttemptTally => {
+  return { made: requireCount(0), until: timeAfter(currentTime, duration2), round: currentRound };
+};
+
+export const keptTally = (
+  timeliness: Timeliness,
+  roomCheck: RoomCheck,
+  attemptTally1: AttemptTally,
+  attemptTally2: AttemptTally,
+): AttemptTally => {
+  switch (timeliness) {
+    case "in_time":
+      switch (roomCheck) {
+        case "room_left":
+          return attemptTally1;
+        case "no_room":
+          return attemptTally2;
+        default:
+          return unexpected(roomCheck, "RoomCheck");
+      }
+    case "expired":
+      return attemptTally2;
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const runningTally = (
+  currentTime: Time,
+  duration2: Duration,
+  tallySlot: TallySlot,
+): AttemptTally => {
+  switch (tallySlot.kind) {
+    case "no_tally":
+      return freshTally(currentTime, duration2, requireRound(0));
+    case "tally_held": {
+      const attemptTally = tallySlot.value;
+      return keptTally(
+        timelinessAt(currentTime, attemptTally.until),
+        roomUnder(requireCount(0), attemptTally.made),
+        attemptTally,
+        freshTally(currentTime, duration2, attemptTally.round),
+      );
+    }
+    default:
+      return unexpected(tallySlot, "TallySlot");
+  }
+};
+
+export const countedOnce = (
+  attemptTally: AttemptTally,
+): AttemptTally => {
+  return { made: nextCount(attemptTally.made), until: attemptTally.until, round: attemptTally.round };
+};
+
+export const turnedDown = (
+  currentTime: Time,
+): AttemptVerdict => {
+  return {
+    reply: { kind: "attempt_limited", value: currentTime },
+    fromSource: { kind: "source_unchanged" },
+    fromPair: { kind: "pair_unchanged" },
+  };
+};
+
+export const admitBoth = (
+  attemptRequest: AttemptRequest,
+  attemptTally1: AttemptTally,
+  attemptTally2: AttemptTally,
+): AttemptVerdict => {
+  return {
+    reply: { kind: "attempt_admitted" },
+    fromSource: {
+      kind: "source_stored",
+      value: { source: attemptRequest.source, record: countedOnce(attemptTally1) },
+    },
+    fromPair: {
+      kind: "pair_stored",
+      value: { pair: attemptRequest.pair, record: countedOnce(attemptTally2) },
+    },
+  };
+};
+
+export const judgePairRoom = (
+  roomCheck: RoomCheck,
+  attemptRequest: AttemptRequest,
+  attemptTally1: AttemptTally,
+  attemptTally2: AttemptTally,
+): AttemptVerdict => {
+  switch (roomCheck) {
+    case "room_left":
+      return admitBoth(attemptRequest, attemptTally1, attemptTally2);
+    case "no_room":
+      return turnedDown(attemptTally2.until);
+    default:
+      return unexpected(roomCheck, "RoomCheck");
+  }
+};
+
+export const judgeRooms = (
+  roomCheck1: RoomCheck,
+  roomCheck2: RoomCheck,
+  attemptRequest: AttemptRequest,
+  attemptTally1: AttemptTally,
+  attemptTally2: AttemptTally,
+): AttemptVerdict => {
+  switch (roomCheck1) {
+    case "room_left":
+      return judgePairRoom(roomCheck2, attemptRequest, attemptTally1, attemptTally2);
+    case "no_room":
+      return turnedDown(attemptTally1.until);
+    default:
+      return unexpected(roomCheck1, "RoomCheck");
+  }
+};
+
+export const judgeAttempt = (
+  attemptLimits: AttemptLimits,
+  attemptRequest: AttemptRequest,
+  attemptTally1: AttemptTally,
+  attemptTally2: AttemptTally,
+): AttemptVerdict => {
+  return judgeRooms(
+    roomUnder(attemptTally1.made, attemptLimits.sourceLimit),
+    roomUnder(attemptTally2.made, attemptLimits.pairLimit),
+    attemptRequest,
+    attemptTally1,
+    attemptTally2,
+  );
+};
+
+export const clearedTally = (
+  currentTime: Time,
+  tallySlot: TallySlot,
+): AttemptTally => {
+  switch (tallySlot.kind) {
+    case "no_tally":
+      return { made: requireCount(0), until: currentTime, round: requireRound(0) };
+    case "tally_held": {
+      const attemptTally = tallySlot.value;
+      return { made: requireCount(0), until: attemptTally.until, round: nextRound(attemptTally.round) };
+    }
+    default:
+      return unexpected(tallySlot, "TallySlot");
+  }
+};
+
+export const clearPair = (
+  currentTime: Time,
+  pair: AttemptPair,
+  tallySlot: TallySlot,
+): AttemptVerdict => {
+  return {
+    reply: { kind: "failures_cleared" },
+    fromSource: { kind: "source_unchanged" },
+    fromPair: { kind: "pair_stored", value: { pair, record: clearedTally(currentTime, tallySlot) } },
+  };
+};
+
+export const takenBack = (
+  attemptTally: AttemptTally,
+): AttemptTally => {
+  return { made: oneFewer(attemptTally.made), until: attemptTally.until, round: attemptTally.round };
+};
+
+export const returnOne = (
+  pair: AttemptPair,
+  attemptTally: AttemptTally,
+): AttemptVerdict => {
+  return {
+    reply: { kind: "attempt_returned" },
+    fromSource: { kind: "source_unchanged" },
+    fromPair: { kind: "pair_stored", value: { pair, record: takenBack(attemptTally) } },
+  };
+};
+
+export const returnNone: AttemptVerdict = {
+  reply: { kind: "nothing_returned" },
+  fromSource: { kind: "source_unchanged" },
+  fromPair: { kind: "pair_unchanged" },
+};
+
+export const returnMatching = (
+  timeliness: Timeliness,
+  numberMatch1: NumberMatch,
+  numberMatch2: NumberMatch,
+  roomCheck: RoomCheck,
+  pair: AttemptPair,
+  attemptTally: AttemptTally,
+): AttemptVerdict => {
+  switch (timeliness) {
+    case "in_time":
+      switch (numberMatch1) {
+        case "numbers_match":
+          switch (numberMatch2) {
+            case "numbers_match":
+              switch (roomCheck) {
+                case "room_left":
+                  return returnOne(pair, attemptTally);
+                case "no_room":
+                  return {
+                    reply: { kind: "nothing_returned" },
+                    fromSource: { kind: "source_unchanged" },
+                    fromPair: { kind: "pair_unchanged" },
+                  };
+                default:
+                  return unexpected(roomCheck, "RoomCheck");
+              }
+            case "numbers_differ":
+              return {
+                reply: { kind: "nothing_returned" },
+                fromSource: { kind: "source_unchanged" },
+                fromPair: { kind: "pair_unchanged" },
+              };
+            default:
+              return unexpected(numberMatch2, "NumberMatch");
+          }
+        case "numbers_differ":
+          return {
+            reply: { kind: "nothing_returned" },
+            fromSource: { kind: "source_unchanged" },
+            fromPair: { kind: "pair_unchanged" },
+          };
+        default:
+          return unexpected(numberMatch1, "NumberMatch");
+      }
+    case "expired":
+      return {
+        reply: { kind: "nothing_returned" },
+        fromSource: { kind: "source_unchanged" },
+        fromPair: { kind: "pair_unchanged" },
+      };
+    default:
+      return unexpected(timeliness, "Timeliness");
+  }
+};
+
+export const matchEnds = (
+  timeliness1: Timeliness,
+  timeliness2: Timeliness,
+): NumberMatch => {
+  switch (timeliness1) {
+    case "in_time":
+      return "numbers_differ";
+    case "expired":
+      switch (timeliness2) {
+        case "in_time":
+          return "numbers_differ";
+        case "expired":
+          return "numbers_match";
+        default:
+          return unexpected(timeliness2, "Timeliness");
+      }
+    default:
+      return unexpected(timeliness1, "Timeliness");
+  }
+};
+
+export const returnTo = (
+  currentTime: Time,
+  attemptReturn: AttemptReturn,
+  tallySlot: TallySlot,
+): AttemptVerdict => {
+  switch (tallySlot.kind) {
+    case "no_tally":
+      return {
+        reply: { kind: "nothing_returned" },
+        fromSource: { kind: "source_unchanged" },
+        fromPair: { kind: "pair_unchanged" },
+      };
+    case "tally_held": {
+      const attemptTally = tallySlot.value;
+      return returnMatching(
+        timelinessAt(currentTime, attemptTally.until),
+        matchEnds(
+          timelinessAt(attemptTally.until, attemptReturn.until),
+          timelinessAt(attemptReturn.until, attemptTally.until),
+        ),
+        matchNumber(attemptTally.round, attemptReturn.round),
+        roomUnder(requireCount(0), attemptTally.made),
+        attemptReturn.pair,
+        attemptTally,
+      );
+    }
+    default:
+      return unexpected(tallySlot, "TallySlot");
+  }
+};
+
+export const attemptRule = (
+  state: State,
+  attemptState: AttemptState,
+  attemptLimits: AttemptLimits,
+  attemptCommand: AttemptCommand,
+): AttemptVerdict => {
+  switch (attemptCommand.kind) {
+    case "reserve_attempt": {
+      const attemptRequest = attemptCommand.value;
+      return judgeAttempt(
+        attemptLimits,
+        attemptRequest,
+        runningTally(
+          state.clock,
+          attemptLimits.window,
+          attemptStateSourcesAt(attemptState.sources, attemptRequest.source),
+        ),
+        runningTally(
+          state.clock,
+          attemptLimits.window,
+          attemptStatePairsAt(attemptState.pairs, attemptRequest.pair),
+        ),
+      );
+    }
+    case "clear_failures": {
+      const pair = attemptCommand.value;
+      return clearPair(state.clock, pair, attemptStatePairsAt(attemptState.pairs, pair));
+    }
+    case "return_attempt": {
+      const attemptReturn = attemptCommand.value;
+      return returnTo(
+        state.clock,
+        attemptReturn,
+        attemptStatePairsAt(attemptState.pairs, attemptReturn.pair),
+      );
+    }
+    default:
+      return unexpected(attemptCommand, "AttemptCommand");
+  }
+};
+
+export const storeSource = (
+  attemptState: AttemptState,
+  sourceChange: SourceChange,
+): AttemptState => {
+  switch (sourceChange.kind) {
+    case "source_unchanged":
+      return attemptState;
+    case "source_stored": {
+      const storedSource = sourceChange.value;
+      return {
+        sources: put(
+          attemptState.sources,
+          storedSource.source,
+          { kind: "tally_held", value: storedSource.record },
+        ),
+        pairs: attemptState.pairs,
+      };
+    }
+    default:
+      return unexpected(sourceChange, "SourceChange");
+  }
+};
+
+export const storePair = (
+  attemptState: AttemptState,
+  pairChange: PairChange,
+): AttemptState => {
+  switch (pairChange.kind) {
+    case "pair_unchanged":
+      return attemptState;
+    case "pair_stored": {
+      const storedPair = pairChange.value;
+      return {
+        sources: attemptState.sources,
+        pairs: put(attemptState.pairs, storedPair.pair, { kind: "tally_held", value: storedPair.record }),
+      };
+    }
+    default:
+      return unexpected(pairChange, "PairChange");
+  }
+};
+
+export const applyAttempt = (
+  attemptState: AttemptState,
+  attemptVerdict: AttemptVerdict,
+): AttemptState => {
+  return storePair(storeSource(attemptState, attemptVerdict.fromSource), attemptVerdict.fromPair);
+};
+
 export const trustAudience = (
   hintAudience: HintAudience,
 ): HintTrust => {
@@ -1820,168 +2502,6 @@ export const chooseDeparture = (
   departureRequest: DepartureRequest,
 ): DepartureCheck => {
   return depart(trustHint(departureRequest.hint), departureRequest);
-};
-
-export const matchNumber: {
-  (identifier1: AuthorizationCode, identifier2: AuthorizationCode): NumberMatch;
-  (identifier1: ClientId, identifier2: ClientId): NumberMatch;
-  (identifier1: TokenId, identifier2: TokenId): NumberMatch;
-  (identifier1: NonceValue, identifier2: NonceValue): NumberMatch;
-  (identifier1: SessionId, identifier2: SessionId): NumberMatch;
-  (identifier1: UserId, identifier2: UserId): NumberMatch;
-  (identifier1: LoginId, identifier2: LoginId): NumberMatch;
-  (identifier1: LogoutId, identifier2: LogoutId): NumberMatch;
-  (identifier1: BrowserId, identifier2: BrowserId): NumberMatch;
-} = (identifier1: string, identifier2: string): NumberMatch =>
-  identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
-
-export const statusOf = (
-  sessionSlot: SessionSlot,
-): SessionStatus => {
-  switch (sessionSlot.kind) {
-    case "no_session":
-      return "unknown_session";
-    case "session_running":
-      return "session_ongoing";
-    case "session_finished":
-      return "session_ended";
-    default:
-      return unexpected(sessionSlot, "SessionSlot");
-  }
-};
-
-export const startSession = (
-  currentTime: Time,
-  sessionLimits: SessionLimits,
-  user: UserId,
-): SessionRecord => {
-  return {
-    user,
-    signedInAt: currentTime,
-    idleUntil: timeAfter(currentTime, sessionLimits.idle),
-    expiresAt: timeAfter(currentTime, sessionLimits.longest),
-    consents: new Map(),
-  };
-};
-
-export const touchSession = (
-  currentTime: Time,
-  sessionLimits: SessionLimits,
-  sessionRecord: SessionRecord,
-): SessionRecord => {
-  return {
-    user: sessionRecord.user,
-    signedInAt: sessionRecord.signedInAt,
-    idleUntil: timeAfter(currentTime, sessionLimits.idle),
-    expiresAt: sessionRecord.expiresAt,
-    consents: sessionRecord.consents,
-  };
-};
-
-export const addConsent = (
-  sessionRecord: SessionRecord,
-  client: ClientId,
-): SessionRecord => {
-  return {
-    user: sessionRecord.user,
-    signedInAt: sessionRecord.signedInAt,
-    idleUntil: sessionRecord.idleUntil,
-    expiresAt: sessionRecord.expiresAt,
-    consents: put(sessionRecord.consents, client, "consented"),
-  };
-};
-
-export const bothInTime = (
-  timeliness1: Timeliness,
-  timeliness2: Timeliness,
-): Timeliness => {
-  switch (timeliness1) {
-    case "in_time":
-      return timeliness2;
-    case "expired":
-      return "expired";
-    default:
-      return unexpected(timeliness1, "Timeliness");
-  }
-};
-
-export const sessionStanding = (
-  currentTime: Time,
-  sessionRecord: SessionRecord,
-): Timeliness => {
-  return bothInTime(
-    timelinessAt(currentTime, sessionRecord.idleUntil),
-    timelinessAt(currentTime, sessionRecord.expiresAt),
-  );
-};
-
-export const presentedSlot = (
-  sessionProof: SessionProof,
-  sessionSlot: SessionSlot,
-): SessionSlot => {
-  switch (sessionProof) {
-    case "session_proven":
-      return sessionSlot;
-    case "session_unproven":
-      return { kind: "no_session" };
-    default:
-      return unexpected(sessionProof, "SessionProof");
-  }
-};
-
-export const presenceWithin = (
-  timeliness: Timeliness,
-  sessionRecord: SessionRecord,
-): Presence => {
-  switch (timeliness) {
-    case "in_time":
-      return { kind: "signed_in", value: sessionRecord };
-    case "expired":
-      return { kind: "nobody" };
-    default:
-      return unexpected(timeliness, "Timeliness");
-  }
-};
-
-export const presenceOf = (
-  currentTime: Time,
-  sessionSlot: SessionSlot,
-): Presence => {
-  switch (sessionSlot.kind) {
-    case "no_session":
-      return { kind: "nobody" };
-    case "session_running": {
-      const sessionRecord = sessionSlot.value;
-      return presenceWithin(sessionStanding(currentTime, sessionRecord), sessionRecord);
-    }
-    case "session_finished":
-      return { kind: "nobody" };
-    default:
-      return unexpected(sessionSlot, "SessionSlot");
-  }
-};
-
-export const presenceAt = (
-  currentTime: Time,
-  sessionProof: SessionProof,
-  sessionSlot: SessionSlot,
-): Presence => {
-  return presenceOf(currentTime, presentedSlot(sessionProof, sessionSlot));
-};
-
-export const finishedSlot = (
-  sessionSlot: SessionSlot,
-): SessionSlot => {
-  switch (sessionSlot.kind) {
-    case "no_session":
-      return { kind: "no_session" };
-    case "session_running":
-      return { kind: "session_finished" };
-    case "session_finished":
-      return { kind: "session_finished" };
-    default:
-      return unexpected(sessionSlot, "SessionSlot");
-  }
 };
 
 export const promptAsked = (

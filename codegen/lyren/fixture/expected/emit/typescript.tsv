@@ -14,3 +14,6 @@ rejects_a_function_named_with_a_reserved_word_1	refused	value "delete" becomes "
 rejects_a_function_named_unexpected_1	refused	value "unexpected" becomes "unexpected", which is reserved
 rejects_a_parameter_that_becomes_a_reserved_word_1	refused	parameter of "pick" with type "default" becomes "default", which is reserved
 rejects_a_parameter_that_becomes_unexpected_1	refused	parameter of "pick" with type "unexpected" becomes "unexpected", which is reserved
+rejects_a_type_named_like_the_count_type_1	refused	types "count" and "Count" both become "Count"
+rejects_a_function_named_like_a_count_helper_1	refused	values "require_count" and "requireCount" both become "requireCount"
+writes_only_what_the_count_primitives_need_1	ok	writes_only_what_the_count_primitives_need_1.ts.txt

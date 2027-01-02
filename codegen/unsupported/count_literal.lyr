@@ -1,0 +1,5 @@
+// expect: only 0 can be written as a count
+let env.attempts.(attempt_tally)
+
+let {pub} spent_tally : attempt_tally -> attempt_tally :=
+  | t -> (made := 5, until := t.until, round := t.round)

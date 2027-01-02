@@ -1,0 +1,5 @@
+// expect: expected "count" but found "round"
+let env.attempts.(attempt_tally, room_check, room_under)
+
+let {pub} round_under : attempt_tally -> room_check :=
+  | t -> room_under t.round t.made

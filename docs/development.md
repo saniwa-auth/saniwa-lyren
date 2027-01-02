@@ -172,9 +172,9 @@ See [Rust code generation](code-generation-rust.md#commands) for the commands th
 The `blood` part compares the results of the generator with the following:
 
 - `codegen/lyren/fixture/expected/fixture.blood`, the expected output for the fixture
-- the 22 cases in `codegen/lyren/fixture/expected/emit/blood.tsv` and `codegen/lyren/fixture/expected/emit/blood/`. The generator must write Blood in 3 cases and must refuse the input in 19 cases. For a refused input, the part compares the whole error message
+- the 25 cases in `codegen/lyren/fixture/expected/emit/blood.tsv` and `codegen/lyren/fixture/expected/emit/blood/`. The generator must write Blood in 4 cases and must refuse the input in 21 cases. For a refused input, the part compares the whole error message
 
-These 22 cases record the inputs and results of the tests of an earlier Blood generator in TypeScript. The `blood` part does not compare `generated/blood/exchange.blood`, and only `scripts/check-codegen.sh` compares that file.
+The first 22 cases record the inputs and results of the tests of an earlier Blood generator in TypeScript. The `blood` part does not compare `generated/blood/exchange.blood`, and only `scripts/check-codegen.sh` compares that file.
 
 The script takes the names of the parts to check. Without arguments, it checks every part. Docker needs several runs when all parts together take longer than 170 seconds.
 

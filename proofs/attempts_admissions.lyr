@@ -1,0 +1,126 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(symm)
+let env.attempts.(attempt_limits, attempt_state, initial_attempts)
+let env.attempts_history.(
+  attempt_moment, attempt_step, fits, keeps_pair_limit, keeps_source_limit,
+)
+let env.attempts_links.(
+  accepted_from_pair_link, accepted_from_source_link, pair_linked, period, source_linked,
+)
+let env.attempts_counted.(no_periods, pair_noted, source_noted)
+let env.attempts_steps.(keeps_pair_link, keeps_source_link)
+
+// The run is a variable, because the checker exceeds its capacity on a statement that builds it from the rules.
+let {pub} source_admissions_stay_within_the_limit :
+  forall (limits : attempt_limits) (moments : nat -> attempt_moment)
+    (records : nat -> attempt_state) (periods : nat -> nat -> period) ->
+    1 <= limits.window -> records 0 = initial_attempts -> periods 0 = no_periods ->
+    (forall (j : nat) -> records (j + 1) = attempt_step limits (moments j) (records j)) ->
+    (forall (j : nat) ->
+      periods (j + 1) = source_noted limits (records j) (moments j) (periods j)) ->
+    forall (n k : nat) -> (periods n k).accepted <= limits.source_limit :=
+  opaque
+    | limits moments records periods long start empty next noted n k ->
+      accepted_from_source_link ((records n).sources k) (periods n k) limits.source_limit (
+        elim (
+          | (j : nat) -> source_linked ((records j).sources k) (periods j k)
+        ) (
+          elim (
+            | (b : attempt_state) (e : initial_attempts = b) ->
+              source_linked (b.sources k) (periods 0 k)
+          ) (
+            elim (
+              | (h : nat -> period) (e : no_periods = h) ->
+                source_linked (initial_attempts.sources k) (h k)
+            ) refl (symm empty)
+          ) (symm start)
+        ) (
+          | (j : nat)
+            (r : source_linked ((records j).sources k) (periods j k)) ->
+            elim (
+              | (b : attempt_state) (e : attempt_step limits (moments j) (records j) = b) ->
+                source_linked (b.sources k) (periods (j + 1) k)
+            ) (
+              elim (
+                | (h : nat -> period)
+                  (e : source_noted limits (records j) (moments j) (periods j) = h) ->
+                  source_linked ((attempt_step limits (moments j) (records j)).sources k) (h k)
+              ) (
+                keeps_source_link limits k long (records j) (periods j) (moments j) r
+              ) (symm (noted j))
+            ) (symm (next j))
+        ) n
+      ) (
+        elim (
+          | (j : nat) -> fits limits.source_limit ((records j).sources k)
+        ) (
+          elim (
+            | (b : attempt_state) (e : initial_attempts = b) -> fits limits.source_limit (b.sources k)
+          ) refl (symm start)
+        ) (
+          | (j : nat)
+            (r : fits limits.source_limit ((records j).sources k)) ->
+            elim (
+              | (b : attempt_state) (e : attempt_step limits (moments j) (records j) = b) ->
+                fits limits.source_limit (b.sources k)
+            ) (keeps_source_limit limits k (records j) (moments j) r) (symm (next j))
+        ) n
+      )
+
+let {pub} pair_admissions_stay_within_the_limit :
+  forall (limits : attempt_limits) (moments : nat -> attempt_moment)
+    (records : nat -> attempt_state) (periods : nat -> nat -> period) ->
+    1 <= limits.window -> records 0 = initial_attempts -> periods 0 = no_periods ->
+    (forall (j : nat) -> records (j + 1) = attempt_step limits (moments j) (records j)) ->
+    (forall (j : nat) ->
+      periods (j + 1) = pair_noted limits (records j) (moments j) (periods j)) ->
+    forall (n k : nat) -> (periods n k).accepted <= limits.pair_limit + (periods n k).returned :=
+  opaque
+    | limits moments records periods long start empty next noted n k ->
+      accepted_from_pair_link ((records n).pairs k) (periods n k) limits.pair_limit (
+        elim (
+          | (j : nat) -> pair_linked ((records j).pairs k) (periods j k)
+        ) (
+          elim (
+            | (b : attempt_state) (e : initial_attempts = b) ->
+              pair_linked (b.pairs k) (periods 0 k)
+          ) (
+            elim (
+              | (h : nat -> period) (e : no_periods = h) ->
+                pair_linked (initial_attempts.pairs k) (h k)
+            ) (first := refl, second := refl) (symm empty)
+          ) (symm start)
+        ) (
+          | (j : nat)
+            (r : pair_linked ((records j).pairs k) (periods j k)) ->
+            elim (
+              | (b : attempt_state) (e : attempt_step limits (moments j) (records j) = b) ->
+                pair_linked (b.pairs k) (periods (j + 1) k)
+            ) (
+              elim (
+                | (h : nat -> period)
+                  (e : pair_noted limits (records j) (moments j) (periods j) = h) ->
+                  pair_linked ((attempt_step limits (moments j) (records j)).pairs k) (h k)
+              ) (
+                keeps_pair_link limits k long (records j) (periods j) (moments j) r
+              ) (symm (noted j))
+            ) (symm (next j))
+        ) n
+      ) (
+        elim (
+          | (j : nat) -> fits limits.pair_limit ((records j).pairs k)
+        ) (
+          elim (
+            | (b : attempt_state) (e : initial_attempts = b) -> fits limits.pair_limit (b.pairs k)
+          ) refl (symm start)
+        ) (
+          | (j : nat)
+            (r : fits limits.pair_limit ((records j).pairs k)) ->
+            elim (
+              | (b : attempt_state) (e : attempt_step limits (moments j) (records j) = b) ->
+                fits limits.pair_limit (b.pairs k)
+            ) (keeps_pair_limit limits k (records j) (moments j) r) (symm (next j))
+        ) n
+      )

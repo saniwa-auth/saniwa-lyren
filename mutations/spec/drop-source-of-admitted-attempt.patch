@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -114,7 +114,7 @@
+   | q source pair ->
+     (
+       reply := attempt_admitted,
+-      from_source := source_stored (source := q.source, record := counted_once source),
++      from_source := source_unchanged,
+       from_pair := pair_stored (pair := q.pair, record := counted_once pair)
+     )
+
