@@ -36,7 +36,7 @@ workspace() {
 
 prepare() {
   workspace "$1" observer
-  cp "$out/build/observer.blood" "$1/observer/main.blood"
+  cp "$out/build/observer/"*.blood "$1/observer/"
   cat >"$1/observer/package.blood" <<'BLOOD'
 Package {
     name: "observer"
@@ -69,7 +69,7 @@ case $(run_blood --version) in
   *) fail "blood $BLOOD_VERSION is required" ;;
 esac
 
-write_observer generated/blood/exchange.blood observer.blood
+write_observer generated/blood/exchange.blood
 
 echo "== observe"
 prepare "$out/build/correct"

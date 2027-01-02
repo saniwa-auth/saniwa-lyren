@@ -18,6 +18,7 @@
 - 識別子の `Show` の出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。
 - `Count` と `Round` は別の型で、それぞれ `u64` を保持します。各型は `new` 関数と `get` 関数を持ちます。`Round` はトレイト `Identifier` を実装します。
+- `TimeOverflow` は、計算結果が `u64` の範囲を超えたことを表すエラー型です。時刻と期間の和がこの範囲を超える場合に、関数は `TimeOverflow` で失敗します。時刻・`Count`・`Round` に1を足した結果がこの範囲を超える場合にも、関数は `TimeOverflow` で失敗します。`TimeOverflow` という型の名前は回数と世代を含みません。
 - `AttemptState` は、送信元の記録と組の記録を2つの `Map` テーブルで保持します。存在しないキーは `TallySlot.NoTally` を意味します。`attempt_state_sources_at` 関数と `attempt_state_pairs_at` 関数は、この既定値を適用してテーブルを読み取ります。
 - `State` は時刻と2つの `Map` テーブルを保持します。`codes` に存在しないキーは `CodeState.Absent` を意味します。`tokens` に存在しないキーは `TokenSlot.NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
 - `AccessState` は、アクセストークンの有効条件とセッションの状態を2つの `Map` テーブルで保持します。`terms` に存在しないキーは `TermsSlot.NoTerms` を意味します。`sessions` に存在しないキーは `SessionStatus.UnknownSession` を意味します。
@@ -135,7 +136,7 @@ blood build app.main --dev -o app-dev
 
 照合は2段階で実行します。
 
-1. 観測: `scripts/observe-blood.sh` は Node.js と Blood を使用し、Lyren を使用しません。このスクリプトは生成した Blood を実行し、結果を Lyren の証明モジュールに書き出します。このスクリプトは観測用のプログラムを dev と release の両方のプロファイルでビルドし、2つの出力が同じことを確認します。
+1. 観測: `scripts/observe-blood.sh` は Node.js と Blood を使用し、Lyren を使用しません。このスクリプトは生成した Blood を実行し、結果を Lyren の証明モジュールに書き出します。このスクリプトは、1ファイルが 8 MiB を超えないように観測用のプログラムを同じ namespace の複数のファイルに自動で分けます。Blood が 16 MiB を超えるソースファイルのビルドを拒否するためです。このスクリプトは観測用のプログラムを dev と release の両方のプロファイルでビルドし、2つの出力が同じことを確認します。
 2. 検査: `scripts/check-blood.sh` は Lyren だけを使用します。証明モジュールは Lyren の型検査器で検査します。
 
 この2つのスクリプトは、次の点も確認します。
