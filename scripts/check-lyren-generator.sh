@@ -293,6 +293,34 @@ check_modules() {
   refuses 'module name "readback" is used by the generator' "$src/main_modules" "$work/reserved" "$out"
   refuses 'module "a" declares no public name' "$src/main_modules" "$work/unnamed" "$out"
   refuses 'usage: lyren-modules SPEC WORK' "$src/main_modules"
+
+  records="$expected/records"
+  writes /dev/null "$src/main_modules" "$records/spec" "$out"
+  cmp "$records/representation_fields.lyr" "$out/representation_fields.lyr" ||
+    fail "the accessors of $records/spec differ"
+  echo "read: records over several lines with comments"
+
+  for type in 'nat -> nat -> side' 'side -> side' 'box side' '(nat)' 'nat -> (side)'; do
+    refuses_record "client : side, code : $type" \
+      'field "code" of record "bad" has a type that is not "nat", a name or "nat -> name"'
+  done
+  refuses_record 'client : nat, amount : nat' \
+    'field "amount" of record "bad" is a natural number without a declared meaning'
+  refuses_record 'client : nat, holders : nat -> side' \
+    'field "holders" of record "bad" is a table whose keys have no declared meaning'
+  refuses_record 'client : nat, other : side' \
+    'a meaning is declared for the natural number field "code", which no record has'
+  numbers='client : nat, code : nat, token : nat, session : nat, expires_at : nat, clock : nat'
+  refuses_record "$numbers, longest : nat" \
+    'a meaning is declared for the table field "codes", which no record has'
+}
+
+# refuses_record FIELDS MESSAGE
+refuses_record() {
+  rm -rf "$work/record" "$out"
+  mkdir "$work/record" "$out"
+  printf 'let {pub} bad : type 0 := (%s)\n' "$1" >"$work/record/a.lyr"
+  refuses "$2" "$src/main_modules" "$work/record" "$out"
 }
 
 rewrites() {
@@ -482,13 +510,13 @@ represented_row() {
     edited "$2"
   fi
   drop=$position
-  gives "$4" "$5" "$src/lower_represented" "$1" "$work/case.exp" "$(input_file "$3")"
+  gives "$4" "$5" "$src/lower_represented" "$1" "$work/case.exp" "$(input_file "$3")" "$root/spec"
   drop=
 }
 
 check_lower() {
   build main_lower
-  refuses 'usage: lyren-lower EXPORT [BASE]' "$src/main_lower"
+  refuses 'usage: lyren-lower EXPORT [BASE SPEC]' "$src/main_lower"
 
   row_of=standalone_row
   each_row "$lowering/alone.tsv"
@@ -501,9 +529,36 @@ check_lower_cases() {
   each_row "$lowering/represented.tsv"
 }
 
+# lowers DIR
+lowers() {
+  status=0
+  "$src/main_modules" "$1/spec" "$1/work" >"$work/stdout" 2>"$work/stderr" || status=$?
+  [ "$status" -eq 0 ] || return 0
+  for module in representation_fields representation_base; do
+    (cd "$1/work" && lyr check --dependent --export "$module.exp" "$module.lyr")
+  done
+  "$src/main_lower" "$1/work/representation_fields.exp" "$1/work/representation_base.exp" \
+    "$1/spec" >"$work/stdout" 2>"$work/stderr" || status=$?
+}
+
+# renamed NAME
+renamed() {
+  dir="$work/renamed-$1"
+  mkdir "$dir" "$dir/spec" "$dir/work"
+  for file in "$root"/spec/*.lyr; do
+    sed "s/\\<$1\\>/renamed_$1/g" "$file" >"$dir/spec/$(basename "$file")"
+  done
+  lowers "$dir"
+  [ "$status" -eq 1 ] || fail "renamed $1: status $status"
+  [ ! -s "$work/stdout" ] || fail "renamed $1: output on stdout"
+  grep -qxF -- "codegen: \"$1\" is declared but is not a function or constant in the export" \
+    "$work/stderr" || fail "renamed $1: refused for another reason: $(cat "$work/stderr")"
+  echo "rejected: renamed $1"
+}
+
 check_lower_unsupported() {
   build main_modules
-  build lower_example
+  build main_lower
   count=0
   for source in "$root"/codegen/unsupported/*.lyr; do
     [ -f "$source" ] || continue
@@ -513,14 +568,8 @@ check_lower_unsupported() {
     [ -n "$wanted" ] || fail "$name: the first line has no expectation"
     mkdir "$dir" "$dir/spec" "$dir/work"
     cp "$root"/spec/*.lyr "$source" "$dir/spec/"
-    writes /dev/null "$src/main_modules" "$dir/spec" "$dir/work"
-    for module in representation_fields representation_base; do
-      (cd "$dir/work" && lyr check --dependent --export "$module.exp" "$module.lyr")
-    done
 
-    status=0
-    "$src/lower_example" "$dir/spec" "$dir/work" "$name" \
-      >"$work/stdout" 2>"$work/stderr" || status=$?
+    lowers "$dir"
     [ "$status" -eq 1 ] || fail "$name: status $status"
     [ ! -s "$work/stdout" ] || fail "$name: output on stdout"
     grep -qF -- "$wanted" "$work/stderr" ||
@@ -530,6 +579,10 @@ check_lower_unsupported() {
   done
   [ "$count" -gt 0 ] || fail "no unsupported example"
   echo "unsupported examples: $count"
+
+  # One name that only has a meaning and one that is expanded.
+  renamed judge_access
+  renamed choose
 }
 
 check_shared() {

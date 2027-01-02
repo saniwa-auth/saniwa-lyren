@@ -31,8 +31,8 @@ let env.model.(
   sum_of_constructor, table_of,
 )
 let env.representation.(
-  authorization_code, client_id, declared_representation, identified, meaning, time_meaning,
-  token_id,
+  authorization_code, client_id, expanded_functions, identified, key_meanings, meaning,
+  measured_functions, number_meanings, primitives, time_meaning, token_id,
 )
 let env.tables.(by_node, followed)
 let env.walk.(
@@ -279,12 +279,14 @@ let shared_data : list string -> list string / alloc, fail oom :=
 
 let represented : list string -> list string / alloc, fail oom :=
   | made -> (
-    let full := declared_representation ();
-    let records := list.size (ref full.records);
-    let primitives := list.size (ref full.primitives);
-    let generated := list.size (ref full.generated);
-    let helpers := list.size (ref full.helpers);
-    made |> line "representation" "${records} ${primitives} ${generated} ${helpers}"
+    let numbers := number_meanings ();
+    let keys := key_meanings ();
+    let replaced := primitives ();
+    let measured := measured_functions ();
+    let expanded := expanded_functions ();
+    let first := "${list.size (ref numbers)} ${list.size (ref keys)} ${list.size (ref replaced)}";
+    let second := "${list.size (ref measured)} ${list.size (ref expanded)}";
+    made |> line "representation" "${first} ${second}"
   )
 
 let main : () -> exit / io, alloc, diverge, fail oom, state :=

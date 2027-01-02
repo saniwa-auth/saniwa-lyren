@@ -14,7 +14,7 @@ let env.std.(
 )
 let env.ids.(module_view)
 let env.modules.(base_module, base_name, field_module, fields_name, spec_module)
-let env.representation.(declared_representation)
+let env.derived.(derived_representation)
 let env.cli.(refused)
 let env.spec_dir.(spec_of)
 
@@ -39,16 +39,17 @@ let saved : str -> str -> ref string -> result () string / alloc, fail oom, fs.w
 
 let generated : str -> ref (list spec_module) ->
     result () string / alloc, diverge, fail oom, fs.write :=
-  | work modules -> (
-    let declared := declared_representation ();
-    let fields := field_module modules (ref declared);
-    match saved work (fields_name ()) (ref fields) with
-      | err message -> err message
-      | ok _ -> (
-        let base := base_module modules;
-        saved work (base_name ()) (ref base)
-      )
-  )
+  | work modules -> match derived_representation modules with
+    | err message -> err message
+    | ok declared -> (
+      let fields := field_module modules (ref declared);
+      match saved work (fields_name ()) (ref fields) with
+        | err message -> err message
+        | ok _ -> (
+          let base := base_module modules;
+          saved work (base_name ()) (ref base)
+        )
+    )
 
 let written : str -> str -> ref (list spec_module) ->
     exit / alloc, diverge, fail oom, fs.read, fs.write, io :=

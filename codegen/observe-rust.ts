@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { casesFor, PROBES, type Case } from "./cases.ts";
-import { IDENTIFIERS, identifier, type Datum } from "./data.ts";
+import { casesFor, type Case } from "./cases.ts";
+import { IDENTIFIERS, identifier, PROBES, type Datum } from "./data.ts";
 import {
   IDENTIFIER_MEANINGS,
   isNumberMeaning,
@@ -12,7 +12,7 @@ import {
   type SumType,
   type Type,
 } from "./declarations.ts";
-import { assertRustDeclared } from "./inventory.ts";
+import { assertRustDeclared, assertSpecExported } from "./inventory.ts";
 import { rustReadName, rustTypeName, rustVariantName } from "./names.ts";
 import {
   assertAllObserved,
@@ -29,6 +29,7 @@ import {
   type Proof,
   type Selector,
 } from "./proofs.ts";
+import { specModules } from "./spec-modules.ts";
 
 const USAGE =
   "usage: node codegen/observe-rust.ts program PROGRAM RUST, " +
@@ -307,6 +308,7 @@ const run = (args: readonly string[]): string => {
     throw new Error(USAGE);
   }
   const { program, selected } = observedProgram(programPath);
+  assertSpecExported(specModules(spec), program);
   const proofs = proofsFrom(program, selected, readFileSync(output, "utf8"));
   const written = writeModules(spec, work, program, proofs);
   writeFileSync(join(work, "proofs.count"), `${proofs.length}\n`);

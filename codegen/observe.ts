@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import type * as Exchange from "../generated/typescript/exchange.ts";
-import { casesFor, PROBES, type Case } from "./cases.ts";
-import { identifier, natural, numberOf, table, tagged, type Datum } from "./data.ts";
+import { casesFor, type Case } from "./cases.ts";
+import { identifier, natural, numberOf, PROBES, table, tagged, type Datum } from "./data.ts";
 import {
   isEnumeration,
   isNumberMeaning,
@@ -13,7 +13,7 @@ import {
   type Table,
   type Type,
 } from "./declarations.ts";
-import { assertTypeScriptDeclared } from "./inventory.ts";
+import { assertSpecExported, assertTypeScriptDeclared } from "./inventory.ts";
 import { typescriptName, typescriptReadName } from "./names.ts";
 import {
   assertAllObserved,
@@ -29,6 +29,7 @@ import {
   type Proof,
   type Selector,
 } from "./proofs.ts";
+import { specModules } from "./spec-modules.ts";
 
 const USAGE = "usage: node codegen/observe.ts SPEC PROGRAM WORK MODULE";
 
@@ -259,6 +260,7 @@ const observe = async (args: readonly string[]): Promise<string> => {
     throw new Error(USAGE);
   }
   const program = readProgram(programPath);
+  assertSpecExported(specModules(spec), program);
   const generated: Generated = await import(pathToFileURL(resolve(modulePath)).href);
   assertTypeScriptDeclared(Object.keys(generated), program);
   const selected = casesFor(program);

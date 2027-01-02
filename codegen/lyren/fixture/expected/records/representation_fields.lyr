@@ -1,0 +1,16 @@
+let env.core.num.(nat)
+let env.records.(
+  status, state, grant,
+)
+let {pub} representation_field_0_0 : state -> nat := | r -> r.clock
+let {pub} representation_field_0_1 : state -> nat -> code_state := | r -> r.codes
+let {pub} representation_field_0_2 : state -> nat -> token_slot := | r -> r.tokens
+let {pub} representation_field_0_3 : state -> nat -> terms_slot := | r -> r.terms
+let {pub} representation_field_0_4 : state -> nat -> session_status := | r -> r.sessions
+let {pub} representation_field_1_0 : grant -> nat := | r -> r.client
+let {pub} representation_field_1_1 : grant -> nat := | r -> r.code
+let {pub} representation_field_1_2 : grant -> nat := | r -> r.token
+let {pub} representation_field_1_3 : grant -> nat := | r -> r.session
+let {pub} representation_field_1_4 : grant -> nat := | r -> r.expires_at
+let {pub} representation_field_1_5 : grant -> nat := | r -> r.longest
+let {pub} representation_field_1_6 : grant -> status := | r -> r.status

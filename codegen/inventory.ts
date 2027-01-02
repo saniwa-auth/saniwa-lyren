@@ -1,5 +1,9 @@
 import { IDENTIFIER_MEANINGS, MEANINGS, NUMBER_MEANINGS, type Program } from "./declarations.ts";
 import { rustReadName, rustTypeName, typescriptName, typescriptReadName } from "./names.ts";
+import type { SpecModule } from "./spec-modules.ts";
+
+// These are expanded into their callers, so the export has no declaration of their own.
+const EXPANDED: readonly string[] = ["choose", "judge"];
 
 const TYPESCRIPT_HELPERS = MEANINGS.map(typescriptName);
 
@@ -23,6 +27,21 @@ const values = (program: Program) =>
   program.declarations.filter(
     (declaration) => declaration.kind !== "type" && declaration.kind !== "record",
   );
+
+// The names come from the sources of spec/, so a rule that the generator skips does not go unnoticed.
+export const assertSpecExported = (modules: readonly SpecModule[], program: Program): void => {
+  const exported = new Set(values(program).map(({ name }) => name));
+  const listed = EXPANDED.find((name) => exported.has(name));
+  if (listed !== undefined) {
+    throw new Error(`"${listed}" is listed as expanded into its callers, but the export has it`);
+  }
+  for (const { name: module, definitions } of modules) {
+    const missing = definitions.find((name) => !exported.has(name) && !EXPANDED.includes(name));
+    if (missing !== undefined) {
+      throw new Error(`the specification defines "${missing}" in "${module}", which is not exported`);
+    }
+  }
+};
 
 export const assertTypeScriptDeclared = (
   exported: readonly string[],
