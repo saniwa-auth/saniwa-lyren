@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -5412,7 +5412,7 @@
+             logoutAnswer.proof,
+             loginStateSessionsAt(loginState.sessions, logoutAnswer.session),
+           ),
+-          loginStateSessionsAt(loginState.sessions, logoutRecord.target),
++          loginStateSessionsAt(loginState.sessions, logoutAnswer.session),
+           logoutAnswer,
+           logoutRecord,
+         ),

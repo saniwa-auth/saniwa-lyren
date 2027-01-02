@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -5463,7 +5463,7 @@
+   logoutState: LogoutState,
+   closing: Closing,
+ ): LogoutState => {
+-  return { login: closeSession(logoutState.login, closing), logouts: logoutState.logouts };
++  return logoutState;
+ };
+ 
+ export const storeLogout = (

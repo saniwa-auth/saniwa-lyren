@@ -1,0 +1,14 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -4960,10 +4960,7 @@
+ 
+ #[must_use]
+ pub fn close_target(logout_state: &LogoutState, closing: &Closing) -> LogoutState {
+-    LogoutState {
+-        login: close_session(&logout_state.login, closing),
+-        logouts: logout_state.logouts.clone(),
+-    }
++    logout_state.clone()
+ }
+ 
+ #[must_use]
