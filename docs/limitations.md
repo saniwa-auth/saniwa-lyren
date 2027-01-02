@@ -42,8 +42,8 @@ The project also does not verify the string comparisons of the host.
 
 [Verification](verification.md), [code generation](code-generation.md) and [TypeScript code generation](code-generation-typescript.md) describe the checks.
 
-- The checks compare the generated `rule` and `apply` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
-- The only evidence for the generated code that matches identifiers, compares times and updates tables is the comparison on combinations of small numbers.
+- The checks compare the generated `rule`, `apply`, `judge_access`, `grant_access` and `apply_grant` with `spec/` only on representative inputs. The checks do not guarantee agreement on all inputs.
+- The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/representation.ts` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
 
@@ -67,7 +67,7 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
-- The generator does not support `spec/access.lyr`, so the check of the generated code fails while this module is in `spec/`. The generator needs declarations for the new records and functions, an initial constant for a second state, and the addition of a lifetime to a time.
+- The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/representation.ts`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

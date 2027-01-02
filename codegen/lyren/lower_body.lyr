@@ -1,5 +1,5 @@
 let env.core.(
-  bool.(false, true),
+  bool.(bool, false, true),
   effect.(attempt, diverge, fail),
   failure.(oom),
   mem.(alloc, ref),
@@ -25,7 +25,7 @@ let env.ir.(
   record_field, record_type, successor, table_type, time_after, value_type,
 )
 let env.model.(constructor_in, copy_type, record_of, sum_of, table_of)
-let env.representation.(duration_meaning, time_meaning)
+let env.representation.(time_meaning)
 let env.walk.(copy_meaning)
 let env.lower_base.(at_node, expected_kind, node_at, same_node, stopped)
 let env.lower_types.(constructor_sum, definition, sum_at_node)
@@ -40,7 +40,7 @@ let env.lower_parts.(
   refused_successor, counts_match, refused_methods, refused_taking, refused_lambdas, function_of,
   constant_of, from_argument, from_binding, applied_argument, require_readable, read_types,
   wanted_record, require_one, require_time, lambda_parts, require_methods, motive_types, is_number,
-  require_start,
+  is_duration, other_operand,
 )
 
 let {pub} lower_expression : ref node_id -> ref (option value_type) -> ref (list variable) -> u32 ->
@@ -230,19 +230,23 @@ let lower_successor : ref entry -> ref node_id -> ref node_id -> ref (option val
     (successor subject, result, next)
   )
 
+let time_sum : bool -> expression -> expression -> expression / alloc, fail oom :=
+  | true first second  -> time_after (second, first)
+  | false first second -> time_after (first, second)
+
+// The checker normalizes a sum, so the duration can come first in the export.
 let lower_time_after : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->
     ref (list variable) -> u32 -> ref world -> ref export_file -> progress ->
     (expression, value_type, progress) / alloc, diverge, fail oom, fail codegen_error :=
   | found left right expected scope limit held file made -> (
     let open := none;
-    let (start, type, first) := lower_expression left (ref open) scope limit held file made;
-    require_start found (ref type);
-    let wanted := some (number_type duration_meaning);
-    let (duration, _, second) :=
-      lower_expression right (ref wanted) scope limit held file first;
+    let (first, type, next) := lower_expression left (ref open) scope limit held file made;
+    let swapped := is_duration (ref type);
+    let wanted := other_operand found (ref type);
+    let (second, _, last) := lower_expression right (ref wanted) scope limit held file next;
     let result := number_type time_meaning;
     checked found expected (ref result);
-    (time_after (start, duration), result, second)
+    (time_sum swapped first second, result, last)
   )
 
 let lower_sum : ref entry -> ref node_id -> ref node_id -> ref (option value_type) ->

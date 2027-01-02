@@ -35,7 +35,7 @@ let env.ir.(
 let env.model.(
   constructor_in, copy_type, describe, model, record_of, same_type, sum_of, table_of,
 )
-let env.representation.(time_meaning)
+let env.representation.(duration_meaning, time_meaning)
 let env.restore.(restore, restorer)
 let env.walk.(copy_meaning)
 let env.lower_base.(
@@ -630,14 +630,21 @@ let {pub} require_time : ref entry -> ref value_type -> () / alloc, fail oom, fa
       | false -> fail (refused_successor found type)
   )
 
-let {pub} require_start : ref entry -> ref value_type -> () / alloc, fail oom, fail codegen_error :=
-  | found type -> match is_time type with
-    | true  -> ()
-    | false -> (
-      let use := describe type;
-      let message := "adding a duration to \"${use}\" is not supported";
-      fail (at_node found (string.view message))
-    )
+let {pub} is_duration : ref value_type -> bool :=
+  | (number_type duration_meaning) -> true
+  | _                              -> false
+
+let {pub} other_operand : ref entry -> ref value_type ->
+    option value_type / alloc, fail oom, fail codegen_error :=
+  | found type -> match is_duration type with
+    | true  -> some (number_type time_meaning)
+    | false -> match is_time type with
+      | true  -> some (number_type duration_meaning)
+      | false -> (
+        let use := describe type;
+        let message := "adding a duration to \"${use}\" is not supported";
+        fail (at_node found (string.view message))
+      )
 
 let {pub} lambda_parts : ref entry -> ref constructor_name ->
     (node_id, node_id, node_id) / alloc, fail oom, fail codegen_error :=
