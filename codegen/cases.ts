@@ -442,6 +442,25 @@ export const casesFor = (program: Program): readonly Case[] => {
   const [accessGrant] = grantsOf([4], [1], [3], [2]);
   if (accessGrant === undefined) throw new Error("no sample grant of an access token");
 
+  const applications = every("application_type");
+  const parts = records("uri_parts", {});
+  const declaredUris = complete("declared_uri", [
+    tagged("relative_uri"),
+    ...parts.map((value) => tagged("absolute_uri", value)),
+  ]);
+  const comparisons = records("uri_comparison", {});
+  const requestedClients = complete("requested_client", [
+    tagged("no_client_id"),
+    tagged("repeated_client_id"),
+    tagged("unknown_client_id"),
+    ...applications.map((application) => tagged("known_client_id", application)),
+  ]);
+  const requestedRedirects = complete("requested_redirect", [
+    tagged("redirect_uri_absent"),
+    tagged("redirect_uri_repeated"),
+    ...comparisons.map((value) => tagged("redirect_uri_sent", value)),
+  ]);
+
   const updates = (name: TableName, base: Datum, values: readonly Datum[]): readonly Case[] =>
     product(product([0, 1, 2, 3], [0, 1, 2, 3]), values).map(([[key, at], value]) => ({
       kind: "update",
@@ -537,5 +556,39 @@ export const casesFor = (program: Program): readonly Case[] => {
     ),
     ...updates({ record: "access_state", field: "terms" }, terms, termsSlots.slice(0, 2)),
     ...updates({ record: "access_state", field: "sessions" }, sessions, sessionStatuses),
+
+    ...[
+      "check_http",
+      "check_host",
+      "check_scheme",
+      "check_pkce",
+      "check_method",
+      "uri_severity",
+      "pkce_severity",
+      "method_severity",
+      "count_severity",
+      "worse",
+      "check_port",
+    ].flatMap((name) => inputs(name).map((values) => call(name, ...values))),
+    ...product(applications, parts).map(([application, value]) =>
+      call("check_parts", application, value),
+    ),
+    ...product(applications, declaredUris).map(([application, uri]) =>
+      call("check_uri", application, uri),
+    ),
+    ...records("client_declaration", {}).map((value) => call("judge_client", value)),
+    ...product(product(every("severity"), applications), declaredUris).map(
+      ([[severity, application], uri]) => call("judge_uri", severity, application, uri),
+    ),
+    ...product(applications, comparisons).map(([application, value]) =>
+      call("check_comparison", application, value),
+    ),
+    ...product(applications, requestedRedirects).map(([application, redirect]) =>
+      call("check_requested_redirect", application, redirect),
+    ),
+    ...records("authorization_request", {
+      client: requestedClients,
+      redirect: requestedRedirects,
+    }).map((value) => call("check_request", value)),
   ];
 };

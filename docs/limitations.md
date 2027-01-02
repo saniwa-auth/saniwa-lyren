@@ -57,6 +57,7 @@ The project also does not verify the string comparisons of the host.
 - The only evidence for the generated code that matches identifiers, compares times, adds a duration to a time and updates tables is the comparison on combinations of small numbers.
 - The checks cannot confirm that `codegen/lyren/representation.lyr` assigns the correct kind of identifier to each field and parameter. A person must review these declarations.
 - `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh` check only inputs that match the declared types. The proofs do not cover what the generated TypeScript does with other values.
+- The demo does not use `judge_client`, `judge_uri` or `check_request` yet. It checks `client_id` and `redirect_uri` of an authorization request with hand-written code, and no check compares this code with `spec/`.
 
 The following documents describe the limitations of their own subjects:
 
@@ -81,7 +82,6 @@ The following documents describe the limitations of their own subjects:
 ### Generator
 
 - The generator supports two additions to a time: the number 1 and a duration. It rejects every other addition.
-- The generator does not support `spec/registration.lyr` and `spec/request.lyr` yet. Neither the generated code nor the demo contains `judge_client`, `judge_uri` or `check_request`.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/lyren/representation.lyr`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

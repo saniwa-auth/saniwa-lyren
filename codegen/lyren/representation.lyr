@@ -261,6 +261,60 @@ let access_state_record : () -> record_representation / alloc, fail oom :=
     record "access_state" listed_0
   )
 
+let uri_parts_record : () -> record_representation / alloc, fail oom :=
+  | () -> (
+    let scheme_field := member "scheme" (named "uri_scheme");
+    let host_field := member "host" (named "uri_host");
+    let fragment_field := member "fragment" (named "fragment_presence");
+    let wildcard_field := member "wildcard" (named "wildcard_presence");
+    let listed_4 := nil;
+    let listed_3 := cons (wildcard_field, listed_4);
+    let listed_2 := cons (fragment_field, listed_3);
+    let listed_1 := cons (host_field, listed_2);
+    let listed_0 := cons (scheme_field, listed_1);
+    record "uri_parts" listed_0
+  )
+
+let client_declaration_record : () -> record_representation / alloc, fail oom :=
+  | () -> (
+    let kind_field := member "kind" (named "client_kind");
+    let application_field := member "application" (named "application_type");
+    let version_field := member "version" (named "oauth_version");
+    let pkce_field := member "pkce" (named "pkce_policy");
+    let method_field := member "method" (named "authentication_method");
+    let redirects_field := member "redirects" (named "redirect_count");
+    let listed_6 := nil;
+    let listed_5 := cons (redirects_field, listed_6);
+    let listed_4 := cons (method_field, listed_5);
+    let listed_3 := cons (pkce_field, listed_4);
+    let listed_2 := cons (version_field, listed_3);
+    let listed_1 := cons (application_field, listed_2);
+    let listed_0 := cons (kind_field, listed_1);
+    record "client_declaration" listed_0
+  )
+
+let uri_comparison_record : () -> record_representation / alloc, fail oom :=
+  | () -> (
+    let difference_field := member "difference" (named "uri_difference");
+    let scheme_field := member "scheme" (named "uri_scheme");
+    let host_field := member "host" (named "uri_host");
+    let listed_3 := nil;
+    let listed_2 := cons (host_field, listed_3);
+    let listed_1 := cons (scheme_field, listed_2);
+    let listed_0 := cons (difference_field, listed_1);
+    record "uri_comparison" listed_0
+  )
+
+let authorization_request_record : () -> record_representation / alloc, fail oom :=
+  | () -> (
+    let client_field := member "client" (named "requested_client");
+    let redirect_field := member "redirect" (named "requested_redirect");
+    let listed_2 := nil;
+    let listed_1 := cons (redirect_field, listed_2);
+    let listed_0 := cons (client_field, listed_1);
+    record "authorization_request" listed_0
+  )
+
 // One function for each record, since one for all of them exceeds the frame words of the generator.
 let records_1 : list record_representation -> list record_representation / alloc, fail oom :=
   | made ->
@@ -286,9 +340,17 @@ let records_3 : list record_representation -> list record_representation / alloc
       |> followed (token_terms_record ())
       |> followed (access_state_record ())
 
+let records_4 : list record_representation -> list record_representation / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (uri_parts_record ())
+      |> followed (client_declaration_record ())
+      |> followed (uri_comparison_record ())
+      |> followed (authorization_request_record ())
+
 let records : () -> list record_representation / alloc, fail oom :=
   | () ->
-    nil |> records_1 |> records_2 |> records_3
+    nil |> records_1 |> records_2 |> records_3 |> records_4
 
 let primitives : () -> list primitive_representation / alloc, fail oom :=
   | () ->
@@ -321,7 +383,7 @@ let plain_each : list function_representation -> ref (list string) ->
 let generated : () -> list function_representation / alloc, fail oom :=
   | () -> (
     let judging := measured "judge_access" (cons (identified token_id, nil));
-    let others := plains "check_redirect check_client check_verifier check_issue decide initial rule apply initial_access grant_access apply_grant";
+    let others := plains "check_redirect check_client check_verifier check_issue decide initial rule apply initial_access grant_access apply_grant judge_client judge_uri check_request";
     others |> list.append (cons (judging, nil))
   )
 
@@ -337,6 +399,8 @@ let helpers : () -> list function_representation / alloc, fail oom :=
     first
       |> list.append (cons (judge, later))
       |> list.append (access_helpers ())
+      |> list.append (registration_helpers ())
+      |> list.append (request_helpers ())
   )
 
 let measured : str -> list meaning -> function_representation / alloc, fail oom :=
@@ -350,6 +414,13 @@ let access_helpers : () -> list function_representation / alloc, fail oom :=
     let others := plains "lifetime_within grant_checked grant_for grant_at decide_access judge_terms judge_token";
     cons (checking, others)
   )
+
+let registration_helpers : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    plains "check_http check_host check_scheme check_parts check_uri check_pkce check_method uri_severity pkce_severity method_severity count_severity worse"
+
+let request_helpers : () -> list function_representation / alloc, fail oom :=
+  | () -> plains "check_port check_comparison check_requested_redirect"
 
 let initial_states : () -> list function_name / alloc, fail oom :=
   | () -> (

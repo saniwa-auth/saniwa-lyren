@@ -136,9 +136,10 @@ Lyren の規則は、識別子・時刻・期間を自然数で表現します�
 Lyren の型検査器は、生成したコードの実行結果を `spec/` と比較します。比較に使う入力は対象によって異なります。
 
 - `check_redirect`・`check_client`・`check_verifier`・`check_issue`・`decide`: 全入力
+- クライアントの登録と認可リクエストを判定する、`spec/registration.lyr` と `spec/request.lyr` の18関数: 全入力
 - `spec/` に由来するその他の関数と定数: 代表的な入力
 
-代表的な入力は `codegen/cases.ts` で定義しており、すべての言語で共通です。
+代表的な入力とこの18関数の入力は `codegen/cases.ts` で定義しており、すべての言語で共通です。
 
 JSON が宣言する関数・定数・プリミティブのうち1つでも比較の対象に含まれていない場合、検査は失敗します。`spec/` の `judge` と `choose` は呼び出し元に展開されるため、検査はこの2つを名前では比較しません。
 

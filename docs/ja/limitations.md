@@ -63,6 +63,7 @@
 - 生成したコードは、識別子の一致判定・時刻の比較・時刻への期間の加算・テーブルの更新を行います。この処理の正しさを示す根拠は、小さい数値の組み合わせでの比較だけです。
 - 検査は、`codegen/lyren/representation.lyr` が各フィールドと各引数に正しい種類の識別子を割り当てていることを確認できません。`codegen/lyren/representation.lyr` の宣言は、人がレビューする必要があります。
 - `scripts/check-codegen.sh` と `scripts/check-codegen-rules.sh` が検査するのは、宣言された型に合う入力だけです。生成した TypeScript がそれ以外の値をどう処理するかは、証明の対象外です。
+- デモは、`judge_client`・`judge_uri`・`check_request` をまだ使いません。認可リクエストの `client_id` と `redirect_uri` は手書きのコードで確認します。このコードを `spec/` と照合する検査はありません。
 
 次の文書は、それぞれの対象に固有の制限を説明しています。
 
@@ -93,7 +94,6 @@
 ### 生成器
 
 - 生成器が対応する時刻への加算は、1の加算と期間の加算の2つです。生成器は、それ以外の加算を拒否します。
-- 生成器は、`spec/registration.lyr` と `spec/request.lyr` にまだ対応していません。生成コードとデモは、`judge_client`・`judge_uri`・`check_request` を含みません。
 - 生成した `rule` は `decide` を呼び出しません。`rule` は同じ場合分けを含むため、検査は `decide` と `rule` を別々に `spec/` と比較します。
 - Lyren のエクスポートは、レコードのフィールドを位置で識別します。生成器は、フィールド名を `codegen/lyren/representation.lyr` から取得します。各フィールドの位置を特定するために、生成器はフィールドを読み取る関数を Lyren の型検査器にエクスポートさせます。
 - Lyren のエクスポートには、引数名とコメントが含まれません。そのため、生成器は引数名を独自に作成します。

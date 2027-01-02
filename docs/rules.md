@@ -254,7 +254,7 @@ RFC 6750 section 5.2 requires a limited lifetime, and section 5.3 recommends one
 
 ## Client registration
 
-The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings.
+The rules find the client declarations that an authorization server should refuse to register. They separate these refusals from warnings. The generated TypeScript and Rust contain these rules.
 
 ### Results
 
@@ -319,7 +319,7 @@ The rules do not refuse a public client that authenticates with a key, `client_k
 
 ## Authorization request
 
-Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`.
+Before the host redirects the user agent, `check_request` decides whether the host may redirect to the requested `redirect_uri`. The generated TypeScript and Rust contain this rule.
 
 ### Results
 

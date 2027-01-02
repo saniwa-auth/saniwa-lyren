@@ -19,6 +19,8 @@
 - `judgeAccess`: アクセストークンを受理するかどうかを判定する関数
 - `grantAccess` と `applyGrant`: アクセストークンの有効期間を制限する関数と、有効条件を記録する関数
 - `initialAccess`: 有効条件とセッションの初期状態
+- `judgeClient` と `judgeUri`: クライアントの登録を判定する関数。規則での名前は `judge_client` と `judge_uri`
+- `checkRequest`: リクエストの `redirect_uri` へのリダイレクトの可否を判定する関数。規則での名前は `check_request`
 - `authorizationCode` と `clientId` と `tokenId` と `sessionId`: 識別子の作成関数
 - `time` と `duration`: 時刻の作成関数と期間の作成関数
 - `stateCodesAt`: 認可コードの表から1件を読み取る関数
