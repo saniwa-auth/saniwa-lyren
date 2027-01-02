@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -6659,7 +6659,7 @@
+ #[must_use]
+ pub fn userinfo_of(bearer: &Bearer) -> UserinfoReply {
+     match bearer {
+-        Bearer::BearerRefused => UserinfoReply::UserinfoRefused,
++        Bearer::BearerRefused => UserinfoReply::UserinfoClaims(UserId(String::from("id-9"))),
+         Bearer::BearerUser(user) => UserinfoReply::UserinfoClaims(user.clone()),
+     }
+ }

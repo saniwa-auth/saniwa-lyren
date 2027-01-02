@@ -1,0 +1,135 @@
+let env.core.proof.(elim)
+let env.core.universe.(type)
+
+let {pub} basic_support : type 0 := (
+  | basic_accepted
+  | basic_refused
+)
+
+let {pub} public_client_support : type 0 := (
+  | public_clients_accepted
+  | public_clients_refused
+)
+
+let {pub} published_methods : type 0 := (
+  | basic_method_only
+  | none_method_only
+  | basic_and_none_methods
+)
+
+let {pub} published_scope : type 0 := (
+  | openid_scope
+)
+
+let {pub} published_response_type : type 0 := (
+  | code_response_type
+)
+
+let {pub} published_response_mode : type 0 := (
+  | query_response_mode
+)
+
+let {pub} published_grant_type : type 0 := (
+  | authorization_code_grant_type
+)
+
+let {pub} published_subject_type : type 0 := (
+  | public_subject_type
+)
+
+let {pub} published_signature : type 0 := (
+  | rs256_signature
+)
+
+let {pub} published_challenge_method : type 0 := (
+  | s256_challenge_method
+)
+
+let {pub} published_parameter : type 0 := (
+  | parameter_unsupported
+)
+
+let {pub} claim_name : type 0 := (
+  | claim_iss
+  | claim_sub
+  | claim_aud
+  | claim_exp
+  | claim_iat
+  | claim_auth_time
+  | claim_nonce
+  | claim_sid
+)
+
+let {pub} published_claims : type 0 := (
+  issuer_claim : claim_name,
+  subject_claim : claim_name,
+  audience_claim : claim_name,
+  expiry_claim : claim_name,
+  issue_time_claim : claim_name,
+  authentication_time_claim : claim_name,
+  nonce_claim : claim_name,
+  session_claim : claim_name
+)
+
+let {pub} metadata_document : type 0 := (
+  authentication_methods : published_methods,
+  offered_scope : published_scope,
+  offered_response_type : published_response_type,
+  offered_response_mode : published_response_mode,
+  offered_grant_type : published_grant_type,
+  request_uri_parameter : published_parameter,
+  request_parameter : published_parameter,
+  claims_parameter : published_parameter,
+  offered_subject_type : published_subject_type,
+  offered_signature : published_signature,
+  offered_challenge : published_challenge_method,
+  listed_claims : published_claims
+)
+
+let {pub} metadata_reply : type 0 := (
+  | metadata_rejected
+  | metadata_published metadata_document
+)
+
+let {pub} provider_claims : published_claims := (
+  issuer_claim := claim_iss,
+  subject_claim := claim_sub,
+  audience_claim := claim_aud,
+  expiry_claim := claim_exp,
+  issue_time_claim := claim_iat,
+  authentication_time_claim := claim_auth_time,
+  nonce_claim := claim_nonce,
+  session_claim := claim_sid
+)
+
+let {pub} document_of : published_methods -> metadata_document :=
+  | m -> (
+    authentication_methods := m,
+    offered_scope := openid_scope,
+    offered_response_type := code_response_type,
+    // The defaults of these entries include the implicit grant, the fragment mode and request_uri, so the document always states them.
+    offered_response_mode := query_response_mode,
+    offered_grant_type := authorization_code_grant_type,
+    request_uri_parameter := parameter_unsupported,
+    request_parameter := parameter_unsupported,
+    claims_parameter := parameter_unsupported,
+    offered_subject_type := public_subject_type,
+    offered_signature := rs256_signature,
+    offered_challenge := s256_challenge_method,
+    listed_claims := provider_claims
+  )
+
+let {pub} metadata_of : basic_support -> public_client_support -> metadata_reply :=
+  | b p ->
+    elim (| (b0 : basic_support) -> metadata_reply) (
+      elim (| (p0 : public_client_support) -> metadata_reply) (
+        metadata_published (document_of basic_and_none_methods)
+      ) (metadata_published (document_of basic_method_only)) p
+    ) (
+      elim (| (p0 : public_client_support) -> metadata_reply) (
+        metadata_published (document_of none_method_only)
+      ) (
+        // An omitted list means client_secret_basic by default, so a server that accepts no method must not publish metadata.
+        metadata_rejected
+      ) p
+    ) b

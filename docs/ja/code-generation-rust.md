@@ -45,6 +45,8 @@
 - `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64::MAX` を超える場合に、`logout_rule` は `Err(TimeOverflow)` を返します。
 - `apply_logout` はログアウトの状態と `LogoutVerdict` を受け取り、新しいログアウトの状態を返します。
 - `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
+- `answer_userinfo` は `judge_bearer` と同じ引数を受け取り、`UserinfoReply` を返します。`UserinfoReply` は、受理したトークンの利用者を保持します。
+- `metadata_of` は `BasicSupport` と `PublicClientSupport` を受け取り、`MetadataReply` を返します。サーバーがどちらの認証方式も受け付けない場合に、`metadata_of` は `MetadataRejected` を返します。
 - `issue_noted` は状態と `NotedIssuance` を受け取り、判定と nonce を持つ `NotedVerdict` を返します。`apply_noted` は ID トークンの状態と `NotedVerdict` を受け取り、新しい ID トークンの状態を返します。
 - `respond` は ID トークンの状態、ログインの状態、`IdentityRequest` を受け取り、`TokenResponse` を返します。`respond` は、時刻が `u64::MAX` を超える場合に `Err(TimeOverflow)` を返します。`apply_response` は ID トークンの状態と `TokenResponse` を受け取り、新しい ID トークンの状態を返します。
 - `initial_identity` は、初期状態の `State` と、nonce の空の `BTreeMap` を持つ ID トークンの状態を返します。存在しないキーは `NonceSlot::NoNonce` を意味します。

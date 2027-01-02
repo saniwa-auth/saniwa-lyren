@@ -1,0 +1,47 @@
+let env.core.proof.(refl)
+let env.std.proof.path.(cong, trans)
+let env.login.(apply_login, login_effect, login_rule, login_state)
+let env.identity.(identity_state)
+let env.userinfo_operations.(login_judgement, login_operation, run_login, userinfo_step)
+let env.userinfo_example_states.(
+  limits, login_before, join, example_join, joining_effect, identity_passed, example_state, login_joined,
+  example_last,
+)
+
+// Stated for any state, because the checker exceeds its capacity when it evaluates the rules here.
+let login_step_is :
+  forall (i : identity_state) (b last : login_state) (q : login_operation) ->
+    apply_login b (login_judgement.run i.current b q.limits q.command) = last ->
+    userinfo_step (example_state i b) (run_login q) = example_state i last :=
+  opaque
+    | i b last q applied -> cong (| (x : login_state) -> example_state i x) applied
+
+let join_is_judged :
+  (login_rule identity_passed.current login_before limits join).effect = joining_effect :=
+  opaque refl
+
+let join_applies : apply_login login_before joining_effect = login_joined := opaque refl
+
+let applied_as :
+  forall (b last : login_state) (ran ruled expected : login_effect) -> ran = ruled ->
+    ruled = expected -> apply_login b expected = last -> apply_login b ran = last :=
+  opaque
+    | b last ran ruled expected meant judged applied ->
+      trans (cong (| (e : login_effect) -> apply_login b e) (trans meant judged)) applied
+
+let join_signs_in :
+  apply_login login_before (
+    login_judgement.run identity_passed.current login_before limits join
+  ) = login_joined :=
+  opaque
+    applied_as login_before login_joined (
+      login_judgement.run identity_passed.current login_before limits join
+    ) (login_rule identity_passed.current login_before limits join).effect joining_effect (
+      login_judgement.meaning identity_passed.current login_before limits join
+    ) join_is_judged join_applies
+
+let {pub} example_join_reaches :
+  userinfo_step (example_state identity_passed login_before) example_join = example_last :=
+  opaque
+    login_step_is identity_passed login_before login_joined (limits := limits, command := join)
+      join_signs_in

@@ -233,6 +233,31 @@ The theorems do not cover a code that the host issues without checking its bindi
 - `replay_is_unchanged`: If `rule` records a replay, `exchange_for_user` returns the same result as `rule`.
   - Proof: [`proofs/ownership_exchanges.lyr`](../proofs/ownership_exchanges.lyr)
 
+### UserInfo
+
+[Rules](rules.md#userinfo) describes `answer_userinfo`. The general theorems hold in any state. In these theorems, the code of an access token is bound to a user when the state records the token with its code and the binding of that code names the user.
+
+- `claims_come_from_bearer`: If `answer_userinfo` returns claims, `judge_bearer` accepts the token and returns the user of the claims.
+  - Proof: [`proofs/userinfo_answers.lyr`](../proofs/userinfo_answers.lyr)
+- `claims_name_bound_user`: If `answer_userinfo` returns claims, the claims name the user that is recorded for the code of the token. The theorem assumes that the state records the token with its code and the binding of that code.
+  - Proof: [`proofs/userinfo_answers.lyr`](../proofs/userinfo_answers.lyr)
+- `issuance_binds_token`: Right after an exchange for which `respond` issues an ID Token, the code of the access token is bound to the user in `sub` of the ID Token.
+  - Proof: [`proofs/userinfo_subjects.lyr`](../proofs/userinfo_subjects.lyr)
+- `bound_code_keeps_its_binding` and `logout_keeps_code_binding`: Applying the result of any command of `login_rule` or `logout_rule` does not change the user to whom a code is already bound.
+  - Proof: [`proofs/login_bindings.lyr`](../proofs/login_bindings.lyr)
+- `step_keeps_token_bound`: One operation keeps this binding from any state. The operation is a command of `rule`, an exchange with `respond`, a command of `login_rule` or a command of `logout_rule`. These operations include issuance, exchange, revocation by a replay, the passing of time, sign-in, consent and sign-out.
+  - Proof: [`proofs/userinfo_steps.lyr`](../proofs/userinfo_steps.lyr)
+- `bound_token_claims_name_bound_user`: In a state with this binding, if `answer_userinfo` returns claims for the token, the claims name the bound user.
+  - Proof: [`proofs/userinfo_subjects.lyr`](../proofs/userinfo_subjects.lyr)
+- `userinfo_subject_matches_id_token`: Suppose that `respond` issues an ID Token for an exchange, and any number of the operations of `step_keeps_token_bound` follow in any order. If `answer_userinfo` then returns claims for the access token of the exchange, the user of the claims is the user in `sub` of the ID Token. The sequence starts from any state. The theorem shows nothing when `answer_userinfo` refuses the token.
+  - Proof: [`proofs/userinfo_history.lyr`](../proofs/userinfo_history.lyr)
+- `example_is_issued`, `example_exchange_reaches`, `example_pass_reaches`, `example_join_reaches`, `example_is_answered` and `example_history_reaches`: These theorems are about specific states and values. `example_is_issued` shows that an exchange issues an ID Token. `example_exchange_reaches` gives the state after the exchange. `example_pass_reaches` gives the state after the clock advances. `example_join_reaches` gives the state after another user signs in without the Cookie secret of the first session. `example_is_answered` shows that UserInfo returns the same user as the ID Token in the last state. The last state of each step is the same definition as the first state of the next step, and [`proofs/userinfo_example_states.lyr`](../proofs/userinfo_example_states.lyr) defines these states. `example_history_reaches` shows that the sequence of the two operations reaches the last state from the state right after the exchange.
+  - Proof: [`proofs/userinfo_example_exchange.lyr`](../proofs/userinfo_example_exchange.lyr), [`proofs/userinfo_example_join.lyr`](../proofs/userinfo_example_join.lyr), [`proofs/userinfo_examples.lyr`](../proofs/userinfo_examples.lyr) and [`proofs/userinfo_history_examples.lyr`](../proofs/userinfo_history_examples.lyr)
+
+No proof applies `userinfo_subject_matches_id_token` directly to the example, because the check of such a proof exceeds the capacity of the Lyren checker. The first state of the example is a value written by hand. No theorem shows that the rules can reach this state from an empty state.
+
+Section 5.3.2 of OpenID Connect Core requires the client to compare `sub` of the UserInfo response with `sub` of the ID Token. By `userinfo_subject_matches_id_token`, this check does not fail for claims that the rules return after any sequence of operations that follows the exchange. The theorems compare the numbers of users, so the host must convert both numbers to `sub` in the same way.
+
 ### Destination after sign-out
 
 [Rules](rules.md#destination-after-sign-out) describes `choose_departure`. The theorems hold for every `departure_request` that satisfies the stated conditions.
@@ -501,3 +526,16 @@ These theorems are about `check_request`, which judges an [authorization request
   - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)
 - `native_loopback_port_may_vary` and `native_localhost_port_may_vary`: For a native application, the rules allow a port difference in an `http` URI with a loopback address or `localhost`.
   - Proof: [`proofs/request_refusals.lyr`](../proofs/request_refusals.lyr)
+
+### Discovery
+
+These theorems are about `metadata_of`, which decides the [Discovery](rules.md#discovery) metadata.
+
+- `published_basic_is_accepted` and `accepted_basic_is_published`: A published document lists `client_secret_basic` if and only if the configuration accepts `client_secret_basic`.
+  - Proof: [`proofs/metadata_support.lyr`](../proofs/metadata_support.lyr)
+- `published_none_is_accepted` and `accepted_public_is_published`: A published document lists `none` if and only if the configuration accepts `none`.
+  - Proof: [`proofs/metadata_support.lyr`](../proofs/metadata_support.lyr)
+- `refusing_both_is_rejected`, `rejected_refuses_basic` and `rejected_refuses_public_clients`: The rules reject the publication if and only if the configuration accepts neither method.
+  - Proof: [`proofs/metadata_rejections.lyr`](../proofs/metadata_rejections.lyr)
+- `basic_method_has_accepted_client` and `none_method_has_accepted_client`: Each published method has a client declaration for which `judge_client` returns `nothing_found`. The declaration for `client_secret_basic` is a confidential client with `client_secret`. The declaration for `none` is a public client with `no_client_authentication`.
+  - Proof: [`proofs/metadata_clients.lyr`](../proofs/metadata_clients.lyr)

@@ -1,0 +1,114 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.model.(command, state, verdict)
+let env.rules.(rule)
+let env.session.(session_limits)
+let env.login.(apply_login, login_command, login_effect, login_rule, login_state)
+let env.logout.(apply_logout, logout_command, logout_rule, logout_state, logout_verdict)
+let env.identity.(
+  apply_noted, apply_response, identity_request, identity_state, respond, token_response,
+)
+let env.identity_steps.(plain_command)
+
+// Each judgement is opaque, because the checker exceeds its capacity when a type unfolds every rule in userinfo_step.
+let {pub} command_judgement : (
+  run : state -> command -> verdict,
+  meaning : forall (w : state) (c : command) -> run w c = rule w c
+) :=
+  opaque (
+    run := | w c -> rule w c,
+    meaning := | w c -> refl
+  )
+
+let {pub} exchange_judgement : (
+  run : identity_state -> login_state -> identity_request -> token_response,
+  meaning : forall (t : identity_state) (b : login_state) (q : identity_request) ->
+    run t b q = respond t b q
+) :=
+  opaque (
+    run := | t b q -> respond t b q,
+    meaning := | t b q -> refl
+  )
+
+let {pub} login_judgement : (
+  run : state -> login_state -> session_limits -> login_command -> login_effect,
+  meaning : forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    run w b limits c = (login_rule w b limits c).effect
+) :=
+  opaque (
+    run := | w b limits c -> (login_rule w b limits c).effect,
+    meaning := | w b limits c -> refl
+  )
+
+let {pub} logout_judgement : (
+  run : state -> logout_state -> nat -> logout_command -> logout_verdict,
+  meaning : forall (w : state) (o : logout_state) (lifetime : nat) (c : logout_command) ->
+    run w o lifetime c = logout_rule w o lifetime c
+) :=
+  opaque (
+    run := | w o lifetime c -> logout_rule w o lifetime c,
+    meaning := | w o lifetime c -> refl
+  )
+
+let {pub} userinfo_state : type 0 := (identity : identity_state, logout : logout_state)
+
+let {pub} login_operation : type 0 := (limits : session_limits, command : login_command)
+
+let {pub} logout_operation : type 0 := (lifetime : nat, command : logout_command)
+
+let {pub} userinfo_operation : type 0 := (
+  | run_plain plain_command
+  | exchange_by_user identity_request
+  | run_login login_operation
+  | run_logout logout_operation
+)
+
+let {pub} with_identity : userinfo_state -> identity_state -> userinfo_state :=
+  | s i -> (identity := i, logout := s.logout)
+
+let {pub} with_logout : userinfo_state -> logout_state -> userinfo_state :=
+  | s o -> (identity := s.identity, logout := o)
+
+let {pub} after_plain : userinfo_state -> plain_command -> userinfo_state :=
+  | s p ->
+    with_identity s (
+      apply_noted s.identity (
+        verdict := command_judgement.run s.identity.current p.command, nonce := p.nonce
+      )
+    )
+
+let {pub} after_exchange : userinfo_state -> identity_request -> userinfo_state :=
+  | s q ->
+    with_identity s (
+      apply_response s.identity (exchange_judgement.run s.identity s.logout.login q)
+    )
+
+let {pub} logged_in : userinfo_state -> login_effect -> logout_state :=
+  | s e -> (login := apply_login s.logout.login e, logouts := s.logout.logouts)
+
+let {pub} after_login : userinfo_state -> login_operation -> userinfo_state :=
+  | s q ->
+    with_logout s (
+      logged_in s (login_judgement.run s.identity.current s.logout.login q.limits q.command)
+    )
+
+let {pub} after_logout : userinfo_state -> logout_operation -> userinfo_state :=
+  | s q ->
+    with_logout s (
+      apply_logout s.logout (
+        logout_judgement.run s.identity.current s.logout q.lifetime q.command
+      )
+    )
+
+let {pub} userinfo_step : userinfo_state -> userinfo_operation -> userinfo_state :=
+  | s m ->
+    elim (| (y : userinfo_operation) -> userinfo_state) (
+      | (p : plain_command) -> after_plain s p
+    ) (
+      | (q : identity_request) -> after_exchange s q
+    ) (
+      | (q : login_operation) -> after_login s q
+    ) (
+      | (q : logout_operation) -> after_logout s q
+    ) m

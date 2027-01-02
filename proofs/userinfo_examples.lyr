@@ -1,0 +1,33 @@
+let env.core.proof.(refl)
+let env.std.proof.path.(cong, trans)
+let env.model.(accepted, happened, pass_time, time_passed, verdict)
+let env.identity.(apply_noted, identity_state, no_nonce)
+let env.userinfo.(answer_userinfo, userinfo_claims)
+let env.userinfo_operations.(command_judgement, userinfo_step)
+let env.userinfo_example_states.(
+  login_before, example_request, example_response, example_access, example_pass,
+  identity_exchanged, identity_passed, example_state, example_last,
+)
+
+let pass_applies :
+  apply_noted identity_exchanged (
+    verdict := (reply := accepted, outcome := happened time_passed), nonce := no_nonce
+  ) = identity_passed :=
+  opaque refl
+
+let {pub} example_pass_reaches :
+  userinfo_step (example_state identity_exchanged login_before) example_pass =
+    example_state identity_passed login_before :=
+  opaque
+    trans (
+      cong (
+        | (v : verdict) ->
+          example_state (apply_noted identity_exchanged (verdict := v, nonce := no_nonce)) login_before
+      ) (command_judgement.meaning identity_exchanged.current pass_time)
+    ) (cong (| (i : identity_state) -> example_state i login_before) pass_applies)
+
+let {pub} example_is_answered :
+  answer_userinfo example_last.identity.current example_access example_last.logout.login
+      example_request.presentation.token =
+    userinfo_claims example_response.claims.subject :=
+  opaque refl

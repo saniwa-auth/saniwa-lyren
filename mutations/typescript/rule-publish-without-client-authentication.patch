@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -6897,7 +6897,7 @@
+         case "public_clients_accepted":
+           return { kind: "metadata_published", value: documentOf("none_method_only") };
+         case "public_clients_refused":
+-          return { kind: "metadata_rejected" };
++          return { kind: "metadata_published", value: documentOf("none_method_only") };
+         default:
+           return unexpected(publicClientSupport, "PublicClientSupport");
+       }

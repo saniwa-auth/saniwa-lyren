@@ -1,0 +1,35 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.std.proof.path.(cong, trans)
+let env.sequences.(folded)
+let env.userinfo_operations.(userinfo_operation, userinfo_state, userinfo_step)
+let env.userinfo_example_states.(
+  login_before, example_pass, example_join, identity_exchanged, identity_passed, example_state,
+  example_last,
+)
+let env.userinfo_examples.(example_pass_reaches)
+let env.userinfo_example_join.(example_join_reaches)
+
+let {pub} example_operations : nat -> userinfo_operation :=
+  | n -> elim (| (y : nat) -> userinfo_operation) example_pass (
+    | (i : nat) (r : userinfo_operation) -> example_join
+  ) n
+
+let two_steps :
+  forall (next : userinfo_state -> userinfo_operation -> userinfo_state)
+    (first second last : userinfo_state) (items : nat -> userinfo_operation) ->
+    next first (items 0) = second -> next second (items 1) = last ->
+    folded userinfo_state userinfo_operation next first items 2 = last :=
+  opaque
+    | next first second last items a b ->
+      trans (cong (| (x : userinfo_state) -> next x (items 1)) a) b
+
+// It starts after the exchange, because the checker exceeds its capacity when the sequence includes the exchange.
+let {pub} example_history_reaches :
+  folded userinfo_state userinfo_operation userinfo_step (
+    example_state identity_exchanged login_before
+  ) example_operations 2 = example_last :=
+  opaque
+    two_steps userinfo_step (example_state identity_exchanged login_before) (
+      example_state identity_passed login_before
+    ) example_last example_operations example_pass_reaches example_join_reaches

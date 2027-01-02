@@ -2,7 +2,7 @@
 
 [English](../rules.md) | 日本語
 
-この文書では、`spec/` の規則の構造を説明します。コードの発行・交換のリクエスト・アクセストークンの利用・ID トークンのクレーム・セッション・ログインと同意・ログアウト・サインインの試行回数の制限を処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。用語は[性質](properties.md)で定義しています。
+この文書では、`spec/` の規則の構造を説明します。コードの発行・交換のリクエスト・アクセストークンの利用・ID トークンのクレーム・セッション・ログインと同意・ログアウト・サインインの試行回数の制限を処理する流れも説明します。クライアントの登録と認可リクエストのリダイレクトを判定する方法も説明します。この文書では、UserInfo の応答のクレームと Discovery のメタデータで公開する機能を規則が決める方法も説明します。用語は[性質](properties.md)で定義しています。
 
 ## 構造
 
@@ -19,13 +19,15 @@
 - [`spec/prompts.lyr`](../../spec/prompts.lyr): [リクエストの判断](#リクエストの判断)
 - [`spec/login.lyr`](../../spec/login.lyr): [ログインと同意](#ログインと同意)の関数 `login_rule`
 - [`spec/ownership.lyr`](../../spec/ownership.lyr): [コードとトークンの利用者](#コードとトークンの利用者)の確認
+- [`spec/userinfo.lyr`](../../spec/userinfo.lyr): [UserInfo](#userinfo) の応答のクレームを決める関数 `answer_userinfo`
 - [`spec/departure.lyr`](../../spec/departure.lyr): [ログアウト後の戻り先](#ログアウト後の戻り先)を決める関数 `choose_departure`
 - [`spec/logout.lyr`](../../spec/logout.lyr): [ログアウト](#ログアウト)の関数 `logout_rule`
 - [`spec/attempts.lyr`](../../spec/attempts.lyr): 専用の状態を持つ[サインインの試行回数の制限](#サインインの試行回数の制限)の関数 `attempt_rule`
 - [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client`・`judge_uri`・`judge_post_logout_uri`。`rule` はこの3つを呼び出さない
 - [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
+- [`spec/metadata.lyr`](../../spec/metadata.lyr): [Discovery](#discovery) のメタデータで公開する機能を決める関数 `metadata_of`。`rule` はこの関数を呼び出さない
 
-生成した TypeScript・Rust・Blood は、`spec/identity.lyr`・`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/departure.lyr`・`spec/logout.lyr`・`spec/attempts.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
+生成した TypeScript・Rust・Blood は、`spec/identity.lyr`・`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/userinfo.lyr`・`spec/departure.lyr`・`spec/logout.lyr`・`spec/attempts.lyr`・`spec/metadata.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
 
 `apply` はイベントに応じて状態を次のように変更します。
 
@@ -430,6 +432,24 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 `grant_access` は `access_state` を受け取るため、ホストは記録するセッションについての `access_view` の戻り値を渡します。
 
+## UserInfo
+
+[`spec/userinfo.lyr`](../../spec/userinfo.lyr) は、UserInfo の応答のクレームを決めます。関数 `answer_userinfo` は、`rule` の状態・`access_state`・ログインの状態・トークンの番号を受け取ります。この関数は、どの状態も変更しません。
+
+この関数は、次の2つの応答のどちらかを返します。
+
+- `userinfo_claims`: 利用者のクレーム。この関数がこの応答を返すのは、[`judge_bearer`](#コードとトークンの利用者) がアクセストークンを受理した場合だけです。この応答は、`judge_bearer` が返した利用者の番号を持ちます。
+- `userinfo_refused`: `judge_bearer` がアクセストークンを拒否したことを示す応答。
+
+クレームは `sub` だけです。OpenID Connect Core の 5.3.2 節は、応答に `sub` を含めることを要求しています。規則の状態は、scope と利用者の属性を記録しません。そのため規則は、`profile`・`email`・`address`・`phone` の各 scope のクレームを返しません。
+
+### UserInfo についてのホストの責任
+
+- ホストは、`userinfo_claims` の利用者を `sub` として返す必要があります。
+- ホストは、この利用者の番号を [ID トークン](#id-トークン)の `subject` と同じ方法で `sub` に変換する必要があります。
+- `userinfo_refused` の場合、ホストは RFC 6750 のエラー `invalid_token` で応答する必要があります。
+- ホストは、scope `openid` を付与されたアクセストークンに対してだけ、`answer_userinfo` を使用する必要があります。規則は scope を記録しないため、`answer_userinfo` は `openid` のないトークンに対しても利用者を返します。このようなトークンに対して、ホストはエラー `insufficient_scope` を返す必要があります。RFC 6750 の 3.1 節はこのエラーを定義し、ステータスコード 403 を推奨しています。
+
 ## ログアウト
 
 ログアウトの規則は、ログアウトのリクエストを判定します。利用者にサインアウトを確認してから、セッションを終了します。[`spec/departure.lyr`](../../spec/departure.lyr) は関数 `choose_departure` を定義します。この関数は、リクエストを受け付けるかどうかと戻り先を決めます。[`spec/logout.lyr`](../../spec/logout.lyr) は関数 `logout_rule` を定義します。この関数は、ログアウトのリクエストと確認画面の回答を処理します。
@@ -788,3 +808,46 @@ scheme がピリオドを含んでいても、その scheme がアプリケー�
 - ホストは、登録時に拒否されたクライアントを `known_client_id` として渡してはいけません。
 - ホストは、登録時にすべての URI を `judge_uri` で判定する必要があります。`check_request` は scheme を改めて確認しないため、登録済みの URI と一致する URI には `may_redirect` を返します。
 - `pkce_required` で登録したクライアントの認可リクエストに `code_challenge` がない場合、ホストはそのリクエストを拒否する必要があります。コードを発行してはいけません。理由は、発行の規則が登録の方針を受け取らないことです。`check_issue` は、`nonce` があれば OAuth 2.0 の機密クライアントに PKCE なしの発行を許可します。
+
+## Discovery
+
+[`spec/metadata.lyr`](../../spec/metadata.lyr) は、Discovery のサーバーメタデータで公開する機能を決めます。関数 `metadata_of` は、次の2つの入力を受け取ります。
+
+- `basic_support`: サーバーが `client_secret_basic` を受け付けるかどうか。値は `basic_accepted` と `basic_refused`
+- `public_client_support`: サーバーが認証方式 `none` を受け付けるかどうか。値は `public_clients_accepted` と `public_clients_refused`
+
+### 公開する値
+
+この関数は、文書を持つ `metadata_published` か `metadata_rejected` を返します。文書は次の値を持ちます。
+
+- 受け付ける認証方式。値は `basic_method_only`・`none_method_only`・`basic_and_none_methods` のどれか
+- scope の `openid`
+- `response_type` の `code`
+- `response_mode` の `query`
+- `grant_type` の `authorization_code`
+- subject type の `public`
+- 署名アルゴリズムの `RS256`
+- PKCE の方式の `S256`
+- ID トークンの8個のクレームの名前。`iss`・`sub`・`aud`・`exp`・`iat`・`auth_time`・`nonce`・`sid`
+- `request`・`request_uri`・`claims` の各パラメーターに対応しないこと
+
+文書は、grant type・response mode・`request_uri` に対応しないことを常に示します。これらの項目の既定値は、規則が対応する範囲より広い機能を意味するためです。
+
+- `grant_types_supported` の既定値は `implicit` を含みます。
+- `response_modes_supported` の既定値は `fragment` を含みます。
+- `request_uri_parameter_supported` の既定値は `true` です。
+
+### 拒否する設定
+
+サーバーが `client_secret_basic` と `none` のどちらも受け付けない場合、この関数は `metadata_rejected` を返します。OpenID Connect Discovery 1.0 の 4.2 節と RFC 8414 の 3.2 節は、要素が0個の配列の省略を要求しています。`token_endpoint_auth_methods_supported` の省略は、サーバーが `client_secret_basic` に対応するという意味になります。そのためこの関数は、一覧に載せる方式がない場合は文書を返しません。この関数は、ほかの方式を扱いません。鍵でクライアントを認証するサーバーについては、[制限事項](limitations.md)で説明しています。
+
+### issuer
+
+規則の文書は `issuer` を持ちません。ID トークンの規則は `iss` を決定しません。規則が入力の `issuer` をそのまま返しても、その値が ID トークンの `iss` と一致することの証明にはなりません。
+
+### Discovery についてのホストの責任
+
+- ホストは、1つの設定の値を `issuer` と `iss` の両方に使う必要があります。
+- ホストは、URL の組み立て・JSON の出力・HTTP の応答を担当します。
+- ホストは、構成子の名前を標準が定める値に変換します。
+- ホストは、規則が返さない項目を実装に合わせて公開します。例は、エンドポイントの URL と `ui_locales_supported` です。
