@@ -539,6 +539,154 @@ Theorems:
 
 What remains: The theorems show this for two examples and not for every state. The host must compare the values and pass the result to the rules.
 
+## RFC 9700
+
+- Title: Best Current Practice for OAuth 2.0 Security
+- Version: RFC 9700, 2025-01
+- Maturity: published
+- URL: <https://www.rfc-editor.org/rfc/rfc9700>
+
+### Section 2.1, MUST: `redirect_uri_is_compared_exactly`
+
+> When comparing client redirection URIs against pre-registered URIs, authorization servers MUST utilize exact string matching except for port numbers in localhost redirection URIs of native apps (see Section 4.1.3).
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not receive the redirection URI of the authorization request and do not hold registered URIs. The host must require that the URI matches a registered URI as a string before it redirects to the URI, including for an error response, and not only before it issues a code. The exception for native apps is declared in `native_app_localhost_port_may_vary`.
+
+### Section 2.1.1, MUST: `public_client_uses_pkce`
+
+> Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: Public clients MUST use PKCE [RFC7636] to this end, as motivated in Section 4.5.3.1.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. The rules issue no code to a public client without `code_challenge`, and `missing_challenge_error` declares that error.
+
+### Section 2.1.1, SHOULD: `confidential_client_uses_pkce`
+
+> Clients MUST prevent authorization code injection attacks (see Section 4.5) and misuse of authorization codes using one of the following options: For confidential clients, the use of PKCE [RFC7636] is RECOMMENDED, as it provides strong protection against misuse and injection of authorization codes as described in Section 4.5.3.1.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: not applicable
+
+Reason: This is a requirement on the client. For OAuth 2.0, the rules issue a code to a confidential client without `code_challenge` if the authorization request has a `nonce`. The standard allows the `nonce` option only with the additional precautions in section 4.5.3.2, and the rules do not check these precautions. For OAuth 2.1, the rules require `code_challenge`.
+
+### Section 2.1.1, MUST: `pkce_is_supported`
+
+> Authorization servers MUST support PKCE [RFC7636].
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`pkce_is_supported.lyr`](../../standards/claims/pkce_is_supported.lyr)
+
+Theorems:
+
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_with_pkce_is_accepted`](../../proofs/examples.lyr)
+- [`public_client_without_verifier_is_invalid_grant`](../../proofs/examples.lyr)
+
+What remains: The theorems show only three examples and not every state. All three examples use a code of OAuth 2.1. In the first example, a confidential client exchanges a code with a matching `code_verifier`. In the second example, a public client does the same. In the third example, which is the only refusal, the rules refuse a public client that omits `code_verifier`. For OAuth 2.0, the rules accept a confidential client without `code_verifier` if the code was issued with a `nonce` and without `code_challenge`. The rules do not receive the values of `code_challenge` and `code_verifier`, or `code_challenge_method`. The host must store the values, apply the method, compare the result and pass the result of the comparison to the rules.
+
+### Section 2.1.1, MUST: `verifier_use_is_enforced`
+
+> If a client sends a valid PKCE code_challenge parameter in the authorization request, the authorization server MUST enforce the correct usage of code_verifier at the token endpoint.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`verifier_use_is_enforced.lyr`](../../standards/claims/verifier_use_is_enforced.lyr)
+
+Theorems:
+
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_missing_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`owner_wrong_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`valid_exchange_is_accepted`](../../proofs/examples.lyr)
+
+What remains: The theorems show that a request for a code with a `code_challenge` is not accepted if `code_verifier` is missing or differs. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. One example shows this record for one issued code. The host must check that `code_challenge` is valid, compare the values and pass the results to the rules.
+
+### Section 2.1.1, MUST: `pkce_downgrade_is_rejected`
+
+> Authorization servers MUST mitigate PKCE downgrade attacks by ensuring that a token request containing a code_verifier parameter is accepted only if a code_challenge parameter was present in the authorization request; see Section 4.8.2 for details.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`pkce_downgrade_is_rejected.lyr`](../../standards/claims/pkce_downgrade_is_rejected.lyr)
+
+Theorems:
+
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`owner_unpaired_verifier_changes_nothing`](../../proofs/owner_mismatch.lyr)
+- [`verifier_needs_challenge`](../../proofs/pkce.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`oauth_2_0_accepts_nonce_instead_of_pkce`](../../proofs/examples.lyr)
+- [`unexpected_verifier_is_invalid_request`](../../proofs/examples.lyr)
+
+What remains: The theorems show that a request with `code_verifier` for a code without a `code_challenge` changes nothing and is not accepted. No theorem shows for every code that the code records whether the authorization request contained `code_challenge`. One example shows the path from the issuance without `code_challenge` to the refusal. The host must report to the rules whether each request contains `code_challenge` or `code_verifier`.
+
+### Section 2.1.1, MUST: `pkce_support_is_detectable`
+
+> Authorization servers MUST provide a way to detect their support for PKCE.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not publish metadata. The host must provide the way to detect the support. Section 2.1.1 makes it RECOMMENDED to publish `code_challenge_methods_supported` in the Authorization Server Metadata.
+
+### Section 2.5, SHOULD: `client_authentication_is_enforced`
+
+> Authorization servers SHOULD enforce client authentication if it is feasible, in the particular deployment, to establish a process for issuance/registration of credentials for clients and ensuring the confidentiality of those credentials.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: partly met
+
+Proposition and proof: [`client_authentication_is_enforced.lyr`](../../standards/claims/client_authentication_is_enforced.lyr)
+
+Theorems:
+
+- [`unauthenticated_gets_invalid_client`](../../proofs/replies.lyr)
+- [`unchanged_is_not_accepted`](../../proofs/refusals.lyr)
+- [`owner_or_stranger`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_needs_authentication`](../../proofs/owner_mismatch.lyr)
+- [`stranger_changes_nothing`](../../proofs/stranger_properties.lyr)
+- [`confidential_client_without_credentials_is_invalid_client`](../../proofs/examples.lyr)
+
+What remains: The theorems show that the rules refuse a failed authentication, and that they do not exchange a code that is recorded as confidential for a request without credentials. No theorem shows for every code that the code of a confidential client is recorded as confidential. One example shows the path from the issuance to the refusal. The host decides whether issuing credentials is feasible. The host must supply `confidential` for every client that has credentials, verify the credentials and pass the result to the rules.
+
+### Section 2.6, MUST NOT: `authorization_response_is_encrypted`
+
+> Authorization responses MUST NOT be transmitted over unencrypted network connections.
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not handle connections or build the authorization response. The host must send the response, which contains the authorization code, over an encrypted connection. The quoted sentence states no exception. The exception for native apps that use the loopback interface belongs to `http_redirect_uri_is_not_allowed`.
+
+### Section 2.6, MUST NOT: `http_redirect_uri_is_not_allowed`
+
+> To this end, authorization servers MUST NOT allow redirection URIs that use the http scheme except for native clients that use loopback interface redirection as described in Section 7.3 of [RFC8252].
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not receive the redirection URI. The host must refuse an `http` URI when it registers a client and when it handles an authorization request, except for a native app that uses the loopback interface.
+
+### Section 4.1.3, MUST: `native_app_localhost_port_may_vary`
+
+> The only exception is native apps using a localhost URI: In this case, the authorization server MUST allow variable port numbers as described in Section 7.3 of [RFC8252].
+
+- OAuth versions: OAuth 2.0 and OAuth 2.1
+- Treatment: host duty
+
+What the host must do: The rules do not receive the redirection URI. The host must allow any port number when it compares a loopback URI of a native app with the registered URI. Besides `localhost`, section 7.3 of RFC 8252 describes the loopback IP literals `127.0.0.1` and `[::1]`. Every part other than the port number must match exactly.
+
 ## OAuth 2.1 draft
 
 - Title: The OAuth 2.1 Authorization Framework
