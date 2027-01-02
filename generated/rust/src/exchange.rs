@@ -2114,6 +2114,7 @@ pub fn kept_at(session: &SessionId) -> Target {
 pub fn keep_number(
     number_match1: &NumberMatch,
     number_match2: &NumberMatch,
+    number_match3: &NumberMatch,
     session: &SessionId,
     placing: &Placing,
 ) -> Target {
@@ -2121,7 +2122,10 @@ pub fn keep_number(
         NumberMatch::NumbersMatch => kept_at(session),
         NumberMatch::NumbersDiffer => match number_match2 {
             NumberMatch::NumbersMatch => kept_at(session),
-            NumberMatch::NumbersDiffer => enter_session(placing),
+            NumberMatch::NumbersDiffer => match number_match3 {
+                NumberMatch::NumbersMatch => kept_at(session),
+                NumberMatch::NumbersDiffer => enter_session(placing),
+            },
         },
     }
 }
@@ -2132,6 +2136,7 @@ pub fn keep_live(timeliness: &Timeliness, session: &SessionId, placing: &Placing
         Timeliness::InTime => keep_number(
             &match_number(session, &placing.cookie),
             &match_number(session, &placing.candidate),
+            &match_number(session, &placing.spare),
             session,
             placing,
         ),
@@ -2840,70 +2845,148 @@ pub fn resent_sign_in(
                                                     match number_match5 {
                                                         NumberMatch::NumbersMatch => kept_at(session),
                                                         NumberMatch::NumbersDiffer => {
-                                                            let session_slot28 = presented_slot(
-                                                                &sign_in_request.proof,
-                                                                &login_state_sessions_at(
-                                                                    &login_state.sessions,
-                                                                    &sign_in_request.session,
-                                                                ),
-                                                            );
-                                                            match &session_slot28 {
-                                                                SessionSlot::NoSession => {
-                                                                    let session_slot29 = login_state_sessions_at(
-                                                                        &login_state.sessions,
-                                                                        &sign_in_request.candidate,
-                                                                    );
-                                                                    match &session_slot29 {
-                                                                        SessionSlot::NoSession => stored_at(
-                                                                            &sign_in_request.candidate,
-                                                                            &start_session(current_time, session_limits, user)?,
+                                                            let number_match6 = match_number(session, &sign_in_request.spare);
+                                                            match number_match6 {
+                                                                NumberMatch::NumbersMatch => kept_at(session),
+                                                                NumberMatch::NumbersDiffer => {
+                                                                    let session_slot28 = presented_slot(
+                                                                        &sign_in_request.proof,
+                                                                        &login_state_sessions_at(
+                                                                            &login_state.sessions,
+                                                                            &sign_in_request.session,
                                                                         ),
-                                                                        SessionSlot::SessionRunning(_) => {
-                                                                            let session_slot30 = login_state_sessions_at(
+                                                                    );
+                                                                    match &session_slot28 {
+                                                                        SessionSlot::NoSession => {
+                                                                            let session_slot29 = login_state_sessions_at(
                                                                                 &login_state.sessions,
-                                                                                &sign_in_request.spare,
+                                                                                &sign_in_request.candidate,
                                                                             );
-                                                                            match &session_slot30 {
+                                                                            match &session_slot29 {
                                                                                 SessionSlot::NoSession => stored_at(
-                                                                                    &sign_in_request.spare,
+                                                                                    &sign_in_request.candidate,
                                                                                     &start_session(current_time, session_limits, user)?,
                                                                                 ),
-                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
-                                                                                SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                    let session_slot30 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot30 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
+                                                                                SessionSlot::SessionFinished => {
+                                                                                    let session_slot31 = login_state_sessions_at(
+                                                                                        &login_state.sessions,
+                                                                                        &sign_in_request.spare,
+                                                                                    );
+                                                                                    match &session_slot31 {
+                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                            &sign_in_request.spare,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        SessionSlot::SessionRunning(_) => Target::NoTarget,
+                                                                                        SessionSlot::SessionFinished => Target::NoTarget,
+                                                                                    }
+                                                                                }
                                                                             }
                                                                         }
-                                                                        SessionSlot::SessionFinished => {
-                                                                            let session_slot31 = login_state_sessions_at(
-                                                                                &login_state.sessions,
-                                                                                &sign_in_request.spare,
-                                                                            );
-                                                                            match &session_slot31 {
-                                                                                SessionSlot::NoSession => stored_at(
-                                                                                    &sign_in_request.spare,
-                                                                                    &start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
-                                                                                SessionSlot::SessionFinished => Target::NoTarget,
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                                SessionSlot::SessionRunning(session_record4) => {
-                                                                    let number_match6 = match_number(&session_record4.user, user);
-                                                                    match number_match6 {
-                                                                        NumberMatch::NumbersMatch => {
-                                                                            let timeliness4 = session_standing(current_time, session_record4);
-                                                                            match timeliness4 {
-                                                                                Timeliness::InTime => stored_at(
-                                                                                    &sign_in_request.session,
-                                                                                    &start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                Timeliness::Expired => {
-                                                                                    let session_slot32 = login_state_sessions_at(
+                                                                        SessionSlot::SessionRunning(session_record4) => {
+                                                                            let number_match7 = match_number(&session_record4.user, user);
+                                                                            match number_match7 {
+                                                                                NumberMatch::NumbersMatch => {
+                                                                                    let timeliness4 = session_standing(current_time, session_record4);
+                                                                                    match timeliness4 {
+                                                                                        Timeliness::InTime => stored_at(
+                                                                                            &sign_in_request.session,
+                                                                                            &start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        Timeliness::Expired => {
+                                                                                            let session_slot32 = login_state_sessions_at(
+                                                                                                &login_state.sessions,
+                                                                                                &sign_in_request.candidate,
+                                                                                            );
+                                                                                            match &session_slot32 {
+                                                                                                SessionSlot::NoSession => stored_at(
+                                                                                                    &sign_in_request.candidate,
+                                                                                                    &start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                SessionSlot::SessionRunning(_) => {
+                                                                                                    let session_slot33 = login_state_sessions_at(
+                                                                                                        &login_state.sessions,
+                                                                                                        &sign_in_request.spare,
+                                                                                                    );
+                                                                                                    match &session_slot33 {
+                                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                                            &sign_in_request.spare,
+                                                                                                            &start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        SessionSlot::SessionRunning(_) => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                        SessionSlot::SessionFinished => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                                SessionSlot::SessionFinished => {
+                                                                                                    let session_slot34 = login_state_sessions_at(
+                                                                                                        &login_state.sessions,
+                                                                                                        &sign_in_request.spare,
+                                                                                                    );
+                                                                                                    match &session_slot34 {
+                                                                                                        SessionSlot::NoSession => stored_at(
+                                                                                                            &sign_in_request.spare,
+                                                                                                            &start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        SessionSlot::SessionRunning(_) => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                        SessionSlot::SessionFinished => {
+                                                                                                            Target::NoTarget
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                                NumberMatch::NumbersDiffer => {
+                                                                                    let session_slot35 = login_state_sessions_at(
                                                                                         &login_state.sessions,
                                                                                         &sign_in_request.candidate,
                                                                                     );
-                                                                                    match &session_slot32 {
+                                                                                    match &session_slot35 {
                                                                                         SessionSlot::NoSession => stored_at(
                                                                                             &sign_in_request.candidate,
                                                                                             &start_session(
@@ -2913,11 +2996,11 @@ pub fn resent_sign_in(
                                                                                             )?,
                                                                                         ),
                                                                                         SessionSlot::SessionRunning(_) => {
-                                                                                            let session_slot33 = login_state_sessions_at(
+                                                                                            let session_slot36 = login_state_sessions_at(
                                                                                                 &login_state.sessions,
                                                                                                 &sign_in_request.spare,
                                                                                             );
-                                                                                            match &session_slot33 {
+                                                                                            match &session_slot36 {
                                                                                                 SessionSlot::NoSession => stored_at(
                                                                                                     &sign_in_request.spare,
                                                                                                     &start_session(
@@ -2935,11 +3018,11 @@ pub fn resent_sign_in(
                                                                                             }
                                                                                         }
                                                                                         SessionSlot::SessionFinished => {
-                                                                                            let session_slot34 = login_state_sessions_at(
+                                                                                            let session_slot37 = login_state_sessions_at(
                                                                                                 &login_state.sessions,
                                                                                                 &sign_in_request.spare,
                                                                                             );
-                                                                                            match &session_slot34 {
+                                                                                            match &session_slot37 {
                                                                                                 SessionSlot::NoSession => stored_at(
                                                                                                     &sign_in_request.spare,
                                                                                                     &start_session(
@@ -2960,22 +3043,22 @@ pub fn resent_sign_in(
                                                                                 }
                                                                             }
                                                                         }
-                                                                        NumberMatch::NumbersDiffer => {
-                                                                            let session_slot35 = login_state_sessions_at(
+                                                                        SessionSlot::SessionFinished => {
+                                                                            let session_slot38 = login_state_sessions_at(
                                                                                 &login_state.sessions,
                                                                                 &sign_in_request.candidate,
                                                                             );
-                                                                            match &session_slot35 {
+                                                                            match &session_slot38 {
                                                                                 SessionSlot::NoSession => stored_at(
                                                                                     &sign_in_request.candidate,
                                                                                     &start_session(current_time, session_limits, user)?,
                                                                                 ),
                                                                                 SessionSlot::SessionRunning(_) => {
-                                                                                    let session_slot36 = login_state_sessions_at(
+                                                                                    let session_slot39 = login_state_sessions_at(
                                                                                         &login_state.sessions,
                                                                                         &sign_in_request.spare,
                                                                                     );
-                                                                                    match &session_slot36 {
+                                                                                    match &session_slot39 {
                                                                                         SessionSlot::NoSession => stored_at(
                                                                                             &sign_in_request.spare,
                                                                                             &start_session(
@@ -2989,11 +3072,11 @@ pub fn resent_sign_in(
                                                                                     }
                                                                                 }
                                                                                 SessionSlot::SessionFinished => {
-                                                                                    let session_slot37 = login_state_sessions_at(
+                                                                                    let session_slot40 = login_state_sessions_at(
                                                                                         &login_state.sessions,
                                                                                         &sign_in_request.spare,
                                                                                     );
-                                                                                    match &session_slot37 {
+                                                                                    match &session_slot40 {
                                                                                         SessionSlot::NoSession => stored_at(
                                                                                             &sign_in_request.spare,
                                                                                             &start_session(
@@ -3006,46 +3089,6 @@ pub fn resent_sign_in(
                                                                                         SessionSlot::SessionFinished => Target::NoTarget,
                                                                                     }
                                                                                 }
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                }
-                                                                SessionSlot::SessionFinished => {
-                                                                    let session_slot38 = login_state_sessions_at(
-                                                                        &login_state.sessions,
-                                                                        &sign_in_request.candidate,
-                                                                    );
-                                                                    match &session_slot38 {
-                                                                        SessionSlot::NoSession => stored_at(
-                                                                            &sign_in_request.candidate,
-                                                                            &start_session(current_time, session_limits, user)?,
-                                                                        ),
-                                                                        SessionSlot::SessionRunning(_) => {
-                                                                            let session_slot39 = login_state_sessions_at(
-                                                                                &login_state.sessions,
-                                                                                &sign_in_request.spare,
-                                                                            );
-                                                                            match &session_slot39 {
-                                                                                SessionSlot::NoSession => stored_at(
-                                                                                    &sign_in_request.spare,
-                                                                                    &start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
-                                                                                SessionSlot::SessionFinished => Target::NoTarget,
-                                                                            }
-                                                                        }
-                                                                        SessionSlot::SessionFinished => {
-                                                                            let session_slot40 = login_state_sessions_at(
-                                                                                &login_state.sessions,
-                                                                                &sign_in_request.spare,
-                                                                            );
-                                                                            match &session_slot40 {
-                                                                                SessionSlot::NoSession => stored_at(
-                                                                                    &sign_in_request.spare,
-                                                                                    &start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                SessionSlot::SessionRunning(_) => Target::NoTarget,
-                                                                                SessionSlot::SessionFinished => Target::NoTarget,
                                                                             }
                                                                         }
                                                                     }
@@ -3103,8 +3146,8 @@ pub fn resent_sign_in(
                                                     }
                                                 }
                                                 SessionSlot::SessionRunning(session_record5) => {
-                                                    let number_match7 = match_number(&session_record5.user, user);
-                                                    match number_match7 {
+                                                    let number_match8 = match_number(&session_record5.user, user);
+                                                    match number_match8 {
                                                         NumberMatch::NumbersMatch => {
                                                             let timeliness5 = session_standing(current_time, session_record5);
                                                             match timeliness5 {
@@ -3278,8 +3321,8 @@ pub fn resent_sign_in(
                                             }
                                         }
                                         SessionSlot::SessionRunning(session_record6) => {
-                                            let number_match8 = match_number(&session_record6.user, user);
-                                            match number_match8 {
+                                            let number_match9 = match_number(&session_record6.user, user);
+                                            match number_match9 {
                                                 NumberMatch::NumbersMatch => {
                                                     let timeliness6 = session_standing(current_time, session_record6);
                                                     match timeliness6 {
@@ -3444,8 +3487,8 @@ pub fn resent_sign_in(
                                     }
                                 }
                                 SessionSlot::SessionRunning(session_record7) => {
-                                    let number_match9 = match_number(&session_record7.user, user);
-                                    match number_match9 {
+                                    let number_match10 = match_number(&session_record7.user, user);
+                                    match number_match10 {
                                         NumberMatch::NumbersMatch => {
                                             let timeliness7 = session_standing(current_time, session_record7);
                                             match timeliness7 {

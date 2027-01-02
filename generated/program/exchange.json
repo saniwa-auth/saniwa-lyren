@@ -3735,6 +3735,10 @@
           "name": "number_match"
         },
         {
+          "kind": "sum",
+          "name": "number_match"
+        },
+        {
           "kind": "number",
           "meaning": "session_id"
         },

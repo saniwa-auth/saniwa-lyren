@@ -2180,6 +2180,7 @@ export const keptAt = (
 export const keepNumber = (
   numberMatch1: NumberMatch,
   numberMatch2: NumberMatch,
+  numberMatch3: NumberMatch,
   session: SessionId,
   placing: Placing,
 ): Target => {
@@ -2191,7 +2192,14 @@ export const keepNumber = (
         case "numbers_match":
           return keptAt(session);
         case "numbers_differ":
-          return enterSession(placing);
+          switch (numberMatch3) {
+            case "numbers_match":
+              return keptAt(session);
+            case "numbers_differ":
+              return enterSession(placing);
+            default:
+              return unexpected(numberMatch3, "NumberMatch");
+          }
         default:
           return unexpected(numberMatch2, "NumberMatch");
       }
@@ -2210,6 +2218,7 @@ export const keepLive = (
       return keepNumber(
         matchNumber(session, placing.cookie),
         matchNumber(session, placing.candidate),
+        matchNumber(session, placing.spare),
         session,
         placing,
       );
@@ -3159,158 +3168,36 @@ export const resentSignIn = (
                                 case "numbers_match":
                                   return keptAt(session);
                                 case "numbers_differ": {
-                                  const sessionSlot28 = presentedSlot(
-                                    signInRequest.proof,
-                                    loginStateSessionsAt(loginState.sessions, signInRequest.session),
-                                  );
-                                  switch (sessionSlot28.kind) {
-                                    case "no_session": {
-                                      const sessionSlot29 = loginStateSessionsAt(
-                                        loginState.sessions,
-                                        signInRequest.candidate,
+                                  const numberMatch6 = matchNumber(session, signInRequest.spare);
+                                  switch (numberMatch6) {
+                                    case "numbers_match":
+                                      return keptAt(session);
+                                    case "numbers_differ": {
+                                      const sessionSlot28 = presentedSlot(
+                                        signInRequest.proof,
+                                        loginStateSessionsAt(
+                                          loginState.sessions,
+                                          signInRequest.session,
+                                        ),
                                       );
-                                      switch (sessionSlot29.kind) {
-                                        case "no_session":
-                                          return storedAt(
-                                            signInRequest.candidate,
-                                            startSession(currentTime, sessionLimits, user),
-                                          );
-                                        case "session_running": {
-                                          const sessionSlot30 = loginStateSessionsAt(
-                                            loginState.sessions,
-                                            signInRequest.spare,
-                                          );
-                                          switch (sessionSlot30.kind) {
-                                            case "no_session":
-                                              return storedAt(
-                                                signInRequest.spare,
-                                                startSession(currentTime, sessionLimits, user),
-                                              );
-                                            case "session_running":
-                                              return { kind: "no_target" };
-                                            case "session_finished":
-                                              return { kind: "no_target" };
-                                            default:
-                                              return unexpected(sessionSlot30, "SessionSlot");
-                                          }
-                                        }
-                                        case "session_finished": {
-                                          const sessionSlot31 = loginStateSessionsAt(
-                                            loginState.sessions,
-                                            signInRequest.spare,
-                                          );
-                                          switch (sessionSlot31.kind) {
-                                            case "no_session":
-                                              return storedAt(
-                                                signInRequest.spare,
-                                                startSession(currentTime, sessionLimits, user),
-                                              );
-                                            case "session_running":
-                                              return { kind: "no_target" };
-                                            case "session_finished":
-                                              return { kind: "no_target" };
-                                            default:
-                                              return unexpected(sessionSlot31, "SessionSlot");
-                                          }
-                                        }
-                                        default:
-                                          return unexpected(sessionSlot29, "SessionSlot");
-                                      }
-                                    }
-                                    case "session_running": {
-                                      const sessionRecord4 = sessionSlot28.value;
-                                      const numberMatch6 = matchNumber(sessionRecord4.user, user);
-                                      switch (numberMatch6) {
-                                        case "numbers_match": {
-                                          const timeliness4 = sessionStanding(currentTime, sessionRecord4);
-                                          switch (timeliness4) {
-                                            case "in_time":
-                                              return storedAt(
-                                                signInRequest.session,
-                                                startSession(currentTime, sessionLimits, user),
-                                              );
-                                            case "expired": {
-                                              const sessionSlot32 = loginStateSessionsAt(
-                                                loginState.sessions,
-                                                signInRequest.candidate,
-                                              );
-                                              switch (sessionSlot32.kind) {
-                                                case "no_session":
-                                                  return storedAt(
-                                                    signInRequest.candidate,
-                                                    startSession(currentTime, sessionLimits, user),
-                                                  );
-                                                case "session_running": {
-                                                  const sessionSlot33 = loginStateSessionsAt(
-                                                    loginState.sessions,
-                                                    signInRequest.spare,
-                                                  );
-                                                  switch (sessionSlot33.kind) {
-                                                    case "no_session":
-                                                      return storedAt(
-                                                        signInRequest.spare,
-                                                        startSession(
-                                                          currentTime,
-                                                          sessionLimits,
-                                                          user,
-                                                        ),
-                                                      );
-                                                    case "session_running":
-                                                      return { kind: "no_target" };
-                                                    case "session_finished":
-                                                      return { kind: "no_target" };
-                                                    default:
-                                                      return unexpected(sessionSlot33, "SessionSlot");
-                                                  }
-                                                }
-                                                case "session_finished": {
-                                                  const sessionSlot34 = loginStateSessionsAt(
-                                                    loginState.sessions,
-                                                    signInRequest.spare,
-                                                  );
-                                                  switch (sessionSlot34.kind) {
-                                                    case "no_session":
-                                                      return storedAt(
-                                                        signInRequest.spare,
-                                                        startSession(
-                                                          currentTime,
-                                                          sessionLimits,
-                                                          user,
-                                                        ),
-                                                      );
-                                                    case "session_running":
-                                                      return { kind: "no_target" };
-                                                    case "session_finished":
-                                                      return { kind: "no_target" };
-                                                    default:
-                                                      return unexpected(sessionSlot34, "SessionSlot");
-                                                  }
-                                                }
-                                                default:
-                                                  return unexpected(sessionSlot32, "SessionSlot");
-                                              }
-                                            }
-                                            default:
-                                              return unexpected(timeliness4, "Timeliness");
-                                          }
-                                        }
-                                        case "numbers_differ": {
-                                          const sessionSlot35 = loginStateSessionsAt(
+                                      switch (sessionSlot28.kind) {
+                                        case "no_session": {
+                                          const sessionSlot29 = loginStateSessionsAt(
                                             loginState.sessions,
                                             signInRequest.candidate,
                                           );
-                                          switch (sessionSlot35.kind) {
+                                          switch (sessionSlot29.kind) {
                                             case "no_session":
                                               return storedAt(
                                                 signInRequest.candidate,
                                                 startSession(currentTime, sessionLimits, user),
                                               );
                                             case "session_running": {
-                                              const sessionSlot36 = loginStateSessionsAt(
+                                              const sessionSlot30 = loginStateSessionsAt(
                                                 loginState.sessions,
                                                 signInRequest.spare,
                                               );
-                                              switch (sessionSlot36.kind) {
+                                              switch (sessionSlot30.kind) {
                                                 case "no_session":
                                                   return storedAt(
                                                     signInRequest.spare,
@@ -3321,15 +3208,15 @@ export const resentSignIn = (
                                                 case "session_finished":
                                                   return { kind: "no_target" };
                                                 default:
-                                                  return unexpected(sessionSlot36, "SessionSlot");
+                                                  return unexpected(sessionSlot30, "SessionSlot");
                                               }
                                             }
                                             case "session_finished": {
-                                              const sessionSlot37 = loginStateSessionsAt(
+                                              const sessionSlot31 = loginStateSessionsAt(
                                                 loginState.sessions,
                                                 signInRequest.spare,
                                               );
-                                              switch (sessionSlot37.kind) {
+                                              switch (sessionSlot31.kind) {
                                                 case "no_session":
                                                   return storedAt(
                                                     signInRequest.spare,
@@ -3340,72 +3227,218 @@ export const resentSignIn = (
                                                 case "session_finished":
                                                   return { kind: "no_target" };
                                                 default:
-                                                  return unexpected(sessionSlot37, "SessionSlot");
+                                                  return unexpected(sessionSlot31, "SessionSlot");
                                               }
                                             }
                                             default:
-                                              return unexpected(sessionSlot35, "SessionSlot");
+                                              return unexpected(sessionSlot29, "SessionSlot");
                                           }
                                         }
-                                        default:
-                                          return unexpected(numberMatch6, "NumberMatch");
-                                      }
-                                    }
-                                    case "session_finished": {
-                                      const sessionSlot38 = loginStateSessionsAt(
-                                        loginState.sessions,
-                                        signInRequest.candidate,
-                                      );
-                                      switch (sessionSlot38.kind) {
-                                        case "no_session":
-                                          return storedAt(
-                                            signInRequest.candidate,
-                                            startSession(currentTime, sessionLimits, user),
-                                          );
                                         case "session_running": {
-                                          const sessionSlot39 = loginStateSessionsAt(
-                                            loginState.sessions,
-                                            signInRequest.spare,
-                                          );
-                                          switch (sessionSlot39.kind) {
-                                            case "no_session":
-                                              return storedAt(
-                                                signInRequest.spare,
-                                                startSession(currentTime, sessionLimits, user),
+                                          const sessionRecord4 = sessionSlot28.value;
+                                          const numberMatch7 = matchNumber(sessionRecord4.user, user);
+                                          switch (numberMatch7) {
+                                            case "numbers_match": {
+                                              const timeliness4 = sessionStanding(currentTime, sessionRecord4);
+                                              switch (timeliness4) {
+                                                case "in_time":
+                                                  return storedAt(
+                                                    signInRequest.session,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "expired": {
+                                                  const sessionSlot32 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.candidate,
+                                                  );
+                                                  switch (sessionSlot32.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.candidate,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running": {
+                                                      const sessionSlot33 = loginStateSessionsAt(
+                                                        loginState.sessions,
+                                                        signInRequest.spare,
+                                                      );
+                                                      switch (sessionSlot33.kind) {
+                                                        case "no_session":
+                                                          return storedAt(
+                                                            signInRequest.spare,
+                                                            startSession(
+                                                              currentTime,
+                                                              sessionLimits,
+                                                              user,
+                                                            ),
+                                                          );
+                                                        case "session_running":
+                                                          return { kind: "no_target" };
+                                                        case "session_finished":
+                                                          return { kind: "no_target" };
+                                                        default:
+                                                          return unexpected(sessionSlot33, "SessionSlot");
+                                                      }
+                                                    }
+                                                    case "session_finished": {
+                                                      const sessionSlot34 = loginStateSessionsAt(
+                                                        loginState.sessions,
+                                                        signInRequest.spare,
+                                                      );
+                                                      switch (sessionSlot34.kind) {
+                                                        case "no_session":
+                                                          return storedAt(
+                                                            signInRequest.spare,
+                                                            startSession(
+                                                              currentTime,
+                                                              sessionLimits,
+                                                              user,
+                                                            ),
+                                                          );
+                                                        case "session_running":
+                                                          return { kind: "no_target" };
+                                                        case "session_finished":
+                                                          return { kind: "no_target" };
+                                                        default:
+                                                          return unexpected(sessionSlot34, "SessionSlot");
+                                                      }
+                                                    }
+                                                    default:
+                                                      return unexpected(sessionSlot32, "SessionSlot");
+                                                  }
+                                                }
+                                                default:
+                                                  return unexpected(timeliness4, "Timeliness");
+                                              }
+                                            }
+                                            case "numbers_differ": {
+                                              const sessionSlot35 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.candidate,
                                               );
-                                            case "session_running":
-                                              return { kind: "no_target" };
-                                            case "session_finished":
-                                              return { kind: "no_target" };
+                                              switch (sessionSlot35.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.candidate,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running": {
+                                                  const sessionSlot36 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.spare,
+                                                  );
+                                                  switch (sessionSlot36.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.spare,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running":
+                                                      return { kind: "no_target" };
+                                                    case "session_finished":
+                                                      return { kind: "no_target" };
+                                                    default:
+                                                      return unexpected(sessionSlot36, "SessionSlot");
+                                                  }
+                                                }
+                                                case "session_finished": {
+                                                  const sessionSlot37 = loginStateSessionsAt(
+                                                    loginState.sessions,
+                                                    signInRequest.spare,
+                                                  );
+                                                  switch (sessionSlot37.kind) {
+                                                    case "no_session":
+                                                      return storedAt(
+                                                        signInRequest.spare,
+                                                        startSession(
+                                                          currentTime,
+                                                          sessionLimits,
+                                                          user,
+                                                        ),
+                                                      );
+                                                    case "session_running":
+                                                      return { kind: "no_target" };
+                                                    case "session_finished":
+                                                      return { kind: "no_target" };
+                                                    default:
+                                                      return unexpected(sessionSlot37, "SessionSlot");
+                                                  }
+                                                }
+                                                default:
+                                                  return unexpected(sessionSlot35, "SessionSlot");
+                                              }
+                                            }
                                             default:
-                                              return unexpected(sessionSlot39, "SessionSlot");
+                                              return unexpected(numberMatch7, "NumberMatch");
                                           }
                                         }
                                         case "session_finished": {
-                                          const sessionSlot40 = loginStateSessionsAt(
+                                          const sessionSlot38 = loginStateSessionsAt(
                                             loginState.sessions,
-                                            signInRequest.spare,
+                                            signInRequest.candidate,
                                           );
-                                          switch (sessionSlot40.kind) {
+                                          switch (sessionSlot38.kind) {
                                             case "no_session":
                                               return storedAt(
-                                                signInRequest.spare,
+                                                signInRequest.candidate,
                                                 startSession(currentTime, sessionLimits, user),
                                               );
-                                            case "session_running":
-                                              return { kind: "no_target" };
-                                            case "session_finished":
-                                              return { kind: "no_target" };
+                                            case "session_running": {
+                                              const sessionSlot39 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot39.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot39, "SessionSlot");
+                                              }
+                                            }
+                                            case "session_finished": {
+                                              const sessionSlot40 = loginStateSessionsAt(
+                                                loginState.sessions,
+                                                signInRequest.spare,
+                                              );
+                                              switch (sessionSlot40.kind) {
+                                                case "no_session":
+                                                  return storedAt(
+                                                    signInRequest.spare,
+                                                    startSession(currentTime, sessionLimits, user),
+                                                  );
+                                                case "session_running":
+                                                  return { kind: "no_target" };
+                                                case "session_finished":
+                                                  return { kind: "no_target" };
+                                                default:
+                                                  return unexpected(sessionSlot40, "SessionSlot");
+                                              }
+                                            }
                                             default:
-                                              return unexpected(sessionSlot40, "SessionSlot");
+                                              return unexpected(sessionSlot38, "SessionSlot");
                                           }
                                         }
                                         default:
-                                          return unexpected(sessionSlot38, "SessionSlot");
+                                          return unexpected(sessionSlot28, "SessionSlot");
                                       }
                                     }
                                     default:
-                                      return unexpected(sessionSlot28, "SessionSlot");
+                                      return unexpected(numberMatch6, "NumberMatch");
                                   }
                                 }
                                 default:
@@ -3468,8 +3501,8 @@ export const resentSignIn = (
                             }
                             case "session_running": {
                               const sessionRecord5 = sessionSlot41.value;
-                              const numberMatch7 = matchNumber(sessionRecord5.user, user);
-                              switch (numberMatch7) {
+                              const numberMatch8 = matchNumber(sessionRecord5.user, user);
+                              switch (numberMatch8) {
                                 case "numbers_match": {
                                   const timeliness5 = sessionStanding(currentTime, sessionRecord5);
                                   switch (timeliness5) {
@@ -3580,7 +3613,7 @@ export const resentSignIn = (
                                   }
                                 }
                                 default:
-                                  return unexpected(numberMatch7, "NumberMatch");
+                                  return unexpected(numberMatch8, "NumberMatch");
                               }
                             }
                             case "session_finished": {
@@ -3687,8 +3720,8 @@ export const resentSignIn = (
                         }
                         case "session_running": {
                           const sessionRecord6 = sessionSlot54.value;
-                          const numberMatch8 = matchNumber(sessionRecord6.user, user);
-                          switch (numberMatch8) {
+                          const numberMatch9 = matchNumber(sessionRecord6.user, user);
+                          switch (numberMatch9) {
                             case "numbers_match": {
                               const timeliness6 = sessionStanding(currentTime, sessionRecord6);
                               switch (timeliness6) {
@@ -3790,7 +3823,7 @@ export const resentSignIn = (
                               }
                             }
                             default:
-                              return unexpected(numberMatch8, "NumberMatch");
+                              return unexpected(numberMatch9, "NumberMatch");
                           }
                         }
                         case "session_finished": {
@@ -3897,8 +3930,8 @@ export const resentSignIn = (
                     }
                     case "session_running": {
                       const sessionRecord7 = sessionSlot67.value;
-                      const numberMatch9 = matchNumber(sessionRecord7.user, user);
-                      switch (numberMatch9) {
+                      const numberMatch10 = matchNumber(sessionRecord7.user, user);
+                      switch (numberMatch10) {
                         case "numbers_match": {
                           const timeliness7 = sessionStanding(currentTime, sessionRecord7);
                           switch (timeliness7) {
@@ -4000,7 +4033,7 @@ export const resentSignIn = (
                           }
                         }
                         default:
-                          return unexpected(numberMatch9, "NumberMatch");
+                          return unexpected(numberMatch10, "NumberMatch");
                       }
                     }
                     case "session_finished": {

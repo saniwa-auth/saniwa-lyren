@@ -2003,6 +2003,7 @@ pub fn kept_at(session: SessionId) -> Target {
 pub fn keep_number(
     number_match1: NumberMatch,
     number_match2: NumberMatch,
+    number_match3: NumberMatch,
     session: SessionId,
     placing: Placing,
 ) -> Target {
@@ -2010,7 +2011,10 @@ pub fn keep_number(
         .NumbersMatch => kept_at(session),
         .NumbersDiffer => match number_match2 {
             .NumbersMatch => kept_at(session),
-            .NumbersDiffer => enter_session(placing),
+            .NumbersDiffer => match number_match3 {
+                .NumbersMatch => kept_at(session),
+                .NumbersDiffer => enter_session(placing),
+            },
         },
     }
 }
@@ -2020,6 +2024,7 @@ pub fn keep_live(timeliness: Timeliness, session: SessionId, placing: Placing) -
         .InTime => keep_number(
             match_number(session, placing.cookie),
             match_number(session, placing.candidate),
+            match_number(session, placing.spare),
             session,
             placing,
         ),
@@ -2701,134 +2706,34 @@ pub fn resent_sign_in(
                                                     match number_match5 {
                                                         .NumbersMatch => kept_at(session),
                                                         .NumbersDiffer => {
-                                                            let session_slot28 = presented_slot(
-                                                                sign_in_request.proof,
-                                                                login_state_sessions_at(
-                                                                    login_state.sessions,
-                                                                    sign_in_request.session,
-                                                                ),
-                                                            )
-                                                            match session_slot28 {
-                                                                .NoSession => {
-                                                                    let session_slot29 = login_state_sessions_at(
-                                                                        login_state.sessions,
-                                                                        sign_in_request.candidate,
-                                                                    )
-                                                                    match session_slot29 {
-                                                                        .NoSession => stored_at(
-                                                                            sign_in_request.candidate,
-                                                                            start_session(current_time, session_limits, user)?,
+                                                            let number_match6 = match_number(session, sign_in_request.spare)
+                                                            match number_match6 {
+                                                                .NumbersMatch => kept_at(session),
+                                                                .NumbersDiffer => {
+                                                                    let session_slot28 = presented_slot(
+                                                                        sign_in_request.proof,
+                                                                        login_state_sessions_at(
+                                                                            login_state.sessions,
+                                                                            sign_in_request.session,
                                                                         ),
-                                                                        .SessionRunning(_) => {
-                                                                            let session_slot30 = login_state_sessions_at(
-                                                                                login_state.sessions,
-                                                                                sign_in_request.spare,
-                                                                            )
-                                                                            match session_slot30 {
-                                                                                .NoSession => stored_at(
-                                                                                    sign_in_request.spare,
-                                                                                    start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                .SessionFinished => Target.NoTarget,
-                                                                            }
-                                                                        },
-                                                                        .SessionFinished => {
-                                                                            let session_slot31 = login_state_sessions_at(
-                                                                                login_state.sessions,
-                                                                                sign_in_request.spare,
-                                                                            )
-                                                                            match session_slot31 {
-                                                                                .NoSession => stored_at(
-                                                                                    sign_in_request.spare,
-                                                                                    start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                .SessionFinished => Target.NoTarget,
-                                                                            }
-                                                                        },
-                                                                    }
-                                                                },
-                                                                .SessionRunning(session_record4) => {
-                                                                    let number_match6 = match_number(session_record4.user, user)
-                                                                    match number_match6 {
-                                                                        .NumbersMatch => {
-                                                                            let timeliness4 = session_standing(current_time, session_record4)
-                                                                            match timeliness4 {
-                                                                                .InTime => stored_at(
-                                                                                    sign_in_request.session,
-                                                                                    start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                .Expired => {
-                                                                                    let session_slot32 = login_state_sessions_at(
-                                                                                        login_state.sessions,
-                                                                                        sign_in_request.candidate,
-                                                                                    )
-                                                                                    match session_slot32 {
-                                                                                        .NoSession => stored_at(
-                                                                                            sign_in_request.candidate,
-                                                                                            start_session(
-                                                                                                current_time,
-                                                                                                session_limits,
-                                                                                                user,
-                                                                                            )?,
-                                                                                        ),
-                                                                                        .SessionRunning(_) => {
-                                                                                            let session_slot33 = login_state_sessions_at(
-                                                                                                login_state.sessions,
-                                                                                                sign_in_request.spare,
-                                                                                            )
-                                                                                            match session_slot33 {
-                                                                                                .NoSession => stored_at(
-                                                                                                    sign_in_request.spare,
-                                                                                                    start_session(
-                                                                                                        current_time,
-                                                                                                        session_limits,
-                                                                                                        user,
-                                                                                                    )?,
-                                                                                                ),
-                                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                                .SessionFinished => Target.NoTarget,
-                                                                                            }
-                                                                                        },
-                                                                                        .SessionFinished => {
-                                                                                            let session_slot34 = login_state_sessions_at(
-                                                                                                login_state.sessions,
-                                                                                                sign_in_request.spare,
-                                                                                            )
-                                                                                            match session_slot34 {
-                                                                                                .NoSession => stored_at(
-                                                                                                    sign_in_request.spare,
-                                                                                                    start_session(
-                                                                                                        current_time,
-                                                                                                        session_limits,
-                                                                                                        user,
-                                                                                                    )?,
-                                                                                                ),
-                                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                                .SessionFinished => Target.NoTarget,
-                                                                                            }
-                                                                                        },
-                                                                                    }
-                                                                                },
-                                                                            }
-                                                                        },
-                                                                        .NumbersDiffer => {
-                                                                            let session_slot35 = login_state_sessions_at(
+                                                                    )
+                                                                    match session_slot28 {
+                                                                        .NoSession => {
+                                                                            let session_slot29 = login_state_sessions_at(
                                                                                 login_state.sessions,
                                                                                 sign_in_request.candidate,
                                                                             )
-                                                                            match session_slot35 {
+                                                                            match session_slot29 {
                                                                                 .NoSession => stored_at(
                                                                                     sign_in_request.candidate,
                                                                                     start_session(current_time, session_limits, user)?,
                                                                                 ),
                                                                                 .SessionRunning(_) => {
-                                                                                    let session_slot36 = login_state_sessions_at(
+                                                                                    let session_slot30 = login_state_sessions_at(
                                                                                         login_state.sessions,
                                                                                         sign_in_request.spare,
                                                                                     )
-                                                                                    match session_slot36 {
+                                                                                    match session_slot30 {
                                                                                         .NoSession => stored_at(
                                                                                             sign_in_request.spare,
                                                                                             start_session(
@@ -2842,11 +2747,11 @@ pub fn resent_sign_in(
                                                                                     }
                                                                                 },
                                                                                 .SessionFinished => {
-                                                                                    let session_slot37 = login_state_sessions_at(
+                                                                                    let session_slot31 = login_state_sessions_at(
                                                                                         login_state.sessions,
                                                                                         sign_in_request.spare,
                                                                                     )
-                                                                                    match session_slot37 {
+                                                                                    match session_slot31 {
                                                                                         .NoSession => stored_at(
                                                                                             sign_in_request.spare,
                                                                                             start_session(
@@ -2861,44 +2766,174 @@ pub fn resent_sign_in(
                                                                                 },
                                                                             }
                                                                         },
-                                                                    }
-                                                                },
-                                                                .SessionFinished => {
-                                                                    let session_slot38 = login_state_sessions_at(
-                                                                        login_state.sessions,
-                                                                        sign_in_request.candidate,
-                                                                    )
-                                                                    match session_slot38 {
-                                                                        .NoSession => stored_at(
-                                                                            sign_in_request.candidate,
-                                                                            start_session(current_time, session_limits, user)?,
-                                                                        ),
-                                                                        .SessionRunning(_) => {
-                                                                            let session_slot39 = login_state_sessions_at(
-                                                                                login_state.sessions,
-                                                                                sign_in_request.spare,
-                                                                            )
-                                                                            match session_slot39 {
-                                                                                .NoSession => stored_at(
-                                                                                    sign_in_request.spare,
-                                                                                    start_session(current_time, session_limits, user)?,
-                                                                                ),
-                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                .SessionFinished => Target.NoTarget,
+                                                                        .SessionRunning(session_record4) => {
+                                                                            let number_match7 = match_number(session_record4.user, user)
+                                                                            match number_match7 {
+                                                                                .NumbersMatch => {
+                                                                                    let timeliness4 = session_standing(current_time, session_record4)
+                                                                                    match timeliness4 {
+                                                                                        .InTime => stored_at(
+                                                                                            sign_in_request.session,
+                                                                                            start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        .Expired => {
+                                                                                            let session_slot32 = login_state_sessions_at(
+                                                                                                login_state.sessions,
+                                                                                                sign_in_request.candidate,
+                                                                                            )
+                                                                                            match session_slot32 {
+                                                                                                .NoSession => stored_at(
+                                                                                                    sign_in_request.candidate,
+                                                                                                    start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                .SessionRunning(_) => {
+                                                                                                    let session_slot33 = login_state_sessions_at(
+                                                                                                        login_state.sessions,
+                                                                                                        sign_in_request.spare,
+                                                                                                    )
+                                                                                                    match session_slot33 {
+                                                                                                        .NoSession => stored_at(
+                                                                                                            sign_in_request.spare,
+                                                                                                            start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        .SessionRunning(_) => Target.NoTarget,
+                                                                                                        .SessionFinished => Target.NoTarget,
+                                                                                                    }
+                                                                                                },
+                                                                                                .SessionFinished => {
+                                                                                                    let session_slot34 = login_state_sessions_at(
+                                                                                                        login_state.sessions,
+                                                                                                        sign_in_request.spare,
+                                                                                                    )
+                                                                                                    match session_slot34 {
+                                                                                                        .NoSession => stored_at(
+                                                                                                            sign_in_request.spare,
+                                                                                                            start_session(
+                                                                                                                current_time,
+                                                                                                                session_limits,
+                                                                                                                user,
+                                                                                                            )?,
+                                                                                                        ),
+                                                                                                        .SessionRunning(_) => Target.NoTarget,
+                                                                                                        .SessionFinished => Target.NoTarget,
+                                                                                                    }
+                                                                                                },
+                                                                                            }
+                                                                                        },
+                                                                                    }
+                                                                                },
+                                                                                .NumbersDiffer => {
+                                                                                    let session_slot35 = login_state_sessions_at(
+                                                                                        login_state.sessions,
+                                                                                        sign_in_request.candidate,
+                                                                                    )
+                                                                                    match session_slot35 {
+                                                                                        .NoSession => stored_at(
+                                                                                            sign_in_request.candidate,
+                                                                                            start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        .SessionRunning(_) => {
+                                                                                            let session_slot36 = login_state_sessions_at(
+                                                                                                login_state.sessions,
+                                                                                                sign_in_request.spare,
+                                                                                            )
+                                                                                            match session_slot36 {
+                                                                                                .NoSession => stored_at(
+                                                                                                    sign_in_request.spare,
+                                                                                                    start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                .SessionRunning(_) => Target.NoTarget,
+                                                                                                .SessionFinished => Target.NoTarget,
+                                                                                            }
+                                                                                        },
+                                                                                        .SessionFinished => {
+                                                                                            let session_slot37 = login_state_sessions_at(
+                                                                                                login_state.sessions,
+                                                                                                sign_in_request.spare,
+                                                                                            )
+                                                                                            match session_slot37 {
+                                                                                                .NoSession => stored_at(
+                                                                                                    sign_in_request.spare,
+                                                                                                    start_session(
+                                                                                                        current_time,
+                                                                                                        session_limits,
+                                                                                                        user,
+                                                                                                    )?,
+                                                                                                ),
+                                                                                                .SessionRunning(_) => Target.NoTarget,
+                                                                                                .SessionFinished => Target.NoTarget,
+                                                                                            }
+                                                                                        },
+                                                                                    }
+                                                                                },
                                                                             }
                                                                         },
                                                                         .SessionFinished => {
-                                                                            let session_slot40 = login_state_sessions_at(
+                                                                            let session_slot38 = login_state_sessions_at(
                                                                                 login_state.sessions,
-                                                                                sign_in_request.spare,
+                                                                                sign_in_request.candidate,
                                                                             )
-                                                                            match session_slot40 {
+                                                                            match session_slot38 {
                                                                                 .NoSession => stored_at(
-                                                                                    sign_in_request.spare,
+                                                                                    sign_in_request.candidate,
                                                                                     start_session(current_time, session_limits, user)?,
                                                                                 ),
-                                                                                .SessionRunning(_) => Target.NoTarget,
-                                                                                .SessionFinished => Target.NoTarget,
+                                                                                .SessionRunning(_) => {
+                                                                                    let session_slot39 = login_state_sessions_at(
+                                                                                        login_state.sessions,
+                                                                                        sign_in_request.spare,
+                                                                                    )
+                                                                                    match session_slot39 {
+                                                                                        .NoSession => stored_at(
+                                                                                            sign_in_request.spare,
+                                                                                            start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        .SessionRunning(_) => Target.NoTarget,
+                                                                                        .SessionFinished => Target.NoTarget,
+                                                                                    }
+                                                                                },
+                                                                                .SessionFinished => {
+                                                                                    let session_slot40 = login_state_sessions_at(
+                                                                                        login_state.sessions,
+                                                                                        sign_in_request.spare,
+                                                                                    )
+                                                                                    match session_slot40 {
+                                                                                        .NoSession => stored_at(
+                                                                                            sign_in_request.spare,
+                                                                                            start_session(
+                                                                                                current_time,
+                                                                                                session_limits,
+                                                                                                user,
+                                                                                            )?,
+                                                                                        ),
+                                                                                        .SessionRunning(_) => Target.NoTarget,
+                                                                                        .SessionFinished => Target.NoTarget,
+                                                                                    }
+                                                                                },
                                                                             }
                                                                         },
                                                                     }
@@ -2947,8 +2982,8 @@ pub fn resent_sign_in(
                                                     }
                                                 },
                                                 .SessionRunning(session_record5) => {
-                                                    let number_match7 = match_number(session_record5.user, user)
-                                                    match number_match7 {
+                                                    let number_match8 = match_number(session_record5.user, user)
+                                                    match number_match8 {
                                                         .NumbersMatch => {
                                                             let timeliness5 = session_standing(current_time, session_record5)
                                                             match timeliness5 {
@@ -3113,8 +3148,8 @@ pub fn resent_sign_in(
                                             }
                                         },
                                         .SessionRunning(session_record6) => {
-                                            let number_match8 = match_number(session_record6.user, user)
-                                            match number_match8 {
+                                            let number_match9 = match_number(session_record6.user, user)
+                                            match number_match9 {
                                                 .NumbersMatch => {
                                                     let timeliness6 = session_standing(current_time, session_record6)
                                                     match timeliness6 {
@@ -3270,8 +3305,8 @@ pub fn resent_sign_in(
                                     }
                                 },
                                 .SessionRunning(session_record7) => {
-                                    let number_match9 = match_number(session_record7.user, user)
-                                    match number_match9 {
+                                    let number_match10 = match_number(session_record7.user, user)
+                                    match number_match10 {
                                         .NumbersMatch => {
                                             let timeliness7 = session_standing(current_time, session_record7)
                                             match timeliness7 {
