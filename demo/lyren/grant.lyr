@@ -12,5 +12,5 @@ let {pub} claims := (
   expires_at : instant,
   issued_at  : instant,
   auth_time  : instant,
-  session    : option session_key,
+  session    : session_key,
 )

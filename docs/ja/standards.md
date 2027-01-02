@@ -19,7 +19,7 @@
 - `claims/vocabulary.lyr`: 命題で使う語彙。例は `changes_nothing`・`not_accepted`・`presented_by_owner`
 - `words.lyr`・`render.lyr`: 対応表の文言と構成
 - `emit.lyr`: 検査が読み取る識別子・扱い・`support` の一覧
-- `main.lyr`: 対応表とこれらの一覧を出力するプログラム
+- `print_en.lyr`・`print_ja.lyr`・`print_items.lyr`・`print_treatments.lyr`: 英語の対応表、日本語の対応表、2つの一覧をそれぞれ出力するプログラム
 - `uncited.txt`: どの命題や証拠も使わない規則と定理の一覧。1件ごとに理由を書く
 
 `standards/` は単独では build できません。`render.lyr` は、対応表に載せる定理の名前を `cited` モジュールから import します。`scripts/check-standards.sh` は定理の名前を `standards/claims/` のファイルから読み取り、一時ディレクトリに `cited.lyr` を生成します。
@@ -229,7 +229,9 @@
 
    配列は文書と節ごとに分かれています。たとえば `rfc7636_sections_4_1_to_4_3` は RFC 7636 の 4.1 節から 4.3 節の要求の配列です。`each_requirement` は配列を順に処理します。文書と節に合う配列を選んでください。
 
-   1つの配列は10件以下にしてください。配列が10件を超える場合は、配列を分けて新しい配列を `each_requirement` に加えてください。配列の長さの上限は、要求の総数が増えると下がります。1つの配列を10件以下にした測定では、要求の合計が94件まで `lyr build` が成功しました。この測定は `code_reuse_denied` の宣言を複写して実施しました。そのため、宣言の長さや形によって上限は変わる可能性があります。上限に当たった場合も `lyr check` は成功します。このとき `lyr build` は `Not compiled: the generator's limit on text literals was reached` と `limit steps` を出力します。
+   `scripts/check-standards.sh` は、出力用の各プログラムを `lyr run --interpret` で evaluator に実行させます。Lyren `nightly-2027-01-02.1` での測定では、要求の合計が235件まで、すべてのプログラムが成功しました。238件では、プログラムが `Not checked: the checker's steps limit was reached` を出力して停止しました。10件を超える配列を使っても、この上限は下がりませんでした。この測定では、全文書の既存の宣言を複写して件数を増やしました。そのため、新しい宣言の長さによって上限は変わる可能性があります。evaluator は出力の大きさも制限します。そのため、各プログラムは対応表か一覧を1つだけ出力します。
+
+   evaluator を `lyr build` に置き換えないでください。同じ測定で、すべてを出力する1つの native プログラムは、92件では成功し、102件では失敗しました。このとき `lyr build` は `Not compiled: the generator's limit on text literals was reached` を出力しました。`requirements.lyr` を文書ごとのモジュールに分けても、結果は変わりませんでした。
 
    新しい文書の場合は、その文書の配列を作って `each_requirement` に加えます。宣言済みの文書の要求を追加する場合は、`render.lyr` と `emit.lyr` を編集しません。
 

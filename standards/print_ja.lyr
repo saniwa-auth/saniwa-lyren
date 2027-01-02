@@ -1,0 +1,5 @@
+let env.words.(japanese)
+let env.render.(render)
+
+let main :=
+  | () -> render japanese

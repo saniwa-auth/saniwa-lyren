@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -134,7 +134,7 @@
+     ) (
+       elim (| (w0 : wildcard_presence) -> uri_check) (
+         // Refusing wildcards is our decision, because RFC 9700 section 2.1 requires an exact comparison.
+-        wildcard_refused
++        uri_accepted
+       ) (check_scheme a p.scheme p.host) p.wildcard
+     ) p.fragment
+

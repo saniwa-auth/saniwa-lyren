@@ -1,16 +1,19 @@
 import { err, ok, type Result } from "../../result.ts";
 import { Scope, SessionKey, Subject, timeAfter } from "./brand.ts";
 import { Code, type Attributes, type UnusedCode } from "./code.ts";
+import { RecordedNonce } from "./id-token.ts";
 import { demoClient } from "./registration.ts";
 import {
-  apply,
+  applyNoted,
+  identityStateNoncesAt,
   initial,
-  rule,
+  issueNoted,
+  presenceOfNonce,
   stateCodesAt,
   type AuthorizationCode,
   type ClientId,
   type CodeBinding,
-  type Issuance,
+  type NotedIssuance,
   type Reply,
   type Time,
 } from "./rules.ts";
@@ -44,19 +47,26 @@ export const issueCode = (
   if (kept.kind === "err") return kept;
   const expiresAt = timeAfter(now, demoClient.codeLifetime);
   if (expiresAt === undefined) return err("expiry_out_of_range");
-  const issuance: Issuance = {
-    code: key,
-    client: request.client,
-    expiresAt,
-    version: demoClient.version,
-    challenge: request.challenge === null ? "without_challenge" : "with_challenge",
-    kind: demoClient.kind,
-    nonce: request.nonce === null ? "without_nonce" : "with_nonce",
+  const nonce = RecordedNonce.slot(request.nonce);
+  const noted: NotedIssuance = {
+    issuance: {
+      code: key,
+      client: request.client,
+      expiresAt,
+      version: demoClient.version,
+      challenge: request.challenge === null ? "without_challenge" : "with_challenge",
+      kind: demoClient.kind,
+      nonce: presenceOfNonce(nonce),
+    },
+    nonce,
   };
-  const state = Code.stateAt(kept.value, initial.tokens, now);
-  const verdict = rule(state, { kind: "issue_code", value: issuance });
-  if (verdict.reply !== "accepted") return err(verdict.reply);
-  if (verdict.outcome.kind !== "happened" || verdict.outcome.value.kind !== "code_issued") return err("code_not_issued");
-  const held = stateCodesAt(apply(state, verdict.outcome.value).codes, key);
-  return held.kind === "unused" ? ok(Code.unused(key, held, request)) : err("code_not_issued");
+  const before = Code.identityAt(kept.value, initial.tokens, now);
+  const judged = issueNoted(before.current, noted);
+  const { reply, outcome } = judged.verdict;
+  if (reply !== "accepted") return err(reply);
+  if (outcome.kind !== "happened" || outcome.value.kind !== "code_issued") return err("code_not_issued");
+  const next = applyNoted(before, judged);
+  const held = stateCodesAt(next.current.codes, key);
+  if (held.kind !== "unused") return err("code_not_issued");
+  return ok(Code.unused(key, held, { ...request, nonce: RecordedNonce.of(identityStateNoncesAt(next.nonces, key)) }));
 };

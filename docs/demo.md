@@ -16,17 +16,19 @@ The demo uses the following functions of `generated/typescript/exchange.ts`:
 - `readPrompt`: reads the values of `prompt`
 - `loginRule` and `applyLogin`: judge an authorization request, a consent answer and a sign-in with the commands `request_login`, `answer_consent` and `sign_in`, and update the state
 - `logoutRule`: judges a sign-out request and an answer to the confirmation page with the commands `request_logout` and `answer_logout`. It also determines the session to end and the sign-out to store
-- `rule` and `apply`: judge the issue of an authorization code and update the state
-- `exchangeForUser` and `apply`: judge the exchange of a code and update the state. They also judge the revocation of a token when a client presents a used code again
+- `issueNoted` and `applyNoted`: judge the issue of an authorization code and update the state, which includes the `nonce` of the code
+- `respond` and `applyResponse`: judge the exchange of a code, determine the claims of the ID Token and update the state. They also judge the revocation of a token when a client presents a used code again
 - `presenceAt`: judges whether the Cookie proves an ongoing session, to decide whether a refused answer to the confirmation page gets a link to `/logout`
 - `judgeBearer`: judges whether to accept an access token
 
 `loginRule` also determines the sessions to store or end and the binding of a code. A binding records the client, the user, the session and the sign-in time of a code.
 
-`exchangeForUser` makes the same judgement as `rule`. It then accepts an exchange only when all of the following are true:
+`respond` uses the judgement of `exchangeForUser`. `exchangeForUser` makes the same judgement as `rule`. It then accepts an exchange only when all of the following are true:
 
 - The code has a binding, and the client matches the binding.
 - The session of the binding is ongoing and belongs to the user of the binding.
+
+`respond` determines the claims `sub`, `aud`, `nonce`, `iat`, `exp`, `auth_time` and `sid`. The demo passes the expiry time of the access token as the expiry time of the ID Token, and the lifetime of a token as the longest lifetime. Hand-written code sets `iss` and signs the ID Token.
 
 `judgeBearer` accepts an access token only when all of the following are true:
 
@@ -44,19 +46,21 @@ The following processing is also hand-written:
 - the signature verification of `id_token_hint`, the parsing of the token and the comparison of its issuer, key and algorithm. `logoutRule` judges whether to trust the token at `/logout`. Hand-written Lyren still judges the `id_token_hint` of an authorization request with `read` in `demo/lyren/hint.lyr`
 - client authentication
 - the password check and the limit on the number of attempts
-- the building of screens, headers and the ID Token
+- the building of screens and headers
+- the claim `iss`, the JSON and the signature of the ID Token
 
 For an authorization request, the demo uses `checkRequest` of `generated/typescript/exchange.ts` to judge whether the provider may redirect to the requested `redirect_uri`. The Wasm module reports `client_id` and `redirect_uri` of the request, and hand-written TypeScript compares them with the registered values as strings. The rules do not allow the port of a web application to differ, so the demo never passes `only_port_differs`. The demo does not use `judge_client` or `judge_uri`, so the rules do not judge the registration of the demo client. The reason is that the rules refuse an `http` redirect URI of a web application. Such a judgement would make the development environment at `http://localhost` unusable.
 
-Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `rule`, `apply`, `loginRule`, `applyLogin`, `logoutRule`, `presenceAt`, `exchangeForUser` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
+Checks confirm that the generated TypeScript agrees with `spec/`. See [Code generation](code-generation.md) for these checks. The checks compare `loginRule`, `applyLogin`, `logoutRule`, `presenceAt`, `issueNoted`, `applyNoted`, `respond`, `applyResponse` and `judgeBearer` with `spec/` only on representative inputs. The checks therefore do not guarantee agreement on all inputs. For `checkRequest`, `codegen/cases.ts` lists all inputs, and `scripts/check-codegen-rules.sh` compares the function with `spec/` on these inputs. Each of the four arguments of `readPrompt` has two values, and this script compares the function on all 16 inputs. See [Limitations](limitations.md).
 
 A test in `codegen/exchange.test.ts`, which `pnpm test` runs, compares `rule` for an exchange with the composition of `checkClient`, `checkRedirect`, `checkVerifier` and `decide`. The test compares the reply and the kind of the event. It uses all 1728 combinations of values such as the OAuth version and whether the code is used. `scripts/check-codegen.sh` compares these four functions with `spec/` on all inputs. The test does not compare the state that `apply` returns and does not cover an unknown code.
 
 No check compares the hand-written Lyren with the proofs about `spec/`. Paths that start with `app/` or `plugins/` are relative to `demo/worker/`. No check compares the following hand-written code, which runs before and after the generated functions, with `spec/`:
 
 - passing the code, the time and the new token to the generated functions, and applying the writes: `app/provider/provider.ts`, `app/provider/authorization-code.ts` and `plugins/authorization-code.ts`
-- building the inputs of `rule` and `exchangeForUser`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts`, `app/provider/domain/token.ts`, `app/provider/domain/session.ts` and `app/provider/domain/login-rule.ts`
+- building the inputs of `issueNoted` and `respond`: `app/provider/domain/issuance.ts`, `app/provider/domain/redemption.ts`, `app/provider/domain/code.ts`, `app/provider/domain/token.ts`, `app/provider/domain/session.ts` and `app/provider/domain/login-rule.ts`
 - comparing `redirect_uri` and `code_verifier`: `app/provider/domain/redemption.ts`
+- converting the claims that `respond` returns into the claims of the ID Token: `app/provider/domain/id-token.ts`, `app/provider/authorization-code.ts`, `demo/lyren/main.lyr` and `demo/lyren/rows.lyr`
 - restoring a code or a token from a row and converting it to a row: `app/provider/domain/code.ts`, `app/provider/domain/token.ts`, `app/provider/code-storage.ts` and `plugins/authorization-code.ts`
 - extracting `client_id` and `redirect_uri` of an authorization request as facts: `demo/lyren/main.lyr`
 - comparing these facts with the registered values and converting them into the input of `checkRequest`: `app/provider/authorization-request.ts` and `app/provider/domain/authorization-request.ts`
@@ -191,12 +195,13 @@ The conformance tests of the [TypeScript contract](plugin-verification.md#typesc
   - `consent.ts`: judges a consent answer with `answer_consent`
   - `sign-in.ts`: judges a sign-in with `sign_in`
   - `logout.ts`: judges a sign-out request and an answer with `logoutRule` and converts the result into rows
-  - `issuance.ts`: builds a request to issue a code from a binding and calls `rule` and `apply`
-  - `redemption.ts`: checks the facts about an exchange, compares `redirect_uri` and `code_verifier`, and calls `exchangeForUser` and `apply`
+  - `issuance.ts`: builds a request to issue a code from a binding and calls `issueNoted` and `applyNoted`
+  - `redemption.ts`: checks the facts about an exchange, compares `redirect_uri` and `code_verifier`, and calls `respond` and `applyResponse`
+  - `id-token.ts`: converts a `nonce` to and from the form of the rules, and converts the claims that `respond` returns into the claims of the ID Token
   - `access.ts`: converts the rows of an access token, a session and a code into the state of the rules and calls `judgeBearer`
   - `registration.ts`: defines the identifier, the application type, the redirect URI, the OAuth version and the client kind of the demo client and the lifetimes of a code and a token. The post-logout redirect URI that the provider registers is defined only in this file
-  - `code.ts`: restores a code from a row, builds the state that `rule` and `exchangeForUser` receive and the binding of the code, and converts a code to a row
-  - `token.ts`: restores a token from a row, adds it to the state that `exchangeForUser` and `judgeBearer` receive and converts a token to a row
+  - `code.ts`: restores a code from a row, builds the state that `issueNoted` and `respond` receive and the binding of the code, and converts a code to a row
+  - `token.ts`: restores a token from a row, adds it to the state that `respond` and `judgeBearer` receive and converts a token to a row
   - `brand.ts`: defines the types of the values and the functions that check them
 - `client/`: the demo client, which runs on the server and not in the browser
 - other files: shared processing such as screens, cookies and languages
@@ -231,10 +236,10 @@ For an authorization request, a consent answer or a sign-in, the first call of `
 1. `app/provider/provider.ts` passes the facts to `app/provider/login-flow.ts`. That file reads the rows that the judgement needs and calls `app/provider/domain/authorize.ts`, `consent.ts` or `sign-in.ts`.
 2. The domain calls `loginRule` and `applyLogin`. For an authorization request, it calls `readPrompt` first. It returns the judgement, the rows to write and, if the rules allow a code, a request to issue the code.
 3. The second call of `decide` receives the judgement as `ruled` and builds the response.
-4. If the rules allow a code, `app/provider/provider.ts` passes the request to `app/provider/authorization-code.ts`. That file calls `issue` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement uses `app/provider/domain/issuance.ts` to call `rule` and `apply`. The contract then saves the code row with the plugin.
+4. If the rules allow a code, `app/provider/provider.ts` passes the request to `app/provider/authorization-code.ts`. That file calls `issue` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement uses `app/provider/domain/issuance.ts` to call `issueNoted` and `applyNoted`. The contract then saves the code row with the plugin. The row contains the `nonce`.
 5. `app/provider/provider.ts` applies the rows that the domain returned and the writes of the second call of `decide`.
 
-If `prompt` has conflicting values, the provider returns `invalid_request` to the client and writes no rows. `app/provider/provider.ts` rolls back the whole transaction and returns status 500 if the response cannot be built, if the rules find no free number or if `rule` refuses the issue. The transaction then writes no rows. If a table has no room for a row, the status is 503.
+If `prompt` has conflicting values, the provider returns `invalid_request` to the client and writes no rows. `app/provider/provider.ts` rolls back the whole transaction and returns status 500 if the response cannot be built, if the rules find no free number or if `issueNoted` refuses the issue. The transaction then writes no rows. If a table has no room for a row, the status is 503.
 
 ### Password check
 
@@ -269,9 +274,9 @@ For a request or an answer that passes these checks, the first call of `decide` 
 When the provider exchanges an authorization code, `app/provider/provider.ts` calls the `decide` function of Wasm twice. If the token request has a wrong form or no client credentials, the first call returns an error response and the processing ends. Otherwise, the processing takes the following steps in one transaction:
 
 1. The first call of `decide` returns the facts that the judgement needs as `exchange`. The facts are the client ID, the result of the client authentication, `redirect_uri` and the hash of `code_verifier`.
-2. `app/provider/provider.ts` passes the facts to `app/provider/authorization-code.ts`. That file calls `exchange` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement reads the rows of the tokens and of the session and uses `app/provider/domain/redemption.ts` to call `exchangeForUser` and `apply`.
+2. `app/provider/provider.ts` passes the facts to `app/provider/authorization-code.ts`. That file calls `exchange` of the storage contract. The contract reads the code with the plugin and passes the result to the judgement. The judgement reads the rows of the tokens and of the session and uses `app/provider/domain/redemption.ts` to call `respond` and `applyResponse`.
 3. The contract writes the result of the judgement with the plugin. For an accepted exchange, the plugin writes the rows of the code and the token. For a refusal that revokes a token, the plugin writes the revocation. The demo commits this revocation even if the Lyren module cannot create the response, and then returns status 500.
-4. `app/provider/authorization-code.ts` returns the reply and the expiry of the token as `ruled`. The second call of `decide` receives `ruled` and builds the response.
+4. `app/provider/authorization-code.ts` returns the reply and the expiry of the token as `ruled`. For an accepted exchange, `ruled` also contains the claims of the ID Token. The second call of `decide` receives `ruled`, adds `iss` to the claims and builds the response.
 
 If any other error occurs within this transaction, `app/provider/provider.ts` rolls back the whole transaction. The code then remains unused if it was unused before. A successful response needs a signature, which `app/provider/provider.ts` creates after the transaction commits. A failure of the signature therefore leaves the code used.
 

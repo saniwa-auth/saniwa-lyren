@@ -1,0 +1,11 @@
+--- a/spec/registration.lyr
++++ b/spec/registration.lyr
+@@ -130,7 +130,7 @@
+   | a p ->
+     elim (| (f0 : fragment_presence) -> uri_check) (
+       // RFC 6749 section 3.1.2: the URI must not include a fragment.
+-      fragment_refused
++      uri_accepted
+     ) (
+       elim (| (w0 : wildcard_presence) -> uri_check) (
+         // Refusing wildcards is our decision, because RFC 9700 section 2.1 requires an exact comparison.
