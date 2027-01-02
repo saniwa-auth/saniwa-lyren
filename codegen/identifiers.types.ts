@@ -5,6 +5,7 @@ import {
   identityStateNoncesAt,
   loginStateLoginsAt,
   loginStateSessionsAt,
+  logoutStateLogoutsAt,
   matchClient,
   matchNumber,
   sessionRecordConsentsAt,
@@ -19,6 +20,8 @@ import {
   type IdentityState,
   type LoginId,
   type LoginState,
+  type LogoutId,
+  type LogoutState,
   type NonceValue,
   type SessionRecord,
   type SessionId,
@@ -97,4 +100,13 @@ export const numberMixUps = (
 export const nonceMixUps = (nonce: NonceValue, state: IdentityState): void => {
   // @ts-expect-error
   identityStateNoncesAt(state.nonces, nonce);
+};
+
+export const logoutMixUps = (state: LogoutState, login: LoginId, logout: LogoutId): void => {
+  matchNumber(logout, logout);
+  logoutStateLogoutsAt(state.logouts, logout);
+  // @ts-expect-error
+  logoutStateLogoutsAt(state.logouts, login);
+  // @ts-expect-error
+  matchNumber(logout, login);
 };

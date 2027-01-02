@@ -171,6 +171,30 @@ impl std::fmt::Debug for LoginId {
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LogoutId(String);
+
+impl LogoutId {
+    pub fn new(value: String) -> Result<Self, EmptyIdentifier> {
+        if value.is_empty() {
+            Err(EmptyIdentifier)
+        } else {
+            Ok(Self(value))
+        }
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for LogoutId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("LogoutId(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BrowserId(String);
 
 impl BrowserId {
@@ -239,6 +263,7 @@ impl Identifier for NonceValue {}
 impl Identifier for SessionId {}
 impl Identifier for UserId {}
 impl Identifier for LoginId {}
+impl Identifier for LogoutId {}
 impl Identifier for BrowserId {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -508,6 +533,99 @@ pub enum GrantOutcome {
 pub enum AccessReply {
     AccessAccepted,
     InvalidToken,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HintSignature {
+    SignatureVerified,
+    SignatureUnverified,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AlgorithmMatch {
+    ExpectedAlgorithm,
+    OtherAlgorithm,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyMatch {
+    OwnKey,
+    OtherKey,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IssuerMatch {
+    OwnIssuer,
+    OtherIssuer,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SubjectPresence {
+    WithSubject,
+    WithoutSubject,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum HintAudience {
+    SingleAudience(ClientId),
+    UnusableAudience,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HintClaims {
+    pub signature: HintSignature,
+    pub algorithm: AlgorithmMatch,
+    pub key: KeyMatch,
+    pub issuer: IssuerMatch,
+    pub subject: SubjectPresence,
+    pub audience: HintAudience,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LogoutHint {
+    NoHint,
+    UnreadableHint,
+    ReadableHint(HintClaims),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum HintTrust {
+    NamesNobody,
+    NamesClient(ClientId),
+    Untrusted,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum AskedClient {
+    ClientOmitted,
+    ClientAsked(ClientId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReturnUri {
+    ReturnUriAbsent,
+    ReturnUriRegistered,
+    ReturnUriUnregistered,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DepartureRequest {
+    pub hint: LogoutHint,
+    pub asked: AskedClient,
+    pub registered: ClientId,
+    pub uri: ReturnUri,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Departure {
+    Stays,
+    ReturnsTo(ClientId),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum DepartureCheck {
+    DepartureRefused,
+    DepartureAllowed(Departure),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -877,6 +995,94 @@ pub enum Placement {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LogoutProgress {
+    AwaitingAnswer,
+    LogoutDone,
+    KeptSignedIn,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogoutRecord {
+    pub browser: BrowserId,
+    pub target: SessionId,
+    pub leaving: Departure,
+    pub expires_at: Time,
+    pub progress: LogoutProgress,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LogoutSlot {
+    NoLogout,
+    LogoutOf(LogoutRecord),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogoutState {
+    pub login: LoginState,
+    pub logouts: BTreeMap<LogoutId, LogoutSlot>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogoutRequest {
+    pub departure: DepartureRequest,
+    pub session: SessionId,
+    pub proof: SessionProof,
+    pub logout: LogoutId,
+    pub browser: BrowserId,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LogoutDecision {
+    LogoutConfirmed,
+    LogoutCanceled,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogoutAnswer {
+    pub logout: LogoutId,
+    pub browser: BrowserId,
+    pub shown: SessionId,
+    pub decision: LogoutDecision,
+    pub session: SessionId,
+    pub proof: SessionProof,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LogoutCommand {
+    RequestLogout(LogoutRequest),
+    AnswerLogout(LogoutAnswer),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LogoutReply {
+    LogoutRefused,
+    LogoutComplete(Departure),
+    ConfirmationPage(SessionId),
+    CancelPage,
+    StaleLogout,
+    LogoutNumberInUse,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoredLogout {
+    pub logout: LogoutId,
+    pub record: LogoutRecord,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LogoutChange {
+    LogoutUnchanged,
+    LogoutStored(StoredLogout),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogoutVerdict {
+    pub reply: LogoutReply,
+    pub closing: Closing,
+    pub change: LogoutChange,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Backing {
     Backed,
     Unbacked,
@@ -1110,6 +1316,14 @@ pub fn login_state_bindings_at(
     key: &AuthorizationCode,
 ) -> BindingSlot {
     table.get(key).cloned().unwrap_or(BindingSlot::NoBinding)
+}
+
+#[must_use]
+pub fn logout_state_logouts_at(
+    table: &BTreeMap<LogoutId, LogoutSlot>,
+    key: &LogoutId,
+) -> LogoutSlot {
+    table.get(key).cloned().unwrap_or(LogoutSlot::NoLogout)
 }
 
 #[must_use]
@@ -1722,6 +1936,131 @@ pub fn apply(state: &State, event: &Event) -> Result<State, TimeOverflow> {
             tokens: state.tokens.clone(),
         }),
     }
+}
+
+#[must_use]
+pub fn trust_audience(hint_audience: &HintAudience) -> HintTrust {
+    match hint_audience {
+        HintAudience::SingleAudience(client) => HintTrust::NamesClient(client.clone()),
+        HintAudience::UnusableAudience => HintTrust::Untrusted,
+    }
+}
+
+#[must_use]
+pub fn trust_parts(
+    hint_signature: &HintSignature,
+    algorithm_match: &AlgorithmMatch,
+    key_match: &KeyMatch,
+    issuer_match: &IssuerMatch,
+    subject_presence: &SubjectPresence,
+    hint_audience: &HintAudience,
+) -> HintTrust {
+    match hint_signature {
+        HintSignature::SignatureVerified => match algorithm_match {
+            AlgorithmMatch::ExpectedAlgorithm => match key_match {
+                KeyMatch::OwnKey => match issuer_match {
+                    IssuerMatch::OwnIssuer => match subject_presence {
+                        SubjectPresence::WithSubject => trust_audience(hint_audience),
+                        SubjectPresence::WithoutSubject => HintTrust::Untrusted,
+                    },
+                    IssuerMatch::OtherIssuer => HintTrust::Untrusted,
+                },
+                KeyMatch::OtherKey => HintTrust::Untrusted,
+            },
+            AlgorithmMatch::OtherAlgorithm => HintTrust::Untrusted,
+        },
+        HintSignature::SignatureUnverified => HintTrust::Untrusted,
+    }
+}
+
+#[must_use]
+pub fn trust_claims(hint_claims: &HintClaims) -> HintTrust {
+    trust_parts(
+        &hint_claims.signature,
+        &hint_claims.algorithm,
+        &hint_claims.key,
+        &hint_claims.issuer,
+        &hint_claims.subject,
+        &hint_claims.audience,
+    )
+}
+
+#[must_use]
+pub fn trust_hint(logout_hint: &LogoutHint) -> HintTrust {
+    match logout_hint {
+        LogoutHint::NoHint => HintTrust::NamesNobody,
+        LogoutHint::UnreadableHint => HintTrust::Untrusted,
+        LogoutHint::ReadableHint(hint_claims) => trust_claims(hint_claims),
+    }
+}
+
+#[must_use]
+pub fn match_asked(asked_client: &AskedClient, client: &ClientId) -> ClientMatch {
+    match asked_client {
+        AskedClient::ClientOmitted => ClientMatch::SameClient,
+        AskedClient::ClientAsked(client2) => match_client(client2, client),
+    }
+}
+
+#[must_use]
+pub fn depart_unnamed(client_match: &ClientMatch, return_uri: &ReturnUri) -> DepartureCheck {
+    match client_match {
+        ClientMatch::SameClient => match return_uri {
+            ReturnUri::ReturnUriAbsent => DepartureCheck::DepartureAllowed(Departure::Stays),
+            ReturnUri::ReturnUriRegistered => DepartureCheck::DepartureAllowed(Departure::Stays),
+            ReturnUri::ReturnUriUnregistered => DepartureCheck::DepartureRefused,
+        },
+        ClientMatch::DifferentClient => DepartureCheck::DepartureRefused,
+    }
+}
+
+#[must_use]
+pub fn depart_registered(client_match: &ClientMatch, client: &ClientId) -> DepartureCheck {
+    match client_match {
+        ClientMatch::SameClient => {
+            DepartureCheck::DepartureAllowed(Departure::ReturnsTo(client.clone()))
+        }
+        ClientMatch::DifferentClient => DepartureCheck::DepartureRefused,
+    }
+}
+
+#[must_use]
+pub fn depart_named(
+    client_match1: &ClientMatch,
+    client_match2: &ClientMatch,
+    client: &ClientId,
+    return_uri: &ReturnUri,
+) -> DepartureCheck {
+    match client_match1 {
+        ClientMatch::SameClient => match return_uri {
+            ReturnUri::ReturnUriAbsent => DepartureCheck::DepartureAllowed(Departure::Stays),
+            ReturnUri::ReturnUriRegistered => depart_registered(client_match2, client),
+            ReturnUri::ReturnUriUnregistered => DepartureCheck::DepartureRefused,
+        },
+        ClientMatch::DifferentClient => DepartureCheck::DepartureRefused,
+    }
+}
+
+#[must_use]
+pub fn depart(hint_trust: &HintTrust, departure_request: &DepartureRequest) -> DepartureCheck {
+    match hint_trust {
+        HintTrust::NamesNobody => depart_unnamed(
+            &match_asked(&departure_request.asked, &departure_request.registered),
+            &departure_request.uri,
+        ),
+        HintTrust::NamesClient(client) => depart_named(
+            &match_asked(&departure_request.asked, client),
+            &match_client(client, &departure_request.registered),
+            client,
+            &departure_request.uri,
+        ),
+        HintTrust::Untrusted => DepartureCheck::DepartureRefused,
+    }
+}
+
+#[must_use]
+pub fn choose_departure(departure_request: &DepartureRequest) -> DepartureCheck {
+    depart(&trust_hint(&departure_request.hint), departure_request)
 }
 
 #[must_use]
@@ -4523,6 +4862,477 @@ pub fn apply_login(login_state: &LoginState, login_effect: &LoginEffect) -> Logi
         &store_login(login_state, &login_effect.login),
         &store_binding(login_state, &login_effect.binding),
     )
+}
+
+#[must_use]
+pub fn initial_logout() -> LogoutState {
+    LogoutState {
+        login: LoginState { sessions: BTreeMap::new(), logins: BTreeMap::new(), bindings: BTreeMap::new() },
+        logouts: BTreeMap::new(),
+    }
+}
+
+#[must_use]
+pub fn reply_only(logout_reply: &LogoutReply) -> LogoutVerdict {
+    LogoutVerdict {
+        reply: logout_reply.clone(),
+        closing: Closing::ClosesNothing,
+        change: LogoutChange::LogoutUnchanged,
+    }
+}
+
+pub fn ask_logout(
+    current_time: &Time,
+    duration: &Duration,
+    logout_request: &LogoutRequest,
+    departure: &Departure,
+) -> Result<LogoutVerdict, TimeOverflow> {
+    Ok(LogoutVerdict {
+        reply: LogoutReply::ConfirmationPage(logout_request.session.clone()),
+        closing: Closing::ClosesNothing,
+        change: LogoutChange::LogoutStored(StoredLogout {
+            logout: logout_request.logout.clone(),
+            record: LogoutRecord {
+                browser: logout_request.browser.clone(),
+                target: logout_request.session.clone(),
+                leaving: departure.clone(),
+                expires_at: time_after(current_time, duration)?,
+                progress: LogoutProgress::AwaitingAnswer,
+            },
+        }),
+    })
+}
+
+#[must_use]
+pub fn when_logout_free(logout_slot: &LogoutSlot, logout_verdict: &LogoutVerdict) -> LogoutVerdict {
+    match logout_slot {
+        LogoutSlot::NoLogout => logout_verdict.clone(),
+        LogoutSlot::LogoutOf(_) => reply_only(&LogoutReply::LogoutNumberInUse),
+    }
+}
+
+pub fn request_as(
+    presence: &Presence,
+    departure: &Departure,
+    current_time: &Time,
+    duration: &Duration,
+    logout_request: &LogoutRequest,
+    logout_slot: &LogoutSlot,
+) -> Result<LogoutVerdict, TimeOverflow> {
+    match presence {
+        Presence::Nobody => Ok(reply_only(&LogoutReply::LogoutComplete(departure.clone()))),
+        Presence::SignedIn(_) => Ok(when_logout_free(
+            logout_slot,
+            &ask_logout(current_time, duration, logout_request, departure)?,
+        )),
+    }
+}
+
+pub fn request_checked(
+    departure_check: &DepartureCheck,
+    presence: &Presence,
+    current_time: &Time,
+    duration: &Duration,
+    logout_request: &LogoutRequest,
+    logout_slot: &LogoutSlot,
+) -> Result<LogoutVerdict, TimeOverflow> {
+    match departure_check {
+        DepartureCheck::DepartureRefused => Ok(reply_only(&LogoutReply::LogoutRefused)),
+        DepartureCheck::DepartureAllowed(departure) => {
+            request_as(presence, departure, current_time, duration, logout_request, logout_slot)
+        }
+    }
+}
+
+#[must_use]
+pub fn moved_logout(
+    logout_record: &LogoutRecord,
+    session: &SessionId,
+    departure: &Departure,
+    logout_progress: &LogoutProgress,
+) -> LogoutRecord {
+    LogoutRecord {
+        browser: logout_record.browser.clone(),
+        target: session.clone(),
+        leaving: departure.clone(),
+        expires_at: logout_record.expires_at,
+        progress: *logout_progress,
+    }
+}
+
+#[must_use]
+pub fn answered(
+    logout_reply: &LogoutReply,
+    closing: &Closing,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    LogoutVerdict {
+        reply: logout_reply.clone(),
+        closing: closing.clone(),
+        change: LogoutChange::LogoutStored(
+            StoredLogout { logout: logout.clone(), record: logout_record.clone() },
+        ),
+    }
+}
+
+#[must_use]
+pub fn complete_logout(
+    closing: &Closing,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    answered(
+        &LogoutReply::LogoutComplete(logout_record.leaving.clone()),
+        closing,
+        logout,
+        &moved_logout(
+            logout_record,
+            &logout_record.target,
+            &logout_record.leaving,
+            &LogoutProgress::LogoutDone,
+        ),
+    )
+}
+
+#[must_use]
+pub fn finish_target(
+    session_slot: &SessionSlot,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match session_slot {
+        SessionSlot::NoSession => complete_logout(&Closing::ClosesNothing, logout, logout_record),
+        SessionSlot::SessionRunning(_) => complete_logout(
+            &Closing::ClosesSession(logout_record.target.clone()),
+            logout,
+            logout_record,
+        ),
+        SessionSlot::SessionFinished => {
+            complete_logout(&Closing::ClosesNothing, logout, logout_record)
+        }
+    }
+}
+
+#[must_use]
+pub fn ask_again(
+    session: &SessionId,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    answered(
+        &LogoutReply::ConfirmationPage(session.clone()),
+        &Closing::ClosesNothing,
+        logout,
+        &moved_logout(
+            logout_record,
+            session,
+            &logout_record.leaving,
+            &LogoutProgress::AwaitingAnswer,
+        ),
+    )
+}
+
+#[must_use]
+pub fn finish_matching(
+    number_match: &NumberMatch,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => {
+            finish_target(session_slot, &logout_answer.logout, logout_record)
+        }
+        NumberMatch::NumbersDiffer => {
+            ask_again(&logout_answer.session, &logout_answer.logout, logout_record)
+        }
+    }
+}
+
+#[must_use]
+pub fn confirm_shown(
+    presence: &Presence,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        Presence::Nobody => finish_target(session_slot, &logout_answer.logout, logout_record),
+        Presence::SignedIn(_) => finish_matching(
+            &match_number(&logout_answer.session, &logout_record.target),
+            session_slot,
+            logout_answer,
+            logout_record,
+        ),
+    }
+}
+
+#[must_use]
+pub fn ask_unshown(
+    presence: &Presence,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        Presence::Nobody => ask_again(&logout_record.target, &logout_answer.logout, logout_record),
+        Presence::SignedIn(_) => {
+            ask_again(&logout_answer.session, &logout_answer.logout, logout_record)
+        }
+    }
+}
+
+#[must_use]
+pub fn confirm_checked(
+    number_match: &NumberMatch,
+    presence: &Presence,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => {
+            confirm_shown(presence, session_slot, logout_answer, logout_record)
+        }
+        NumberMatch::NumbersDiffer => ask_unshown(presence, logout_answer, logout_record),
+    }
+}
+
+#[must_use]
+pub fn confirm_logout(
+    presence: &Presence,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    confirm_checked(
+        &match_number(&logout_answer.shown, &logout_record.target),
+        presence,
+        session_slot,
+        logout_answer,
+        logout_record,
+    )
+}
+
+#[must_use]
+pub fn cancel_logout(
+    presence: &Presence,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        Presence::Nobody => answered(
+            &LogoutReply::LogoutComplete(Departure::Stays),
+            &Closing::ClosesNothing,
+            logout,
+            &moved_logout(
+                logout_record,
+                &logout_record.target,
+                &Departure::Stays,
+                &LogoutProgress::KeptSignedIn,
+            ),
+        ),
+        Presence::SignedIn(_) => answered(
+            &LogoutReply::CancelPage,
+            &Closing::ClosesNothing,
+            logout,
+            &moved_logout(
+                logout_record,
+                &logout_record.target,
+                &logout_record.leaving,
+                &LogoutProgress::KeptSignedIn,
+            ),
+        ),
+    }
+}
+
+#[must_use]
+pub fn repeat_logout(
+    presence: &Presence,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        Presence::Nobody => complete_logout(&Closing::ClosesNothing, logout, logout_record),
+        Presence::SignedIn(_) => reply_only(&LogoutReply::StaleLogout),
+    }
+}
+
+#[must_use]
+pub fn decide_waiting(
+    logout_decision: &LogoutDecision,
+    presence: &Presence,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        LogoutDecision::LogoutConfirmed => {
+            confirm_logout(presence, session_slot, logout_answer, logout_record)
+        }
+        LogoutDecision::LogoutCanceled => {
+            cancel_logout(presence, &logout_answer.logout, logout_record)
+        }
+    }
+}
+
+#[must_use]
+pub fn decide_done(
+    logout_decision: &LogoutDecision,
+    presence: &Presence,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        LogoutDecision::LogoutConfirmed => repeat_logout(presence, logout, logout_record),
+        LogoutDecision::LogoutCanceled => reply_only(&LogoutReply::StaleLogout),
+    }
+}
+
+#[must_use]
+pub fn decide_kept(
+    logout_decision: &LogoutDecision,
+    presence: &Presence,
+    logout: &LogoutId,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        LogoutDecision::LogoutConfirmed => reply_only(&LogoutReply::StaleLogout),
+        LogoutDecision::LogoutCanceled => cancel_logout(presence, logout, logout_record),
+    }
+}
+
+#[must_use]
+pub fn progress_logout(
+    logout_progress: &LogoutProgress,
+    presence: &Presence,
+    session_slot: &SessionSlot,
+    logout_answer: &LogoutAnswer,
+    logout_record: &LogoutRecord,
+) -> LogoutVerdict {
+    match logout_progress {
+        LogoutProgress::AwaitingAnswer => decide_waiting(
+            &logout_answer.decision,
+            presence,
+            session_slot,
+            logout_answer,
+            logout_record,
+        ),
+        LogoutProgress::LogoutDone => {
+            decide_done(&logout_answer.decision, presence, &logout_answer.logout, logout_record)
+        }
+        LogoutProgress::KeptSignedIn => {
+            decide_kept(&logout_answer.decision, presence, &logout_answer.logout, logout_record)
+        }
+    }
+}
+
+#[must_use]
+pub fn guarded_logout(
+    number_match: &NumberMatch,
+    timeliness: &Timeliness,
+    logout_verdict: &LogoutVerdict,
+) -> LogoutVerdict {
+    match number_match {
+        NumberMatch::NumbersMatch => match timeliness {
+            Timeliness::InTime => logout_verdict.clone(),
+            Timeliness::Expired => reply_only(&LogoutReply::StaleLogout),
+        },
+        NumberMatch::NumbersDiffer => reply_only(&LogoutReply::StaleLogout),
+    }
+}
+
+#[must_use]
+pub fn answer_to(
+    logout_slot: &LogoutSlot,
+    current_time: &Time,
+    login_state: &LoginState,
+    logout_answer: &LogoutAnswer,
+) -> LogoutVerdict {
+    match logout_slot {
+        LogoutSlot::NoLogout => reply_only(&LogoutReply::StaleLogout),
+        LogoutSlot::LogoutOf(logout_record) => guarded_logout(
+            &match_number(&logout_record.browser, &logout_answer.browser),
+            &timeliness_at(current_time, &logout_record.expires_at),
+            &progress_logout(
+                &logout_record.progress,
+                &presence_at(
+                    current_time,
+                    &logout_answer.proof,
+                    &login_state_sessions_at(&login_state.sessions, &logout_answer.session),
+                ),
+                &login_state_sessions_at(&login_state.sessions, &logout_record.target),
+                logout_answer,
+                logout_record,
+            ),
+        ),
+    }
+}
+
+pub fn logout_rule(
+    state: &State,
+    logout_state: &LogoutState,
+    duration: &Duration,
+    logout_command: &LogoutCommand,
+) -> Result<LogoutVerdict, TimeOverflow> {
+    match logout_command {
+        LogoutCommand::RequestLogout(logout_request) => request_checked(
+            &choose_departure(&logout_request.departure),
+            &presence_at(
+                &state.clock,
+                &logout_request.proof,
+                &login_state_sessions_at(&logout_state.login.sessions, &logout_request.session),
+            ),
+            &state.clock,
+            duration,
+            logout_request,
+            &logout_state_logouts_at(&logout_state.logouts, &logout_request.logout),
+        ),
+        LogoutCommand::AnswerLogout(logout_answer) => Ok(answer_to(
+            &logout_state_logouts_at(&logout_state.logouts, &logout_answer.logout),
+            &state.clock,
+            &logout_state.login,
+            logout_answer,
+        )),
+    }
+}
+
+#[must_use]
+pub fn close_target(logout_state: &LogoutState, closing: &Closing) -> LogoutState {
+    LogoutState {
+        login: close_session(&logout_state.login, closing),
+        logouts: logout_state.logouts.clone(),
+    }
+}
+
+#[must_use]
+pub fn store_logout(logout_state: &LogoutState, logout_change: &LogoutChange) -> LogoutState {
+    match logout_change {
+        LogoutChange::LogoutUnchanged => logout_state.clone(),
+        LogoutChange::LogoutStored(stored_logout) => LogoutState {
+            login: logout_state.login.clone(),
+            logouts: put(
+                &logout_state.logouts,
+                &stored_logout.logout,
+                &LogoutSlot::LogoutOf(stored_logout.record.clone()),
+            ),
+        },
+    }
+}
+
+#[must_use]
+pub fn apply_logout(logout_state: &LogoutState, logout_verdict: &LogoutVerdict) -> LogoutState {
+    match &logout_verdict.change {
+        LogoutChange::LogoutUnchanged => close_target(logout_state, &logout_verdict.closing),
+        LogoutChange::LogoutStored(stored_logout) => LogoutState {
+            login: close_session(&logout_state.login, &logout_verdict.closing),
+            logouts: put(
+                &logout_state.logouts,
+                &stored_logout.logout,
+                &LogoutSlot::LogoutOf(stored_logout.record.clone()),
+            ),
+        },
+    }
 }
 
 #[must_use]

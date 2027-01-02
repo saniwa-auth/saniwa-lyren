@@ -14,7 +14,7 @@
 
 ### 型
 
-- `AuthorizationCode`・`ClientId`・`TokenId`・`NonceValue`・`SessionId`・`UserId`・`LoginId`・`BrowserId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
+- `AuthorizationCode`・`ClientId`・`TokenId`・`NonceValue`・`SessionId`・`UserId`・`LoginId`・`LogoutId`・`BrowserId` は識別子を表すそれぞれ別の構造体で、フィールドは private です。各型の `new` 関数は、空文字列に対して `EmptyIdentifier` で失敗します。
 - 識別子の `Show` の出力は値を含みません。`as_str` メソッドは値を返します。値の出力先は呼び出し側で管理してください。
 - `Time` と `Duration` は別の型で、それぞれ `u64` を保持します。
 - `State` は時刻と2つの `Map` テーブルを保持します。`codes` に存在しないキーは `CodeState.Absent` を意味します。`tokens` に存在しないキーは `TokenSlot.NoToken` を意味します。`state_codes_at` 関数と `state_tokens_at` 関数は、この既定値を適用してテーブルを読み取ります。
@@ -40,12 +40,14 @@
 - `match_number` は、トレイト `Identifier` を実装する同じ型の2つの識別子を受け取り、`NumberMatch` を返します。
 - `login_rule` は状態、ログインの状態、セッションの制限、ログインのコマンドを受け取り、`LoginVerdict` を返します。時刻が `u64` の上限を超える場合に、`login_rule` は `TimeOverflow` で失敗します。
 - `apply_login` はログインの状態と `LoginEffect` を受け取り、新しいログインの状態を返します。`initial_login` は、テーブルが空のログインの状態を返します。
+- `logout_rule` は状態、ログアウトの状態、ログアウトの確認の有効期間、ログアウトのコマンドを受け取り、`LogoutVerdict` を返します。時刻が `u64` の上限を超える場合に、`logout_rule` は `TimeOverflow` で失敗します。
+- `apply_logout` はログアウトの状態と `LogoutVerdict` を受け取り、新しいログアウトの状態を返します。
 - `exchange_for_user` と `judge_bearer` は、利用者がセッションと一致しないコードとトークンを拒否します。
 - `issue_noted` は状態と `NotedIssuance` を受け取り、判定と nonce を持つ `NotedVerdict` を返します。`apply_noted` は ID トークンの状態と `NotedVerdict` を受け取り、新しい ID トークンの状態を返します。
 - `respond` は ID トークンの状態と `IdentityRequest` を受け取り、`TokenResponse` を返します。`respond` は、時刻が `u64` の最大値を超える場合に `TimeOverflow` で失敗します。`apply_response` は ID トークンの状態と `TokenResponse` を受け取り、新しい ID トークンの状態を返します。
 - `initial_identity` は、初期状態の `State` と、nonce の空の `Map` を持つ ID トークンの状態を返します。存在しないキーは `NonceSlot.NoNonce` を意味します。
 
-識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule` と、時刻を加算するログインの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
+識別子の `new` 関数は失敗する可能性があります。`apply`・`check_lifetime`・`grant_access`・`login_rule`・`logout_rule`・`respond`・`apply_noted`・`apply_response` と、時刻を加算するログインとログアウトの規則の関数も失敗する可能性があります。時刻と期間の和が `u64` の上限を超える場合に、`check_lifetime` と `grant_access` は `TimeOverflow` で失敗します。
 
 ### 使用例
 

@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -4629,7 +4629,7 @@
+             .InTime => logout_verdict.clone(),
+             .Expired => reply_only(LogoutReply.StaleLogout),
+         },
+-        .NumbersDiffer => reply_only(LogoutReply.StaleLogout),
++        .NumbersDiffer => logout_verdict.clone(),
+     }
+ }
+ 

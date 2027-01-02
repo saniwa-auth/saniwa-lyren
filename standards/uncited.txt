@@ -84,3 +84,10 @@ login_resend_targets.*: Part of the session design of this project. The requirem
 login_resend_paths.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_resending.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
 login_resend_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+departure.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_departures.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_answers.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_repeats.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+logout_history.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

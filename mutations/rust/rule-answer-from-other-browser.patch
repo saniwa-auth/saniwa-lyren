@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -4899,7 +4899,7 @@
+             Timeliness::InTime => logout_verdict.clone(),
+             Timeliness::Expired => reply_only(&LogoutReply::StaleLogout),
+         },
+-        NumberMatch::NumbersDiffer => reply_only(&LogoutReply::StaleLogout),
++        NumberMatch::NumbersDiffer => logout_verdict.clone(),
+     }
+ }
+ 

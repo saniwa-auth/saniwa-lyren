@@ -16,6 +16,8 @@ export type UserId = string & { readonly [brand]: "UserId" };
 
 export type LoginId = string & { readonly [brand]: "LoginId" };
 
+export type LogoutId = string & { readonly [brand]: "LogoutId" };
+
 export type BrowserId = string & { readonly [brand]: "BrowserId" };
 
 export type Time = number & { readonly [brand]: "Time" };
@@ -67,6 +69,12 @@ const isLoginId = (value: string): value is LoginId =>
 
 export const loginId = (value: string): Parsed<LoginId> =>
   isLoginId(value) ? { kind: "ok", value } : { kind: "rejected" };
+
+const isLogoutId = (value: string): value is LogoutId =>
+  value !== "";
+
+export const logoutId = (value: string): Parsed<LogoutId> =>
+  isLogoutId(value) ? { kind: "ok", value } : { kind: "rejected" };
 
 const isBrowserId = (value: string): value is BrowserId =>
   value !== "";
@@ -235,6 +243,60 @@ export type GrantOutcome =
   | { readonly kind: "access_granted"; readonly value: TokenTerms };
 
 export type AccessReply = "access_accepted" | "invalid_token";
+
+export type HintSignature = "signature_verified" | "signature_unverified";
+
+export type AlgorithmMatch = "expected_algorithm" | "other_algorithm";
+
+export type KeyMatch = "own_key" | "other_key";
+
+export type IssuerMatch = "own_issuer" | "other_issuer";
+
+export type SubjectPresence = "with_subject" | "without_subject";
+
+export type HintAudience =
+  | { readonly kind: "single_audience"; readonly value: ClientId }
+  | { readonly kind: "unusable_audience" };
+
+export type HintClaims = {
+  readonly signature: HintSignature;
+  readonly algorithm: AlgorithmMatch;
+  readonly key: KeyMatch;
+  readonly issuer: IssuerMatch;
+  readonly subject: SubjectPresence;
+  readonly audience: HintAudience;
+};
+
+export type LogoutHint =
+  | { readonly kind: "no_hint" }
+  | { readonly kind: "unreadable_hint" }
+  | { readonly kind: "readable_hint"; readonly value: HintClaims };
+
+export type HintTrust =
+  | { readonly kind: "names_nobody" }
+  | { readonly kind: "names_client"; readonly value: ClientId }
+  | { readonly kind: "untrusted" };
+
+export type AskedClient =
+  | { readonly kind: "client_omitted" }
+  | { readonly kind: "client_asked"; readonly value: ClientId };
+
+export type ReturnUri = "return_uri_absent" | "return_uri_registered" | "return_uri_unregistered";
+
+export type DepartureRequest = {
+  readonly hint: LogoutHint;
+  readonly asked: AskedClient;
+  readonly registered: ClientId;
+  readonly uri: ReturnUri;
+};
+
+export type Departure =
+  | { readonly kind: "stays" }
+  | { readonly kind: "returns_to"; readonly value: ClientId };
+
+export type DepartureCheck =
+  | { readonly kind: "departure_refused" }
+  | { readonly kind: "departure_allowed"; readonly value: Departure };
 
 export type NonceSlot =
   | { readonly kind: "no_nonce" }
@@ -498,6 +560,71 @@ export type Placement =
   | { readonly kind: "not_placed" }
   | { readonly kind: "placed"; readonly value: PlacedSession };
 
+export type LogoutProgress = "awaiting_answer" | "logout_done" | "kept_signed_in";
+
+export type LogoutRecord = {
+  readonly browser: BrowserId;
+  readonly target: SessionId;
+  readonly leaving: Departure;
+  readonly expiresAt: Time;
+  readonly progress: LogoutProgress;
+};
+
+export type LogoutSlot =
+  | { readonly kind: "no_logout" }
+  | { readonly kind: "logout_of"; readonly value: LogoutRecord };
+
+export type LogoutState = {
+  readonly login: LoginState;
+  readonly logouts: ReadonlyMap<LogoutId, LogoutSlot>;
+};
+
+export type LogoutRequest = {
+  readonly departure: DepartureRequest;
+  readonly session: SessionId;
+  readonly proof: SessionProof;
+  readonly logout: LogoutId;
+  readonly browser: BrowserId;
+};
+
+export type LogoutDecision = "logout_confirmed" | "logout_canceled";
+
+export type LogoutAnswer = {
+  readonly logout: LogoutId;
+  readonly browser: BrowserId;
+  readonly shown: SessionId;
+  readonly decision: LogoutDecision;
+  readonly session: SessionId;
+  readonly proof: SessionProof;
+};
+
+export type LogoutCommand =
+  | { readonly kind: "request_logout"; readonly value: LogoutRequest }
+  | { readonly kind: "answer_logout"; readonly value: LogoutAnswer };
+
+export type LogoutReply =
+  | { readonly kind: "logout_refused" }
+  | { readonly kind: "logout_complete"; readonly value: Departure }
+  | { readonly kind: "confirmation_page"; readonly value: SessionId }
+  | { readonly kind: "cancel_page" }
+  | { readonly kind: "stale_logout" }
+  | { readonly kind: "logout_number_in_use" };
+
+export type StoredLogout = {
+  readonly logout: LogoutId;
+  readonly record: LogoutRecord;
+};
+
+export type LogoutChange =
+  | { readonly kind: "logout_unchanged" }
+  | { readonly kind: "logout_stored"; readonly value: StoredLogout };
+
+export type LogoutVerdict = {
+  readonly reply: LogoutReply;
+  readonly closing: Closing;
+  readonly change: LogoutChange;
+};
+
 export type Backing = "backed" | "unbacked";
 
 export type Bearer =
@@ -632,6 +759,11 @@ export const loginStateBindingsAt = (
   table: ReadonlyMap<AuthorizationCode, BindingSlot>,
   key: AuthorizationCode,
 ): BindingSlot => table.get(key) ?? { kind: "no_binding" };
+
+export const logoutStateLogoutsAt = (
+  table: ReadonlyMap<LogoutId, LogoutSlot>,
+  key: LogoutId,
+): LogoutSlot => table.get(key) ?? { kind: "no_logout" };
 
 export const checkRedirect = (
   oauthVersion: OauthVersion,
@@ -1486,6 +1618,207 @@ export const apply = (
   }
 };
 
+export const trustAudience = (
+  hintAudience: HintAudience,
+): HintTrust => {
+  switch (hintAudience.kind) {
+    case "single_audience": {
+      const client = hintAudience.value;
+      return { kind: "names_client", value: client };
+    }
+    case "unusable_audience":
+      return { kind: "untrusted" };
+    default:
+      return unexpected(hintAudience, "HintAudience");
+  }
+};
+
+export const trustParts = (
+  hintSignature: HintSignature,
+  algorithmMatch: AlgorithmMatch,
+  keyMatch: KeyMatch,
+  issuerMatch: IssuerMatch,
+  subjectPresence: SubjectPresence,
+  hintAudience: HintAudience,
+): HintTrust => {
+  switch (hintSignature) {
+    case "signature_verified":
+      switch (algorithmMatch) {
+        case "expected_algorithm":
+          switch (keyMatch) {
+            case "own_key":
+              switch (issuerMatch) {
+                case "own_issuer":
+                  switch (subjectPresence) {
+                    case "with_subject":
+                      return trustAudience(hintAudience);
+                    case "without_subject":
+                      return { kind: "untrusted" };
+                    default:
+                      return unexpected(subjectPresence, "SubjectPresence");
+                  }
+                case "other_issuer":
+                  return { kind: "untrusted" };
+                default:
+                  return unexpected(issuerMatch, "IssuerMatch");
+              }
+            case "other_key":
+              return { kind: "untrusted" };
+            default:
+              return unexpected(keyMatch, "KeyMatch");
+          }
+        case "other_algorithm":
+          return { kind: "untrusted" };
+        default:
+          return unexpected(algorithmMatch, "AlgorithmMatch");
+      }
+    case "signature_unverified":
+      return { kind: "untrusted" };
+    default:
+      return unexpected(hintSignature, "HintSignature");
+  }
+};
+
+export const trustClaims = (
+  hintClaims: HintClaims,
+): HintTrust => {
+  return trustParts(
+    hintClaims.signature,
+    hintClaims.algorithm,
+    hintClaims.key,
+    hintClaims.issuer,
+    hintClaims.subject,
+    hintClaims.audience,
+  );
+};
+
+export const trustHint = (
+  logoutHint: LogoutHint,
+): HintTrust => {
+  switch (logoutHint.kind) {
+    case "no_hint":
+      return { kind: "names_nobody" };
+    case "unreadable_hint":
+      return { kind: "untrusted" };
+    case "readable_hint": {
+      const hintClaims = logoutHint.value;
+      return trustClaims(hintClaims);
+    }
+    default:
+      return unexpected(logoutHint, "LogoutHint");
+  }
+};
+
+export const matchAsked = (
+  askedClient: AskedClient,
+  client: ClientId,
+): ClientMatch => {
+  switch (askedClient.kind) {
+    case "client_omitted":
+      return "same_client";
+    case "client_asked": {
+      const client2 = askedClient.value;
+      return matchClient(client2, client);
+    }
+    default:
+      return unexpected(askedClient, "AskedClient");
+  }
+};
+
+export const departUnnamed = (
+  clientMatch: ClientMatch,
+  returnUri: ReturnUri,
+): DepartureCheck => {
+  switch (clientMatch) {
+    case "same_client":
+      switch (returnUri) {
+        case "return_uri_absent":
+          return { kind: "departure_allowed", value: { kind: "stays" } };
+        case "return_uri_registered":
+          return { kind: "departure_allowed", value: { kind: "stays" } };
+        case "return_uri_unregistered":
+          return { kind: "departure_refused" };
+        default:
+          return unexpected(returnUri, "ReturnUri");
+      }
+    case "different_client":
+      return { kind: "departure_refused" };
+    default:
+      return unexpected(clientMatch, "ClientMatch");
+  }
+};
+
+export const departRegistered = (
+  clientMatch: ClientMatch,
+  client: ClientId,
+): DepartureCheck => {
+  switch (clientMatch) {
+    case "same_client":
+      return { kind: "departure_allowed", value: { kind: "returns_to", value: client } };
+    case "different_client":
+      return { kind: "departure_refused" };
+    default:
+      return unexpected(clientMatch, "ClientMatch");
+  }
+};
+
+export const departNamed = (
+  clientMatch1: ClientMatch,
+  clientMatch2: ClientMatch,
+  client: ClientId,
+  returnUri: ReturnUri,
+): DepartureCheck => {
+  switch (clientMatch1) {
+    case "same_client":
+      switch (returnUri) {
+        case "return_uri_absent":
+          return { kind: "departure_allowed", value: { kind: "stays" } };
+        case "return_uri_registered":
+          return departRegistered(clientMatch2, client);
+        case "return_uri_unregistered":
+          return { kind: "departure_refused" };
+        default:
+          return unexpected(returnUri, "ReturnUri");
+      }
+    case "different_client":
+      return { kind: "departure_refused" };
+    default:
+      return unexpected(clientMatch1, "ClientMatch");
+  }
+};
+
+export const depart = (
+  hintTrust: HintTrust,
+  departureRequest: DepartureRequest,
+): DepartureCheck => {
+  switch (hintTrust.kind) {
+    case "names_nobody":
+      return departUnnamed(
+        matchAsked(departureRequest.asked, departureRequest.registered),
+        departureRequest.uri,
+      );
+    case "names_client": {
+      const client = hintTrust.value;
+      return departNamed(
+        matchAsked(departureRequest.asked, client),
+        matchClient(client, departureRequest.registered),
+        client,
+        departureRequest.uri,
+      );
+    }
+    case "untrusted":
+      return { kind: "departure_refused" };
+    default:
+      return unexpected(hintTrust, "HintTrust");
+  }
+};
+
+export const chooseDeparture = (
+  departureRequest: DepartureRequest,
+): DepartureCheck => {
+  return depart(trustHint(departureRequest.hint), departureRequest);
+};
+
 export const initialIdentity: IdentityState = { current: { clock: requireTime(0), codes: new Map(), tokens: new Map() }, nonces: new Map() };
 
 export const presenceOfNonce = (
@@ -1807,6 +2140,7 @@ export const matchNumber: {
   (identifier1: SessionId, identifier2: SessionId): NumberMatch;
   (identifier1: UserId, identifier2: UserId): NumberMatch;
   (identifier1: LoginId, identifier2: LoginId): NumberMatch;
+  (identifier1: LogoutId, identifier2: LogoutId): NumberMatch;
   (identifier1: BrowserId, identifier2: BrowserId): NumberMatch;
 } = (identifier1: string, identifier2: string): NumberMatch =>
   identifier1 === identifier2 ? "numbers_match" : "numbers_differ";
@@ -5054,6 +5388,497 @@ export const applyLogin = (
     storeLogin(loginState, loginEffect.login),
     storeBinding(loginState, loginEffect.binding),
   );
+};
+
+export const initialLogout: LogoutState = { login: { sessions: new Map(), logins: new Map(), bindings: new Map() }, logouts: new Map() };
+
+export const replyOnly = (
+  logoutReply: LogoutReply,
+): LogoutVerdict => {
+  return { reply: logoutReply, closing: { kind: "closes_nothing" }, change: { kind: "logout_unchanged" } };
+};
+
+export const askLogout = (
+  currentTime: Time,
+  duration2: Duration,
+  logoutRequest: LogoutRequest,
+  departure: Departure,
+): LogoutVerdict => {
+  return {
+    reply: { kind: "confirmation_page", value: logoutRequest.session },
+    closing: { kind: "closes_nothing" },
+    change: {
+      kind: "logout_stored",
+      value: {
+        logout: logoutRequest.logout,
+        record: {
+          browser: logoutRequest.browser,
+          target: logoutRequest.session,
+          leaving: departure,
+          expiresAt: timeAfter(currentTime, duration2),
+          progress: "awaiting_answer",
+        },
+      },
+    },
+  };
+};
+
+export const whenLogoutFree = (
+  logoutSlot: LogoutSlot,
+  logoutVerdict: LogoutVerdict,
+): LogoutVerdict => {
+  switch (logoutSlot.kind) {
+    case "no_logout":
+      return logoutVerdict;
+    case "logout_of":
+      return replyOnly({ kind: "logout_number_in_use" });
+    default:
+      return unexpected(logoutSlot, "LogoutSlot");
+  }
+};
+
+export const requestAs = (
+  presence: Presence,
+  departure: Departure,
+  currentTime: Time,
+  duration2: Duration,
+  logoutRequest: LogoutRequest,
+  logoutSlot: LogoutSlot,
+): LogoutVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return replyOnly({ kind: "logout_complete", value: departure });
+    case "signed_in":
+      return whenLogoutFree(logoutSlot, askLogout(currentTime, duration2, logoutRequest, departure));
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const requestChecked = (
+  departureCheck: DepartureCheck,
+  presence: Presence,
+  currentTime: Time,
+  duration2: Duration,
+  logoutRequest: LogoutRequest,
+  logoutSlot: LogoutSlot,
+): LogoutVerdict => {
+  switch (departureCheck.kind) {
+    case "departure_refused":
+      return replyOnly({ kind: "logout_refused" });
+    case "departure_allowed": {
+      const departure = departureCheck.value;
+      return requestAs(presence, departure, currentTime, duration2, logoutRequest, logoutSlot);
+    }
+    default:
+      return unexpected(departureCheck, "DepartureCheck");
+  }
+};
+
+export const movedLogout = (
+  logoutRecord: LogoutRecord,
+  session: SessionId,
+  departure: Departure,
+  logoutProgress: LogoutProgress,
+): LogoutRecord => {
+  return {
+    browser: logoutRecord.browser,
+    target: session,
+    leaving: departure,
+    expiresAt: logoutRecord.expiresAt,
+    progress: logoutProgress,
+  };
+};
+
+export const answered = (
+  logoutReply: LogoutReply,
+  closing: Closing,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  return {
+    reply: logoutReply,
+    closing,
+    change: { kind: "logout_stored", value: { logout, record: logoutRecord } },
+  };
+};
+
+export const completeLogout = (
+  closing: Closing,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  return answered(
+    { kind: "logout_complete", value: logoutRecord.leaving },
+    closing,
+    logout,
+    movedLogout(logoutRecord, logoutRecord.target, logoutRecord.leaving, "logout_done"),
+  );
+};
+
+export const finishTarget = (
+  sessionSlot: SessionSlot,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (sessionSlot.kind) {
+    case "no_session":
+      return completeLogout({ kind: "closes_nothing" }, logout, logoutRecord);
+    case "session_running":
+      return completeLogout({ kind: "closes_session", value: logoutRecord.target }, logout, logoutRecord);
+    case "session_finished":
+      return completeLogout({ kind: "closes_nothing" }, logout, logoutRecord);
+    default:
+      return unexpected(sessionSlot, "SessionSlot");
+  }
+};
+
+export const askAgain = (
+  session: SessionId,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  return answered(
+    { kind: "confirmation_page", value: session },
+    { kind: "closes_nothing" },
+    logout,
+    movedLogout(logoutRecord, session, logoutRecord.leaving, "awaiting_answer"),
+  );
+};
+
+export const finishMatching = (
+  numberMatch: NumberMatch,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return finishTarget(sessionSlot, logoutAnswer.logout, logoutRecord);
+    case "numbers_differ":
+      return askAgain(logoutAnswer.session, logoutAnswer.logout, logoutRecord);
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const confirmShown = (
+  presence: Presence,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return finishTarget(sessionSlot, logoutAnswer.logout, logoutRecord);
+    case "signed_in":
+      return finishMatching(
+        matchNumber(logoutAnswer.session, logoutRecord.target),
+        sessionSlot,
+        logoutAnswer,
+        logoutRecord,
+      );
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const askUnshown = (
+  presence: Presence,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return askAgain(logoutRecord.target, logoutAnswer.logout, logoutRecord);
+    case "signed_in":
+      return askAgain(logoutAnswer.session, logoutAnswer.logout, logoutRecord);
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const confirmChecked = (
+  numberMatch: NumberMatch,
+  presence: Presence,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      return confirmShown(presence, sessionSlot, logoutAnswer, logoutRecord);
+    case "numbers_differ":
+      return askUnshown(presence, logoutAnswer, logoutRecord);
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const confirmLogout = (
+  presence: Presence,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  return confirmChecked(
+    matchNumber(logoutAnswer.shown, logoutRecord.target),
+    presence,
+    sessionSlot,
+    logoutAnswer,
+    logoutRecord,
+  );
+};
+
+export const cancelLogout = (
+  presence: Presence,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return answered(
+        { kind: "logout_complete", value: { kind: "stays" } },
+        { kind: "closes_nothing" },
+        logout,
+        movedLogout(logoutRecord, logoutRecord.target, { kind: "stays" }, "kept_signed_in"),
+      );
+    case "signed_in":
+      return answered(
+        { kind: "cancel_page" },
+        { kind: "closes_nothing" },
+        logout,
+        movedLogout(logoutRecord, logoutRecord.target, logoutRecord.leaving, "kept_signed_in"),
+      );
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const repeatLogout = (
+  presence: Presence,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (presence.kind) {
+    case "nobody":
+      return completeLogout({ kind: "closes_nothing" }, logout, logoutRecord);
+    case "signed_in":
+      return replyOnly({ kind: "stale_logout" });
+    default:
+      return unexpected(presence, "Presence");
+  }
+};
+
+export const decideWaiting = (
+  logoutDecision: LogoutDecision,
+  presence: Presence,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (logoutDecision) {
+    case "logout_confirmed":
+      return confirmLogout(presence, sessionSlot, logoutAnswer, logoutRecord);
+    case "logout_canceled":
+      return cancelLogout(presence, logoutAnswer.logout, logoutRecord);
+    default:
+      return unexpected(logoutDecision, "LogoutDecision");
+  }
+};
+
+export const decideDone = (
+  logoutDecision: LogoutDecision,
+  presence: Presence,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (logoutDecision) {
+    case "logout_confirmed":
+      return repeatLogout(presence, logout, logoutRecord);
+    case "logout_canceled":
+      return replyOnly({ kind: "stale_logout" });
+    default:
+      return unexpected(logoutDecision, "LogoutDecision");
+  }
+};
+
+export const decideKept = (
+  logoutDecision: LogoutDecision,
+  presence: Presence,
+  logout: LogoutId,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (logoutDecision) {
+    case "logout_confirmed":
+      return replyOnly({ kind: "stale_logout" });
+    case "logout_canceled":
+      return cancelLogout(presence, logout, logoutRecord);
+    default:
+      return unexpected(logoutDecision, "LogoutDecision");
+  }
+};
+
+export const progressLogout = (
+  logoutProgress: LogoutProgress,
+  presence: Presence,
+  sessionSlot: SessionSlot,
+  logoutAnswer: LogoutAnswer,
+  logoutRecord: LogoutRecord,
+): LogoutVerdict => {
+  switch (logoutProgress) {
+    case "awaiting_answer":
+      return decideWaiting(logoutAnswer.decision, presence, sessionSlot, logoutAnswer, logoutRecord);
+    case "logout_done":
+      return decideDone(logoutAnswer.decision, presence, logoutAnswer.logout, logoutRecord);
+    case "kept_signed_in":
+      return decideKept(logoutAnswer.decision, presence, logoutAnswer.logout, logoutRecord);
+    default:
+      return unexpected(logoutProgress, "LogoutProgress");
+  }
+};
+
+export const guardedLogout = (
+  numberMatch: NumberMatch,
+  timeliness: Timeliness,
+  logoutVerdict: LogoutVerdict,
+): LogoutVerdict => {
+  switch (numberMatch) {
+    case "numbers_match":
+      switch (timeliness) {
+        case "in_time":
+          return logoutVerdict;
+        case "expired":
+          return replyOnly({ kind: "stale_logout" });
+        default:
+          return unexpected(timeliness, "Timeliness");
+      }
+    case "numbers_differ":
+      return replyOnly({ kind: "stale_logout" });
+    default:
+      return unexpected(numberMatch, "NumberMatch");
+  }
+};
+
+export const answerTo = (
+  logoutSlot: LogoutSlot,
+  currentTime: Time,
+  loginState: LoginState,
+  logoutAnswer: LogoutAnswer,
+): LogoutVerdict => {
+  switch (logoutSlot.kind) {
+    case "no_logout":
+      return replyOnly({ kind: "stale_logout" });
+    case "logout_of": {
+      const logoutRecord = logoutSlot.value;
+      return guardedLogout(
+        matchNumber(logoutRecord.browser, logoutAnswer.browser),
+        timelinessAt(currentTime, logoutRecord.expiresAt),
+        progressLogout(
+          logoutRecord.progress,
+          presenceAt(
+            currentTime,
+            logoutAnswer.proof,
+            loginStateSessionsAt(loginState.sessions, logoutAnswer.session),
+          ),
+          loginStateSessionsAt(loginState.sessions, logoutRecord.target),
+          logoutAnswer,
+          logoutRecord,
+        ),
+      );
+    }
+    default:
+      return unexpected(logoutSlot, "LogoutSlot");
+  }
+};
+
+export const logoutRule = (
+  state: State,
+  logoutState: LogoutState,
+  duration2: Duration,
+  logoutCommand: LogoutCommand,
+): LogoutVerdict => {
+  switch (logoutCommand.kind) {
+    case "request_logout": {
+      const logoutRequest = logoutCommand.value;
+      return requestChecked(
+        chooseDeparture(logoutRequest.departure),
+        presenceAt(
+          state.clock,
+          logoutRequest.proof,
+          loginStateSessionsAt(logoutState.login.sessions, logoutRequest.session),
+        ),
+        state.clock,
+        duration2,
+        logoutRequest,
+        logoutStateLogoutsAt(logoutState.logouts, logoutRequest.logout),
+      );
+    }
+    case "answer_logout": {
+      const logoutAnswer = logoutCommand.value;
+      return answerTo(
+        logoutStateLogoutsAt(logoutState.logouts, logoutAnswer.logout),
+        state.clock,
+        logoutState.login,
+        logoutAnswer,
+      );
+    }
+    default:
+      return unexpected(logoutCommand, "LogoutCommand");
+  }
+};
+
+export const closeTarget = (
+  logoutState: LogoutState,
+  closing: Closing,
+): LogoutState => {
+  return { login: closeSession(logoutState.login, closing), logouts: logoutState.logouts };
+};
+
+export const storeLogout = (
+  logoutState: LogoutState,
+  logoutChange: LogoutChange,
+): LogoutState => {
+  switch (logoutChange.kind) {
+    case "logout_unchanged":
+      return logoutState;
+    case "logout_stored": {
+      const storedLogout = logoutChange.value;
+      return {
+        login: logoutState.login,
+        logouts: put(
+          logoutState.logouts,
+          storedLogout.logout,
+          { kind: "logout_of", value: storedLogout.record },
+        ),
+      };
+    }
+    default:
+      return unexpected(logoutChange, "LogoutChange");
+  }
+};
+
+export const applyLogout = (
+  logoutState: LogoutState,
+  logoutVerdict: LogoutVerdict,
+): LogoutState => {
+  switch (logoutVerdict.change.kind) {
+    case "logout_unchanged":
+      return closeTarget(logoutState, logoutVerdict.closing);
+    case "logout_stored": {
+      const storedLogout = logoutVerdict.change.value;
+      return {
+        login: closeSession(logoutState.login, logoutVerdict.closing),
+        logouts: put(
+          logoutState.logouts,
+          storedLogout.logout,
+          { kind: "logout_of", value: storedLogout.record },
+        ),
+      };
+    }
+    default:
+      return unexpected(logoutVerdict.change, "LogoutChange");
+  }
 };
 
 export const backingMatching = (

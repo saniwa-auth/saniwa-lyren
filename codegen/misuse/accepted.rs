@@ -13,6 +13,8 @@ pub fn usage(
     login_state: &LoginState,
     user: &UserId,
     login: &LoginId,
+    logout_state: &LogoutState,
+    logout: &LogoutId,
     browser: &BrowserId,
     identity: &IdentityState,
     nonce: &NonceValue,
@@ -29,6 +31,8 @@ pub fn usage(
     let _ = session_record_consents_at(&record.consents, client);
     let _ = login_state_sessions_at(&login_state.sessions, session);
     let _ = login_state_logins_at(&login_state.logins, login);
+    let _ = logout_state_logouts_at(&logout_state.logouts, logout);
+    let _ = (match_number(logout, logout), logout.as_str());
     let _ = (match_number(user, user), match_number(login, login), match_number(browser, browser));
     let _ = (user.as_str(), login.as_str(), browser.as_str());
     let _ = (identity_state_nonces_at(&identity.nonces, code), nonce.as_str());

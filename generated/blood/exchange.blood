@@ -157,6 +157,28 @@ impl std.Show for LoginId {
 }
 
 @derive(Eq, Hash)
+pub struct LogoutId {
+    priv text: str,
+}
+
+pub fn LogoutId.new(text: str) -> LogoutId fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    LogoutId { text: text.clone() }
+}
+
+pub fn LogoutId.as_str(identifier: LogoutId) -> view str {
+    identifier.text
+}
+
+impl std.Show for LogoutId {
+    fn show(identifier: LogoutId, mut out: str) {
+        out.push("LogoutId(..)")
+    }
+}
+
+@derive(Eq, Hash)
 pub struct BrowserId {
     priv text: str,
 }
@@ -219,6 +241,7 @@ impl Identifier for NonceValue {}
 impl Identifier for SessionId {}
 impl Identifier for UserId {}
 impl Identifier for LoginId {}
+impl Identifier for LogoutId {}
 impl Identifier for BrowserId {}
 
 @derive(Copy, Eq, Show)
@@ -488,6 +511,99 @@ pub enum GrantOutcome {
 pub enum AccessReply {
     AccessAccepted,
     InvalidToken,
+}
+
+@derive(Copy, Eq, Show)
+pub enum HintSignature {
+    SignatureVerified,
+    SignatureUnverified,
+}
+
+@derive(Copy, Eq, Show)
+pub enum AlgorithmMatch {
+    ExpectedAlgorithm,
+    OtherAlgorithm,
+}
+
+@derive(Copy, Eq, Show)
+pub enum KeyMatch {
+    OwnKey,
+    OtherKey,
+}
+
+@derive(Copy, Eq, Show)
+pub enum IssuerMatch {
+    OwnIssuer,
+    OtherIssuer,
+}
+
+@derive(Copy, Eq, Show)
+pub enum SubjectPresence {
+    WithSubject,
+    WithoutSubject,
+}
+
+@derive(Eq, Show)
+pub enum HintAudience {
+    SingleAudience(ClientId),
+    UnusableAudience,
+}
+
+@derive(Eq, Show)
+pub struct HintClaims {
+    pub signature: HintSignature,
+    pub algorithm: AlgorithmMatch,
+    pub key: KeyMatch,
+    pub issuer: IssuerMatch,
+    pub subject: SubjectPresence,
+    pub audience: HintAudience,
+}
+
+@derive(Eq, Show)
+pub enum LogoutHint {
+    NoHint,
+    UnreadableHint,
+    ReadableHint(HintClaims),
+}
+
+@derive(Eq, Show)
+pub enum HintTrust {
+    NamesNobody,
+    NamesClient(ClientId),
+    Untrusted,
+}
+
+@derive(Eq, Show)
+pub enum AskedClient {
+    ClientOmitted,
+    ClientAsked(ClientId),
+}
+
+@derive(Copy, Eq, Show)
+pub enum ReturnUri {
+    ReturnUriAbsent,
+    ReturnUriRegistered,
+    ReturnUriUnregistered,
+}
+
+@derive(Eq, Show)
+pub struct DepartureRequest {
+    pub hint: LogoutHint,
+    pub asked: AskedClient,
+    pub registered: ClientId,
+    pub uri: ReturnUri,
+}
+
+@derive(Eq, Show)
+pub enum Departure {
+    Stays,
+    ReturnsTo(ClientId),
+}
+
+@derive(Eq, Show)
+pub enum DepartureCheck {
+    DepartureRefused,
+    DepartureAllowed(Departure),
 }
 
 @derive(Eq, Show)
@@ -857,6 +973,94 @@ pub enum Placement {
 }
 
 @derive(Copy, Eq, Show)
+pub enum LogoutProgress {
+    AwaitingAnswer,
+    LogoutDone,
+    KeptSignedIn,
+}
+
+@derive(Eq, Show)
+pub struct LogoutRecord {
+    pub browser: BrowserId,
+    pub target: SessionId,
+    pub leaving: Departure,
+    pub expires_at: Time,
+    pub progress: LogoutProgress,
+}
+
+@derive(Eq, Show)
+pub enum LogoutSlot {
+    NoLogout,
+    LogoutOf(LogoutRecord),
+}
+
+@derive(Eq, Show)
+pub struct LogoutState {
+    pub login: LoginState,
+    pub logouts: Map<LogoutId, LogoutSlot>,
+}
+
+@derive(Eq, Show)
+pub struct LogoutRequest {
+    pub departure: DepartureRequest,
+    pub session: SessionId,
+    pub proof: SessionProof,
+    pub logout: LogoutId,
+    pub browser: BrowserId,
+}
+
+@derive(Copy, Eq, Show)
+pub enum LogoutDecision {
+    LogoutConfirmed,
+    LogoutCanceled,
+}
+
+@derive(Eq, Show)
+pub struct LogoutAnswer {
+    pub logout: LogoutId,
+    pub browser: BrowserId,
+    pub shown: SessionId,
+    pub decision: LogoutDecision,
+    pub session: SessionId,
+    pub proof: SessionProof,
+}
+
+@derive(Eq, Show)
+pub enum LogoutCommand {
+    RequestLogout(LogoutRequest),
+    AnswerLogout(LogoutAnswer),
+}
+
+@derive(Eq, Show)
+pub enum LogoutReply {
+    LogoutRefused,
+    LogoutComplete(Departure),
+    ConfirmationPage(SessionId),
+    CancelPage,
+    StaleLogout,
+    LogoutNumberInUse,
+}
+
+@derive(Eq, Show)
+pub struct StoredLogout {
+    pub logout: LogoutId,
+    pub record: LogoutRecord,
+}
+
+@derive(Eq, Show)
+pub enum LogoutChange {
+    LogoutUnchanged,
+    LogoutStored(StoredLogout),
+}
+
+@derive(Eq, Show)
+pub struct LogoutVerdict {
+    pub reply: LogoutReply,
+    pub closing: Closing,
+    pub change: LogoutChange,
+}
+
+@derive(Copy, Eq, Show)
 pub enum Backing {
     Backed,
     Unbacked,
@@ -1081,6 +1285,10 @@ pub fn login_state_bindings_at(
     key: AuthorizationCode,
 ) -> BindingSlot {
     table.get_cloned(key) ?? BindingSlot.NoBinding
+}
+
+pub fn logout_state_logouts_at(table: Map<LogoutId, LogoutSlot>, key: LogoutId) -> LogoutSlot {
+    table.get_cloned(key) ?? LogoutSlot.NoLogout
 }
 
 pub fn check_redirect(oauth_version: OauthVersion, redirect_match: RedirectMatch) -> RedirectCheck {
@@ -1649,6 +1857,119 @@ pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
             tokens: state.tokens.clone(),
         },
     }
+}
+
+pub fn trust_audience(hint_audience: HintAudience) -> HintTrust {
+    match hint_audience {
+        .SingleAudience(client) => HintTrust.NamesClient(client.clone()),
+        .UnusableAudience => HintTrust.Untrusted,
+    }
+}
+
+pub fn trust_parts(
+    hint_signature: HintSignature,
+    algorithm_match: AlgorithmMatch,
+    key_match: KeyMatch,
+    issuer_match: IssuerMatch,
+    subject_presence: SubjectPresence,
+    hint_audience: HintAudience,
+) -> HintTrust {
+    match hint_signature {
+        .SignatureVerified => match algorithm_match {
+            .ExpectedAlgorithm => match key_match {
+                .OwnKey => match issuer_match {
+                    .OwnIssuer => match subject_presence {
+                        .WithSubject => trust_audience(hint_audience),
+                        .WithoutSubject => HintTrust.Untrusted,
+                    },
+                    .OtherIssuer => HintTrust.Untrusted,
+                },
+                .OtherKey => HintTrust.Untrusted,
+            },
+            .OtherAlgorithm => HintTrust.Untrusted,
+        },
+        .SignatureUnverified => HintTrust.Untrusted,
+    }
+}
+
+pub fn trust_claims(hint_claims: HintClaims) -> HintTrust {
+    trust_parts(
+        hint_claims.signature,
+        hint_claims.algorithm,
+        hint_claims.key,
+        hint_claims.issuer,
+        hint_claims.subject,
+        hint_claims.audience,
+    )
+}
+
+pub fn trust_hint(logout_hint: LogoutHint) -> HintTrust {
+    match logout_hint {
+        .NoHint => HintTrust.NamesNobody,
+        .UnreadableHint => HintTrust.Untrusted,
+        .ReadableHint(hint_claims) => trust_claims(hint_claims),
+    }
+}
+
+pub fn match_asked(asked_client: AskedClient, client: ClientId) -> ClientMatch {
+    match asked_client {
+        .ClientOmitted => ClientMatch.SameClient,
+        .ClientAsked(client2) => match_client(client2, client),
+    }
+}
+
+pub fn depart_unnamed(client_match: ClientMatch, return_uri: ReturnUri) -> DepartureCheck {
+    match client_match {
+        .SameClient => match return_uri {
+            .ReturnUriAbsent => DepartureCheck.DepartureAllowed(Departure.Stays),
+            .ReturnUriRegistered => DepartureCheck.DepartureAllowed(Departure.Stays),
+            .ReturnUriUnregistered => DepartureCheck.DepartureRefused,
+        },
+        .DifferentClient => DepartureCheck.DepartureRefused,
+    }
+}
+
+pub fn depart_registered(client_match: ClientMatch, client: ClientId) -> DepartureCheck {
+    match client_match {
+        .SameClient => DepartureCheck.DepartureAllowed(Departure.ReturnsTo(client.clone())),
+        .DifferentClient => DepartureCheck.DepartureRefused,
+    }
+}
+
+pub fn depart_named(
+    client_match1: ClientMatch,
+    client_match2: ClientMatch,
+    client: ClientId,
+    return_uri: ReturnUri,
+) -> DepartureCheck {
+    match client_match1 {
+        .SameClient => match return_uri {
+            .ReturnUriAbsent => DepartureCheck.DepartureAllowed(Departure.Stays),
+            .ReturnUriRegistered => depart_registered(client_match2, client),
+            .ReturnUriUnregistered => DepartureCheck.DepartureRefused,
+        },
+        .DifferentClient => DepartureCheck.DepartureRefused,
+    }
+}
+
+pub fn depart(hint_trust: HintTrust, departure_request: DepartureRequest) -> DepartureCheck {
+    match hint_trust {
+        .NamesNobody => depart_unnamed(
+            match_asked(departure_request.asked, departure_request.registered),
+            departure_request.uri,
+        ),
+        .NamesClient(client) => depart_named(
+            match_asked(departure_request.asked, client),
+            match_client(client, departure_request.registered),
+            client,
+            departure_request.uri,
+        ),
+        .Untrusted => DepartureCheck.DepartureRefused,
+    }
+}
+
+pub fn choose_departure(departure_request: DepartureRequest) -> DepartureCheck {
+    depart(trust_hint(departure_request.hint), departure_request)
 }
 
 pub fn initial_identity() -> IdentityState {
@@ -4299,6 +4620,428 @@ pub fn apply_login(login_state: LoginState, login_effect: LoginEffect) -> LoginS
         store_login(login_state, login_effect.login),
         store_binding(login_state, login_effect.binding),
     )
+}
+
+pub fn initial_logout() -> LogoutState {
+    LogoutState {
+        login: LoginState { sessions: Map.new(), logins: Map.new(), bindings: Map.new() },
+        logouts: Map.new(),
+    }
+}
+
+pub fn reply_only(logout_reply: LogoutReply) -> LogoutVerdict {
+    LogoutVerdict {
+        reply: logout_reply.clone(),
+        closing: Closing.ClosesNothing,
+        change: LogoutChange.LogoutUnchanged,
+    }
+}
+
+pub fn ask_logout(
+    current_time: Time,
+    duration: Duration,
+    logout_request: LogoutRequest,
+    departure: Departure,
+) -> LogoutVerdict fails { TimeOverflow } {
+    LogoutVerdict {
+        reply: LogoutReply.ConfirmationPage(logout_request.session.clone()),
+        closing: Closing.ClosesNothing,
+        change: LogoutChange.LogoutStored(StoredLogout {
+            logout: logout_request.logout.clone(),
+            record: LogoutRecord {
+                browser: logout_request.browser.clone(),
+                target: logout_request.session.clone(),
+                leaving: departure.clone(),
+                expires_at: time_after(current_time, duration)?,
+                progress: LogoutProgress.AwaitingAnswer,
+            },
+        }),
+    }
+}
+
+pub fn when_logout_free(logout_slot: LogoutSlot, logout_verdict: LogoutVerdict) -> LogoutVerdict {
+    match logout_slot {
+        .NoLogout => logout_verdict.clone(),
+        .LogoutOf(_) => reply_only(LogoutReply.LogoutNumberInUse),
+    }
+}
+
+pub fn request_as(
+    presence: Presence,
+    departure: Departure,
+    current_time: Time,
+    duration: Duration,
+    logout_request: LogoutRequest,
+    logout_slot: LogoutSlot,
+) -> LogoutVerdict fails { TimeOverflow } {
+    match presence {
+        .Nobody => reply_only(LogoutReply.LogoutComplete(departure.clone())),
+        .SignedIn(_) => when_logout_free(
+            logout_slot,
+            ask_logout(current_time, duration, logout_request, departure)?,
+        ),
+    }
+}
+
+pub fn request_checked(
+    departure_check: DepartureCheck,
+    presence: Presence,
+    current_time: Time,
+    duration: Duration,
+    logout_request: LogoutRequest,
+    logout_slot: LogoutSlot,
+) -> LogoutVerdict fails { TimeOverflow } {
+    match departure_check {
+        .DepartureRefused => reply_only(LogoutReply.LogoutRefused),
+        .DepartureAllowed(departure) => {
+            request_as(presence, departure, current_time, duration, logout_request, logout_slot)?
+        },
+    }
+}
+
+pub fn moved_logout(
+    logout_record: LogoutRecord,
+    session: SessionId,
+    departure: Departure,
+    logout_progress: LogoutProgress,
+) -> LogoutRecord {
+    LogoutRecord {
+        browser: logout_record.browser.clone(),
+        target: session.clone(),
+        leaving: departure.clone(),
+        expires_at: logout_record.expires_at,
+        progress: logout_progress,
+    }
+}
+
+pub fn answered(
+    logout_reply: LogoutReply,
+    closing: Closing,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    LogoutVerdict {
+        reply: logout_reply.clone(),
+        closing: closing.clone(),
+        change: LogoutChange.LogoutStored(
+            StoredLogout { logout: logout.clone(), record: logout_record.clone() },
+        ),
+    }
+}
+
+pub fn complete_logout(
+    closing: Closing,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    answered(
+        LogoutReply.LogoutComplete(logout_record.leaving.clone()),
+        closing,
+        logout,
+        moved_logout(
+            logout_record,
+            logout_record.target,
+            logout_record.leaving,
+            LogoutProgress.LogoutDone,
+        ),
+    )
+}
+
+pub fn finish_target(
+    session_slot: SessionSlot,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match session_slot {
+        .NoSession => complete_logout(Closing.ClosesNothing, logout, logout_record),
+        .SessionRunning(_) => {
+            complete_logout(Closing.ClosesSession(logout_record.target.clone()), logout, logout_record)
+        },
+        .SessionFinished => complete_logout(Closing.ClosesNothing, logout, logout_record),
+    }
+}
+
+pub fn ask_again(
+    session: SessionId,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    answered(
+        LogoutReply.ConfirmationPage(session.clone()),
+        Closing.ClosesNothing,
+        logout,
+        moved_logout(logout_record, session, logout_record.leaving, LogoutProgress.AwaitingAnswer),
+    )
+}
+
+pub fn finish_matching(
+    number_match: NumberMatch,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match number_match {
+        .NumbersMatch => finish_target(session_slot, logout_answer.logout, logout_record),
+        .NumbersDiffer => ask_again(logout_answer.session, logout_answer.logout, logout_record),
+    }
+}
+
+pub fn confirm_shown(
+    presence: Presence,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        .Nobody => finish_target(session_slot, logout_answer.logout, logout_record),
+        .SignedIn(_) => finish_matching(
+            match_number(logout_answer.session, logout_record.target),
+            session_slot,
+            logout_answer,
+            logout_record,
+        ),
+    }
+}
+
+pub fn ask_unshown(
+    presence: Presence,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        .Nobody => ask_again(logout_record.target, logout_answer.logout, logout_record),
+        .SignedIn(_) => ask_again(logout_answer.session, logout_answer.logout, logout_record),
+    }
+}
+
+pub fn confirm_checked(
+    number_match: NumberMatch,
+    presence: Presence,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match number_match {
+        .NumbersMatch => confirm_shown(presence, session_slot, logout_answer, logout_record),
+        .NumbersDiffer => ask_unshown(presence, logout_answer, logout_record),
+    }
+}
+
+pub fn confirm_logout(
+    presence: Presence,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    confirm_checked(
+        match_number(logout_answer.shown, logout_record.target),
+        presence,
+        session_slot,
+        logout_answer,
+        logout_record,
+    )
+}
+
+pub fn cancel_logout(
+    presence: Presence,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        .Nobody => answered(
+            LogoutReply.LogoutComplete(Departure.Stays),
+            Closing.ClosesNothing,
+            logout,
+            moved_logout(
+                logout_record,
+                logout_record.target,
+                Departure.Stays,
+                LogoutProgress.KeptSignedIn,
+            ),
+        ),
+        .SignedIn(_) => answered(
+            LogoutReply.CancelPage,
+            Closing.ClosesNothing,
+            logout,
+            moved_logout(
+                logout_record,
+                logout_record.target,
+                logout_record.leaving,
+                LogoutProgress.KeptSignedIn,
+            ),
+        ),
+    }
+}
+
+pub fn repeat_logout(
+    presence: Presence,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match presence {
+        .Nobody => complete_logout(Closing.ClosesNothing, logout, logout_record),
+        .SignedIn(_) => reply_only(LogoutReply.StaleLogout),
+    }
+}
+
+pub fn decide_waiting(
+    logout_decision: LogoutDecision,
+    presence: Presence,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        .LogoutConfirmed => confirm_logout(presence, session_slot, logout_answer, logout_record),
+        .LogoutCanceled => cancel_logout(presence, logout_answer.logout, logout_record),
+    }
+}
+
+pub fn decide_done(
+    logout_decision: LogoutDecision,
+    presence: Presence,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        .LogoutConfirmed => repeat_logout(presence, logout, logout_record),
+        .LogoutCanceled => reply_only(LogoutReply.StaleLogout),
+    }
+}
+
+pub fn decide_kept(
+    logout_decision: LogoutDecision,
+    presence: Presence,
+    logout: LogoutId,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match logout_decision {
+        .LogoutConfirmed => reply_only(LogoutReply.StaleLogout),
+        .LogoutCanceled => cancel_logout(presence, logout, logout_record),
+    }
+}
+
+pub fn progress_logout(
+    logout_progress: LogoutProgress,
+    presence: Presence,
+    session_slot: SessionSlot,
+    logout_answer: LogoutAnswer,
+    logout_record: LogoutRecord,
+) -> LogoutVerdict {
+    match logout_progress {
+        .AwaitingAnswer => {
+            decide_waiting(logout_answer.decision, presence, session_slot, logout_answer, logout_record)
+        },
+        .LogoutDone => {
+            decide_done(logout_answer.decision, presence, logout_answer.logout, logout_record)
+        },
+        .KeptSignedIn => {
+            decide_kept(logout_answer.decision, presence, logout_answer.logout, logout_record)
+        },
+    }
+}
+
+pub fn guarded_logout(
+    number_match: NumberMatch,
+    timeliness: Timeliness,
+    logout_verdict: LogoutVerdict,
+) -> LogoutVerdict {
+    match number_match {
+        .NumbersMatch => match timeliness {
+            .InTime => logout_verdict.clone(),
+            .Expired => reply_only(LogoutReply.StaleLogout),
+        },
+        .NumbersDiffer => reply_only(LogoutReply.StaleLogout),
+    }
+}
+
+pub fn answer_to(
+    logout_slot: LogoutSlot,
+    current_time: Time,
+    login_state: LoginState,
+    logout_answer: LogoutAnswer,
+) -> LogoutVerdict {
+    match logout_slot {
+        .NoLogout => reply_only(LogoutReply.StaleLogout),
+        .LogoutOf(logout_record) => guarded_logout(
+            match_number(logout_record.browser, logout_answer.browser),
+            timeliness_at(current_time, logout_record.expires_at),
+            progress_logout(
+                logout_record.progress,
+                presence_at(
+                    current_time,
+                    logout_answer.proof,
+                    login_state_sessions_at(login_state.sessions, logout_answer.session),
+                ),
+                login_state_sessions_at(login_state.sessions, logout_record.target),
+                logout_answer,
+                logout_record,
+            ),
+        ),
+    }
+}
+
+pub fn logout_rule(
+    state: State,
+    logout_state: LogoutState,
+    duration: Duration,
+    logout_command: LogoutCommand,
+) -> LogoutVerdict fails { TimeOverflow } {
+    match logout_command {
+        .RequestLogout(logout_request) => request_checked(
+            choose_departure(logout_request.departure),
+            presence_at(
+                state.clock,
+                logout_request.proof,
+                login_state_sessions_at(logout_state.login.sessions, logout_request.session),
+            ),
+            state.clock,
+            duration,
+            logout_request,
+            logout_state_logouts_at(logout_state.logouts, logout_request.logout),
+        )?,
+        .AnswerLogout(logout_answer) => answer_to(
+            logout_state_logouts_at(logout_state.logouts, logout_answer.logout),
+            state.clock,
+            logout_state.login,
+            logout_answer,
+        ),
+    }
+}
+
+pub fn close_target(logout_state: LogoutState, closing: Closing) -> LogoutState {
+    LogoutState {
+        login: close_session(logout_state.login, closing),
+        logouts: logout_state.logouts.clone(),
+    }
+}
+
+pub fn store_logout(logout_state: LogoutState, logout_change: LogoutChange) -> LogoutState {
+    match logout_change {
+        .LogoutUnchanged => logout_state.clone(),
+        .LogoutStored(stored_logout) => LogoutState {
+            login: logout_state.login.clone(),
+            logouts: put(
+                logout_state.logouts,
+                stored_logout.logout,
+                LogoutSlot.LogoutOf(stored_logout.record.clone()),
+            ),
+        },
+    }
+}
+
+pub fn apply_logout(logout_state: LogoutState, logout_verdict: LogoutVerdict) -> LogoutState {
+    match logout_verdict.change {
+        .LogoutUnchanged => close_target(logout_state, logout_verdict.closing),
+        .LogoutStored(stored_logout) => LogoutState {
+            login: close_session(logout_state.login, logout_verdict.closing),
+            logouts: put(
+                logout_state.logouts,
+                stored_logout.logout,
+                LogoutSlot.LogoutOf(stored_logout.record.clone()),
+            ),
+        },
+    }
 }
 
 pub fn backing_matching(number_match: NumberMatch, backing: Backing) -> Backing {

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -5385,7 +5385,7 @@
+           return unexpected(timeliness, "Timeliness");
+       }
+     case "numbers_differ":
+-      return replyOnly({ kind: "stale_logout" });
++      return logoutVerdict;
+     default:
+       return unexpected(numberMatch, "NumberMatch");
+   }

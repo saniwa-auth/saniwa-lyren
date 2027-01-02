@@ -8,6 +8,7 @@ export const IDENTIFIER_MEANINGS = [
   "session_id",
   "user_id",
   "login_id",
+  "logout_id",
   "browser_id",
 ] as const;
 export const NUMBER_MEANINGS = ["time", "duration"] as const;

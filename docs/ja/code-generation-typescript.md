@@ -43,7 +43,7 @@
 
 生成した TypeScript は、識別子・時刻・期間にブランド型を使用します。
 
-- `AuthorizationCode` と `ClientId` と `TokenId` と `NonceValue` と `SessionId` と `UserId` と `LoginId` と `BrowserId`: それぞれ別の文字列のブランド型
+- `AuthorizationCode` と `ClientId` と `TokenId` と `NonceValue` と `SessionId` と `UserId` と `LoginId` と `LogoutId` と `BrowserId`: それぞれ別の文字列のブランド型
 - `Time` と `Duration`: それぞれ別の整数のブランド型
 
 作成関数は値を検証して、`Parsed` 型の結果を返します。受け付けた値の結果は `{ kind: "ok", value }` で、拒否した値の結果は `{ kind: "rejected" }` です。作成関数は次の値を拒否します。

@@ -95,6 +95,7 @@ Fields with the same name have the same kind in all records. A number has one of
 - `session_id`
 - `user_id`
 - `login_id`
+- `logout_id`
 - `browser_id`
 - `time_meaning`
 - `duration_meaning`

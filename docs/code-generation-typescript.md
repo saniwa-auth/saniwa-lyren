@@ -43,7 +43,7 @@ The file also exports the functions that these functions use and the implementat
 
 The generated TypeScript uses branded types for identifiers, times and durations:
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId` and `BrowserId`: separate branded string types
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId`: separate branded string types
 - `Time` and `Duration`: separate branded integer types
 
 A creation function validates a value and returns a result of type `Parsed`. The result is `{ kind: "ok", value }` for an accepted value and `{ kind: "rejected" }` for a rejected one. The functions reject the following values:

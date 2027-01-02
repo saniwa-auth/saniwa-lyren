@@ -29,9 +29,9 @@ let env.ir.(
 )
 let env.model.(constructor_in, model, model_of, record_of, sum_of, sum_of_constructor, table_of)
 let env.representation.(
-  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  login_id, meaning, nonce_value, same_kind_match, session_id, table_update, time_before, time_meaning, token_id,
-  user_id,
+  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match, login_id,
+  logout_id, meaning, nonce_value, same_kind_match, session_id, table_update, time_before, time_meaning,
+  token_id, user_id,
 )
 let env.walk.(
   copy_meaning, has_meaning, is_enumeration, number_repeated, pascal_name, some_expression,
@@ -85,6 +85,7 @@ let meaning_type : ref meaning -> str :=
   | (identified session_id)         -> "SessionId"
   | (identified user_id)            -> "UserId"
   | (identified login_id)           -> "LoginId"
+  | (identified logout_id)          -> "LogoutId"
   | (identified browser_id)         -> "BrowserId"
   | time_meaning                    -> "Time"
   | duration_meaning                -> "Duration"
@@ -97,6 +98,7 @@ let meaning_create : ref meaning -> str :=
   | (identified session_id)         -> "sessionId"
   | (identified user_id)            -> "userId"
   | (identified login_id)           -> "loginId"
+  | (identified logout_id)          -> "logoutId"
   | (identified browser_id)         -> "browserId"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"
@@ -109,6 +111,7 @@ let meaning_variable : ref meaning -> str :=
   | (identified session_id)         -> "session"
   | (identified user_id)            -> "user"
   | (identified login_id)           -> "login"
+  | (identified logout_id)          -> "logout"
   | (identified browser_id)         -> "browser"
   | time_meaning                    -> "currentTime"
   | duration_meaning                -> "duration"
@@ -126,7 +129,7 @@ let meaning_test : ref meaning -> str :=
 let every_meaning : () -> list meaning / alloc, fail oom :=
   | () -> (
     let numbers := cons (time_meaning, cons (duration_meaning, nil));
-    let browsers := cons (identified browser_id, numbers);
+    let browsers := cons (identified logout_id, cons (identified browser_id, numbers));
     let people := cons (identified user_id, cons (identified login_id, browsers));
     let sessions := cons (identified nonce_value, cons (identified session_id, people));
     let later_identifiers := cons (identified token_id, sessions);

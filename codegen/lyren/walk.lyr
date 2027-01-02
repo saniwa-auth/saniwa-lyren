@@ -22,8 +22,8 @@ let env.ir.(
   time_literal, value_type,
 )
 let env.representation.(
-  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  login_id, meaning, nonce_value, operation, same_kind_match, session_id, table_update, time_before,
+  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match, login_id,
+  logout_id, meaning, nonce_value, operation, same_kind_match, session_id, table_update, time_before,
   time_meaning, token_id, user_id,
 )
 
@@ -124,6 +124,7 @@ let {pub} meaning_name : ref meaning -> str :=
   | (identified session_id)         -> "session_id"
   | (identified user_id)            -> "user_id"
   | (identified login_id)           -> "login_id"
+  | (identified logout_id)          -> "logout_id"
   | (identified browser_id)         -> "browser_id"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"

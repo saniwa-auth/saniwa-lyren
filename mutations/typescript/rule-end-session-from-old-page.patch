@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -5240,7 +5240,7 @@
+     case "numbers_match":
+       return confirmShown(presence, sessionSlot, logoutAnswer, logoutRecord);
+     case "numbers_differ":
+-      return askUnshown(presence, logoutAnswer, logoutRecord);
++      return confirmShown(presence, sessionSlot, logoutAnswer, logoutRecord);
+     default:
+       return unexpected(numberMatch, "NumberMatch");
+   }

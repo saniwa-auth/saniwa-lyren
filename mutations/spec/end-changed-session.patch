@@ -1,0 +1,11 @@
+--- a/spec/logout.lyr
++++ b/spec/logout.lyr
+@@ -165,7 +165,7 @@
+ let {pub} finish_matching : number_match -> session_slot -> logout_answer -> logout_record -> logout_verdict :=
+   | m x q held ->
+     elim (| (y : number_match) -> logout_verdict) (finish_target x q.logout held) (
+-      ask_again q.session q.logout held
++      finish_target x q.logout held
+     ) m
+ 
+ // The browser proved the target when it was asked, so its session may be over or its cookie gone.

@@ -1,0 +1,160 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.redemption.(client_match, same_client)
+let env.rules.(match_client)
+
+let {pub} hint_signature : type 0 := (
+  | signature_verified
+  | signature_unverified
+)
+
+let {pub} algorithm_match : type 0 := (
+  | expected_algorithm
+  | other_algorithm
+)
+
+let {pub} key_match : type 0 := (
+  | own_key
+  | other_key
+)
+
+let {pub} issuer_match : type 0 := (
+  | own_issuer
+  | other_issuer
+)
+
+let {pub} subject_presence : type 0 := (
+  | with_subject
+  | without_subject
+)
+
+let {pub} hint_audience : type 0 := (
+  | single_audience nat
+  | unusable_audience
+)
+
+// RP-Initiated Logout 1.0 section 2 accepts an expired ID Token of a recent session, so the expiry time is left out.
+let {pub} hint_claims : type 0 := (
+  signature : hint_signature,
+  algorithm : algorithm_match,
+  key : key_match,
+  issuer : issuer_match,
+  subject : subject_presence,
+  audience : hint_audience
+)
+
+let {pub} logout_hint : type 0 := (
+  | no_hint
+  | unreadable_hint
+  | readable_hint hint_claims
+)
+
+let {pub} hint_trust : type 0 := (
+  | names_nobody
+  | names_client nat
+  | untrusted
+)
+
+let {pub} asked_client : type 0 := (
+  | client_omitted
+  | client_asked nat
+)
+
+let {pub} return_uri : type 0 := (
+  | return_uri_absent
+  | return_uri_registered
+  | return_uri_unregistered
+)
+
+// The host compares the URI with the registration of the client registered.
+let {pub} departure_request : type 0 := (
+  hint : logout_hint,
+  asked : asked_client,
+  registered : nat,
+  uri : return_uri
+)
+
+let {pub} departure : type 0 := (
+  | stays
+  | returns_to nat
+)
+
+let {pub} departure_check : type 0 := (
+  | departure_refused
+  | departure_allowed departure
+)
+
+let {pub} trust_audience : hint_audience -> hint_trust :=
+  | a -> elim (| (y : hint_audience) -> hint_trust) (| (c : nat) -> names_client c) untrusted a
+
+let {pub} trust_parts :
+  hint_signature -> algorithm_match -> key_match -> issuer_match -> subject_presence ->
+    hint_audience -> hint_trust :=
+  | s g k i u a ->
+    elim (| (y : hint_signature) -> hint_trust) (
+      elim (| (y : algorithm_match) -> hint_trust) (
+        elim (| (y : key_match) -> hint_trust) (
+          elim (| (y : issuer_match) -> hint_trust) (
+            elim (| (y : subject_presence) -> hint_trust) (trust_audience a) untrusted u
+          ) (
+            // RP-Initiated Logout 1.0 section 2: the OP must have issued the ID Token.
+            untrusted
+          ) i
+        ) untrusted k
+      ) untrusted g
+    ) untrusted s
+
+let {pub} trust_claims : hint_claims -> hint_trust :=
+  | h -> trust_parts h.signature h.algorithm h.key h.issuer h.subject h.audience
+
+let {pub} trust_hint : logout_hint -> hint_trust :=
+  | h ->
+    elim (| (y : logout_hint) -> hint_trust) names_nobody untrusted (
+      | (c : hint_claims) -> trust_claims c
+    ) h
+
+let {pub} match_asked : asked_client -> nat -> client_match :=
+  | a c ->
+    elim (| (y : asked_client) -> client_match) same_client (| (n : nat) -> match_client n c) a
+
+let {pub} depart_unnamed : client_match -> return_uri -> departure_check :=
+  | m u ->
+    elim (| (y : client_match) -> departure_check) (
+      elim (| (z : return_uri) -> departure_check) (departure_allowed stays) (
+        // RP-Initiated Logout 1.0 section 3: no redirect without a hint or another proof of the target.
+        departure_allowed stays
+      ) departure_refused u
+    ) departure_refused m
+
+let {pub} depart_registered : client_match -> nat -> departure_check :=
+  | r c ->
+    elim (| (y : client_match) -> departure_check) (departure_allowed (returns_to c)) (
+      departure_refused
+    ) r
+
+let {pub} depart_named : client_match -> client_match -> nat -> return_uri -> departure_check :=
+  | m r c u ->
+    elim (| (y : client_match) -> departure_check) (
+      elim (| (z : return_uri) -> departure_check) (departure_allowed stays) (
+        depart_registered r c
+      ) (
+        // RP-Initiated Logout 1.0 section 3: the URI must match a registered one exactly.
+        departure_refused
+      ) u
+    ) (
+      // RP-Initiated Logout 1.0 section 2: client_id must be the audience of the hint.
+      departure_refused
+    ) m
+
+let {pub} depart : hint_trust -> departure_request -> departure_check :=
+  | t q ->
+    elim (| (y : hint_trust) -> departure_check) (
+      depart_unnamed (match_asked q.asked q.registered) q.uri
+    ) (
+      | (c : nat) ->
+        depart_named (match_asked q.asked c) (match_client c q.registered) c q.uri
+    ) departure_refused t
+
+let {pub} choose_departure : departure_request -> departure_check :=
+  | q -> depart (trust_hint q.hint) q
