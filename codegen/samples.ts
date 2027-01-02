@@ -22,8 +22,12 @@ const NUMBERS: Readonly<Record<Meaning, readonly number[]>> = {
   login_id: [2, 1],
   logout_id: [1, 2],
   browser_id: [1, 2],
+  attempt_source: [1, 2],
+  attempt_pair: [2, 1],
   time: [3, 0, 1, 2],
   duration: [0, 1, 2],
+  count: [1, 0, 2, 3],
+  round: [0, 1],
 };
 
 // The sample entries of a table end at the first time, so these are before, at and after their end.

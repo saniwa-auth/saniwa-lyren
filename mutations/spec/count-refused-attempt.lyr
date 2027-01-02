@@ -1,0 +1,17 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(
+  attempt_limits, attempt_request, attempt_tally, judge_attempt, source_stored,
+)
+
+let limits : attempt_limits := (window := 10, source_limit := 3, pair_limit := 2)
+
+let request : attempt_request := (source := 1, pair := 1)
+
+let {pub} a_refused_attempt_is_counted_on_the_source :
+  (
+    judge_attempt limits request (made := 1, until := 10, round := 0) (
+      made := 2, until := 10, round := 0
+    )
+  ).from_source = source_stored (source := 1, record := (made := 2, until := 10, round := 0)) :=
+  opaque refl

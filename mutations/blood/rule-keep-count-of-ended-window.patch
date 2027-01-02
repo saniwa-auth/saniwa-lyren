@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2203,7 +2203,7 @@
+             .RoomLeft => attempt_tally1.clone(),
+             .NoRoom => attempt_tally2.clone(),
+         },
+-        .Expired => attempt_tally2.clone(),
++        .Expired => attempt_tally1.clone(),
+     }
+ }
+ 

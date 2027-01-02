@@ -17,14 +17,15 @@ let env.std.(
 )
 let env.ir.(
   applied, branch, called, constant_declared, constructor, declaration, expression, field_read,
-  function_declared, matched, number_type, primitive_declared, program, record_declared,
-  record_field, record_made, successor, sum_declared, sum_definition, table, table_read, time_after,
-  time_literal, value_type,
+  function_declared, matched, number_next, number_type, primitive_declared, program,
+  record_declared, record_field, record_made, successor, sum_declared, sum_definition, table,
+  table_read, time_after, time_literal, value_type, zero_number,
 )
 let env.representation.(
-  authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match, login_id,
-  logout_id, meaning, nonce_value, operation, same_kind_match, session_id, table_update, time_before,
-  time_meaning, token_id, user_id,
+  attempt_pair, attempt_source, authorization_code, browser_id, client_id, count_below,
+  count_meaning, count_previous, duration_meaning, identified, identifier_match, login_id, logout_id,
+  meaning, nonce_value, operation, round_meaning, same_kind_match, session_id, table_update,
+  time_before, time_meaning, token_id, user_id,
 )
 
 let letter_a : u8 := 97
@@ -88,6 +89,7 @@ let {pub} fold_children : (b -> ref expression -> b / e) -> b -> ref expression 
     let after := step so_far held;
     step after key
   )
+  | step so_far (number_next (_, argument)) -> step so_far argument
   | _ so_far _ -> so_far
 
 let fold_expressions : (b -> ref expression -> b / e) -> b -> ref (list expression) -> b / diverge, e :=
@@ -128,11 +130,17 @@ let {pub} meaning_name : ref meaning -> str :=
   | (identified browser_id)         -> "browser_id"
   | time_meaning                    -> "time"
   | duration_meaning                -> "duration"
+  | (identified attempt_source)     -> "attempt_source"
+  | (identified attempt_pair)       -> "attempt_pair"
+  | count_meaning                   -> "count"
+  | round_meaning                   -> "round"
 
 let {pub} copy_meaning : ref meaning -> meaning :=
   | (identified identifier) -> identified identifier
   | time_meaning            -> time_meaning
   | duration_meaning        -> duration_meaning
+  | count_meaning           -> count_meaning
+  | round_meaning           -> round_meaning
 
 let {pub} has_meaning : ref meaning -> ref (list meaning) -> bool :=
   | _ nil -> false
@@ -171,6 +179,8 @@ let noted_operation : ref operation -> list meaning -> list meaning / alloc, fai
   | (time_before _) made -> noted (ref time_meaning) made
   | (same_kind_match _) made -> made
   | table_update made -> made
+  | (count_below _) made -> noted (ref count_meaning) made
+  | count_previous made -> noted (ref count_meaning) made
 
 let timed : ref expression -> bool :=
   | (time_literal _) -> true
@@ -181,10 +191,32 @@ let timed : ref expression -> bool :=
 let uses_time : ref expression -> bool / diverge :=
   | body -> some_expression timed body
 
+let counts : ref expression -> bool :=
+  | (zero_number count_meaning)      -> true
+  | (number_next (count_meaning, _)) -> true
+  | _                                -> false
+
+let rounds : ref expression -> bool :=
+  | (zero_number round_meaning)      -> true
+  | (number_next (round_meaning, _)) -> true
+  | _                                -> false
+
+let uses_count : ref expression -> bool / diverge :=
+  | body -> some_expression counts body
+
+let uses_round : ref expression -> bool / diverge :=
+  | body -> some_expression rounds body
+
+let noted_when : bool -> meaning -> list meaning -> list meaning / alloc, fail oom :=
+  | true wanted made  -> noted (ref wanted) made
+  | false _ made      -> made
+
 let noted_body : ref declaration -> list meaning -> list meaning / alloc, diverge, fail oom :=
-  | held made -> match with_body uses_time false held with
-    | true  -> noted (ref time_meaning) made
-    | false -> made
+  | held made -> (
+    let timely := noted_when (with_body uses_time false held) time_meaning made;
+    let counted := noted_when (with_body uses_count false held) count_meaning timely;
+    noted_when (with_body uses_round false held) round_meaning counted
+  )
 
 let noted_declaration : ref declaration -> list meaning -> list meaning / alloc, fail oom :=
   | (sum_declared held) made -> noted_constructors (ref held.constructors) made

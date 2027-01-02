@@ -1,3 +1,4 @@
+import { BLOOD_FILE_BYTES, splitBloodFiles } from "./blood-files.ts";
 import { IDENTIFIERS, identifier } from "./data.ts";
 import type { Program } from "./declarations.ts";
 import { assertBloodDeclared } from "./inventory.ts";
@@ -79,7 +80,7 @@ const blood = (program: Program): Dialect => {
         "}",
       ].join("\n"),
     term: (name, source) => `term_${name}(${source})${readsTable(name) ? "?" : ""}`,
-    numberTerm: (source) => `${source}.get()`,
+    numberTerm: (source) => `number_text(${source}.get())`,
     identifierTerm: (source) => `number_of(${source}.as_str())`,
     readName: bloodReadName,
     call: (name, values) => `${qualified(name)}(${values.join(", ")})`,
@@ -159,7 +160,6 @@ const blood = (program: Program): Dialect => {
         [`fn ${name}() -> ${type}${failing()} {`, body, "}"].join("\n"),
       );
       const blocks = [
-        "namespace observer",
         [
           "fn number_of(text: str) -> str {",
           "    match text {",
@@ -174,6 +174,11 @@ const blood = (program: Program): Dialect => {
         [
           "fn probed(text: str) -> bool {",
           `    ${probes.map((probe) => `text == ${JSON.stringify(probe)}`).join(" || ")}`,
+          "}",
+        ].join("\n"),
+        [
+          "fn number_text(number: u64) -> str {",
+          '    "${number}"',
           "}",
         ].join("\n"),
         [
@@ -199,7 +204,7 @@ const blood = (program: Program): Dialect => {
           "}",
         ].join("\n"),
       ];
-      return `${blocks.join("\n\n")}\n`;
+      return splitBloodFiles("namespace observer", blocks, BLOOD_FILE_BYTES);
     },
   };
 };

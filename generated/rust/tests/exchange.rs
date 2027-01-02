@@ -59,6 +59,24 @@ fn time_overflow_is_a_failure() {
 }
 
 #[test]
+fn count_and_round_overflow_is_a_failure() {
+    let full = AttemptTally { made: Count::new(u64::MAX), until: Time::new(1), round: Round::new(0) };
+    assert_eq!(counted_once(&full), Err(TimeOverflow));
+    let next_to_full = AttemptTally { made: Count::new(u64::MAX - 1), ..full };
+    assert_eq!(counted_once(&next_to_full).unwrap().made, Count::new(u64::MAX));
+
+    let last = AttemptTally {
+        made: Count::new(0),
+        until: Time::new(1),
+        round: Round::new(u64::MAX),
+    };
+    assert_eq!(
+        cleared_tally(&Time::new(0), &TallySlot::TallyHeld(last)),
+        Err(TimeOverflow)
+    );
+}
+
+#[test]
 fn debug_output_and_errors_hide_identifiers() {
     assert_eq!(format!("{:?}", code()), "AuthorizationCode(..)");
     assert_eq!(format!("{:?}", client()), "ClientId(..)");

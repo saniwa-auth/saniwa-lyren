@@ -1,0 +1,231 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(symm)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.maps.(put)
+let env.attempts.(
+  apply_attempt, attempt_command, attempt_limits, attempt_request, attempt_return, attempt_rule,
+  attempt_state, attempt_tally, attempt_verdict, cleared_tally, counted_once, reserve_attempt,
+  return_attempt,
+  no_room, room_left, room_under, taken_back, tally_held, tally_slot,
+)
+let env.reachable.(at_both, put_here)
+let env.attempts_rules.(
+  a_return_counts_only_in_its_own_window, judged_cases, pair_now, returning_keeps_the_sources,
+  slot_until, source_now,
+)
+let env.attempts_history.(attempt_moment, attempt_step)
+let env.attempts_links.(
+  admitted_pair_linked, admitted_source_linked, cleared_pair_linked, count_admitted, pair_linked,
+  period, returned_pair_linked, source_linked,
+)
+let env.attempts_counted.(pair_history, pair_noted, source_history, source_noted)
+
+let {pub} keeps_source_link :
+  forall (limits : attempt_limits) (k : nat) -> 1 <= limits.window ->
+    forall (b : attempt_state) (h : nat -> period) (m : attempt_moment) ->
+      source_linked (b.sources k) (h k) ->
+      source_linked ((attempt_step limits m b).sources k) (source_noted limits b m h k) :=
+  opaque
+    | limits k long b h m link ->
+      elim (
+        | (y : attempt_command) ->
+          source_linked (
+            (apply_attempt b (attempt_rule m.world b limits y)).sources k
+          ) (
+            source_history y (attempt_rule m.world b limits y).reply (
+              apply_attempt b (attempt_rule m.world b limits y)
+            ) h k
+          )
+      ) (
+        | (q : attempt_request) ->
+          judged_cases limits q (source_now m.world b limits q) (
+            pair_now m.world b limits q
+          ) (
+            | (v : attempt_verdict) ->
+              source_linked ((apply_attempt b v).sources k) (
+                source_history (reserve_attempt q) v.reply (apply_attempt b v) h k
+              )
+          ) (
+            | (first : room_under (source_now m.world b limits q).made limits.source_limit
+                = room_left)
+              (second : room_under (pair_now m.world b limits q).made limits.pair_limit
+                = room_left) ->
+              elim (
+                | (y : tally_slot)
+                  (e : tally_held (counted_once (source_now m.world b limits q)) = y) ->
+                  source_linked (
+                    put b.sources q.source (
+                      tally_held (counted_once (source_now m.world b limits q))
+                    ) k
+                  ) (put h q.source (count_admitted (slot_until y) (h q.source)) k)
+              ) (
+                at_both b.sources h q.source (
+                  tally_held (counted_once (source_now m.world b limits q))
+                ) (
+                  count_admitted (counted_once (source_now m.world b limits q)).until (
+                    h q.source
+                  )
+                ) k (| (x : tally_slot) (h : period) -> source_linked x h) (
+                  | (same : q.source = k) ->
+                    admitted_source_linked m.world.clock limits.window (
+                      b.sources q.source
+                    ) (h q.source) long (
+                      elim (
+                        | (j : nat) (e : k = j) ->
+                          source_linked (b.sources j) (h j)
+                      ) link (symm same)
+                    )
+                ) (| (other : q.source = k -> 1 <= 0) -> link)
+              ) (
+                symm (
+                  put_here b.sources q.source (
+                    tally_held (counted_once (source_now m.world b limits q))
+                  )
+                )
+              )
+          ) (
+            | (full : room_under (source_now m.world b limits q).made limits.source_limit
+                = no_room) -> link
+          ) (
+            | (full : room_under (pair_now m.world b limits q).made limits.pair_limit
+                = no_room) -> link
+          )
+      ) (| (pair : nat) -> link) (
+        | (q : attempt_return) ->
+          elim (
+            | (f : nat -> tally_slot) (e : b.sources = f) ->
+              source_linked (f k) (h k)
+          ) link (symm (returning_keeps_the_sources m.world b limits q))
+      ) m.command
+
+let {pub} keeps_pair_link :
+  forall (limits : attempt_limits) (k : nat) -> 1 <= limits.window ->
+    forall (b : attempt_state) (h : nat -> period) (m : attempt_moment) ->
+      pair_linked (b.pairs k) (h k) ->
+      pair_linked ((attempt_step limits m b).pairs k) (pair_noted limits b m h k) :=
+  opaque
+    | limits k long b h m link ->
+      elim (
+        | (y : attempt_command) ->
+          pair_linked (
+            (apply_attempt b (attempt_rule m.world b limits y)).pairs k
+          ) (
+            pair_history y (attempt_rule m.world b limits y).reply (
+              apply_attempt b (attempt_rule m.world b limits y)
+            ) h k
+          )
+      ) (
+        | (q : attempt_request) ->
+          judged_cases limits q (source_now m.world b limits q) (
+            pair_now m.world b limits q
+          ) (
+            | (v : attempt_verdict) ->
+              pair_linked ((apply_attempt b v).pairs k) (
+                pair_history (reserve_attempt q) v.reply (apply_attempt b v) h k
+              )
+          ) (
+            | (first : room_under (source_now m.world b limits q).made limits.source_limit
+                = room_left)
+              (second : room_under (pair_now m.world b limits q).made limits.pair_limit
+                = room_left) ->
+              elim (
+                | (y : tally_slot)
+                  (e : tally_held (counted_once (pair_now m.world b limits q)) = y) ->
+                  pair_linked (
+                    put b.pairs q.pair (
+                      tally_held (counted_once (pair_now m.world b limits q))
+                    ) k
+                  ) (put h q.pair (count_admitted (slot_until y) (h q.pair)) k)
+              ) (
+                at_both b.pairs h q.pair (
+                  tally_held (counted_once (pair_now m.world b limits q))
+                ) (
+                  count_admitted (counted_once (pair_now m.world b limits q)).until (
+                    h q.pair
+                  )
+                ) k (| (x : tally_slot) (h : period) -> pair_linked x h) (
+                  | (same : q.pair = k) ->
+                    admitted_pair_linked m.world.clock limits.window (b.pairs q.pair) (
+                      h q.pair
+                    ) long (
+                      elim (
+                        | (j : nat) (e : k = j) -> pair_linked (b.pairs j) (h j)
+                      ) link (symm same)
+                    )
+                ) (| (other : q.pair = k -> 1 <= 0) -> link)
+              ) (
+                symm (
+                  put_here b.pairs q.pair (
+                    tally_held (counted_once (pair_now m.world b limits q))
+                  )
+                )
+              )
+          ) (
+            | (full : room_under (source_now m.world b limits q).made limits.source_limit
+                = no_room) -> link
+          ) (
+            | (full : room_under (pair_now m.world b limits q).made limits.pair_limit
+                = no_room) -> link
+          )
+      ) (
+        | (pair : nat) ->
+          elim (
+            | (y : tally_slot)
+              (e : tally_held (cleared_tally m.world.clock (b.pairs pair)) = y) ->
+              pair_linked (
+                put b.pairs pair (
+                  tally_held (cleared_tally m.world.clock (b.pairs pair))
+                ) k
+              ) (put h pair (until := slot_until y, accepted := 0, returned := 0) k)
+          ) (
+            at_both b.pairs h pair (
+              tally_held (cleared_tally m.world.clock (b.pairs pair))
+            ) (
+              until := (cleared_tally m.world.clock (b.pairs pair)).until,
+              accepted := 0,
+              returned := 0
+            ) k (| (x : tally_slot) (h : period) -> pair_linked x h) (
+              | (same : pair = k) ->
+                cleared_pair_linked m.world.clock (b.pairs pair)
+            ) (| (other : pair = k -> 1 <= 0) -> link)
+          ) (
+            symm (
+              put_here b.pairs pair (
+                tally_held (cleared_tally m.world.clock (b.pairs pair))
+              )
+            )
+          )
+      ) (
+        | (q : attempt_return) ->
+          a_return_counts_only_in_its_own_window m.world.clock q (b.pairs q.pair) (
+            | (v : attempt_verdict) ->
+              pair_linked ((apply_attempt b v).pairs k) (
+                pair_history (return_attempt q) v.reply (apply_attempt b v) h k
+              )
+          ) link (
+            | (t : attempt_tally) (e : b.pairs q.pair = tally_held t)
+              (running : timeliness_at m.world.clock t.until = in_time)
+              (same_end : t.until = q.until) (same_round : t.round = q.round)
+              (some : room_under 0 t.made = room_left) ->
+              at_both b.pairs h q.pair (tally_held (taken_back t)) (
+                until := (h q.pair).until,
+                accepted := (h q.pair).accepted,
+                returned := (h q.pair).returned + 1
+              ) k (| (x : tally_slot) (h : period) -> pair_linked x h) (
+                | (same : q.pair = k) ->
+                  returned_pair_linked t (h q.pair) some (
+                    elim (
+                      | (y : tally_slot) (p : b.pairs q.pair = y) ->
+                        pair_linked y (h q.pair)
+                    ) (
+                      elim (
+                        | (j : nat) (p : k = j) -> pair_linked (b.pairs j) (h j)
+                      ) link (symm same)
+                    ) e
+                  )
+              ) (| (other : q.pair = k -> 1 <= 0) -> link)
+          )
+      ) m.command

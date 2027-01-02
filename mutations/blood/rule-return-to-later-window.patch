@@ -1,0 +1,14 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2390,10 +2390,7 @@
+ pub fn match_ends(timeliness1: Timeliness, timeliness2: Timeliness) -> NumberMatch {
+     match timeliness1 {
+         .InTime => NumberMatch.NumbersDiffer,
+-        .Expired => match timeliness2 {
+-            .InTime => NumberMatch.NumbersDiffer,
+-            .Expired => NumberMatch.NumbersMatch,
+-        },
++        .Expired => NumberMatch.NumbersMatch,
+     }
+ }
+ 

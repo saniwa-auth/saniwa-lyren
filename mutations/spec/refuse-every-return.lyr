@@ -1,0 +1,19 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial)
+let env.attempts.(
+  attempt_rule, attempt_state, initial_attempts, nothing_returned, return_attempt, tally_held,
+)
+
+let holding : attempt_state :=
+  (
+    sources := initial_attempts.sources,
+    pairs := | (p : nat) -> tally_held (made := 1, until := 4, round := 0)
+  )
+
+let {pub} a_return_in_its_own_window_is_refused :
+  (
+    attempt_rule (clock := 0, codes := initial.codes, tokens := initial.tokens) holding (
+      window := 4, source_limit := 3, pair_limit := 2
+    ) (return_attempt (pair := 1, until := 4, round := 0))
+  ).reply = nothing_returned := opaque refl

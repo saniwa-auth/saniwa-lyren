@@ -1,0 +1,7 @@
+// expect: expected "time" but found "count"
+let env.attempts.(attempt_tally)
+let env.redemption.(timeliness)
+let env.rules.(timeliness_at)
+
+let {pub} made_in_time : attempt_tally -> timeliness :=
+  | t -> timeliness_at t.made t.until

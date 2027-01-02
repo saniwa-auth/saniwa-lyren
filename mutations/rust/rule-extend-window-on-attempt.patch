@@ -1,0 +1,15 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2296,7 +2296,11 @@
+ ) -> AttemptTally {
+     match timeliness {
+         Timeliness::InTime => match room_check {
+-            RoomCheck::RoomLeft => attempt_tally1.clone(),
++            RoomCheck::RoomLeft => AttemptTally {
++                made: attempt_tally1.made,
++                until: attempt_tally2.until,
++                round: attempt_tally1.round,
++            },
+             RoomCheck::NoRoom => attempt_tally2.clone(),
+         },
+         Timeliness::Expired => attempt_tally2.clone(),

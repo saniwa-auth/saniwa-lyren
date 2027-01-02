@@ -24,12 +24,16 @@ let {pub} identifier_meaning := (
   | login_id
   | logout_id
   | browser_id
+  | attempt_source
+  | attempt_pair
 )
 
 let {pub} meaning := (
   | identified identifier_meaning
   | time_meaning
   | duration_meaning
+  | count_meaning
+  | round_meaning
 )
 
 let {pub} field_type := (
@@ -53,6 +57,8 @@ let {pub} operation := (
   | same_kind_match  (constructor_name, constructor_name)
   | time_before      (constructor_name, constructor_name)
   | table_update
+  | count_below      (constructor_name, constructor_name)
+  | count_previous
 )
 
 let {pub} primitive_representation := (
@@ -116,7 +122,7 @@ let measured : str -> list meaning -> function_representation / alloc, fail oom 
   | name naturals ->
     function_representation (name := function_name_of "${name}", naturals := naturals,)
 
-let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
+let spec_numbers : () -> list field_meaning / alloc, fail oom :=
   | () ->
     nil
       |> followed (meant "client" (identified client_id))
@@ -148,6 +154,22 @@ let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
       |> followed (meant "registered" (identified client_id))
       |> followed (meant "logout" (identified logout_id))
 
+// The checker limits the depth of one definition, so the numeric fields are listed in two.
+let attempt_numbers : () -> list field_meaning / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (meant "window" duration_meaning)
+      |> followed (meant "source_limit" count_meaning)
+      |> followed (meant "pair_limit" count_meaning)
+      |> followed (meant "made" count_meaning)
+      |> followed (meant "until" time_meaning)
+      |> followed (meant "round" round_meaning)
+      |> followed (meant "source" (identified attempt_source))
+      |> followed (meant "pair" (identified attempt_pair))
+
+let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
+  | () -> list.append (attempt_numbers ()) (spec_numbers ())
+
 let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
   | () ->
     nil
@@ -160,6 +182,8 @@ let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
       |> followed (meant "logins" (identified login_id))
       |> followed (meant "logouts" (identified logout_id))
       |> followed (meant "bindings" (identified authorization_code))
+      |> followed (meant "sources" (identified attempt_source))
+      |> followed (meant "pairs" (identified attempt_pair))
 
 let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oom :=
   | () ->
@@ -177,13 +201,15 @@ let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oo
       |> followed (carried "client_asked" (identified client_id))
       |> followed (carried "returns_to" (identified client_id))
       |> followed (carried "confirmation_page" (identified session_id))
+      |> followed (carried "attempt_limited" time_meaning)
+      |> followed (carried "clear_failures" (identified attempt_pair))
 
 let {pub} empty_values : () -> list empty_value / alloc, fail oom :=
   | () ->
     nil
       |> followed (emptied "session_record" "consents" "not_consented")
 
-let {pub} primitives : () -> list primitive_representation / alloc, fail oom :=
+let spec_primitives : () -> list primitive_representation / alloc, fail oom :=
   | () ->
     nil
       |> followed (
@@ -206,6 +232,19 @@ let {pub} primitives : () -> list primitive_representation / alloc, fail oom :=
           )
         )
       )
+
+let count_primitives : () -> list primitive_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (
+        primitive "room_under" (
+          count_below (constructor_name_of "room_left", constructor_name_of "no_room")
+        )
+      )
+      |> followed (primitive "one_fewer" count_previous)
+
+let {pub} primitives : () -> list primitive_representation / alloc, fail oom :=
+  | () -> list.append (count_primitives ()) (spec_primitives ())
 
 let session_functions : () -> list function_representation / alloc, fail oom :=
   | () ->
@@ -337,6 +376,22 @@ let answer_functions : () -> list function_representation / alloc, fail oom :=
       |> followed (measured "answer_to" (cons (time_meaning, nil)))
       |> followed (measured "logout_rule" (cons (duration_meaning, nil)))
 
+let attempt_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (
+        measured "fresh_tally" (
+          cons (time_meaning, cons (duration_meaning, cons (round_meaning, nil)))
+        )
+      )
+      |> followed (measured "running_tally" (cons (time_meaning, cons (duration_meaning, nil))))
+      |> followed (measured "turned_down" (cons (time_meaning, nil)))
+      |> followed (measured "cleared_tally" (cons (time_meaning, nil)))
+      |> followed (measured "return_to" (cons (time_meaning, nil)))
+      |> followed (measured "clear_pair" (cons (time_meaning, cons (identified attempt_pair, nil))))
+      |> followed (measured "return_one" (cons (identified attempt_pair, nil)))
+      |> followed (measured "return_matching" (cons (identified attempt_pair, nil)))
+
 let {pub} measured_functions : () -> list function_representation / alloc, fail oom :=
   | () -> (
     let first :=
@@ -353,7 +408,7 @@ let {pub} measured_functions : () -> list function_representation / alloc, fail 
     let fourth := list.append (list.append third (closing_functions ())) (sign_in_functions ());
     let fifth := list.append (list.append fourth (consent_functions ())) (ownership_functions ());
     let sixth := list.append (list.append fifth (departure_functions ())) (asking_functions ());
-    list.append sixth (answer_functions ())
+    list.append (list.append sixth (answer_functions ())) (attempt_functions ())
   )
 
 let {pub} expanded_functions : () -> list function_name / alloc, fail oom :=

@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -1915,7 +1915,7 @@
+ export const initialAttempts: AttemptState = { sources: new Map(), pairs: new Map() };
+ 
+ export const roomUnder = (currentCount: Count, limit: Count): RoomCheck =>
+-  currentCount < limit ? "room_left" : "no_room";
++  currentCount <= limit ? "room_left" : "no_room";
+ 
+ export const oneFewer = (previous: Count): Count =>
+   requireCount(previous === 0 ? 0 : previous - 1);

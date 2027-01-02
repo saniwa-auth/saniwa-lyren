@@ -26,7 +26,7 @@ prepare() {
   mkdir -p "$1/generated/rust" "$1/observer/src"
   cp "$root/generated/rust/Cargo.toml" "$root/generated/rust/Cargo.lock" "$1/generated/rust/"
   cp -R "$root/generated/rust/src" "$1/generated/rust/src"
-  cp "$out/build/observer.rs" "$1/observer/src/main.rs"
+  cp "$out/build/observer/main.rs" "$1/observer/src/main.rs"
   cat >"$1/observer/Cargo.toml" <<'TOML'
 [package]
 name = "observer"
@@ -53,7 +53,7 @@ cp "$root/generated/rust/rust-toolchain.toml" "$out/"
 cd "$out"
 
 echo "== generate"
-write_observer generated/rust/src/exchange.rs observer.rs
+write_observer generated/rust/src/exchange.rs
 
 echo "== observe"
 prepare "$out/build/correct"
@@ -79,6 +79,9 @@ if [ "$part" != mutations ]; then
       token_as_session | session_as_token | time_as_duration | duration_as_time) code=E0308 ;;
       user_as_client | login_as_session | login_as_logout | browser_as_login | mixed_numbers) code=E0308 ;;
       nonce_as_code) code=E0308 ;;
+      count_as_time | time_as_count | number_as_count | round_as_count) code=E0308 ;;
+      source_as_pair | code_as_source) code=E0308 ;;
+      matched_counts) code=E0277 ;;
       converted_identifier | matched_times) code=E0277 ;;
       read_identifier_field | read_time_field) code=E0616 ;;
       built_identifier) code=E0423 ;;

@@ -1,0 +1,6 @@
+// expect: argument 1 of "match_number": only identifiers can be matched, not "count"
+let env.attempts.(attempt_tally)
+let env.session.(match_number, number_match)
+
+let {pub} same_number_made : attempt_tally -> number_match :=
+  | t -> match_number t.made t.made

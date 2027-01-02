@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2522,7 +2522,7 @@
+                 &timeliness_at(&attempt_tally.until, &attempt_return.until),
+                 &timeliness_at(&attempt_return.until, &attempt_tally.until),
+             ),
+-            &match_number(&attempt_tally.round, &attempt_return.round),
++            &NumberMatch::NumbersMatch,
+             &room_under(&Count(0), &attempt_tally.made),
+             &attempt_return.pair,
+             attempt_tally,

@@ -1,0 +1,5 @@
+// expect: expected "count" but found "attempt_pair"
+let env.attempts.(attempt_request, attempt_tally, one_fewer)
+
+let {pub} pair_as_made : attempt_request -> attempt_tally -> attempt_tally :=
+  | q t -> (made := one_fewer q.pair, until := t.until, round := t.round)

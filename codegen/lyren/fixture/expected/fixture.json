@@ -515,6 +515,170 @@
         "kind": "record",
         "name": "archive"
       }
+    },
+    {
+      "kind": "type",
+      "name": "room_check",
+      "constructors": [
+        {
+          "name": "room_left",
+          "argument": null
+        },
+        {
+          "name": "no_room",
+          "argument": null
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "tally",
+      "fields": [
+        {
+          "name": "made",
+          "type": {
+            "kind": "number",
+            "meaning": "count"
+          }
+        },
+        {
+          "name": "round",
+          "type": {
+            "kind": "number",
+            "meaning": "round"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "primitive",
+      "name": "room_under",
+      "operation": {
+        "kind": "count_below",
+        "below": "room_left",
+        "otherwise": "no_room"
+      },
+      "result": {
+        "kind": "sum",
+        "name": "room_check"
+      }
+    },
+    {
+      "kind": "primitive",
+      "name": "one_fewer",
+      "operation": {
+        "kind": "count_previous"
+      },
+      "result": {
+        "kind": "number",
+        "meaning": "count"
+      }
+    },
+    {
+      "kind": "function",
+      "name": "counted_once",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "cleared",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "tally"
+      },
+      "fallible": true
+    },
+    {
+      "kind": "function",
+      "name": "taken_back",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        }
+      ],
+      "result": {
+        "kind": "record",
+        "name": "tally"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "any_made",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "room_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "room_for",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        },
+        {
+          "kind": "number",
+          "meaning": "count"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "room_check"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "function",
+      "name": "same_round",
+      "parameters": [
+        {
+          "kind": "record",
+          "name": "tally"
+        },
+        {
+          "kind": "number",
+          "meaning": "round"
+        }
+      ],
+      "result": {
+        "kind": "sum",
+        "name": "number_match"
+      },
+      "fallible": false
+    },
+    {
+      "kind": "constant",
+      "name": "first_tally",
+      "type": {
+        "kind": "record",
+        "name": "tally"
+      }
     }
   ],
   "tables": [

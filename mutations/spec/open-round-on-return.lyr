@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(taken_back)
+
+let {pub} a_return_opens_a_round :
+  (taken_back (made := 1, until := 4, round := 0)).round = 1 := opaque refl
