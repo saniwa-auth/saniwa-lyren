@@ -1,0 +1,65 @@
+namespace example
+
+fn step(
+    state: saniwa_oauth.State,
+    command: saniwa_oauth.Command,
+) -> (saniwa_oauth.State, saniwa_oauth.Reply) fails { saniwa_oauth.TimeOverflow } {
+    let verdict = saniwa_oauth.rule(state, command)
+    let next = match verdict.outcome {
+        .NoEvent => state.clone(),
+        .Happened(event) => saniwa_oauth.apply(state, event)?,
+    }
+    (next, verdict.reply)
+}
+
+pub fn main() fails { saniwa_oauth.EmptyIdentifier, saniwa_oauth.TimeOverflow } {
+    let code = saniwa_oauth.AuthorizationCode.new("code-1")?
+    let client = saniwa_oauth.ClientId.new("client-1")?
+    let token = saniwa_oauth.TokenId.new("token-1")?
+    let session = saniwa_oauth.SessionId.new("session-1")?
+
+    let issue = saniwa_oauth.Command.IssueCode(saniwa_oauth.Issuance {
+        code: code.clone(),
+        client: client.clone(),
+        expires_at: saniwa_oauth.Time.new(60),
+        version: .Oauth21,
+        challenge: .WithChallenge,
+        kind: .Public,
+        nonce: .WithoutNonce,
+    })
+    let (issued, first) = step(saniwa_oauth.initial(), issue)?
+    assert first == saniwa_oauth.Reply.Accepted
+
+    // The host compares redirect_uri and code_verifier before it calls the rules.
+    let exchange = saniwa_oauth.Command.ExchangeCode(saniwa_oauth.Presentation {
+        code,
+        client,
+        token: token.clone(),
+        authentication: .NoCredentials,
+        redirect: .NoRedirectUri,
+        verifier: .VerifierMatches,
+    })
+    let (exchanged, second) = step(issued, exchange)?
+    assert second == saniwa_oauth.Reply.Accepted
+
+    // The host supplies the status of each session.
+    let sessions = Map.new<saniwa_oauth.SessionId, saniwa_oauth.SessionStatus>()
+    sessions.insert(session.clone(), saniwa_oauth.SessionStatus.SessionOngoing)
+    let access = saniwa_oauth.AccessState { terms: Map.new(), sessions }
+    let grant = saniwa_oauth.AccessGrant {
+        token: token.clone(),
+        session,
+        expires_at: saniwa_oauth.Time.new(600),
+        longest: saniwa_oauth.Duration.new(3600),
+    }
+    let outcome = saniwa_oauth.grant_access(exchanged, access, grant)?
+    let granted = saniwa_oauth.apply_grant(access, outcome)
+    let accepted = saniwa_oauth.judge_access(exchanged, granted, token)
+    assert accepted == saniwa_oauth.AccessReply.AccessAccepted
+
+    // A second use of the code is refused, and the issued token is revoked.
+    let (replayed, third) = step(exchanged, exchange)?
+    assert third == saniwa_oauth.Reply.InvalidGrant
+    let refused = saniwa_oauth.judge_access(replayed, granted, token)
+    assert refused == saniwa_oauth.AccessReply.InvalidToken
+}

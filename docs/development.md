@@ -13,7 +13,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `generated/`: generated TypeScript, the crate that contains the generated Rust and the package that contains the generated Blood
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
-- `packages/`: hand-written parts of the Rust and npm packages. See [Libraries](libraries.md)
+- `packages/`: hand-written parts of the Rust and npm packages, and the README and the example of the Blood package. See [Libraries](libraries.md)
 - `conformance/`: proofs that the table of `decide` in the generated TypeScript agrees with `spec/`
 - `plugins/`: model, requirements, theorem and examples for storage methods, and a mutation of the model. `plugins/rust/` holds the Rust contract, the PostgreSQL plugin and their mutations. `plugins/typescript/` holds the TypeScript contract, its conformance tests and the mutations of the demo's storage plugin. The demo verifies this plugin on workerd
 - `mutations/`: patches that introduce errors, and counterexamples for the broken rules. See [Mutations](../mutations/README.md). The patches break the following:
@@ -198,7 +198,7 @@ GitHub Actions runs the following ten jobs on every pull request and every push 
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. The build verifies the storage plugin on workerd. The job then runs the mutation check in `demo/scripts/check-plugin-mutations.sh` and checks the deployment settings with `pnpm check:deploy`
 - `plugins`: installs Lyren and runs `scripts/check-plugins.sh`
-- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
+- `codegen-blood`: installs Blood, then runs `blood check`, `blood lint` and the tests of the Blood package in the dev and release profiles. It runs `scripts/check-blood-package.sh`, which fetches the package from a local Git tag. It runs `scripts/observe-blood.sh` with Node.js 24, then installs Lyren and runs `scripts/check-blood.sh`
 - `plugins-typescript`: installs Node.js 24 and the dependencies, then runs the type check and `scripts/check-plugins-typescript.sh`
 - `plugins-rust`: installs Rust and Kani, starts PostgreSQL and runs `scripts/check-plugins-rust.sh`
 - `packages`: installs the dependencies with Node.js 24 and installs Rust, reads the published versions with `scripts/check-published.ts`, then runs `scripts/build-packages.sh` and `scripts/check-packages.sh`. In a run for a release, it also keeps the checked packages for `publish.yml`

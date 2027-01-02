@@ -1,8 +1,8 @@
 namespace consumer
 
 fn usage(
-    code: saniwa_lyren_exchange.AuthorizationCode,
-    client: saniwa_lyren_exchange.ClientId,
+    code: saniwa_oauth.AuthorizationCode,
+    client: saniwa_oauth.ClientId,
 ) -> str {
-    "${saniwa_lyren_exchange.match_client(code, client)}"
+    "${saniwa_oauth.match_client(code, client)}"
 }

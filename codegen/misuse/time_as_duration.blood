@@ -1,5 +1,5 @@
 namespace consumer
 
-fn usage(time: saniwa_lyren_exchange.Time) -> str fails { saniwa_lyren_exchange.TimeOverflow } {
-    "${saniwa_lyren_exchange.check_lifetime(time, time, time)?}"
+fn usage(time: saniwa_oauth.Time) -> str fails { saniwa_oauth.TimeOverflow } {
+    "${saniwa_oauth.check_lifetime(time, time, time)?}"
 }

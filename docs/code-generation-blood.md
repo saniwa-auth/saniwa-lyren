@@ -6,9 +6,9 @@ English | [日本語](ja/code-generation-blood.md)
 
 `generated/blood/` contains Blood generated from the Lyren rules. The generator in `codegen/lyren/` writes `generated/blood/exchange.blood`. The entry point of the Blood output is `codegen/lyren/main_blood.lyr`, and `codegen/lyren/blood.lyr` and `codegen/lyren/blood_body.lyr` write the Blood. [Code generation](code-generation.md) explains the generator and the checks of the generated code.
 
-The package in `generated/blood/` is named `saniwa_lyren_exchange`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant`, `initial_access`, `judge_client`, `judge_uri` and `check_request`.
+The package in `generated/blood/` is named `saniwa_oauth`. The package has no dependencies, and the `caps` list in `package.blood` is empty. The package provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply`, `initial`, `judge_access`, `grant_access`, `apply_grant`, `initial_access`, `judge_client`, `judge_uri` and `check_request`.
 
-`exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. The project does not publish the package to a registry.
+`exchange.blood` is the only generated file. Developers write `package.blood` and `exchange_tests.blood` by hand. `LICENSE` is a copy of the file in the repository root. Blood has no central registry, so users fetch the package from a Git tag. See [Libraries](libraries.md).
 
 ## API
 
@@ -58,7 +58,7 @@ Workspace {
 Package {
     name: "app"
     entry: "app.main"
-    deps: [Dep { name: "saniwa_lyren_exchange" }]
+    deps: [Dep { name: "saniwa_oauth" }]
 }
 ```
 
@@ -68,35 +68,35 @@ Package {
 namespace app
 
 fn step(
-    state: saniwa_lyren_exchange.State,
-    command: saniwa_lyren_exchange.Command,
-) -> (saniwa_lyren_exchange.State, saniwa_lyren_exchange.Reply) fails { saniwa_lyren_exchange.TimeOverflow } {
-    let verdict = saniwa_lyren_exchange.rule(state, command)
+    state: saniwa_oauth.State,
+    command: saniwa_oauth.Command,
+) -> (saniwa_oauth.State, saniwa_oauth.Reply) fails { saniwa_oauth.TimeOverflow } {
+    let verdict = saniwa_oauth.rule(state, command)
     let next = match verdict.outcome {
         .NoEvent => state.clone(),
-        .Happened(event) => saniwa_lyren_exchange.apply(state, event)?,
+        .Happened(event) => saniwa_oauth.apply(state, event)?,
     }
     (next, verdict.reply)
 }
 
-pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchange.TimeOverflow } {
-    let code = saniwa_lyren_exchange.AuthorizationCode.new("code-1")?
-    let client = saniwa_lyren_exchange.ClientId.new("client-1")?
-    let token = saniwa_lyren_exchange.TokenId.new("token-1")?
+pub fn main() fails { saniwa_oauth.EmptyIdentifier, saniwa_oauth.TimeOverflow } {
+    let code = saniwa_oauth.AuthorizationCode.new("code-1")?
+    let client = saniwa_oauth.ClientId.new("client-1")?
+    let token = saniwa_oauth.TokenId.new("token-1")?
 
-    let issue = saniwa_lyren_exchange.Command.IssueCode(saniwa_lyren_exchange.Issuance {
+    let issue = saniwa_oauth.Command.IssueCode(saniwa_oauth.Issuance {
         code: code.clone(),
         client: client.clone(),
-        expires_at: saniwa_lyren_exchange.Time.new(1),
+        expires_at: saniwa_oauth.Time.new(1),
         version: .Oauth20,
         challenge: .WithChallenge,
         kind: .Confidential,
         nonce: .WithNonce,
     })
-    let (issued, first) = step(saniwa_lyren_exchange.initial(), issue)?
-    assert first == saniwa_lyren_exchange.Reply.Accepted
+    let (issued, first) = step(saniwa_oauth.initial(), issue)?
+    assert first == saniwa_oauth.Reply.Accepted
 
-    let exchange = saniwa_lyren_exchange.Command.ExchangeCode(saniwa_lyren_exchange.Presentation {
+    let exchange = saniwa_oauth.Command.ExchangeCode(saniwa_oauth.Presentation {
         code,
         client,
         token,
@@ -105,7 +105,7 @@ pub fn main() fails { saniwa_lyren_exchange.EmptyIdentifier, saniwa_lyren_exchan
         verifier: .VerifierMatches,
     })
     let (_, second) = step(issued, exchange)?
-    assert second == saniwa_lyren_exchange.Reply.Accepted
+    assert second == saniwa_oauth.Reply.Accepted
 }
 ```
 
