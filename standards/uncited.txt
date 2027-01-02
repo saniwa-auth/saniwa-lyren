@@ -131,3 +131,9 @@ browser_ended_codes.*: Part of the sign-out design of this project. The requirem
 browser_ended_id_tokens.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 browser_ended_tokens.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 browser_ended_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_pages.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_confirmations.
+browser_page_origins.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_confirmations.
+browser_answer_origins.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_confirmations.
+browser_page_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_confirmations.
+browser_confirmations.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_confirmation_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

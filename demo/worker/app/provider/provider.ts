@@ -3,7 +3,8 @@ import { exchangeAuthorizationCode, issueAuthorizationCode, type CodeOperations 
 import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import type { Issue } from "./domain/login-rule.ts";
-import { authorizationFlow, consentFlow, signInFlow, signInGate } from "./login-flow.ts";
+import type { AttemptReturn } from "./domain/rules.ts";
+import { attemptFlow, authorizationFlow, consentFlow, returnFlow, signInFlow, signInGate } from "./login-flow.ts";
 import { logoutAnswerFlow, logoutFlow, logoutRefusalFlow } from "./logout-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
@@ -60,15 +61,14 @@ type Decision = {
     | { readonly sign: string; readonly pending: unknown }
     | { readonly authorize: unknown }
     | { readonly consent: unknown }
+    | { readonly attempt: unknown }
     | { readonly sign_in: unknown }
     | { readonly logout: unknown }
     | { readonly logout_answer: unknown }
     | { readonly logout_refusal: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
-    // The windows that counted an attempt, as the core gave them.
-    | { readonly compute: unknown }
-    | { readonly released: true };
+    | { readonly compute: AttemptReturn };
 };
 
 type Flow = Readonly<{ ruled: unknown; writes: readonly Write[]; issue: Issue | null }>;
@@ -143,7 +143,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   const hintSigned = plan.verify === undefined ? false : await signedBy(host.setup.verifyKey, plan.verify);
 
   // Nothing may await in here: a code has to be read and marked as used in one step.
-  const decide = (verified: { readonly password_matched?: boolean; readonly released?: unknown }): Decision["result"] => {
+  const decide = (verified: { readonly password_matched?: boolean }): Decision["result"] => {
     const decided = host.sql.transaction((): Answered => {
       const rows = readRows(host.sql, plan.lookups, digests);
       const now = Math.floor(host.now() / 1000);
@@ -206,8 +206,14 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
       if ("consent" in made.result) {
         return answerRuled(consentFlow(host.sql, made.result.consent, [digests, fresh], now));
       }
+      if ("attempt" in made.result) {
+        const attempt = attemptFlow(rows, digests, now);
+        if (attempt.kind === "limited") return answerRuled({ ruled: attempt.ruled, writes: [], issue: null });
+        applyWrites(host.sql, attempt.writes, host.maximumRows, now, site);
+        return Answered.of({ compute: attempt.counted });
+      }
       if ("sign_in" in made.result) {
-        return answerRuled(signInFlow(host.sql, made.result.sign_in, [digests, fresh], now));
+        return answerRuled(signInFlow(host.sql, made.result.sign_in, [digests, fresh], rows, now));
       }
       if ("logout" in made.result) {
         const provider = { signed: hintSigned, kid: host.setup.kid, issuer: host.issuer };
@@ -229,6 +235,12 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     return decided.result;
   };
 
+  const giveBack = (counted: AttemptReturn): void =>
+    host.sql.transaction(() => {
+      const now = Math.floor(host.now() / 1000);
+      applyWrites(host.sql, returnFlow(host.sql, counted, now), host.maximumRows, now, site);
+    });
+
   // The attempt is counted in one transaction and judged in another, with the hash between them.
   const checked = async (password: NonNullable<Plan["password"]>): Promise<Decision["result"]> => {
     const counted = decide({});
@@ -239,14 +251,15 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
     try {
       derived = await host.derive({ password: value, salt, n, r, p, length: expected.length }, source);
     } catch (error) {
-      decide({ released: counted.compute });
+      giveBack(counted.compute);
       throw error;
     }
     return decide({ password_matched: host.equal(derived, expected) });
   };
 
   const decision = plan.password === undefined ? decide({}) : await checked(plan.password);
-  if ("compute" in decision || "released" in decision) throw new Error("the hash was asked for twice");
+  if ("compute" in decision) throw new Error("the hash was asked for twice");
+  if ("attempt" in decision) throw new Error("the attempt was asked for twice");
   if ("exchange" in decision) throw new Error("the exchange was asked for twice");
   if ("access" in decision) throw new Error("the access was asked for twice");
   if ("authorize" in decision) throw new Error("the authorization was asked for twice");

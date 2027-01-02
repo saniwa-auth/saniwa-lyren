@@ -1,9 +1,9 @@
 let env.core.(
-  arith.(checked), array.(slice), bool.(false, true), mem.(ref), num.(i64, u32),
+  array.(slice), bool.(false, true), mem.(ref), num.(i64, u32),
   option.(none, option, some), text.(bytes, str),
 )
 let env.ids.(
-  duration, duration_of, instant, instant_of, length, seconds,
+  duration, duration_of, instant, instant_of, seconds,
 )
 
 // Bounded far below the i64 range, so a lifetime added to a valid time cannot wrap.
@@ -13,17 +13,9 @@ let {pub} instant_at : i64 -> option instant :=
   | value when 0 < value ∧ value < latest -> some (instant_of value)
   | _                                     -> none
 
-let {pub} later : duration -> ref instant -> option instant :=
-  | lifetime at -> match checked.add (seconds at) (length (ref lifetime)) with
-    | some sum -> instant_at sum
-    | none     -> none
-
 // A code lives 60 seconds, and the token it is exchanged for at its last moment 600 more.
 let {pub} grant_lifetime : () -> duration :=
   | () -> duration_of 660
-
-let {pub} attempt_window : () -> duration :=
-  | () -> duration_of 900
 
 let {pub} span_between : ref instant -> ref instant -> duration :=
   | from to -> duration_of (seconds to - seconds from)

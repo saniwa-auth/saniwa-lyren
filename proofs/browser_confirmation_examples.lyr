@@ -1,0 +1,56 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.maps.(put)
+let env.model.(initial, state)
+let env.session.(closes_session, not_consented, session_proven, session_running)
+let env.login.(initial_login, login_state)
+let env.departure.(client_omitted, no_hint, return_uri_absent, stays)
+let env.logout.(
+  answer_logout, awaiting_answer, confirmation_page, logout_command, logout_confirmed, logout_of, logout_rule,
+  request_logout,
+)
+let env.logout_history.(never_shown, shown_before)
+let env.browser_pages.(first_view, joined, seen_after, view)
+
+let at_one : state := (clock := 1, codes := initial.codes, tokens := initial.tokens)
+
+let signed_in_state : login_state := (
+  sessions := put initial_login.sessions 2 (
+    session_running (
+      user := 5, signed_in_at := 0, idle_until := 20, expires_at := 20, consents := | (c : nat) -> not_consented
+    )
+  ),
+  logins := initial_login.logins,
+  bindings := initial_login.bindings
+)
+
+let ask : logout_command :=
+  request_logout (
+    departure := (hint := no_hint, asked := client_omitted, registered := 1, uri := return_uri_absent),
+    session := 2,
+    proof := session_proven,
+    logout := 1,
+    browser := 7
+  )
+
+let confirm : logout_command :=
+  answer_logout (
+    logout := 1, browser := 7, shown := 2, decision := logout_confirmed, session := 2, proof := session_proven
+  )
+
+let asked : view := (
+  logouts := put first_view.logouts 1 (
+    logout_of (browser := 7, target := 2, leaving := stays, expires_at := 11, progress := awaiting_answer)
+  ),
+  seen := seen_after 7 (confirmation_page 2) first_view.seen
+)
+
+let {pub} request_shows_the_session :
+  (logout_rule at_one (joined signed_in_state first_view) 10 ask).reply = confirmation_page 2 := opaque refl
+
+let {pub} page_is_seen_by_its_browser : asked.seen 7 2 = shown_before := opaque refl
+
+let {pub} page_is_not_seen_by_another_browser : asked.seen 8 2 = never_shown := opaque refl
+
+let {pub} answer_ends_the_shown_session :
+  (logout_rule at_one (joined signed_in_state asked) 10 confirm).closing = closes_session 2 := opaque refl
