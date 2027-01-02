@@ -738,6 +738,60 @@ export type LogoutVerdict = {
   readonly change: LogoutChange;
 };
 
+export type BasicSupport = "basic_accepted" | "basic_refused";
+
+export type PublicClientSupport = "public_clients_accepted" | "public_clients_refused";
+
+export type PublishedMethods = "basic_method_only" | "none_method_only" | "basic_and_none_methods";
+
+export type PublishedScope = "openid_scope";
+
+export type PublishedResponseType = "code_response_type";
+
+export type PublishedResponseMode = "query_response_mode";
+
+export type PublishedGrantType = "authorization_code_grant_type";
+
+export type PublishedSubjectType = "public_subject_type";
+
+export type PublishedSignature = "rs256_signature";
+
+export type PublishedChallengeMethod = "s256_challenge_method";
+
+export type PublishedParameter = "parameter_unsupported";
+
+export type ClaimName = "claim_iss" | "claim_sub" | "claim_aud" | "claim_exp" | "claim_iat" | "claim_auth_time" | "claim_nonce" | "claim_sid";
+
+export type PublishedClaims = {
+  readonly issuerClaim: ClaimName;
+  readonly subjectClaim: ClaimName;
+  readonly audienceClaim: ClaimName;
+  readonly expiryClaim: ClaimName;
+  readonly issueTimeClaim: ClaimName;
+  readonly authenticationTimeClaim: ClaimName;
+  readonly nonceClaim: ClaimName;
+  readonly sessionClaim: ClaimName;
+};
+
+export type MetadataDocument = {
+  readonly authenticationMethods: PublishedMethods;
+  readonly offeredScope: PublishedScope;
+  readonly offeredResponseType: PublishedResponseType;
+  readonly offeredResponseMode: PublishedResponseMode;
+  readonly offeredGrantType: PublishedGrantType;
+  readonly requestUriParameter: PublishedParameter;
+  readonly requestParameter: PublishedParameter;
+  readonly claimsParameter: PublishedParameter;
+  readonly offeredSubjectType: PublishedSubjectType;
+  readonly offeredSignature: PublishedSignature;
+  readonly offeredChallenge: PublishedChallengeMethod;
+  readonly listedClaims: PublishedClaims;
+};
+
+export type MetadataReply =
+  | { readonly kind: "metadata_rejected" }
+  | { readonly kind: "metadata_published"; readonly value: MetadataDocument };
+
 export type ApplicationType = "web_application" | "native_application";
 
 export type UriScheme = "https_scheme" | "http_scheme" | "scheme_with_period" | "scheme_without_period";
@@ -807,6 +861,10 @@ export type AuthorizationRequest = {
 };
 
 export type RequestCheck = "may_redirect" | "client_refused" | "redirect_refused";
+
+export type UserinfoReply =
+  | { readonly kind: "userinfo_refused" }
+  | { readonly kind: "userinfo_claims"; readonly value: UserId };
 
 const unexpected = (_value: never, type: string): never => {
   throw new TypeError(`unexpected ${type}`);
@@ -6834,6 +6892,73 @@ export const applyLogout = (
   }
 };
 
+export const providerClaims: PublishedClaims = {
+  issuerClaim: "claim_iss",
+  subjectClaim: "claim_sub",
+  audienceClaim: "claim_aud",
+  expiryClaim: "claim_exp",
+  issueTimeClaim: "claim_iat",
+  authenticationTimeClaim: "claim_auth_time",
+  nonceClaim: "claim_nonce",
+  sessionClaim: "claim_sid",
+};
+
+export const documentOf = (
+  publishedMethods: PublishedMethods,
+): MetadataDocument => {
+  return {
+    authenticationMethods: publishedMethods,
+    offeredScope: "openid_scope",
+    offeredResponseType: "code_response_type",
+    offeredResponseMode: "query_response_mode",
+    offeredGrantType: "authorization_code_grant_type",
+    requestUriParameter: "parameter_unsupported",
+    requestParameter: "parameter_unsupported",
+    claimsParameter: "parameter_unsupported",
+    offeredSubjectType: "public_subject_type",
+    offeredSignature: "rs256_signature",
+    offeredChallenge: "s256_challenge_method",
+    listedClaims: {
+      issuerClaim: "claim_iss",
+      subjectClaim: "claim_sub",
+      audienceClaim: "claim_aud",
+      expiryClaim: "claim_exp",
+      issueTimeClaim: "claim_iat",
+      authenticationTimeClaim: "claim_auth_time",
+      nonceClaim: "claim_nonce",
+      sessionClaim: "claim_sid",
+    },
+  };
+};
+
+export const metadataOf = (
+  basicSupport: BasicSupport,
+  publicClientSupport: PublicClientSupport,
+): MetadataReply => {
+  switch (basicSupport) {
+    case "basic_accepted":
+      switch (publicClientSupport) {
+        case "public_clients_accepted":
+          return { kind: "metadata_published", value: documentOf("basic_and_none_methods") };
+        case "public_clients_refused":
+          return { kind: "metadata_published", value: documentOf("basic_method_only") };
+        default:
+          return unexpected(publicClientSupport, "PublicClientSupport");
+      }
+    case "basic_refused":
+      switch (publicClientSupport) {
+        case "public_clients_accepted":
+          return { kind: "metadata_published", value: documentOf("none_method_only") };
+        case "public_clients_refused":
+          return { kind: "metadata_rejected" };
+        default:
+          return unexpected(publicClientSupport, "PublicClientSupport");
+      }
+    default:
+      return unexpected(basicSupport, "BasicSupport");
+  }
+};
+
 export const checkHttp = (
   applicationType: ApplicationType,
   uriHost: UriHost,
@@ -7293,4 +7418,28 @@ export const checkRequest = (
     default:
       return unexpected(authorizationRequest.client, "RequestedClient");
   }
+};
+
+export const userinfoOf = (
+  bearer: Bearer,
+): UserinfoReply => {
+  switch (bearer.kind) {
+    case "bearer_refused":
+      return { kind: "userinfo_refused" };
+    case "bearer_user": {
+      const user = bearer.value;
+      return { kind: "userinfo_claims", value: user };
+    }
+    default:
+      return unexpected(bearer, "Bearer");
+  }
+};
+
+export const answerUserinfo = (
+  state: State,
+  accessState: AccessState,
+  loginState: LoginState,
+  token: TokenId,
+): UserinfoReply => {
+  return userinfoOf(judgeBearer(state, accessState, loginState, token));
 };

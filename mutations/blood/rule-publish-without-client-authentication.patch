@@ -1,0 +1,13 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -6002,7 +6002,9 @@
+             .PublicClientsAccepted => {
+                 MetadataReply.MetadataPublished(document_of(PublishedMethods.NoneMethodOnly))
+             },
+-            .PublicClientsRefused => MetadataReply.MetadataRejected,
++            .PublicClientsRefused => {
++                MetadataReply.MetadataPublished(document_of(PublishedMethods.NoneMethodOnly))
++            },
+         },
+     }
+ }

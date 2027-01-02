@@ -4,7 +4,7 @@ English | [日本語](ja/threat-model.md)
 
 This document describes the design of a model of attackers and browsers around the rules in `spec/`. The model covers a user with several tabs and an attacker who can send requests in any order. The purpose is to prove which attacks the rules prevent, and to state which attacks they leave to the client or the host.
 
-Most of the model is a plan. `proofs/` contains the sequences of requests and the theorems about [old tabs after sign-out](#old-tabs-after-sign-out) and [old confirmation pages](#old-confirmation-pages).
+Most of the model is a plan. `proofs/` contains the sequences of requests and the theorems about [users in several tabs](#users-in-several-tabs), [old tabs after sign-out](#old-tabs-after-sign-out) and [old confirmation pages](#old-confirmation-pages).
 
 ## Scope
 
@@ -18,7 +18,7 @@ The following table shows the result for each property under the current rules. 
 | [Codes and tokens of another client](#codes-and-tokens-of-another-client) | Partly | Planned |
 | [Consent](#consent) | Holds | Planned |
 | [Code of the attacker in the browser of the user](#code-of-the-attacker-in-the-browser-of-the-user) | Partly | Planned |
-| [Users in several tabs](#users-in-several-tabs) | Holds | Planned |
+| [Users in several tabs](#users-in-several-tabs) | Holds | Proved |
 | [Old tabs after sign-out](#old-tabs-after-sign-out) | Partly | Proved for this part |
 | [Old confirmation pages](#old-confirmation-pages) | Holds | Proved |
 
@@ -157,11 +157,13 @@ Whatever the order of sign-ins, consent answers, sign-outs and changes of users 
 
 - Basis: this is a requirement of this project. Section 2 of OpenID Connect Core 1.0 defines `sub` as the identifier of the user that the ID Token is about.
 - Existing: `consent_by_other_user_allows_no_code`, `other_user_session_is_closed` and `id_token_names_bound_user` cover one step.
-- To prove, for every sequence:
-  - The user of a session number never changes.
-  - The binding of a code never changes.
-  - The browser and the client of a sign-in in progress never change.
-  - The user of a binding is the user of its session.
+- Proved, for every sequence:
+  - `session_user_never_changes`: If a session is ongoing both before and after a sequence, its user is the same.
+  - `code_binding_never_changes`: The binding of a code never changes.
+  - `login_browser_and_client_never_change`: The browser and the client of a sign-in in progress never change.
+  - `bound_user_is_session_user`: Take any sequence that starts from an empty state. If the session in the binding of a code is ongoing after the sequence, the user of the session is the user in the binding.
+- The two theorems about the user of a session state nothing about the user of a finished session.
+- [Properties](properties.md#users-of-sessions-and-codes) lists the theorems.
 
 ### Old tabs after sign-out
 
@@ -169,7 +171,7 @@ After a sign-out, a request from an old tab does not resume the session and does
 
 - Basis: section 2 of [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout) requires the OP to log out the user who confirms the sign-out.
 - Existing: `finished_session_stays_finished` and `finished_session_stays_finished_after_logout` cover one command of each rule.
-- Proved: in every sequence that mixes both rules, a finished session stays finished, and the rules refuse the exchange of its codes and the use of its tokens. [Properties](properties.md#requests-after-the-end-of-a-session) lists the theorems. They use the binding of the code after the sequence. [Users in several tabs](#users-in-several-tabs) adds that a binding never changes.
+- Proved: in every sequence that mixes both rules, a finished session stays finished, and the rules refuse the exchange of its codes and the use of its tokens. [Properties](properties.md#requests-after-the-end-of-a-session) lists the theorems. They use the binding of the code after the sequence. [Users in several tabs](#users-in-several-tabs) includes the proof that a binding never changes.
 - Does not hold in a wider sense: an old tab can start a new session. The tab can start a new session if the sign-out did not end the session that the sign-in of the tab opened, for example because the session had expired. See [Repeated password after sign-out](#repeated-password-after-sign-out).
 
 ### Old confirmation pages
@@ -312,6 +314,8 @@ The modules go into `proofs/`:
 - `sequences.lyr`: the induction over a sequence, for any state and any kind of request
 - `browser_requests.lyr`: a request to either rule of the sessions, and one step
 - `browser_*.lyr`: one invariant per property. The step of each rule has its own module.
+- `login_effects.lyr` and `login_*_effects.lyr`: what one command of the rules of sign-in writes
+- `login_invariants.lyr` and `browser_invariant_*.lyr`: lemmas that apply several properties together to a sequence
 - `attacker_knowledge.lyr`: the secrets, the knowledge and the requests that the attacker can send
 - `attacker_*.lyr`: the theorems about codes
 - `*_examples.lyr`: the examples
@@ -325,6 +329,8 @@ The first versions of the proof about [old tabs after sign-out](#old-tabs-after-
 - The invariant is a type with a constructor, so that the checker does not compare two states by evaluating the rules.
 - The proof about a sequence takes the step and the last state as variables. Only the last line names the real step.
 - Each conclusion about codes, ID Tokens and access tokens has its own module.
+- A value of a data type specifies the property, instead of a variable for a predicate.
+- The case split for each property takes the next state as a variable.
 
 ### Checks
 

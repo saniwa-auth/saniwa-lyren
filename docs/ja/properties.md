@@ -16,7 +16,7 @@
 
 [サインインの試行回数の制限](#サインインの試行回数の制限)の規則は、専用の状態 `attempt_state` を持ちます。証明では、受け付けた試行と返却した試行の履歴を送信元ごとと組ごとに記録します。この履歴は [`proofs/attempts_counted.lyr`](../../proofs/attempts_counted.lyr) で定義しており、規則は参照できません。`source_admissions_stay_within_the_limit`・`pair_admissions_stay_within_the_limit`・`source_counts_stay_within_the_limit`・`pair_counts_stay_within_the_limit` は、`initial_attempts` から始まることを前提とします。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。`answer_ends_only_a_session_shown_to_its_browser` も同じ種類の列を対象とします。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused`・`bound_user_is_session_user` の5つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。`answer_ends_only_a_session_shown_to_its_browser` も同じ種類の列を対象とします。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[セッションとコードの利用者](#セッションとコードの利用者)の定理も任意の状態から始まる列を対象としますが、`bound_user_is_session_user` は空の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -237,6 +237,31 @@
 - `replay_is_unchanged`: `rule` が再提示を記録する場合、`exchange_for_user` は `rule` と同じ結果を返します。
   - 証明: [`proofs/ownership_exchanges.lyr`](../../proofs/ownership_exchanges.lyr)
 
+### UserInfo
+
+`answer_userinfo` は[規則](rules.md#userinfo)で説明しています。一般的な定理は任意の状態について成り立ちます。これらの定理で「アクセストークンのコードが利用者に対応する」とは、状態がトークンとそのコードを記録し、そのコードの対応がその利用者を示すことです。
+
+- `claims_come_from_bearer`: `answer_userinfo` がクレームを返す場合、`judge_bearer` はそのトークンを受理し、クレームの利用者を返しています。
+  - 証明: [`proofs/userinfo_answers.lyr`](../../proofs/userinfo_answers.lyr)
+- `claims_name_bound_user`: `answer_userinfo` がクレームを返す場合、クレームの利用者はトークンのコードに記録された利用者です。この定理は、状態がトークンとそのコードおよびコードの対応を記録していることを前提にします。
+  - 証明: [`proofs/userinfo_answers.lyr`](../../proofs/userinfo_answers.lyr)
+- `issuance_binds_token`: `respond` が ID トークンを発行した交換の直後、アクセストークンのコードは ID トークンの `sub` の利用者に対応します。
+  - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
+- `bound_code_keeps_its_binding` と `logout_keeps_code_binding`: `login_rule` と `logout_rule` のどのコマンドの結果を適用しても、既にあるコードと利用者の対応は変わりません。
+  - 証明: [`proofs/login_bindings.lyr`](../../proofs/login_bindings.lyr)
+- `step_keeps_token_bound`: 1つの操作は、どの状態からでもこの対応を保ちます。操作は、`rule` のコマンド・`respond` による交換・`login_rule` のコマンド・`logout_rule` のコマンドのどれかです。これらの操作は、発行・交換・再提示による失効・時間の経過・サインイン・同意・サインアウトを含みます。
+  - 証明: [`proofs/userinfo_steps.lyr`](../../proofs/userinfo_steps.lyr)
+- `bound_token_claims_name_bound_user`: この対応がある状態で `answer_userinfo` がトークンについてクレームを返す場合、クレームの利用者は対応の利用者です。
+  - 証明: [`proofs/userinfo_subjects.lyr`](../../proofs/userinfo_subjects.lyr)
+- `userinfo_subject_matches_id_token`: 対象は、`respond` が ID トークンを発行した交換の後に、`step_keeps_token_bound` の操作が任意の順序で任意の回数続く場合です。その後に `answer_userinfo` がその交換のアクセストークンについてクレームを返せば、クレームの利用者は ID トークンの `sub` の利用者と同じです。列は任意の状態から始まります。`answer_userinfo` がトークンを拒否する場合、この定理は何も示しません。
+  - 証明: [`proofs/userinfo_history.lyr`](../../proofs/userinfo_history.lyr)
+- `example_is_issued`・`example_exchange_reaches`・`example_pass_reaches`・`example_join_reaches`・`example_is_answered`・`example_history_reaches`: これらは特定の状態と値についての定理です。`example_is_issued` は、交換が ID トークンを発行することを示します。`example_exchange_reaches` は、交換の後の状態を示します。`example_pass_reaches` は、時刻が進んだ後の状態を示します。`example_join_reaches` は、別の利用者が最初のセッションの Cookie の秘密を持たずにサインインした後の状態を示します。`example_is_answered` は、最後の状態で UserInfo が ID トークンと同じ利用者を返すことを示します。各段階の最後の状態は、次の段階の最初の状態と同じ定義です。これらの状態は [`proofs/userinfo_example_states.lyr`](../../proofs/userinfo_example_states.lyr) で定義しています。`example_history_reaches` は、交換の直後の状態から2つの操作の列が最後の状態に達することを示します。
+  - 証明: [`proofs/userinfo_example_exchange.lyr`](../../proofs/userinfo_example_exchange.lyr)・[`proofs/userinfo_example_join.lyr`](../../proofs/userinfo_example_join.lyr)・[`proofs/userinfo_examples.lyr`](../../proofs/userinfo_examples.lyr)・[`proofs/userinfo_history_examples.lyr`](../../proofs/userinfo_history_examples.lyr)
+
+`userinfo_subject_matches_id_token` をこの例に直接当てはめた証明はありません。このような証明では、Lyren の検査が容量の上限を超えるためです。例の最初の状態は手で書いた値です。規則が空の状態からこの状態に到達できることは示していません。
+
+OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トークンの `sub` の照合をクライアントに要求しています。`userinfo_subject_matches_id_token` により、交換の後の任意の操作の列の後で、規則が返すクレームについてこの照合は失敗しません。定理は利用者の番号を比較します。そのためホストは、2つの番号を同じ方法で `sub` に変換する必要があります。
+
 ### ログアウト後の戻り先
 
 `choose_departure` は[規則](rules.md#ログアウト後の戻り先)で説明しています。定理は、記載した条件を満たすすべての `departure_request` で成り立ちます。
@@ -312,7 +337,7 @@
 - `ended_session_bearer_is_always_refused`: どの列の後も、`judge_bearer` は、コードの対応がこのセッションを示すアクセストークンを拒否します。
   - 証明: [`proofs/browser_ended_tokens.lyr`](../../proofs/browser_ended_tokens.lyr)
 
-後の3つの定理は、列の後の状態にあるコードの対応を使います。コードの対応が変わらないことは示していません。
+後の3つの定理は、列の後の状態にあるコードの対応を使います。コードの対応が変わらないことは `code_binding_never_changes` が示します。
 
 次の例は、この拒否が実際に起こることを示します。どちらの例でも、コードのセッションは終了しています。
 
@@ -320,6 +345,24 @@
   - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
 - `code_of_ended_session_is_refused`: 同じリクエストに、`exchange_for_user` は `invalid_grant` を返します。
   - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
+
+### セッションとコードの利用者
+
+次の定理は、[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理と同じ種類の列を対象とします。この列は、`login_rule` と `logout_rule` のコマンドを任意の順序で並べた任意の長さの列です。列には、複数の利用者と複数のブラウザーのリクエストが含まれます。
+
+- `session_user_never_changes`: 列の前後でセッションが継続中であれば、そのセッションの利用者は同じです。
+  - 証明: [`proofs/browser_session_users.lyr`](../../proofs/browser_session_users.lyr)
+- `login_browser_and_client_never_change`: 進行中のログインの記録のブラウザーとクライアントは、どの列の後も同じです。
+  - 証明: [`proofs/browser_login_starts.lyr`](../../proofs/browser_login_starts.lyr)
+- `code_binding_never_changes`: コードの対応は、どの列の後も同じです。
+  - 証明: [`proofs/browser_code_bindings.lyr`](../../proofs/browser_code_bindings.lyr)
+- `bound_user_is_session_user`: 空の状態から始まるどの列の後も、コードの対応が示すセッションが継続中であれば、そのセッションの利用者はコードの対応の利用者と一致します。
+  - 証明: [`proofs/browser_bound_users.lyr`](../../proofs/browser_bound_users.lyr)
+
+次の例は、定理の条件を満たせることを示します。各例は、前の例の結果の状態から始まります。最初の例は空の状態から始まります。3件のリクエストを1つの列にまとめた例は、検査器の容量を超えるため証明していません。
+
+- `request_starts_a_sign_in`・`sign_in_opens_a_session`・`consent_binds_a_code`: 例は次の手順を順に示します。リクエストがログインの記録を作ります。利用者5のサインインがセッション2を開始します。同意がコード4をセッション2と利用者5に対応させます。
+  - 証明: [`proofs/browser_flow_examples.lyr`](../../proofs/browser_flow_examples.lyr)
 
 ### サインインの試行回数の制限
 
@@ -507,3 +550,16 @@
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
 - `native_loopback_port_may_vary` と `native_localhost_port_may_vary`: ネイティブアプリの場合、規則はループバックアドレスか `localhost` の `http` の URI でポート番号の違いを許可します。
   - 証明: [`proofs/request_refusals.lyr`](../../proofs/request_refusals.lyr)
+
+### Discovery
+
+これらの定理の対象は、[Discovery](rules.md#discovery) のメタデータを決める `metadata_of` です。
+
+- `published_basic_is_accepted` と `accepted_basic_is_published`: 公開する文書が `client_secret_basic` を含むのは、設定が `client_secret_basic` を受け付けるときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_support.lyr`](../../proofs/metadata_support.lyr)
+- `published_none_is_accepted` と `accepted_public_is_published`: 公開する文書が `none` を含むのは、設定が `none` を受け付けるときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_support.lyr`](../../proofs/metadata_support.lyr)
+- `refusing_both_is_rejected`・`rejected_refuses_basic`・`rejected_refuses_public_clients`: 規則が公開を拒否するのは、設定がどちらの方式も受け付けないときであり、そのときに限ります。
+  - 証明: [`proofs/metadata_rejections.lyr`](../../proofs/metadata_rejections.lyr)
+- `basic_method_has_accepted_client` と `none_method_has_accepted_client`: 公開する各方式には、`judge_client` が `nothing_found` を返すクライアントの宣言があります。`client_secret_basic` についての宣言は、`client_secret` を使う機密クライアントです。`none` についての宣言は、`no_client_authentication` のパブリッククライアントです。
+  - 証明: [`proofs/metadata_clients.lyr`](../../proofs/metadata_clients.lyr)

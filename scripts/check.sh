@@ -102,6 +102,10 @@ for patch in "$root"/mutations/spec/*.patch; do
       module=browser_ended_sessions file=login_endings lemma=close_keeps ;;
     record-unshown-session)
       module=browser_confirmations file=browser_page_origins lemma=request_is_traced ;;
+    change-client-of-login)
+      module=browser_login_starts file=login_sign_in_effects lemma=admitted_fits ;;
+    bind-code-to-other-session)
+      module=browser_bound_users file=login_consent_effects lemma=issued_fits ;;
     use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
     skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
     consent-by-other-user)
@@ -183,6 +187,12 @@ for patch in "$root"/mutations/spec/*.patch; do
     accept-script-scheme-after-logout)
       module=registration_post_logout file=registration_post_logout
       lemma=post_logout_scheme_without_period_is_refused ;;
+    answer-refused-token) module=userinfo_answers file=userinfo_answers lemma=claims_bearer ;;
+    name-token-as-userinfo-subject)
+      module=userinfo_answers file=userinfo_answers lemma=claims_come_from_bearer ;;
+    publish-unaccepted-basic) module=metadata_support file=metadata_support lemma=basic_of_reply ;;
+    publish-without-client-authentication)
+      module=metadata_rejections file=metadata_rejections lemma=refusing_both_is_rejected code=E38 ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

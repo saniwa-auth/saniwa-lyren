@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -538,7 +538,7 @@
+         login := login_stored (login := q.login, record := moved_login held held.opened login_done),
+         binding := code_bound (
+           code := q.code,
+-          record := (client := held.client, user := r.user, session := q.session, signed_in_at := r.signed_in_at)
++          record := (client := held.client, user := r.user, session := q.login, signed_in_at := r.signed_in_at)
+         )
+       )
+     )

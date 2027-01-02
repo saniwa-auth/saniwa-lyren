@@ -1,0 +1,11 @@
+--- a/spec/userinfo.lyr
++++ b/spec/userinfo.lyr
+@@ -17,4 +17,7 @@
+     elim (| (y : bearer) -> userinfo_reply) userinfo_refused (| (u : nat) -> userinfo_claims u) x
+ 
+ let {pub} answer_userinfo : state -> access_state -> login_state -> nat -> userinfo_reply :=
+-  | w a b t -> userinfo_of (judge_bearer w a b t)
++  | w a b t ->
++    elim (| (y : bearer) -> userinfo_reply) userinfo_refused (| (u : nat) -> userinfo_claims t) (
++      judge_bearer w a b t
++    )

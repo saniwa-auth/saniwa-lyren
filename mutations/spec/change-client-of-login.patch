@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -253,7 +253,7 @@
+   | held opened progress ->
+     (
+       browser := held.browser,
+-      client := held.client,
++      client := held.browser,
+       expires_at := held.expires_at,
+       expected := held.expected,
+       opened := opened,

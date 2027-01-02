@@ -1,0 +1,81 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(symm)
+let env.model.(
+  command, event, exchange_code, exchange_record, happened, issuance, issued_token, outcome,
+  presentation, replay_record, reply, state, verdict,
+)
+let env.rules.(rule)
+let env.history.(advance, run, start)
+let env.overwrite.(run_keeps_record, same_record)
+let env.login.(login_state)
+let env.ownership.(exchange_for_user)
+let env.ownership_exchanges.(user_verdict_cases)
+let env.identity.(
+  apply_noted, apply_response, identity_request, identity_state, no_nonce, nonce_slot, respond,
+)
+let env.userinfo_exchanges.(applied_response_cases)
+
+let noted_current :
+  forall (t : identity_state) (m : nonce_slot) (r : reply) (o : outcome) ->
+    (apply_noted t (verdict := (reply := r, outcome := o), nonce := m)).current =
+      (advance (current := t.current, past := start.past) o).current :=
+  opaque
+    | t m r o ->
+      elim (
+        | (y : outcome) ->
+          (apply_noted t (verdict := (reply := r, outcome := y), nonce := m)).current =
+            (advance (current := t.current, past := start.past) y).current
+      ) refl (
+        | (e : event) ->
+          elim (
+            | (z : event) ->
+              (apply_noted t (
+                verdict := (reply := r, outcome := happened z), nonce := m
+              )).current =
+                (advance (current := t.current, past := start.past) (happened z)).current
+          ) (| (i : issuance) -> refl) (| (x : exchange_record) -> refl) (
+            | (x : replay_record) -> refl
+          ) refl e
+      ) o
+
+let {pub} command_keeps_record :
+  forall (t : identity_state) (m : nonce_slot) (c : command) (n : nat) (r : issued_token) ->
+    same_record (t.current.tokens n) r ->
+    same_record ((apply_noted t (verdict := rule t.current c, nonce := m)).current.tokens n) r :=
+  opaque
+    | t m c n r held ->
+      elim (
+        | (s : state) (e : (run (current := t.current, past := start.past) c).current = s) ->
+          same_record (s.tokens n) r
+      ) (run_keeps_record (current := t.current, past := start.past) c n r held) (
+        symm (noted_current t m (rule t.current c).reply (rule t.current c).outcome)
+      )
+
+let {pub} exchange_keeps_record :
+  forall (t : identity_state) (b : login_state) (p : presentation) (n : nat) (r : issued_token) ->
+    same_record (t.current.tokens n) r ->
+    same_record (
+      (apply_noted t (
+        verdict := exchange_for_user t.current b p, nonce := no_nonce
+      )).current.tokens n
+    ) r :=
+  opaque
+    | t b p n r held ->
+      user_verdict_cases t.current b p (
+        | (v : verdict) ->
+          same_record ((apply_noted t (verdict := v, nonce := no_nonce)).current.tokens n) r
+      ) (command_keeps_record t no_nonce (exchange_code p) n r held) held
+
+let {pub} response_keeps_record :
+  forall (t : identity_state) (b : login_state) (q : identity_request) (n : nat)
+    (r : issued_token) ->
+    same_record (t.current.tokens n) r ->
+    same_record (
+      (apply_response t (respond t b q)).current.tokens n
+    ) r :=
+  opaque
+    | t b q n r held ->
+      applied_response_cases (
+        | (i : identity_state) -> same_record (i.current.tokens n) r
+      ) t b q held (exchange_keeps_record t b q.presentation n r held)

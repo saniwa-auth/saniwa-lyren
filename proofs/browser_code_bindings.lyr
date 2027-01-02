@@ -1,0 +1,17 @@
+let env.core.num.(nat)
+let env.login.(bound_to, code_binding)
+let env.logout.(logout_state)
+let env.login_invariants.(code_bond, holds_as, stated)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_invariant_sequences.(requests_keep)
+
+let {pub} code_binding_never_changes :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (c n : nat) (k : code_binding) ->
+    folded logout_state arrival arrive o arrivals n = last ->
+    o.login.bindings c = bound_to k -> last.login.bindings c = bound_to k :=
+  opaque
+    | o last arrivals c n k reached first ->
+      stated (code_bond (code := c, record := k)) last.login (
+        requests_keep (code_bond (code := c, record := k)) o last arrivals n reached (holds_as first)
+      )

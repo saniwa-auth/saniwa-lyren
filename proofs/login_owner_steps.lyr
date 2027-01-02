@@ -1,0 +1,13 @@
+let env.model.(state)
+let env.session.(session_limits)
+let env.login.(apply_login, login_command, login_rule, login_state)
+let env.login_invariants.(holds, holds_as, owner, session_owner, stated)
+let env.login_users.(rule_keeps_owner)
+
+let {pub} owner_after_login :
+  forall (x : owner) (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    holds (session_owner x) b ->
+      holds (session_owner x) (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | x w b limits c h ->
+      holds_as (rule_keeps_owner x.session x.user w b limits c (stated (session_owner x) b h))

@@ -1,0 +1,35 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.login.(bound_to, code_binding, login_record, login_state)
+let env.login_users.(connected, owned, started)
+
+let {pub} owner : type 0 := (session : nat, user : nat)
+
+let {pub} beginning : type 0 := (login : nat, record : login_record)
+
+let {pub} bond : type 0 := (code : nat, record : code_binding)
+
+// A data type, because the checker exceeds its capacity when the proof about a step takes a predicate as a variable.
+let {pub} invariant : type 0 := (
+  | session_owner owner
+  | login_start beginning
+  | code_bond bond
+  | owners_agree
+)
+
+let {pub} statement : invariant -> login_state -> type 0 :=
+  | i b ->
+    elim (| (y : invariant) -> type 0) (| (x : owner) -> owned x.session x.user b) (
+      | (x : beginning) -> started x.login x.record b
+    ) (| (x : bond) -> b.bindings x.code = bound_to x.record) (connected b) i
+
+// A constructor, because the checker exceeds its capacity when it compares two states under a plain definition.
+let {pub} holds : invariant -> login_state -> type 0 :=
+  | i b -> (
+    | holds_as (statement i b)
+  )
+
+let {pub} stated : forall (i : invariant) (b : login_state) -> holds i b -> statement i b :=
+  opaque
+    | i b h -> elim (| (g : holds i b) -> statement i b) (| (e : statement i b) -> e) h

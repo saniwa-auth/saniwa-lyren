@@ -1,0 +1,13 @@
+let env.model.(state)
+let env.session.(session_limits)
+let env.login.(apply_login, login_command, login_rule, login_state)
+let env.login_bindings.(bound_code_keeps_its_binding)
+let env.login_invariants.(bond, code_bond, holds, holds_as, stated)
+
+let {pub} bond_after_login :
+  forall (x : bond) (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    holds (code_bond x) b ->
+      holds (code_bond x) (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | x w b limits c h ->
+      holds_as (bound_code_keeps_its_binding w b limits c x.code x.record (stated (code_bond x) b h))
