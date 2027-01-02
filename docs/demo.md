@@ -109,7 +109,8 @@ The provider behaves as follows:
 - The provider refuses the exchange of a code that records no session with `invalid_grant`.
 - The provider refuses an access token whose row records no code with status 401.
 - The provider does not overwrite a row whose number is in use. If the rules find no free number, the provider returns status 500.
-- If the session of the Cookie is ongoing and the Cookie secret matches, the provider shows a confirmation page for every sign-out request that it does not refuse.
+- If the session of the Cookie is ongoing and within its deadlines and the Cookie secret matches, the provider shows a confirmation page for every sign-out request that it does not refuse.
+- If the session of the Cookie is past a deadline, the provider does not show a confirmation page. The provider completes every sign-out request that it does not refuse and ends no session.
 - The confirmation page holds the number of the session that it shows in the hidden field `shown`.
 - If an answer confirms the sign-out but the session that the page showed differs from the recorded session, the provider ends no session and asks for confirmation again. The provider does the same if the Cookie proves an ongoing session other than the recorded one.
 - If the user cancels the sign-out, the provider does not send the user back to the client.
