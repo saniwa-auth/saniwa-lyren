@@ -12,7 +12,7 @@ let env.std.(
 )
 let env.tables.(followed)
 let env.ids.(
-  binding_id_of, constructor_name_of, field_name_of, function_name_of, module_name_of,
+  binding_id_of, constructor_name_of, field_name_of, function_name_of,
   parameter_index_of, record_name_of, sum_name_of, time_value_of,
 )
 let env.ir.(
@@ -26,7 +26,6 @@ let env.representation.(
   authorization_code, client_id, identified, identifier_match, operation, table_update,
   time_before, time_meaning, token_id,
 )
-let env.modules.(spec_module)
 
 let one : a -> list a / alloc, fail oom :=
   | x -> cons (x, nil)
@@ -435,17 +434,3 @@ let {pub} fixture_program : () -> program / alloc, fail oom :=
       )
     ),
   )
-
-let specified : str -> str -> spec_module / alloc, fail oom :=
-  | name names -> spec_module (
-    name := module_name_of "${name}",
-    names := text.parts " " names,
-    imports := nil,
-  )
-
-let {pub} fixture_modules : () -> list spec_module / alloc, fail oom :=
-  | () -> two
-    (specified "fixture_types" "color held wrapped owner_match timeliness slot store")
-    (
-      specified "fixture_rules" "match_owner timeliness_at put paint unwrapped take_slot lookup occupy release expire repaint rematch same_client is_held occupy_twice initial first_color second_color"
-    )

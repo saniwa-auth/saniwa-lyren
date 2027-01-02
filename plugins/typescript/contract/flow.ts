@@ -78,15 +78,75 @@ export const Judgement = {
   }),
   refuse: <Refusal>(refusal: Refusal): Judgement<never, never, Refusal> => ({ kind: "refuse", refusal }),
   unexpected: (): Judgement<never, never, never> => ({ kind: "unexpected" }),
+
+  map: <Write, Revoke, Refusal, Written, Revoked>(
+    judgement: Judgement<Write, Revoke, Refusal>,
+    write: (record: Write) => Written,
+    revoke: (record: Revoke) => Revoked,
+  ): Judgement<Written, Revoked, Refusal> => {
+    switch (judgement.kind) {
+      case "write":
+        return Judgement.write(write(judgement.record));
+      case "revoke":
+        return Judgement.revoke(revoke(judgement.record), judgement.refusal);
+      case "refuse":
+      case "unexpected":
+        return judgement;
+      default:
+        return judgement satisfies never;
+    }
+  },
 } as const;
 
-export type Settled<Write, Refusal> =
+export type Unrevoked<Write, Refusal> =
   | Readonly<{ kind: "granted"; record: Write }>
   | Readonly<{ kind: "refused"; refusal: Refusal }>;
 
+export type Settled<Write, Revoke, Refusal> =
+  | Unrevoked<Write, Refusal>
+  | Readonly<{ kind: "revoked"; record: Revoke; refusal: Refusal }>;
+
 export const Settled = {
-  granted: <Write>(record: Write): Settled<Write, never> => ({ kind: "granted", record }),
-  refused: <Refusal>(refusal: Refusal): Settled<never, Refusal> => ({ kind: "refused", refusal }),
+  granted: <Write>(record: Write): Unrevoked<Write, never> => ({ kind: "granted", record }),
+  refused: <Refusal>(refusal: Refusal): Unrevoked<never, Refusal> => ({ kind: "refused", refusal }),
+  revoked: <Revoke, Refusal>(record: Revoke, refusal: Refusal): Settled<never, Revoke, Refusal> => ({
+    kind: "revoked",
+    record,
+    refusal,
+  }),
+} as const;
+
+/** The revocation is written but not committed. The caller must commit the transaction before it returns the refusal. */
+export type RevocationToCommit<Revoke, Refusal> = Readonly<{
+  kind: "revocation_to_commit";
+  record: Revoke;
+  refusalAfterCommit: Refusal;
+}>;
+
+export type TransactionSettled<Write, Revoke, Refusal> =
+  | Unrevoked<Write, Refusal>
+  | RevocationToCommit<Revoke, Refusal>;
+
+export const TransactionSettled = {
+  revocationToCommit: <Revoke, Refusal>(record: Revoke, refusal: Refusal): RevocationToCommit<Revoke, Refusal> => ({
+    kind: "revocation_to_commit",
+    record,
+    refusalAfterCommit: refusal,
+  }),
+
+  of: <Write, Revoke, Refusal>(
+    settled: Settled<Write, Revoke, Refusal>,
+  ): TransactionSettled<Write, Revoke, Refusal> => {
+    switch (settled.kind) {
+      case "granted":
+      case "refused":
+        return settled;
+      case "revoked":
+        return TransactionSettled.revocationToCommit(settled.record, settled.refusal);
+      default:
+        return settled satisfies never;
+    }
+  },
 } as const;
 
 export type Finding = Readonly<{ kind: "find"; budget: Budget; token: TokenMark }>;
@@ -100,22 +160,29 @@ export type Revoking<Revoke, Refusal> = Readonly<{
   refusal: Refusal;
 }>;
 
-export type Done<Write, Refusal> = Readonly<{
+export type Done<Write, Revoke, Refusal> = Readonly<{
   kind: "done";
-  result: Result<Settled<Write, Refusal>, HostError>;
+  result: Result<Settled<Write, Revoke, Refusal>, HostError>;
 }>;
 
 export type Pending<Write, Revoke, Refusal> = Finding | Writing<Write> | Revoking<Revoke, Refusal>;
 
-export type Step<Write, Revoke, Refusal> = Pending<Write, Revoke, Refusal> | Done<Write, Refusal>;
+export type Step<Write, Revoke, Refusal> = Pending<Write, Revoke, Refusal> | Done<Write, Revoke, Refusal>;
 
 export const Done = {
-  granted: <Write>(record: Write): Done<Write, never> => ({ kind: "done", result: ok(Settled.granted(record)) }),
-  refused: <Refusal>(refusal: Refusal): Done<never, Refusal> => ({
+  granted: <Write>(record: Write): Done<Write, never, never> => ({
+    kind: "done",
+    result: ok(Settled.granted(record)),
+  }),
+  refused: <Refusal>(refusal: Refusal): Done<never, never, Refusal> => ({
     kind: "done",
     result: ok(Settled.refused(refusal)),
   }),
-  failed: (error: HostError): Done<never, never> => ({ kind: "done", result: err(error) }),
+  revoked: <Revoke, Refusal>(record: Revoke, refusal: Refusal): Done<never, Revoke, Refusal> => ({
+    kind: "done",
+    result: ok(Settled.revoked(record, refusal)),
+  }),
+  failed: (error: HostError): Done<never, never, never> => ({ kind: "done", result: err(error) }),
 } as const;
 
 export const Finding = {
@@ -126,7 +193,7 @@ export const Finding = {
   judged: <Write, Revoke, Refusal>(
     finding: Finding,
     judgement: Judgement<Write, Revoke, Refusal>,
-  ): Writing<Write> | Revoking<Revoke, Refusal> | Done<never, Refusal> => {
+  ): Writing<Write> | Revoking<Revoke, Refusal> | Done<never, never, Refusal> => {
     switch (judgement.kind) {
       case "write":
         return Writing.of(finding.budget, judgement.record);
@@ -141,7 +208,7 @@ export const Finding = {
     }
   },
 
-  failed: (finding: Finding, error: StorageError): Finding | Done<never, never> => {
+  failed: (finding: Finding, error: StorageError): Finding | Done<never, never, never> => {
     const budget = Budget.afterFailedLookupOrRevocation(finding.budget, error);
     return budget === undefined ? Done.failed(HostError.storage("find", error)) : Finding.of(budget, finding.token);
   },
@@ -150,14 +217,14 @@ export const Finding = {
 export const Writing = {
   of: <Write>(budget: Budget, record: Write): Writing<Write> => ({ kind: "write", budget, record }),
 
-  applied: <Write>(writing: Writing<Write>): Done<Write, never> => Done.granted(writing.record),
+  applied: <Write>(writing: Writing<Write>): Done<Write, never, never> => Done.granted(writing.record),
 
-  lost: <Write>(writing: Writing<Write>, token: TokenMark): Finding | Done<never, never> => {
+  lost: <Write>(writing: Writing<Write>, token: TokenMark): Finding | Done<never, never, never> => {
     const budget = Budget.nextRound(writing.budget);
     return budget === undefined ? Done.failed(HostError.contention()) : Finding.of(budget, token);
   },
 
-  failed: <Write>(writing: Writing<Write>, error: StorageError): Writing<Write> | Done<never, never> => {
+  failed: <Write>(writing: Writing<Write>, error: StorageError): Writing<Write> | Done<never, never, never> => {
     const budget = Budget.afterFailedWrite(writing.budget, error);
     return budget === undefined ? Done.failed(HostError.storage("write", error)) : Writing.of(budget, writing.record);
   },
@@ -171,16 +238,16 @@ export const Revoking = {
     refusal,
   }),
 
-  revoked: <Revoke, Refusal>(revoking: Revoking<Revoke, Refusal>): Done<never, Refusal> =>
-    Done.refused(revoking.refusal),
+  revoked: <Revoke, Refusal>(revoking: Revoking<Revoke, Refusal>): Done<never, Revoke, Refusal> =>
+    Done.revoked(revoking.record, revoking.refusal),
 
-  notRecorded: <Revoke, Refusal>(_revoking: Revoking<Revoke, Refusal>): Done<never, never> =>
+  notRecorded: <Revoke, Refusal>(_revoking: Revoking<Revoke, Refusal>): Done<never, never, never> =>
     Done.failed(HostError.revocationNotRecorded()),
 
   failed: <Revoke, Refusal>(
     revoking: Revoking<Revoke, Refusal>,
     error: StorageError,
-  ): Revoking<Revoke, Refusal> | Done<never, never> => {
+  ): Revoking<Revoke, Refusal> | Done<never, never, never> => {
     const budget = Budget.afterFailedLookupOrRevocation(revoking.budget, error);
     return budget === undefined
       ? Done.failed(HostError.storage("revoke", error))
@@ -272,7 +339,7 @@ const advanceInTransaction = <Write, Revoke, Refusal>(
 
 export const drive = async <Write, Revoke, Refusal>(
   port: Port<Write, Revoke, Refusal>,
-): Promise<Result<Settled<Write, Refusal>, HostError>> => {
+): Promise<Result<Settled<Write, Revoke, Refusal>, HostError>> => {
   let step: Step<Write, Revoke, Refusal> = Finding.start(LIMITS);
   while (step.kind !== "done") step = await advance(port, step);
   return step.result;
@@ -280,8 +347,8 @@ export const drive = async <Write, Revoke, Refusal>(
 
 export const driveInTransaction = <Write, Revoke, Refusal>(
   port: TransactionPort<Write, Revoke, Refusal>,
-): Result<Settled<Write, Refusal>, HostError> => {
+): Result<TransactionSettled<Write, Revoke, Refusal>, HostError> => {
   let step: Step<Write, Revoke, Refusal> = Finding.start(LIMITS);
   while (step.kind !== "done") step = advanceInTransaction(port, step);
-  return step.result;
+  return step.result.kind === "ok" ? ok(TransactionSettled.of(step.result.value)) : step.result;
 };

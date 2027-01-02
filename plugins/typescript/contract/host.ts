@@ -1,39 +1,47 @@
 import {
   drive,
   driveInTransaction,
+  Judgement,
   type HostError,
-  type Judgement,
   type Port,
   type Settled,
   type TokenMark,
   type TransactionPort,
+  type TransactionSettled,
+  type Unrevoked,
   type Wrote,
 } from "./flow.ts";
 import { ok, type Result } from "./result.ts";
 import type { AuthorizationCode } from "./rules.ts";
-import type {
+import {
   ExchangeRecord,
-  Exchanged,
-  Found,
   IssueRecord,
-  Issued,
   ReplayRecord,
-  Storage,
-  TransactionStorage,
+  type ExchangeWrite,
+  type Exchanged,
+  type Found,
+  type Issued,
+  type RevocationWrite,
+  type Storage,
+  type TransactionStorage,
 } from "./storage.ts";
 
-export type Judge<Granted, Spent, Write, Revoke, Refusal> = (
+export type Coded = Readonly<{ code: AuthorizationCode }>;
+
+export type Judge<Presented, Granted, Spent, Write, Revoke, Refusal> = (
+  presented: Presented,
   found: Found<Granted, Spent>,
   mark: TokenMark,
 ) => Judgement<Write, Revoke, Refusal>;
 
-export type IssueJudge<Granted, Spent, Refusal> = Judge<Granted, Spent, IssueRecord<Granted>, never, Refusal>;
+export type IssueJudge<Presented, Granted, Spent, Refusal> = Judge<Presented, Granted, Spent, Granted, never, Refusal>;
 
-export type ExchangeJudge<Granted, Spent, Refusal> = Judge<
+export type ExchangeJudge<Presented, Granted, Spent, Refusal> = Judge<
+  Presented,
   Granted,
   Spent,
-  ExchangeRecord<Spent>,
-  ReplayRecord,
+  ExchangeWrite<Spent>,
+  RevocationWrite,
   Refusal
 >;
 
@@ -66,69 +74,132 @@ const mapped = <Value, Mapped, Failure>(
   map: (value: Value) => Mapped,
 ): Result<Mapped, Failure> => (result.kind === "ok" ? ok(map(result.value)) : result);
 
-export const issuePort = <Granted, Spent, Refusal>(
+const issueJudged = <Presented extends Coded, Granted, Spent, Refusal>(
+  presented: Presented,
+  judge: IssueJudge<Presented, Granted, Spent, Refusal>,
+) => {
+  const { code } = presented;
+  return {
+    code,
+    judged: (found: Found<Granted, Spent>, mark: TokenMark): Judgement<IssueRecord<Granted>, never, Refusal> =>
+      Judgement.map(
+        judge(presented, found, mark),
+        (granted) => IssueRecord.of(code, granted),
+        (none) => none,
+      ),
+  };
+};
+
+const exchangeJudged = <Presented extends Coded, Granted, Spent, Refusal>(
+  presented: Presented,
+  judge: ExchangeJudge<Presented, Granted, Spent, Refusal>,
+) => {
+  const { code } = presented;
+  return {
+    code,
+    judged: (
+      found: Found<Granted, Spent>,
+      mark: TokenMark,
+    ): Judgement<ExchangeRecord<Spent>, ReplayRecord, Refusal> =>
+      Judgement.map(
+        judge(presented, found, mark),
+        ({ token, spent }) => ExchangeRecord.of(code, token, spent),
+        ({ token }) => ReplayRecord.of(code, token),
+      ),
+  };
+};
+
+export const issuePort = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: Storage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: IssueJudge<Granted, Spent, Refusal>,
-): Port<IssueRecord<Granted>, never, Refusal> => ({
-  judge: async (mark) => mapped(await storage.find(code), (found) => judge(found, mark)),
-  write: async (record) => mapped(await storage.issue(record), issueWrote),
-  revoke: (record) => storage.revoke(record),
-});
+  issuance: Presented,
+  judge: IssueJudge<Presented, Granted, Spent, Refusal>,
+): Port<IssueRecord<Granted>, never, Refusal> => {
+  const { code, judged } = issueJudged(issuance, judge);
+  return {
+    judge: async (mark) => mapped(await storage.find(code), (found) => judged(found, mark)),
+    write: async (record) => mapped(await storage.issue(record), issueWrote),
+    revoke: (record) => storage.revoke(record),
+  };
+};
 
-export const exchangePort = <Granted, Spent, Refusal>(
+export const exchangePort = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: Storage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: ExchangeJudge<Granted, Spent, Refusal>,
-): Port<ExchangeRecord<Spent>, ReplayRecord, Refusal> => ({
-  judge: async (mark) => mapped(await storage.find(code), (found) => judge(found, mark)),
-  write: async (record) => mapped(await storage.exchange(record), exchangeWrote),
-  revoke: (record) => storage.revoke(record),
-});
+  presentation: Presented,
+  judge: ExchangeJudge<Presented, Granted, Spent, Refusal>,
+): Port<ExchangeRecord<Spent>, ReplayRecord, Refusal> => {
+  const { code, judged } = exchangeJudged(presentation, judge);
+  return {
+    judge: async (mark) => mapped(await storage.find(code), (found) => judged(found, mark)),
+    write: async (record) => mapped(await storage.exchange(record), exchangeWrote),
+    revoke: (record) => storage.revoke(record),
+  };
+};
 
-export const issueTransactionPort = <Granted, Spent, Refusal>(
+export const issueTransactionPort = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: TransactionStorage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: IssueJudge<Granted, Spent, Refusal>,
-): TransactionPort<IssueRecord<Granted>, never, Refusal> => ({
-  judge: (mark) => mapped(storage.find(code), (found) => judge(found, mark)),
-  write: (record) => mapped(storage.issue(record), issueWrote),
-  revoke: (record) => storage.revoke(record),
-});
+  issuance: Presented,
+  judge: IssueJudge<Presented, Granted, Spent, Refusal>,
+): TransactionPort<IssueRecord<Granted>, never, Refusal> => {
+  const { code, judged } = issueJudged(issuance, judge);
+  return {
+    judge: (mark) => mapped(storage.find(code), (found) => judged(found, mark)),
+    write: (record) => mapped(storage.issue(record), issueWrote),
+    revoke: (record) => storage.revoke(record),
+  };
+};
 
-export const exchangeTransactionPort = <Granted, Spent, Refusal>(
+export const exchangeTransactionPort = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: TransactionStorage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: ExchangeJudge<Granted, Spent, Refusal>,
-): TransactionPort<ExchangeRecord<Spent>, ReplayRecord, Refusal> => ({
-  judge: (mark) => mapped(storage.find(code), (found) => judge(found, mark)),
-  write: (record) => mapped(storage.exchange(record), exchangeWrote),
-  revoke: (record) => storage.revoke(record),
-});
+  presentation: Presented,
+  judge: ExchangeJudge<Presented, Granted, Spent, Refusal>,
+): TransactionPort<ExchangeRecord<Spent>, ReplayRecord, Refusal> => {
+  const { code, judged } = exchangeJudged(presentation, judge);
+  return {
+    judge: (mark) => mapped(storage.find(code), (found) => judged(found, mark)),
+    write: (record) => mapped(storage.exchange(record), exchangeWrote),
+    revoke: (record) => storage.revoke(record),
+  };
+};
 
-export const issue = <Granted, Spent, Refusal>(
+const unrevoked = <Write, Refusal>(
+  settled: Settled<Write, never, Refusal> | TransactionSettled<Write, never, Refusal>,
+): Unrevoked<Write, Refusal> => {
+  switch (settled.kind) {
+    case "granted":
+    case "refused":
+      return settled;
+    case "revoked":
+    case "revocation_to_commit":
+      return settled.record satisfies never;
+    default:
+      return settled satisfies never;
+  }
+};
+
+export const issue = async <Presented extends Coded, Granted, Spent, Refusal>(
   storage: Storage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: IssueJudge<Granted, Spent, Refusal>,
-): Promise<Result<Settled<IssueRecord<Granted>, Refusal>, HostError>> => drive(issuePort(storage, code, judge));
+  issuance: Presented,
+  judge: IssueJudge<Presented, Granted, Spent, Refusal>,
+): Promise<Result<Unrevoked<IssueRecord<Granted>, Refusal>, HostError>> =>
+  mapped(await drive(issuePort(storage, issuance, judge)), unrevoked);
 
-export const exchange = <Granted, Spent, Refusal>(
+export const exchange = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: Storage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: ExchangeJudge<Granted, Spent, Refusal>,
-): Promise<Result<Settled<ExchangeRecord<Spent>, Refusal>, HostError>> =>
-  drive(exchangePort(storage, code, judge));
+  presentation: Presented,
+  judge: ExchangeJudge<Presented, Granted, Spent, Refusal>,
+): Promise<Result<Settled<ExchangeRecord<Spent>, ReplayRecord, Refusal>, HostError>> =>
+  drive(exchangePort(storage, presentation, judge));
 
-export const issueInTransaction = <Granted, Spent, Refusal>(
+export const issueInTransaction = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: TransactionStorage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: IssueJudge<Granted, Spent, Refusal>,
-): Result<Settled<IssueRecord<Granted>, Refusal>, HostError> =>
-  driveInTransaction(issueTransactionPort(storage, code, judge));
+  issuance: Presented,
+  judge: IssueJudge<Presented, Granted, Spent, Refusal>,
+): Result<Unrevoked<IssueRecord<Granted>, Refusal>, HostError> =>
+  mapped(driveInTransaction(issueTransactionPort(storage, issuance, judge)), unrevoked);
 
-export const exchangeInTransaction = <Granted, Spent, Refusal>(
+export const exchangeInTransaction = <Presented extends Coded, Granted, Spent, Refusal>(
   storage: TransactionStorage<Granted, Spent>,
-  code: AuthorizationCode,
-  judge: ExchangeJudge<Granted, Spent, Refusal>,
-): Result<Settled<ExchangeRecord<Spent>, Refusal>, HostError> =>
-  driveInTransaction(exchangeTransactionPort(storage, code, judge));
+  presentation: Presented,
+  judge: ExchangeJudge<Presented, Granted, Spent, Refusal>,
+): Result<TransactionSettled<ExchangeRecord<Spent>, ReplayRecord, Refusal>, HostError> =>
+  driveInTransaction(exchangeTransactionPort(storage, presentation, judge));

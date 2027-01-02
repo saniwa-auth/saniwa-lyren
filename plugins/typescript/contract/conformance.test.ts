@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { conform, passed, type Report, type Subject } from "./conformance.ts";
-import { err } from "./result.ts";
+import { err, ok } from "./result.ts";
 import type { Grant, Spent } from "./rules.ts";
-import { StorageError } from "./storage.ts";
+import { Found, StorageError } from "./storage.ts";
 import { mutations } from "./testing/broken.ts";
 import { memoryStorage, memorySubject } from "./testing/memory.ts";
 import { transactionMemorySubject } from "./testing/transaction-memory.ts";
@@ -120,3 +120,92 @@ test("an exception of the storage is a violation and the later checks still run"
   assert.ok(operations?.violations.some((violation) => violation.includes("the plugin failed")));
   assert.ok((report.items.find((item) => item.name === "identifiers")?.runs ?? 0) > 0);
 });
+
+const attributed = <Attribute>(
+  attribute: () => Attribute,
+  returned?: (grant: Grant) => Grant,
+): Subject<Grant, Spent> => {
+  const working = memorySubject(
+    returned === undefined
+      ? memoryStorage
+      : (tables) => {
+          const storage = memoryStorage(tables);
+          return {
+            ...storage,
+            find: async (code) => {
+              const result = await storage.find(code);
+              if (result.kind === "err") return result;
+              const found = result.value;
+              switch (found.kind) {
+                case "absent":
+                  return result;
+                case "unused":
+                  return ok(Found.unused(returned(found.value)));
+                case "used":
+                  return ok(Found.used({ ...found.value, granted: returned(found.value.granted) }));
+                default:
+                  return found satisfies never;
+              }
+            },
+          };
+        },
+  );
+  const { binding } = working;
+  return {
+    ...working,
+    binding: {
+      ...binding,
+      granted: (issuance) => {
+        const granted = { ...binding.granted(issuance), attribute: attribute() };
+        return granted;
+      },
+    },
+  };
+};
+
+const replacedBy =
+  <Attribute>(attribute: Attribute) =>
+  (grant: Grant): Grant => {
+    const changed = { ...grant, attribute };
+    return changed;
+  };
+
+const READ_BACK = ["operations", "concurrent_issue", "expiry_and_reread", "identifiers"];
+
+const problemsOf = (report: Report): string => report.items.flatMap((item) => item.violations).join("\n");
+
+const INCOMPARABLE: readonly (readonly [string, () => unknown])[] = [
+  ["Date", () => new Date(0)],
+  ["Map", () => new Map([["key", "value"]])],
+  ["Set", () => new Set(["value"])],
+];
+
+for (const [name, attribute] of INCOMPARABLE) {
+  test(`an attribute that is a ${name} cannot be compared`, async () => {
+    const report = await conform(attributed(attribute), REDUCED);
+    assert.deepEqual(violated(report), READ_BACK);
+    assert.match(problemsOf(report), new RegExp(`a value that cannot be compared \\(${name}\\)`));
+  });
+}
+
+test("attributes of comparable values conform", async () => {
+  const attribute = () => ({
+    bytes: new Uint8Array([1, 2, 3]),
+    list: [-0, Number.NaN, undefined, 1n],
+    bare: Object.assign(Object.create(null), { absent: undefined }),
+  });
+  assert.deepEqual(violated(await conform(attributed(attribute), REDUCED)), []);
+});
+
+for (const [name, stored, returned] of [
+  ["another element of a typed array", new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 4])],
+  ["another kind of typed array", new Uint8Array([1, 2, 3]), new Int8Array([1, 2, 3])],
+  ["an object in place of a typed array", new Uint8Array([1, 2, 3]), { 0: 1, 1: 2, 2: 3 }],
+  ["a dropped undefined property", { note: undefined }, {}],
+  ["0 in place of -0", [-0], [0]],
+] as const) {
+  test(`${name} is a difference`, async () => {
+    const report = await conform(attributed(() => stored, replacedBy(returned)), REDUCED);
+    assert.deepEqual(violated(report), READ_BACK);
+  });
+}

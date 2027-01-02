@@ -29,14 +29,8 @@ observe() {
     >"$1/cases.list"
 }
 
-echo "== generate"
 mkdir "$work/base"
-sh "$root/scripts/generate.sh" "$work/base" >"$work/exchange.ts"
-cmp "$root/generated/typescript/exchange.ts" "$work/exchange.ts" ||
-  fail "generated/typescript/exchange.ts differs from the generator output"
-node "$root/codegen/main.ts" program "$root/spec" "$work/base" >"$work/exchange.json"
-cmp "$root/generated/program/exchange.json" "$work/exchange.json" ||
-  fail "generated/program/exchange.json differs from the generator output"
+cp "$root"/spec/*.lyr "$work/base/"
 
 echo "== observe"
 observe "$work/base" "$root/generated/typescript/exchange.ts"

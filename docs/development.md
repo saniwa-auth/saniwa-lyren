@@ -9,7 +9,7 @@ This document explains the directory layout and how to run the checks. It also l
 - `spec/`: authoritative state model and rules
 - `proofs/`: theorems about the rules and concrete examples
 - `standards/`: declarations of how the repository treats the requirements of the standards, of design decisions and of the effects of choices, with propositions and proofs. See [Standards](standards.md)
-- `codegen/`: TypeScript and Rust generators, including their comparison programs, tests, unsupported examples and misuse examples
+- `codegen/`: the generator and the programs that check its output, with tests, unsupported examples and misuse examples. The generator is written in Lyren and is in `codegen/lyren/`
 - `generated/`: generated TypeScript and the crate that contains the generated Rust
 - `generated/program/`: JSON files of the declarations that the generator writes and the output check reads. See [Code generation](code-generation.md#declarations-in-json)
 - `generated/standards/`: conformance tables generated from `standards/`
@@ -21,7 +21,7 @@ This document explains the directory layout and how to run the checks. It also l
   - the generated TypeScript
   - the generated Rust
   - the declarations in `standards/` and the tables generated from them
-- `scripts/`: check scripts and generation script
+- `scripts/`: check scripts and generation scripts
 - `toolchain/`: pinned Lyren version with install and Docker scripts
 - `docs/`: detailed documentation
 - `demo/`: OpenID Provider demo that compiles Lyren to Wasm and runs it on Cloudflare Workers. See [Demo](demo.md)
@@ -55,13 +55,63 @@ The script reads the following environment variables:
 - `LYREN_IMAGE`: the container image. The default is `buildpack-deps:bookworm-scm`
 - `LYREN_CONTAINER`: the container name. The default is `saniwa-lyren-check`
 
-## Checking code generation
+## Generating and checking code
 
-See [Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md) and [Rust code generation](code-generation-rust.md) for what the checks verify.
+`scripts/codegen.sh` generates the code and checks it. See [Code generation](code-generation.md), [TypeScript code generation](code-generation-typescript.md) and [Rust code generation](code-generation-rust.md) for what the checks verify.
 
-### Type check and generator tests
+```sh
+sh scripts/codegen.sh
+```
 
-You need Node.js 24 or later and pnpm. You do not need Lyren or Docker.
+The script takes one optional argument. Without an argument, it runs `generate` and then `check`.
+
+- `generate`: creates the output in a temporary directory. The script copies the output to `generated/` and `codegen/testdata/` only if every step succeeds.
+- `check`: runs the tests with `node --test`, `scripts/check-codegen.sh`, `scripts/check-codegen-rules.sh` and `scripts/check-lyren-generator.sh`. If Cargo is available, it also runs `scripts/observe-rust.sh` and `scripts/check-rust.sh`. Otherwise, it reports that CI checks the Rust.
+
+Use `generate` to update the files after you change `spec/` or the generator. Use `check` to check the files without regenerating them.
+
+### Lyren on Linux and in Docker
+
+Install Lyren as shown in [Check the proofs](../README.md#check-the-proofs).
+
+If `lyr` is on `PATH`, the script runs it directly. On Linux x86_64, run:
+
+```sh
+PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/codegen.sh
+```
+
+Otherwise, the script runs Lyren in Docker with `toolchain/docker.sh` and reads the directory of Lyren from `LYREN_DIST`. On macOS, run:
+
+```sh
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh
+```
+
+With Docker, the script behaves as follows:
+
+- It splits the work into several runs, because `toolchain/docker.sh` stops a run after 170 seconds.
+- It runs only one container at a time.
+- It uses the `node:24-bookworm` image. `LYREN_IMAGE` selects another image.
+
+If there is neither `lyr` nor `LYREN_DIST`, the script explains how to set each of them and exits with status 2.
+
+`generate` does not need Node.js. When `lyr` is on `PATH`, `check` needs Node.js 24 or later and `git`. When Cargo is available, `check` needs Node.js 24 or later on the host even with Docker, because `scripts/observe-rust.sh` runs on the host.
+
+### Generated files
+
+`generate` writes the following files:
+
+- `generated/typescript/exchange.ts`
+- `generated/rust/src/exchange.rs`
+- `generated/program/exchange.json`, `redemption.json` and `issue.json`
+- `codegen/testdata/exchange.exp`: the export of `representation_fields.lyr`
+- `codegen/testdata/standard.exp`: the export of `representation_base.lyr`
+- `codegen/testdata/redemption.exp`: the export of `spec/redemption.lyr`
+
+`codegen/testdata/mixed.exp` is the export of `mixed.lyr` in the same directory. Only the checks of the generator use it, and a change of `spec/` does not affect it.
+
+### Type check and tests
+
+`sh scripts/codegen.sh check` does not run the type check. To run the type check and the tests, you need Node.js 24 or later and pnpm. You do not need Lyren or Docker.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -95,14 +145,14 @@ The commands for Docker run the two parts of `scripts/check-codegen-rules.sh` se
 `scripts/check-codegen.sh` also confirms the following:
 
 - `generated/rust/src/exchange.rs` is identical to the generator output.
-- `codegen/testdata/exchange.exp` and `codegen/testdata/standard.exp` match the checker output.
+- The three exports in `codegen/testdata/` that `generate` writes are identical to the new exports.
 - The three JSON files in `generated/program/` are identical to the generator output.
 
 See [Rust code generation](code-generation-rust.md#commands) for the commands that check the generated Rust.
 
-## Checking the generator in Lyren
+## Checking the generator
 
-`codegen/lyren/` holds a version of the generator that is written in Lyren. The generator in TypeScript still writes every file in `generated/`. `scripts/check-lyren-generator.sh` checks that the version in Lyren gives the same results as the generator in TypeScript, including the error messages for refused inputs.
+`scripts/check-lyren-generator.sh` checks the generator in `codegen/lyren/` with the inputs and expected results in `codegen/lyren/fixture/`. The checks cover the outputs and the error messages for refused inputs.
 
 The script takes the names of the parts to check. Without arguments, it checks every part. Docker needs several runs when all parts together take longer than 170 seconds.
 
@@ -110,12 +160,11 @@ The script takes the names of the parts to check. Without arguments, it checks e
 LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-lyren-generator.sh lower lower-cases
 ```
 
-The generator in TypeScript writes the expected results in `codegen/lyren/fixture/expected/`. Write them again with Node.js 24 after you change `codegen/testdata/`, the tests of the generator or the generator itself. When you change `codegen/representation.ts`, make the same change in `codegen/lyren/representation.lyr`.
+The files in the repository are the authoritative expected results. Most of them are in `codegen/lyren/fixture/expected/`, and the expected TypeScript for `mixed.exp` is `codegen/testdata/mixed.ts`. No script writes these files. When a change of the generator makes a check fail, update them as follows:
 
-```sh
-node codegen/lyren/fixture/expected.mjs
-node codegen/lyren/fixture/lower_expected.mjs
-```
+1. Read the difference that the failed check reports. For an output, the check names the expected file, and `cmp` reports the first position that differs. For a refused input, the check prints the expected message and the actual message.
+2. Confirm that you intended the change.
+3. Edit the expected file. An expected error message is in a table in `codegen/lyren/fixture/expected/` or in the check script.
 
 ## Checking the standards
 
@@ -130,7 +179,7 @@ See [Plugin verification](plugin-verification.md#commands) for the commands that
 GitHub Actions runs the following eight jobs on every pull request and every push to `main`. `.github/workflows/ci.yml` defines them.
 
 - `check`: installs Lyren and runs `scripts/check.sh` and `scripts/check-standards.sh`
-- `codegen`: runs the type check and the generator tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
+- `codegen`: runs the type check and the tests with Node.js 24, then installs Lyren and runs `scripts/check-codegen.sh` and `scripts/check-codegen-rules.sh`
 - `codegen-lyren`: installs Lyren and runs each part of `scripts/check-lyren-generator.sh` in a separate run of the job
 - `codegen-rust`: runs Clippy and the tests of the Rust crate, runs `scripts/observe-rust.sh` with Node.js 24, then installs Lyren and runs `scripts/check-rust.sh`
 - `demo`: installs the dependencies in `demo/` with Node.js 24 and installs Lyren, then builds, type checks and tests the demo, including a test on workerd. The build verifies the storage plugin on workerd. The job then runs the mutation check in `demo/scripts/check-plugin-mutations.sh` and checks the deployment settings with `pnpm check:deploy`
@@ -143,93 +192,30 @@ GitHub Actions runs the following eight jobs on every pull request and every pus
 To add a function that will be generated, change the files in the following order:
 
 1. `spec/`: add the function.
-2. `codegen/representation.ts`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. See [Representation declarations](code-generation.md#representation-declarations).
-3. `generated/typescript/exchange.ts`: [regenerate](code-generation-typescript.md#regeneration) the file.
-4. `generated/rust/src/exchange.rs`: [regenerate](code-generation-rust.md#regeneration) the file with the output of `sh scripts/generate.sh rust`.
-5. `mutations/typescript/`, `mutations/rust/` and `mutations/readback/`: confirm that every patch still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
-6. `codegen/testdata/`: [update the exports](#updating-the-exports).
-7. `generated/program/`: [regenerate](#regenerating-the-declarations-in-json) the JSON files.
-8. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks and the Rust checks share these cases.
-9. `codegen/main.test.ts`: update the number of proofs that the test expects.
-10. `codegen/representation.test.ts`: add the function to the list of function names that the test expects.
+2. `codegen/lyren/representation.lyr`: add the declaration. A function from which generation starts goes in `generated`, and a function that it calls goes in `helpers`. A function with a natural number parameter also declares the kind of that number, as `judge` does. See [Representation declarations](code-generation.md#representation-declarations).
+3. `generated/` and `codegen/testdata/`: run `sh scripts/codegen.sh generate`. The command writes the [generated files](#generated-files).
+4. `codegen/cases.ts`: add comparison cases for the function. The TypeScript checks and the Rust checks share these cases. Only a function that appears in the generated code as its own function needs this step. A function that is expanded into its callers, such as `judge`, does not need it.
+5. `mutations/`: confirm that every patch in `mutations/typescript/`, `mutations/rust/` and `mutations/readback/` still applies to the new generated code. Recreate a patch that no longer applies. The check scripts apply the patches with `git apply`, so such a patch makes a check fail. If you change lines in `spec/` near the target of a patch in `mutations/spec/`, also confirm that the patch still applies. `scripts/check.sh` stops when such a patch does not apply.
 
-Steps 8 to 10 apply only when the function appears in the generated code as its own function. A function that is expanded into its callers, such as `judge`, needs none of these steps.
+If the generator does not handle the form of the new rule, `generate` reports an error and does not change the repository. In that case, change the generator before step 3:
+
+- `codegen/lyren/lower_*.lyr` and `restore.lyr`: extend the conversion from the export into the intermediate representation
+- `codegen/lyren/ir.lyr`, `program_text.lyr` and `program_read.lyr`: change these files if the intermediate representation needs a new form
+- `codegen/lyren/rust*.lyr`, `typescript.lyr`, `program_json.lyr` and `readback.lyr`: extend the outputs
+- `codegen/lyren/fixture/`: add a check for the new form
 
 A function that you add to `spec/redemption.lyr` or `spec/issue.lyr` also requires the following updates:
 
 - the comparison targets in `scripts/check-codegen.sh`
 - the proof of the comparison, such as `codegen/agrees_check_redirect.lyr`. A new proof file alone is not checked. Add to `scripts/check-codegen.sh` a line that copies the file and a line that runs `lyr check` on it. The check passes even if you forget these lines
-- `codegen/testdata/redemption.exp`, for a function in `spec/redemption.lyr`
-- `generated/program/issue.json`. For a function in `spec/redemption.lyr`, also `generated/program/redemption.json`
-- the expected values in `codegen/table.test.ts`, `codegen/export.test.ts` and `codegen/lower.test.ts`, for a function in `spec/redemption.lyr`
+- the expected values in `codegen/table.test.ts`, for a function in `spec/redemption.lyr`
+- `codegen/lyren/fixture/expected/lower/`, for a function in `spec/redemption.lyr`. Update `the_redemption_export_in_declaration_order.txt` and the rows of `cases.tsv` that rewrite lines of `redemption.exp`, because the change can move these lines
+- the line numbers and lines of `redemption.exp` that the `export` part of `scripts/check-lyren-generator.sh` names, for a function in `spec/redemption.lyr`
 
-No check compares `redemption.exp` with the checker output directly. `pnpm test` compares `redemption.json` with the generator output from `redemption.exp`, and `scripts/check-codegen.sh` compares `redemption.json` with the generator output from a new export. These two checks therefore detect an outdated `redemption.exp` only when the difference changes the JSON.
+The generator reads every `.lyr` file in `spec/`, so you do not list a new module in the generator. Note the following points when you add a module:
 
-Then run the checks for the rules and for code generation. The checks for code generation include the [Rust comparison checks](code-generation-rust.md#comparison-checks).
+- The generator refuses the module names `representation_fields`, `representation_base` and `readback`.
+- The generator refuses a module that declares no public name.
+- `generate` writes a separate JSON file only for `spec/redemption.lyr` and `spec/issue.lyr`.
 
-`scripts/generate.sh` writes the generated code to standard output. It takes two optional arguments in this order:
-
-- `typescript` or `rust`: the language to generate. The default is `typescript`.
-- a working directory: the script writes the exports there. Without this argument, the script uses a temporary directory and deletes it on exit.
-
-### Updating the exports
-
-`codegen/testdata/` holds three exports of the rules:
-
-- `exchange.exp`: a copy of `representation_fields.exp`
-- `standard.exp`: a copy of `representation_base.exp`
-- `redemption.exp`: the export of `spec/redemption.lyr`
-
-`mixed.exp` is the export of `mixed.lyr` in the same directory. Only the generator tests use it, and a change of `spec/` does not affect it.
-
-On Linux x86_64, put `lyr` on `PATH` and pass an existing directory to `scripts/generate.sh`. The first two exports remain in that directory. For `redemption.exp`, copy `spec/*.lyr` into a temporary directory and run `lyr check --dependent --export r.exp redemption.lyr` there.
-
-Then copy the exports to the following files:
-
-- `representation_fields.exp`: `codegen/testdata/exchange.exp`
-- `representation_base.exp`: `codegen/testdata/standard.exp`
-- `r.exp`: `codegen/testdata/redemption.exp`
-
-On macOS, run the following commands. The container mounts the repository read-only, so each command writes the export to standard output:
-
-```sh
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_fields.exp"' > .work/export/exchange.exp && mv .work/export/exchange.exp codegen/testdata/exchange.exp
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && sh scripts/generate.sh "$d" >/dev/null && cat "$d/representation_base.exp"' > .work/export/standard.exp && mv .work/export/standard.exp codegen/testdata/standard.exp
-mkdir -p .work/export && LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && cp spec/*.lyr "$d" && cd "$d" && lyr check --dependent --export r.exp redemption.lyr >&2 && cat r.exp' > .work/export/redemption.exp && mv .work/export/redemption.exp codegen/testdata/redemption.exp
-```
-
-### Regenerating the declarations in JSON
-
-A change to `spec/` or `codegen/representation.ts` can change the JSON files in `generated/program/`. The commands write each output to a temporary file and then move the file.
-
-The generator creates `exchange.json` and `redemption.json` from the exports in `codegen/testdata/`, so [update the exports](#updating-the-exports) first. These commands need Node.js 24 or later and do not need Lyren:
-
-```sh
-mkdir -p .work/program &&
-  cp codegen/testdata/exchange.exp .work/program/representation_fields.exp &&
-  cp codegen/testdata/standard.exp .work/program/representation_base.exp &&
-  node codegen/main.ts program spec .work/program > generated/program/exchange.json.tmp &&
-  mv generated/program/exchange.json.tmp generated/program/exchange.json
-node codegen/main.ts standalone codegen/testdata/redemption.exp > generated/program/redemption.json.tmp &&
-  mv generated/program/redemption.json.tmp generated/program/redemption.json
-```
-
-`codegen/testdata/` has no export of `spec/issue.lyr`. To create `issue.json`, export the module with Lyren and pass the export to the generator.
-
-On Linux x86_64:
-
-```sh
-mkdir -p .work/export && cp spec/*.lyr .work/export/ &&
-  (cd .work/export && PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" lyr check --dependent --export issue.exp issue.lyr) &&
-  node codegen/main.ts standalone .work/export/issue.exp > generated/program/issue.json.tmp &&
-  mv generated/program/issue.json.tmp generated/program/issue.json
-```
-
-On macOS with Docker:
-
-```sh
-mkdir -p .work/export &&
-  LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh -c 'd=$(mktemp -d) && cp spec/*.lyr "$d" && cd "$d" && lyr check --dependent --export issue.exp issue.lyr >&2 && cat issue.exp' > .work/export/issue.exp &&
-  node codegen/main.ts standalone .work/export/issue.exp > generated/program/issue.json.tmp &&
-  mv generated/program/issue.json.tmp generated/program/issue.json
-```
+Then run `sh scripts/codegen.sh check`, [`scripts/check.sh`](../README.md#check-the-proofs) and `pnpm typecheck`. If Cargo is not available, CI runs the [Rust comparison checks](code-generation-rust.md#comparison-checks).

@@ -1,6 +1,15 @@
 import type { Subject } from "../conformance.ts";
 import { ok } from "../result.ts";
-import { authorizationCode, clientId, time, tokenId, type Grant, type Parsed, type Spent } from "../rules.ts";
+import {
+  authorizationCode,
+  clientId,
+  time,
+  tokenId,
+  type Grant,
+  type Parsed,
+  type Spent,
+  type TokenId,
+} from "../rules.ts";
 import { Found, type Storage } from "../storage.ts";
 import { memoryStorage, memorySubject, memoryToken, turn, type Tables } from "./memory.ts";
 
@@ -90,6 +99,25 @@ const truncateAtNul = (): Subject<Grant, Spent> =>
     },
   );
 
+const truncateTokens = (truncate: (id: TokenId) => TokenId) => (): Subject<Grant, Spent> =>
+  memorySubject(
+    (tables) => {
+      const storage = memoryStorage(tables);
+      return {
+        ...storage,
+        exchange: ({ code, token, spent }) =>
+          storage.exchange({ code, token: truncate(token), spent: { ...spent, token: truncate(spent.token) } }),
+        revoke: ({ code, token }) => storage.revoke({ code, token: truncate(token) }),
+      };
+    },
+    (tables) => {
+      const read = memoryToken(tables);
+      return (id) => read(truncate(id));
+    },
+  );
+
+const LONGEST_TOKEN = 255;
+
 const fixed = (change: (grant: Grant) => Grant) =>
   replaced((storage) => ({
     issue: ({ code, granted }) => storage.issue({ code, granted: change(granted) }),
@@ -151,6 +179,12 @@ export const mutations: readonly Mutation[] = [
     caught: ["operations", "sequential", "interleavings", "concurrent_exchange", "replay_during_exchange"],
   },
   { name: "truncate identifiers at NUL", subject: truncateAtNul, caught: ["identifiers"] },
+  { name: "truncate token identifiers at NUL", subject: truncateTokens((id) => cut(tokenId, id)), caught: ["identifiers"] },
+  {
+    name: "truncate token identifiers by length",
+    subject: truncateTokens((id) => accepted(tokenId(id.slice(0, LONGEST_TOKEN)), id)),
+    caught: ["identifiers"],
+  },
   {
     name: "fixed expiry",
     subject: fixed((grant) => ({ ...grant, expiresAt: accepted(time(100), grant.expiresAt) })),
