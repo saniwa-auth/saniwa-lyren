@@ -72,6 +72,9 @@ for patch in "$root"/mutations/spec/*.patch; do
     leave-session-at-consent) module=login_consent file=login_consent lemma=consent_answered ;;
     keep-expired-session)
       module=login_replacing file=login_replacing lemma=expired_session_is_not_kept ;;
+    forget-spare-session)
+      module=login_resend_examples file=login_resend_examples
+      lemma=sign_in_sent_twice_after_expiry_keeps_the_spare_session ;;
     accept-none-with-sign-in)
       module=login_codes file=login_codes lemma=none_with_another_demand_conflicts ;;
     ignore-token-user)

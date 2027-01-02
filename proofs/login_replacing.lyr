@@ -167,13 +167,19 @@ let enter_spares : forall (p : placing) -> target_spares (enter_session p) :=
       ) (candidate_spares p (p.before.sessions p.candidate)) p.current
 
 let number_spares :
-  forall (p : placing) (k : nat) (at_cookie at_candidate : number_match) ->
-    target_spares (keep_number at_cookie at_candidate k p) :=
+  forall (p : placing) (k : nat) (at_cookie at_candidate at_spare : number_match) ->
+    target_spares (keep_number at_cookie at_candidate at_spare k p) :=
   opaque
-    | p k at_cookie at_candidate ->
-      elim (| (y : number_match) -> target_spares (keep_number y at_candidate k p)) (unchanged_spares k) (
-        elim (| (z : number_match) -> target_spares (keep_number numbers_differ z k p)) (unchanged_spares k) (
-          enter_spares p
+    | p k at_cookie at_candidate at_spare ->
+      elim (
+        | (y : number_match) -> target_spares (keep_number y at_candidate at_spare k p)
+      ) (unchanged_spares k) (
+        elim (
+          | (z : number_match) -> target_spares (keep_number numbers_differ z at_spare k p)
+        ) (unchanged_spares k) (
+          elim (| (t : number_match) -> target_spares (keep_number numbers_differ numbers_differ t k p)) (
+            unchanged_spares k
+          ) (enter_spares p) at_spare
         ) at_candidate
       ) at_cookie
 
@@ -186,7 +192,7 @@ let keep_spares : forall (p : placing) -> target_spares (keep_session p) :=
             | (held : session_record) ->
               elim (| (m : number_match) -> target_spares (keep_matching m held k p)) (
                 elim (| (t : timeliness) -> target_spares (keep_live t k p)) (
-                  number_spares p k (match_number k p.cookie) (match_number k p.candidate)
+                  number_spares p k (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare)
                 ) (enter_spares p) (session_standing p.now held)
               ) (enter_spares p) (match_number held.user p.opening.user)
           ) (enter_spares p) (p.before.sessions k)

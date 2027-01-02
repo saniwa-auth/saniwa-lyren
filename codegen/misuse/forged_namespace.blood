@@ -1,0 +1,5 @@
+namespace saniwa_lyren_exchange
+
+fn forged() -> ClientId {
+    ClientId { text: "" }
+}

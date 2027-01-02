@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -660,7 +660,7 @@
+                                         .VerifierUnpaired => Redemption.RejectRequest,
+                                     }
+                                 },
+-                                .RedirectMissing => Redemption.RejectRequest,
++                                .RedirectMissing => Redemption.Redeem,
+                             }
+                         },
+                         .DifferentClient => Redemption.RejectGrant,

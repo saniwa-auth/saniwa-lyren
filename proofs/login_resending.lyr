@@ -1,0 +1,379 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  closes_nothing, closing, match_number, number_match, numbers_match, presented_slot, session_limits,
+  session_record, session_running, session_slot, session_standing, session_unchanged,
+)
+let env.login.(
+  admitted, apply_login, awaiting_consent, close_cookie, close_earlier, close_session, closing_unless,
+  code_unbound, consent_page, guarded_login, keep_live, keep_matching, keep_opened, keep_session, keep_slot,
+  kept_at, login_change, login_effect, login_of, login_progress, login_record, login_rule, login_slot,
+  login_state, login_stored, login_verdict, moved_login, opened_as, opened_session, password_of,
+  password_result, placing, placing_of, progress_sign_in, resent_sign_in, same_user_sign_in, settle, sign_in,
+  sign_in_mark, sign_in_request, sign_in_to, store_login, store_session, target, target_at, targeted,
+)
+let env.reachable.(absurd, one, one_not_zero, put_here)
+let env.login_resend_targets.(
+  same_matches, reply_rank, was_running, carry, spares_others, cookie_left_alone, keeps, owns, suits,
+)
+let env.login_resend_paths.(admission, sign_in_reaches)
+
+let kept_verdict : nat -> closing -> closing -> login_record -> login_verdict :=
+  | n first second record ->
+    (
+      reply := consent_page,
+      effect := (
+        session := session_unchanged,
+        first := first,
+        second := second,
+        login := login_stored (login := n, record := record),
+        binding := code_unbound
+      )
+    )
+
+let resent_in : (login_record -> login_verdict -> type 0) -> login_state -> sign_in_request -> type 0 :=
+  | wanted after q ->
+    forall (later : state) (later_limits : session_limits) (waiting : login_record) (n : nat) (r : session_record) ->
+      after.logins q.login = login_of waiting -> waiting.opened = opened_as n ->
+      after.sessions n = session_running r -> session_standing later.clock r = in_time ->
+      timeliness_at later.clock waiting.expires_at = in_time ->
+      wanted waiting (kept_verdict q.login closes_nothing closes_nothing waiting) ->
+      wanted waiting (login_rule later after later_limits (sign_in q))
+
+let resent : (login_record -> login_verdict -> type 0) -> login_state -> sign_in_request -> login_verdict -> type 0 :=
+  | wanted b q v -> forall (after : login_state) -> after = apply_login b v.effect -> resent_in wanted after q
+
+let keeping : (login_record -> login_verdict -> type 0) -> login_state -> sign_in_request -> login_verdict -> type 0 :=
+  | wanted b q v -> v.reply = consent_page -> resent wanted b q v
+
+let unanswered :
+  forall (wanted : login_record -> login_verdict -> type 0) (b : login_state) (q : sign_in_request)
+    (v : login_verdict) -> reply_rank v.reply = one -> keeping wanted b q v :=
+  opaque
+    | wanted b q v other ->
+      (| (answered : v.reply = consent_page) ->
+        absurd (resent wanted b q v) (one_not_zero (trans (symm other) (cong reply_rank answered))))
+
+let record_in : login_record -> login_slot -> login_record :=
+  | other x -> elim (| (y : login_slot) -> login_record) other (| (held : login_record) -> held) x
+
+let number_in : opened_session -> nat :=
+  | o -> elim (| (y : opened_session) -> nat) 0 (| (k : nat) -> k) o
+
+let kept_session :
+  forall (p : placing) (k : nat) (r : session_record) ->
+    p.earlier = opened_as k -> p.before.sessions k = session_running r ->
+    match_number r.user p.opening.user = numbers_match -> session_standing p.now r = in_time ->
+    keeps p.cookie p.candidate p.spare k -> keep_session p = kept_at k :=
+  opaque
+    | p k r opened running owner standing among ->
+      trans (cong (| (o : opened_session) -> keep_opened o p) opened) (
+        trans (cong (| (x : session_slot) -> keep_slot x k p) running) (
+          trans (cong (| (m : number_match) -> keep_matching m r k p) owner) (
+            trans (cong (| (t : timeliness) -> keep_live t k p) standing) (among p)
+          )
+        )
+      )
+
+let kept_admitted :
+  forall (p : placing) (k n : nat) (held : login_record) (progress : login_progress) ->
+    p.earlier = opened_as k -> close_cookie p.current p.cookie k = closes_nothing ->
+    admitted (settle (kept_at k) p) n held progress =
+      kept_verdict n closes_nothing closes_nothing (moved_login held (opened_as k) progress) :=
+  opaque
+    | p k n held progress opened quiet ->
+      trans (
+        cong (
+          | (o : opened_session) ->
+            kept_verdict n (close_earlier o k) (close_cookie p.current p.cookie k) (
+              moved_login held (opened_as k) progress
+            )
+        ) opened
+      ) (
+        trans (
+          cong (
+            | (m : number_match) ->
+              kept_verdict n (closing_unless m k) (close_cookie p.current p.cookie k) (
+                moved_login held (opened_as k) progress
+              )
+          ) (same_matches k)
+        ) (
+          cong (
+            | (c : closing) -> kept_verdict n closes_nothing c (moved_login held (opened_as k) progress)
+          ) quiet
+        )
+      )
+
+let resent_route :
+  forall (goal : login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (mark : sign_in_mark) (u : nat) ->
+    b.logins q.login = login_of held -> match_number held.browser q.browser = numbers_match ->
+    timeliness_at now held.expires_at = in_time -> held.progress = awaiting_consent mark ->
+    q.password = password_of u -> match_number mark.user u = numbers_match ->
+    goal (
+      admitted (
+        settle (keep_session (placing_of now limits u b held.opened q)) (placing_of now limits u b held.opened q)
+      ) q.login held (awaiting_consent mark)
+    ) -> goal (sign_in_to (b.logins q.login) now limits b q) :=
+  opaque
+    | goal now limits b q held mark u found browser early waiting password marked arrived ->
+      carry login_slot (| (y : login_slot) -> goal (sign_in_to y now limits b q)) (login_of held) (
+        b.logins q.login
+      ) (symm found) (
+        carry number_match (
+          | (m : number_match) ->
+            goal (
+              guarded_login m (timeliness_at now held.expires_at) (
+                progress_sign_in held.progress now limits b q held
+              )
+            )
+        ) numbers_match (match_number held.browser q.browser) (symm browser) (
+          carry timeliness (
+            | (t : timeliness) ->
+              goal (guarded_login numbers_match t (progress_sign_in held.progress now limits b q held))
+          ) in_time (timeliness_at now held.expires_at) (symm early) (
+            carry login_progress (
+              | (c : login_progress) -> goal (progress_sign_in c now limits b q held)
+            ) (awaiting_consent mark) held.progress (symm waiting) (
+              carry password_result (
+                | (a : password_result) -> goal (resent_sign_in a now limits b q held mark)
+              ) (password_of u) q.password (symm password) (
+                carry number_match (
+                  | (m : number_match) ->
+                    goal (
+                      same_user_sign_in m (
+                        settle (keep_session (placing_of now limits u b held.opened q)) (
+                          placing_of now limits u b held.opened q
+                        )
+                      ) q.login held mark
+                    )
+                ) numbers_match (match_number mark.user u) (symm marked) arrived
+              )
+            )
+          )
+        )
+      )
+
+let kept_resend :
+  forall (p : placing) (k n : nat) (held : login_record) (progress : login_progress) (r : session_record) ->
+    p.earlier = opened_as k -> p.before.sessions k = session_running r ->
+    match_number r.user p.opening.user = numbers_match -> session_standing p.now r = in_time ->
+    keeps p.cookie p.candidate p.spare k ->
+    close_cookie p.current p.cookie k = closes_nothing ->
+    admitted (settle (keep_session p) p) n held progress =
+      kept_verdict n closes_nothing closes_nothing (moved_login held (opened_as k) progress) :=
+  opaque
+    | p k n held progress r opened running owner standing among quiet ->
+      trans (
+        cong (| (t : target) -> admitted (settle t p) n held progress) (
+          kept_session p k r opened running owner standing among
+        )
+      ) (kept_admitted p k n held progress opened quiet)
+
+let second_sign_in :
+  forall (goal : login_verdict -> type 0) (after : login_state) (later : state) (later_limits : session_limits)
+    (q : sign_in_request) (moved : login_record) (mark : sign_in_mark) (u k : nat) (r : session_record) ->
+    after.logins q.login = login_of moved -> match_number moved.browser q.browser = numbers_match ->
+    timeliness_at later.clock moved.expires_at = in_time -> moved.progress = awaiting_consent mark ->
+    moved.opened = opened_as k -> q.password = password_of u -> match_number mark.user u = numbers_match ->
+    after.sessions k = session_running r -> session_standing later.clock r = in_time -> r.user = u ->
+    keeps q.session q.candidate q.spare k ->
+    close_cookie (presented_slot q.proof (after.sessions q.session)) q.session k = closes_nothing ->
+    goal (
+      kept_verdict q.login closes_nothing closes_nothing (moved_login moved (opened_as k) (awaiting_consent mark))
+    ) -> goal (login_rule later after later_limits (sign_in q)) :=
+  opaque
+    | goal after later later_limits q moved mark u k r found browser early waiting opened password marked running
+      standing owner among quiet arrived ->
+      resent_route goal later.clock later_limits after q moved mark u found browser early waiting password marked (
+        carry login_verdict goal (
+          kept_verdict q.login closes_nothing closes_nothing (moved_login moved (opened_as k) (awaiting_consent mark))
+        ) (
+          admitted (
+            settle (keep_session (placing_of later.clock later_limits u after moved.opened q)) (
+              placing_of later.clock later_limits u after moved.opened q
+            )
+          ) q.login moved (awaiting_consent mark)
+        ) (
+          symm (
+            kept_resend (placing_of later.clock later_limits u after moved.opened q) k q.login moved (
+              awaiting_consent mark
+            ) r opened running (trans (cong (| (v : nat) -> match_number v u) owner) (same_matches u)) standing among
+              quiet
+          )
+        ) arrived
+      )
+
+let ran_before :
+  forall (b : login_state) (e : login_effect) (k : nat) (r : session_record) ->
+    (apply_login b e).sessions k = session_running r -> (store_session b e.session).sessions k = session_running r :=
+  opaque
+    | b e k r running ->
+      was_running (store_session b e.session) e.first k r (
+        was_running (close_session (store_session b e.session) e.first) e.second k r running
+      )
+
+let login_kept :
+  forall (b : login_state) (e : login_effect) (n : nat) (record : login_record) ->
+    e.login = login_stored (login := n, record := record) -> (apply_login b e).logins n = login_of record :=
+  opaque
+    | b e n record stored ->
+      trans (cong (| (c : login_change) -> (store_login b c).logins n) stored) (
+        put_here b.logins n (login_of record)
+      )
+
+let resent_as :
+  forall (wanted : login_record -> login_verdict -> type 0) (after : login_state) (q : sign_in_request) (u : nat)
+    (mark : sign_in_mark) (k : nat) (moved : login_record) ->
+    after.logins q.login = login_of moved -> match_number moved.browser q.browser = numbers_match ->
+    moved.progress = awaiting_consent mark -> moved.opened = opened_as k ->
+    moved_login moved (opened_as k) (awaiting_consent mark) = moved -> q.password = password_of u ->
+    match_number mark.user u = numbers_match ->
+    (forall (r : session_record) -> after.sessions k = session_running r -> r.user = u) ->
+    keeps q.session q.candidate q.spare k ->
+    close_cookie (presented_slot q.proof (after.sessions q.session)) q.session k = closes_nothing ->
+    resent_in wanted after q :=
+  opaque
+    | wanted after q u mark k moved found browser waiting_for opened_at rebuilt password marked owned among quiet ->
+      (| (later : state) (later_limits : session_limits) (waiting : login_record) (n : nat) (r : session_record)
+        (stored : after.logins q.login = login_of waiting) (opened : waiting.opened = opened_as n)
+        (running : after.sessions n = session_running r) (standing : session_standing later.clock r = in_time)
+        (early : timeliness_at later.clock waiting.expires_at = in_time)
+        (arrived : wanted waiting (kept_verdict q.login closes_nothing closes_nothing waiting)) ->
+        carry login_record (
+          | (w : login_record) ->
+            timeliness_at later.clock w.expires_at = in_time -> w.opened = opened_as n ->
+              wanted waiting (kept_verdict q.login closes_nothing closes_nothing w) ->
+              wanted waiting (login_rule later after later_limits (sign_in q))
+        ) moved waiting (cong (record_in moved) (trans (symm found) stored)) (
+          | (in_flow : timeliness_at later.clock moved.expires_at = in_time)
+            (numbered : moved.opened = opened_as n)
+            (reached : wanted waiting (kept_verdict q.login closes_nothing closes_nothing moved)) ->
+            second_sign_in (wanted waiting) after later later_limits q moved mark u k r found browser in_flow
+              waiting_for opened_at password marked (
+                trans (cong after.sessions (cong number_in (trans (symm opened_at) numbered))) running
+              ) standing (
+                owned r (trans (cong after.sessions (cong number_in (trans (symm opened_at) numbered))) running)
+              ) among quiet (
+                carry login_record (
+                  | (w : login_record) -> wanted waiting (kept_verdict q.login closes_nothing closes_nothing w)
+                ) moved (moved_login moved (opened_as k) (awaiting_consent mark)) (symm rebuilt) reached
+              )
+        ) early opened arrived)
+
+let moved_effect :
+  login_state -> sign_in_request -> login_record -> sign_in_mark -> targeted -> login_effect :=
+  | b q held mark x ->
+    (
+      session := x.session,
+      first := close_earlier held.opened x.number,
+      second := close_cookie (presented_slot q.proof (b.sessions q.session)) q.session x.number,
+      login := login_stored (login := q.login, record := moved_login held (opened_as x.number) (awaiting_consent mark)),
+      binding := code_unbound
+    )
+
+let resent_moved :
+  forall (wanted : login_record -> login_verdict -> type 0) (b after : login_state) (q : sign_in_request)
+    (held : login_record) (u : nat) (mark : sign_in_mark) (x : targeted) ->
+    after = apply_login b (moved_effect b q held mark x) ->
+    spares_others x -> keeps q.session q.candidate q.spare x.number -> owns b u x ->
+    match_number held.browser q.browser = numbers_match -> q.password = password_of u ->
+    match_number mark.user u = numbers_match -> resent_in wanted after q :=
+  opaque
+    | wanted b after q held u mark x same apart among owned browser password marked ->
+      resent_as wanted after q u mark x.number (moved_login held (opened_as x.number) (awaiting_consent mark)) (
+        trans (cong (| (a : login_state) -> a.logins q.login) same) (
+          login_kept b (moved_effect b q held mark x) q.login (
+            moved_login held (opened_as x.number) (awaiting_consent mark)
+          ) refl
+        )
+      ) browser refl refl refl password marked (
+        | (r : session_record) (running : after.sessions x.number = session_running r) ->
+          owned r (
+            ran_before b (moved_effect b q held mark x) x.number r (
+              trans (symm (cong (| (a : login_state) -> a.sessions x.number) same)) running
+            )
+          )
+      ) among (
+        trans (
+          cong (
+            | (a : login_state) -> close_cookie (presented_slot q.proof (a.sessions q.session)) q.session x.number
+          ) same
+        ) (cookie_left_alone b q.proof q.session held.opened x apart)
+      )
+
+let admitted_effect :
+  forall (now : nat) (limits : session_limits) (b : login_state) (q : sign_in_request) (held : login_record)
+    (u : nat) (mark : sign_in_mark) (x : targeted) ->
+    (
+      admitted (settle (target_at x) (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)
+    ).effect = moved_effect b q held mark x :=
+  opaque
+    | now limits b q held u mark x -> refl
+
+let admitted_resent :
+  forall (wanted : login_record -> login_verdict -> type 0) (now : nat) (limits : session_limits) (b : login_state)
+    (q : sign_in_request) (held : login_record) (u : nat) (mark : sign_in_mark) (x : targeted) ->
+    suits (placing_of now limits u b held.opened q) x -> match_number held.browser q.browser = numbers_match ->
+    q.password = password_of u -> match_number mark.user u = numbers_match ->
+    resent wanted b q (
+      admitted (settle (target_at x) (placing_of now limits u b held.opened q)) q.login held (awaiting_consent mark)
+    ) :=
+  opaque
+    | wanted now limits b q held u mark x suited browser password marked ->
+      (| (after : login_state)
+        (same : after = apply_login b (
+          admitted (settle (target_at x) (placing_of now limits u b held.opened q)) q.login held (
+            awaiting_consent mark
+          )
+        ).effect) ->
+        resent_moved wanted b after q held u mark x (
+          trans same (cong (apply_login b) (admitted_effect now limits b q held u mark x))
+        ) suited.apart suited.among (suited.owned b u refl refl) browser password marked)
+
+let admitted_keeping :
+  forall (wanted : login_record -> login_verdict -> type 0) (b : login_state) (q : sign_in_request) ->
+    admission (keeping wanted b q) b q :=
+  opaque
+    | wanted b q ->
+      (| (now : nat) (limits : session_limits) (held : login_record) (u : nat) (mark : sign_in_mark) (x : targeted)
+        (suited : suits (placing_of now limits u b held.opened q) x)
+        (browser : match_number held.browser q.browser = numbers_match) (password : q.password = password_of u)
+        (marked : match_number mark.user u = numbers_match) ->
+        (| (answered : (
+          admitted (settle (target_at x) (placing_of now limits u b held.opened q)) q.login held (
+            awaiting_consent mark
+          )
+        ).reply = consent_page) ->
+          admitted_resent wanted now limits b q held u mark x suited browser password marked))
+
+let kept_as : sign_in_request -> login_record -> login_verdict -> type 0 :=
+  | q waiting v -> v = kept_verdict q.login closes_nothing closes_nothing waiting
+
+let {pub} sign_in_sent_again_keeps_the_session :
+  forall (w later : state) (b after : login_state) (limits later_limits : session_limits) (q : sign_in_request)
+    (waiting : login_record) (n : nat) (r : session_record) ->
+    after = apply_login b (login_rule w b limits (sign_in q)).effect ->
+    (login_rule w b limits (sign_in q)).reply = consent_page ->
+    after.logins q.login = login_of waiting -> waiting.opened = opened_as n -> after.sessions n = session_running r ->
+    session_standing later.clock r = in_time -> timeliness_at later.clock waiting.expires_at = in_time ->
+    login_rule later after later_limits (sign_in q) = (
+      reply := consent_page,
+      effect := (
+        session := session_unchanged,
+        first := closes_nothing,
+        second := closes_nothing,
+        login := login_stored (login := q.login, record := waiting),
+        binding := code_unbound
+      )
+    ) :=
+  opaque
+    | w later b after limits later_limits q waiting n r applied replied stored opened running standing early ->
+      sign_in_reaches (keeping (kept_as q) b q) (b.logins q.login) w.clock limits b q (unanswered (kept_as q) b q) (
+        admitted_keeping (kept_as q) b q
+      ) replied after applied later later_limits waiting n r stored opened running standing early refl

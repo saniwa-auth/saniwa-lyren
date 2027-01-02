@@ -283,16 +283,20 @@ let enter_sound :
       ) p.current refl
 
 let number_sound :
-  forall (p : placing) (k : nat) (at_cookie at_candidate : number_match) ->
-    shows_cookie p -> target_sound p.before (keep_number at_cookie at_candidate k p) :=
+  forall (p : placing) (k : nat) (at_cookie at_candidate at_spare : number_match) ->
+    shows_cookie p -> target_sound p.before (keep_number at_cookie at_candidate at_spare k p) :=
   opaque
-    | p k at_cookie at_candidate shown ->
-      elim (| (y : number_match) -> target_sound p.before (keep_number y at_candidate k p)) (
+    | p k at_cookie at_candidate at_spare shown ->
+      elim (| (y : number_match) -> target_sound p.before (keep_number y at_candidate at_spare k p)) (
         unchanged_keeps p.before
       ) (
         elim (
-          | (z : number_match) -> target_sound p.before (keep_number numbers_differ z k p)
-        ) (unchanged_keeps p.before) (enter_sound p shown) at_candidate
+          | (z : number_match) -> target_sound p.before (keep_number numbers_differ z at_spare k p)
+        ) (unchanged_keeps p.before) (
+          elim (
+            | (t : number_match) -> target_sound p.before (keep_number numbers_differ numbers_differ t k p)
+          ) (unchanged_keeps p.before) (enter_sound p shown) at_spare
+        ) at_candidate
       ) at_cookie
 
 let kept_live_sound :
@@ -301,7 +305,7 @@ let kept_live_sound :
   opaque
     | p k t shown ->
       elim (| (y : timeliness) -> target_sound p.before (keep_live y k p)) (
-        number_sound p k (match_number k p.cookie) (match_number k p.candidate) shown
+        number_sound p k (match_number k p.cookie) (match_number k p.candidate) (match_number k p.spare) shown
       ) (enter_sound p shown) t
 
 let slot_sound :

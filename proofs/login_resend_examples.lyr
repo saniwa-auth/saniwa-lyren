@@ -1,0 +1,93 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.model.(initial, state)
+let env.maps.(put)
+let env.session.(
+  closes_nothing, closes_session, closing, consented, session_limits, session_running, session_stored,
+  session_unchanged, session_unproven, start_session,
+)
+let env.prompts.(anyone)
+let env.login.(
+  apply_login, awaiting_consent, awaiting_user, code_unbound, consent_page, initial_login, login_command,
+  login_effect, login_of, login_progress, login_record, login_rule, login_state, login_stored, login_verdict,
+  none_opened, opened_as, opened_session, password_of, sign_in,
+)
+
+let at_time : nat -> state :=
+  | now -> (clock := now, codes := initial.codes, tokens := initial.tokens)
+
+let limits : session_limits := (idle := 20, longest := 40, login := 10)
+
+let flow : opened_session -> login_progress -> login_record :=
+  | opened progress ->
+    (browser := 7, client := 1, expires_at := 11, expected := anyone, opened := opened, progress := progress)
+
+let typed : login_command :=
+  sign_in (
+    login := 1,
+    browser := 7,
+    password := password_of 5,
+    session := 1,
+    proof := session_unproven,
+    candidate := 2,
+    spare := 3
+  )
+
+let holding : nat -> nat -> login_record -> login_state :=
+  | taken deadline record ->
+    (
+      sessions := put initial_login.sessions taken (
+        session_running (
+          user := 5,
+          signed_in_at := 0,
+          idle_until := deadline,
+          expires_at := deadline,
+          consents := | (c : nat) -> consented
+        )
+      ),
+      logins := | (l : nat) -> login_of record,
+      bindings := initial_login.bindings
+    )
+
+let opening_spare : closing -> login_record -> login_effect :=
+  | earlier record ->
+    (
+      session := session_stored (session := 3, record := start_session 2 limits 5),
+      first := earlier,
+      second := closes_nothing,
+      login := login_stored (login := 1, record := record),
+      binding := code_unbound
+    )
+
+let expired : login_state := holding 2 1 (flow (opened_as 2) (awaiting_consent (user := 5, at := 0)))
+
+let reopened : login_effect :=
+  opening_spare (closes_session 2) (flow (opened_as 3) (awaiting_consent (user := 5, at := 0)))
+
+let sent_again_after_expiry : login_verdict := login_rule (at_time 3) (apply_login expired reopened) limits typed
+
+let {pub} sign_in_sent_twice_after_expiry_keeps_the_spare_session :
+  (
+    first : (login_rule (at_time 2) expired limits typed).effect = reopened,
+    replied : sent_again_after_expiry.reply = consent_page,
+    kept : sent_again_after_expiry.effect.session = session_unchanged,
+    recorded : sent_again_after_expiry.effect.login =
+      login_stored (login := 1, record := flow (opened_as 3) (awaiting_consent (user := 5, at := 0)))
+  ) := opaque (first := refl, replied := refl, kept := refl, recorded := refl)
+
+let taken : login_state := holding 2 30 (flow none_opened awaiting_user)
+
+let opened_beside : login_effect :=
+  opening_spare closes_nothing (flow (opened_as 3) (awaiting_consent (user := 5, at := 2)))
+
+let sent_again_with_taken_candidate : login_verdict :=
+  login_rule (at_time 3) (apply_login taken opened_beside) limits typed
+
+let {pub} sign_in_sent_again_keeps_the_spare_number :
+  (
+    first : (login_rule (at_time 2) taken limits typed).effect = opened_beside,
+    replied : sent_again_with_taken_candidate.reply = consent_page,
+    kept : sent_again_with_taken_candidate.effect.session = session_unchanged,
+    recorded : sent_again_with_taken_candidate.effect.login =
+      login_stored (login := 1, record := flow (opened_as 3) (awaiting_consent (user := 5, at := 2)))
+  ) := opaque (first := refl, replied := refl, kept := refl, recorded := refl)

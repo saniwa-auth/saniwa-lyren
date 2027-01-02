@@ -126,6 +126,8 @@
   - 証明: [`proofs/login_earlier_session.lyr`](../../proofs/login_earlier_session.lyr)
 - `expired_session_is_not_kept`: 先のセッションが期限切れの場合、`keep_session` はそのセッションを維持せず、`enter_session` と同じ判定をします。
   - 証明: [`proofs/login_replacing.lyr`](../../proofs/login_replacing.lyr)
+- `sign_in_sent_again_keeps_the_session`: `sign_in` が同意画面を返し、ホストがその効果を適用した後に、ほかの操作を挟まず同じ `sign_in` を再送する場合の定理です。条件は、進行中のログインと、そのログインが記録するセッションが、期限内であることです。このとき規則は同意画面を返し、セッションの番号を維持し、どのセッションも変更しません。
+  - 証明: [`proofs/login_resending.lyr`](../../proofs/login_resending.lyr)
 - `other_user_session_is_closed`: Cookie に別の利用者の継続中のセッションがある状態で、利用者がサインインする場合の定理です。対象は、期限内の進行中のログインに対する最初の `sign_in` です。条件は、ブラウザーと Cookie の秘密が一致し、候補の番号が未使用であることです。このとき規則は Cookie のセッションを終了します。
   - 証明: [`proofs/login_other_user.lyr`](../../proofs/login_other_user.lyr)
 - `allowed_consent_closes_the_replaced_session`: `answer_consent` が `code_allowed` を返す場合の定理です。対象は、進行中のログインで先に開いたセッションが継続中で、番号が回答のセッションと異なる場合です。効果を適用すると、先のセッションは終了します。
@@ -269,6 +271,10 @@
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
 - `resent_sign_in_after_expiry_opens_a_new_session`: 先のセッションの期限切れの後にサインインを再送すると、規則はそのセッションを終了し、別の番号でセッションを開きます。
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
+- `sign_in_sent_twice_after_expiry_keeps_the_spare_session`: 先のセッションが期限切れの例です。1回目の再送で規則はそのセッションを終了し、予備の番号でセッションを開きます。2回目の再送で規則はそのセッションを維持し、同意画面を返します。
+  - 証明: [`proofs/login_resend_examples.lyr`](../../proofs/login_resend_examples.lyr)
+- `sign_in_sent_again_keeps_the_spare_number`: 最初のサインインで候補の番号が使用中のため、規則が予備の番号でセッションを開く例です。サインインを再送すると、規則は予備の番号を維持します。
+  - 証明: [`proofs/login_resend_examples.lyr`](../../proofs/login_resend_examples.lyr)
 - `cookie_session_of_the_same_user_is_closed_when_the_earlier_one_is_kept`: 再送で規則が先のセッションを維持する場合、規則は Cookie のセッションを終了します。この例の Cookie のセッションは、利用者が同じで番号が異なります。
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
 - `earlier_session_is_closed_by_a_new_sign_in_of_the_same_user` と `earlier_session_is_closed_by_a_sign_in_of_another_user`: 進行中のログインがサインイン画面に戻った後の例です。次のサインインは、利用者が同じでも別でも、先に開いたセッションを終了します。

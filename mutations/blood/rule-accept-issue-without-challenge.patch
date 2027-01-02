@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -740,7 +740,7 @@
+ pub fn rule(state: State, command: Command) -> Verdict {
+     match command {
+         .IssueCode(issuance) => issue_checked(
+-            check_issue(issuance.version, issuance.kind, issuance.challenge, issuance.nonce),
++            IssueCheck.IssueAllowed,
+             numbered(issue_at(issuance, state_codes_at(state.codes, issuance.code))),
+         ),
+         .ExchangeCode(presentation) => {

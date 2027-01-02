@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(access: saniwa_lyren_exchange.AccessState, token: saniwa_lyren_exchange.TokenId) -> str {
+    "${saniwa_lyren_exchange.access_state_sessions_at(access.sessions, token)}"
+}

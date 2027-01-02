@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -889,7 +889,7 @@
+             },
+             .Expired => AccessReply.InvalidToken,
+         },
+-        .Revoked => AccessReply.InvalidToken,
++        .Revoked => AccessReply.AccessAccepted,
+     }
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -631,7 +631,7 @@
+                                 .RedirectAllowed => {
+                                     let verifier_check = check_verifier(
+                                         grant.version,
+-                                        grant.kind,
++                                        ClientKind.Confidential,
+                                         grant.challenge,
+                                         presentation.verifier,
+                                     )

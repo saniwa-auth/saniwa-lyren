@@ -126,6 +126,8 @@ Only `at_most_once`, `replayed_tokens_are_revoked`, `never_overwritten` and `rep
   - Proof: [`proofs/login_earlier_session.lyr`](../proofs/login_earlier_session.lyr)
 - `expired_session_is_not_kept`: When the earlier session is past a deadline, `keep_session` does not keep it and decides in the same way as `enter_session`.
   - Proof: [`proofs/login_replacing.lyr`](../proofs/login_replacing.lyr)
+- `sign_in_sent_again_keeps_the_session`: Suppose that `sign_in` returns the consent page, and the host sends the same `sign_in` again after applying the effect, with no other command in between. The sign-in in progress and the session that it records are still within their deadlines. The rules then return the consent page, keep the session number and change no session.
+  - Proof: [`proofs/login_resending.lyr`](../proofs/login_resending.lyr)
 - `other_user_session_is_closed`: A user signs in while the Cookie has an ongoing session of another user. The theorem covers the first `sign_in` of a sign-in in progress that has not expired, from the same browser, with a matching Cookie secret and an unused candidate number. The rules then finish the session of the Cookie.
   - Proof: [`proofs/login_other_user.lyr`](../proofs/login_other_user.lyr)
 - `allowed_consent_closes_the_replaced_session`: Suppose that `answer_consent` returns `code_allowed`, and that the session which the sign-in in progress opened earlier is ongoing and has another number than the session of the answer. Applying the effect finishes the earlier session.
@@ -269,6 +271,10 @@ These theorems state the results of `login_rule` and `read_prompt` for specific 
   - Proof: [`proofs/login_examples.lyr`](../proofs/login_examples.lyr)
 - `resent_sign_in_after_expiry_opens_a_new_session`: A sign-in that is sent again after a deadline of the earlier session ends that session and opens a session with another number.
   - Proof: [`proofs/login_examples.lyr`](../proofs/login_examples.lyr)
+- `sign_in_sent_twice_after_expiry_keeps_the_spare_session`: The earlier session has expired. The first resent sign-in ends it and opens a session at the spare number. The second resent sign-in keeps that session and returns the consent page.
+  - Proof: [`proofs/login_resend_examples.lyr`](../proofs/login_resend_examples.lyr)
+- `sign_in_sent_again_keeps_the_spare_number`: The candidate number is in use at the first sign-in, so the rules open a session at the spare number. A resent sign-in keeps the spare number.
+  - Proof: [`proofs/login_resend_examples.lyr`](../proofs/login_resend_examples.lyr)
 - `cookie_session_of_the_same_user_is_closed_when_the_earlier_one_is_kept`: A resent sign-in keeps the earlier session and ends the session of the Cookie, which belongs to the same user and has another number.
   - Proof: [`proofs/login_examples.lyr`](../proofs/login_examples.lyr)
 - `earlier_session_is_closed_by_a_new_sign_in_of_the_same_user` and `earlier_session_is_closed_by_a_sign_in_of_another_user`: A sign-in in progress has returned to the sign-in page. The next sign-in ends the session that it opened earlier, whether the same user or another user signs in.
