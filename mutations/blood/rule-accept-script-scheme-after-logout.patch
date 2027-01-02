@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -5383,7 +5383,7 @@
+             .WebApplication => UriCheck.PrivateSchemeDiscouraged,
+             .NativeApplication => UriCheck.UriAccepted,
+         },
+-        .SchemeWithoutPeriod => UriCheck.SchemeRefused,
++        .SchemeWithoutPeriod => UriCheck.UriAccepted,
+     }
+ }
+ 

@@ -169,7 +169,7 @@ Each patch in `mutations/readback/` breaks the rules that were written back. `sc
 The Lyren checker compares the run results of the generated code with `spec/`. The inputs of the comparison depend on the target:
 
 - `check_redirect`, `check_client`, `check_verifier`, `check_issue` and `decide`: all inputs
-- the 19 functions of `spec/registration.lyr` and `spec/request.lyr`, which judge client registrations and authorization requests: all inputs
+- the 23 functions of `spec/registration.lyr` and `spec/request.lyr`, which judge client registrations and authorization requests: all inputs
 - other functions and constants derived from `spec/`: representative inputs
 
 All languages share the [representative inputs](#representative-inputs).

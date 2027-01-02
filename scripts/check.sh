@@ -116,6 +116,12 @@ for patch in "$root"/mutations/spec/*.patch; do
     end-session-from-old-page)
       module=logout_answers file=logout_answers lemma=confirming_only_closes_shown ;;
     return-after-cancel) module=logout_answers file=logout_answers lemma=canceled_stays ;;
+    accept-http-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_http_is_refused ;;
+    accept-script-scheme-after-logout)
+      module=registration_post_logout file=registration_post_logout
+      lemma=post_logout_scheme_without_period_is_refused ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

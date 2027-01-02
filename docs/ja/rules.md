@@ -21,7 +21,7 @@
 - [`spec/ownership.lyr`](../../spec/ownership.lyr): [コードとトークンの利用者](#コードとトークンの利用者)の確認
 - [`spec/departure.lyr`](../../spec/departure.lyr): [ログアウト後の戻り先](#ログアウト後の戻り先)を決める関数 `choose_departure`
 - [`spec/logout.lyr`](../../spec/logout.lyr): [ログアウト](#ログアウト)の関数 `logout_rule`
-- [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client` と `judge_uri`。`rule` はこの2つを呼び出さない
+- [`spec/registration.lyr`](../../spec/registration.lyr): [クライアントの登録](#クライアントの登録)を判定する関数 `judge_client`・`judge_uri`・`judge_post_logout_uri`。`rule` はこの3つを呼び出さない
 - [`spec/request.lyr`](../../spec/request.lyr): [認可リクエスト](#認可リクエスト)を判定する関数 `check_request`。`rule` はこの関数を呼び出さない
 
 生成した TypeScript・Rust・Blood は、`spec/identity.lyr`・`spec/session.lyr`・`spec/prompts.lyr`・`spec/login.lyr`・`spec/ownership.lyr`・`spec/departure.lyr`・`spec/logout.lyr` の規則を含みます。ライブラリはこれらの規則を公開しません。
@@ -542,7 +542,7 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 ### 判定の結果
 
-`judge_client` と `judge_uri` は、型 `severity` の次の3つの値のいずれかを返します。
+`judge_client`・`judge_uri`・`judge_post_logout_uri` は、型 `severity` の次の3つの値のいずれかを返します。
 
 - `nothing_found`: 規則は問題を検出しなかった
 - `warned`: ホストはクライアントを登録できるが、宣言には非推奨の選択がある
@@ -554,7 +554,8 @@ OpenID Connect Core の 3.1.3.3 節は、成功の応答に ID トークンを�
 
 1. ホストは、クライアントの宣言を `judge_client` に渡します。
 2. ホストは、登録する URI ごとに `judge_uri` を呼び出します。引数は、直前の結果、アプリケーションの種類、URI の3つです。後の呼び出しで結果が改善することはありません。
-3. ホストは、最後の結果が `refused` でない場合にだけクライアントを登録します。
+3. ホストは、ログアウト後のリダイレクト用に登録する URI ごとに `judge_post_logout_uri` を呼び出します。引数は `judge_uri` と同じ3つです。後の呼び出しで結果が改善することはありません。
+4. ホストは、最後の結果が `refused` でない場合にだけクライアントを登録します。
 
 宣言は次の値を持ちます。
 
@@ -589,6 +590,32 @@ URI の解析はホストが行います。絶対 URI でなければ、ホス�
 - scheme が `https` でも `http` でもなく、ピリオドを含まないもの。
   - 結果: `scheme_refused`
   - 根拠: RFC 8252 の 8.4 節の SHOULD。`standards/` の識別子は `private_use_scheme_without_period_is_rejected`
+
+### ログアウト後のリダイレクト URI
+
+`judge_post_logout_uri` は `post_logout_redirect_uris` の値を判定します。この項目は OpenID Connect RP-Initiated Logout 1.0 が定義しています。`standards/` は、この文書の要求を宣言していません。この節の拒否と警告は、すべてこのプロジェクトの判断です。結果の名前は、リダイレクト URI の結果と同じです。
+
+規則は次の URI を拒否します。
+
+- 絶対 URI でないもの。相対 URI は、戻り先のアプリケーションを特定しません。
+  - 結果: `uri_not_absolute`
+- fragment があるもの。RP-Initiated Logout 1.0 の2節は port・path・query を認めており、fragment には言及していません。
+  - 結果: `fragment_refused`
+- ワイルドカードがあるもの。RP-Initiated Logout 1.0 の3節は完全一致を MUST NOT で要求しているため、ワイルドカードは一致しません。
+  - 結果: `wildcard_refused`
+- すべての `http` の URI。ネイティブアプリケーションのループバックの URI も含みます。RP-Initiated Logout 1.0 の2節は、URI が `https` を使うことを SHOULD としています。同じ節が `http` を認めるのは、クライアントが confidential で、かつ OP が `http` を許可する場合だけです。規則は `http` を許可しません。ネイティブアプリケーションは、ピリオドを含む private-use URI scheme か、claimed `https` の URI を使えます。
+  - 結果: `http_refused`
+- scheme が `https` でも `http` でもなく、ピリオドを含まないもの。`javascript` や `data` のように、ブラウザが自身で実行または読み込む scheme があるためです。RFC 8252 の8.4節は、認可リクエストのリダイレクト URI についてこのような scheme の拒否を推奨しています。規則は同じ条件をここでも使います。
+  - 結果: `scheme_refused`
+
+規則は次の URI に警告を出します。
+
+- ホストが `localhost` の `https` の URI。
+  - 結果: `localhost_discouraged`
+- Web アプリケーションの URI のうち、scheme が `https` でも `http` でもなく、ピリオドを含むもの。
+  - 結果: `private_scheme_discouraged`
+
+scheme がピリオドを含んでいても、その scheme がアプリケーションのものである証明にはなりません。規則は scheme の所有者を確認しません。
 
 ### 拒否する宣言
 

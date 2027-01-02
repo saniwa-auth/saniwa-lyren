@@ -86,8 +86,16 @@ pub fn judge(
         .iter()
         .map(|redirect_uri| declared_uri(uri::parse(redirect_uri.as_str())))
         .collect();
+    let post_logout_uris: Vec<spec::DeclaredUri> = client
+        .post_logout_redirect_uris()
+        .iter()
+        .map(|redirect_uri| declared_uri(uri::parse(redirect_uri.as_str())))
+        .collect();
     let judged = uris.iter().fold(spec::judge_client(&declared), |severity, uri| {
         spec::judge_uri(&severity, &declared.application, uri)
+    });
+    let judged = post_logout_uris.iter().fold(judged, |severity, uri| {
+        spec::judge_post_logout_uri(&severity, &declared.application, uri)
     });
 
     let mut findings = Vec::new();
@@ -115,6 +123,15 @@ pub fn judge(
             &spec::uri_severity(&check),
             format!("redirect_uris[{index}]"),
             uri_reason(&check, uri),
+        );
+    }
+    for (index, uri) in post_logout_uris.iter().enumerate() {
+        let check = spec::check_post_logout_uri(&declared.application, uri);
+        add(
+            &mut findings,
+            &spec::uri_severity(&check),
+            format!("post_logout_redirect_uris[{index}]"),
+            post_logout_uri_reason(&check),
         );
     }
     let pkce = spec::check_pkce(&declared.version, &declared.kind, &declared.pkce);
@@ -328,6 +345,52 @@ fn uri_reason(check: &spec::UriCheck, uri: &spec::DeclaredUri) -> Option<Reason>
         ),
     };
     Some(Reason { rule, message, basis })
+}
+
+fn post_logout_uri_reason(check: &spec::UriCheck) -> Option<Reason> {
+    let (rule, message, reason) = match check {
+        spec::UriCheck::UriAccepted => return None,
+        spec::UriCheck::UriNotAbsolute => (
+            "post_logout_uri_not_absolute",
+            "the post-logout redirect URI is not a valid absolute URI",
+            "a relative URI does not identify the application to return to",
+        ),
+        spec::UriCheck::FragmentRefused => (
+            "post_logout_fragment_refused",
+            "the post-logout redirect URI must not contain a fragment",
+            "RP-Initiated Logout 1.0 section 2 permits port, path and query components and does \
+             not mention fragments",
+        ),
+        spec::UriCheck::WildcardRefused => (
+            "post_logout_wildcard_refused",
+            "the post-logout redirect URI must not contain a wildcard",
+            "RP-Initiated Logout 1.0 section 3 requires an exact match, so a wildcard would never \
+             match",
+        ),
+        spec::UriCheck::HttpRefused => (
+            "post_logout_http_refused",
+            "the post-logout redirect URI must not use http",
+            "RP-Initiated Logout 1.0 section 2 permits http only for a confidential client and \
+             only if the OP allows it, and these rules do not allow it",
+        ),
+        spec::UriCheck::SchemeRefused => (
+            "post_logout_scheme_refused",
+            "a private-use URI scheme must contain a period",
+            "a scheme without a period can be one that a browser runs or reads itself, such as \
+             javascript or data",
+        ),
+        spec::UriCheck::PrivateSchemeDiscouraged => (
+            "post_logout_private_scheme_discouraged",
+            "a web application should use an https post-logout redirect URI",
+            "private-use URI schemes are meant for native applications",
+        ),
+        spec::UriCheck::LocalhostDiscouraged => (
+            "post_logout_localhost_discouraged",
+            "the post-logout redirect URI should not use localhost",
+            "these rules also warn about localhost in a redirect URI",
+        ),
+    };
+    Some(Reason { rule, message, basis: Basis::ProjectDecision { reason } })
 }
 
 fn pkce_reason(check: &spec::PkceCheck, kind: ClientKind) -> Option<Reason> {

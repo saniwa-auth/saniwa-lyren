@@ -1,0 +1,13 @@
+let env.core.proof.(refl)
+let env.registration.(
+  absolute_uri, check_post_logout_uri, http_scheme, other_host, uri_accepted, web_application,
+  without_fragment, without_wildcard,
+)
+
+let {pub} http_uri_is_accepted :
+  check_post_logout_uri web_application (
+    absolute_uri (
+      scheme := http_scheme, host := other_host, fragment := without_fragment,
+      wildcard := without_wildcard
+    )
+  ) = uri_accepted := opaque refl
