@@ -1,0 +1,31 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  fs,
+  host.(exit, failure, print, print_error, reason, success),
+)
+
+// Unused declarations of an imported module still count toward the build limits, so this one stays small.
+let {pub} refused : str -> exit / io :=
+  | message -> (
+    let _ := print_error "codegen: ${message}\n";
+    failure 1
+  )
+
+let {pub} printed : ref string -> exit / io :=
+  | output -> match print output with
+    | ok _      -> success
+    | err cause -> refused (string.view (reason cause))
+
+let {pub} source_of : str -> result string string / alloc, fail oom, fs.read :=
+  | path -> (
+    let owned := "${path}";
+    match fs.read_to_string (ref owned) with
+      | err cause -> err "cannot read ${path}: ${reason cause}"
+      | ok source -> ok source
+  )

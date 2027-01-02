@@ -1,0 +1,175 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  fs,
+  host.(argument, exit, failure, print, print_error, reason, success),
+)
+let env.errors.(codegen_error, error_text)
+let env.export.(export_file, parse_export, parse_message)
+let env.ids.(
+  binding_id, binding_number, constructor_view, field_view, function_view, index_of, record_view,
+  sum_view, time_number,
+)
+let env.ir.(
+  applied, argument_read, bound_read, branch, called, constant_declared, constructed,
+  declaration, empty_table, expression, field_read, function_declared, matched, number_type,
+  primitive_declared, program, record_declared, record_made, record_type, successor,
+  sum_declared, sum_type, table_read, table_type, time_literal, value_type,
+)
+let env.representation.(
+  declared_representation,
+)
+let env.walk.(
+  meaning_name,
+)
+let env.lower_program.(lower, lower_standalone)
+
+// The functions and constants that lower makes, one token a line. One program cannot hold this
+// writer and the one of lower_check_shapes.lyr within the step limit of the checker.
+let put : str -> list string -> list string / alloc, fail oom :=
+  | token made -> cons ("${token}", made)
+
+let two : str -> str -> list string -> list string / alloc, fail oom :=
+  | first second made -> put second (put first made)
+
+let three : str -> str -> str -> list string -> list string / alloc, fail oom :=
+  | first second third made -> put third (two first second made)
+
+let typed : list string -> ref value_type -> list string / alloc, fail oom :=
+  | made (sum_type name)              -> two "sum" (sum_view name) made
+  | made (record_type name)           -> two "record" (record_view name) made
+  | made (number_type held)           -> two "number" (meaning_name held) made
+  | made (table_type (record, field)) -> three "table" (record_view record) (field_view field) made
+
+let parameters : list string -> ref (list value_type) -> list string / alloc, fail oom :=
+  | made nil                 -> put "." made
+  | made (cons (head, rest)) -> parameters (typed made head) rest
+
+let numbered : str -> u32 -> list string -> list string / alloc, fail oom :=
+  | tag value made -> (
+    let number := "${value}";
+    two tag (string.view number) made
+  )
+
+let written : list string -> ref expression -> list string / alloc, diverge, fail oom :=
+  | made (argument_read index)       -> numbered "argument" (index_of index) made
+  | made (bound_read binding)        -> numbered "binding" (binding_number binding) made
+  | made (constructed (_, name))     -> two "constructor" (constructor_view name) made
+  | made (applied (_, name, argument)) ->
+    written (two "application" (constructor_view name) made) argument
+  | made (matched (target, name, result, held)) -> (
+    let head := written (put "match" made) target;
+    branches (typed (put (sum_view name) head) result) held
+  )
+  | made (called (name, held, result)) ->
+    typed (all (two "call" (function_view name) made) held) result
+  | made (record_made (name, held))  -> all (two "made" (record_view name) made) held
+  | made (field_read (target, record, field)) -> (
+    let head := written (put "field" made) target;
+    two (record_view record) (field_view field) head
+  )
+  | made (table_read (record, field, held, key)) -> (
+    let head := three "read" (record_view record) (field_view field) made;
+    written (written head held) key
+  )
+  | made (empty_table (record, field)) ->
+    three "empty" (record_view record) (field_view field) made
+  | made (time_literal time) -> (
+    let number := "${time_number time}";
+    two "time" (string.view number) made
+  )
+  | made (successor argument) -> written (put "successor" made) argument
+
+let all : list string -> ref (list expression) -> list string / alloc, diverge, fail oom :=
+  | made nil                 -> put "." made
+  | made (cons (head, rest)) -> all (written made head) rest
+
+let bound : list string -> ref (option binding_id) -> list string / alloc, fail oom :=
+  | made none        -> put "none" made
+  | made (some held) -> numbered "binding" (binding_number held) made
+
+let branches : list string -> ref (list branch) -> list string / alloc, diverge, fail oom :=
+  | made nil                 -> put "." made
+  | made (cons (head, rest)) -> (
+    let named := put (constructor_view (ref head.constructor)) made;
+    branches (written (bound named (ref head.binding)) (ref head.body)) rest
+  )
+
+let declared : list string -> ref declaration -> list string / alloc, diverge, fail oom :=
+  | made (sum_declared held)       -> two "type" (sum_view (ref held.name)) made
+  | made (record_declared held)    -> two "record" (record_view (ref held.name)) made
+  | made (primitive_declared held) -> two "primitive" (function_view (ref held.name)) made
+  | made (function_declared held)  -> (
+    let named := two "function" (function_view (ref held.name)) made;
+    let headed := typed (parameters named (ref held.parameters)) (ref held.result);
+    written headed (ref held.body)
+  )
+  | made (constant_declared held) -> (
+    let named := two "constant" (function_view (ref held.name)) made;
+    written (typed named (ref held.type)) (ref held.value)
+  )
+
+let declarations : list string -> ref (list declaration) -> list string / alloc, diverge, fail oom :=
+  | made nil                 -> put "tables" made
+  | made (cons (head, rest)) -> declarations (declared made head) rest
+
+let refused : str -> exit / io :=
+  | message -> (
+    let _ := print_error "codegen: ${message}\n";
+    failure 1
+  )
+
+let shown : result program codegen_error -> exit / io, alloc, diverge, fail oom :=
+  | outcome -> match outcome with
+    | err cause -> refused (error_text (ref cause))
+    | ok held -> (
+      let made := declarations nil (ref held.declarations);
+      // The tokens are printed the last first, so a comparison has to reverse them.
+      let tokens := made;
+      let joined := text.join "\n" (ref tokens);
+      let output := "${joined}\n";
+      match print (ref output) with
+        | ok _  -> success
+        | err _ -> failure 1
+    )
+
+let loaded : str -> result export_file string / fs.read, alloc, fail oom, state :=
+  | path -> (
+    let owned := "${path}";
+    match fs.read_to_string (ref owned) with
+      | err cause -> err "cannot read ${path}: ${reason cause}"
+      | ok source -> match parse_export (string.view source) with
+        | err cause -> err (parse_message (ref cause))
+        | ok file -> ok file
+  )
+
+let lowered : str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | fields_path base_path -> match loaded fields_path with
+    | err message -> refused (string.view message)
+    | ok nodes -> match loaded base_path with
+      | err message -> refused (string.view message)
+      | ok standard -> (
+        let held := declared_representation ();
+        shown (lower (ref nodes) (ref standard) (ref held))
+      )
+
+let alone : str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | path -> match loaded path with
+    | err message -> refused (string.view message)
+    | ok nodes    -> shown (lower_standalone (ref nodes))
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some path, none, none) -> alone (string.view path)
+    | (some first, some second, none) -> lowered (string.view first) (string.view second)
+    | _ -> refused "usage: lower_check EXPORT [BASE]"

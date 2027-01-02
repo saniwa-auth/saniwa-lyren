@@ -1,0 +1,286 @@
+let env.core.(
+  array.(vec),
+  bool.(false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, mut, ref),
+  num.(u32),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  vec,
+)
+let env.errors.(codegen_error, error_text)
+let env.export.(def_node, entry, export_file, export_of, fold_entries)
+let env.ids.(function_name, function_name_of, function_view, name_view, node_id, node_number)
+let env.ir.(
+  value_type, constant_declared, declaration, expression, function_declared, primitive, primitive_declared, program,
+)
+let env.model.(copy_type, model_of)
+let env.representation.(
+  function_representation, representation, standalone,
+)
+let env.restore.(restorer_for)
+let env.lower_base.(at_node, node_at, number_of, stopped)
+let env.lower_types.(collect_types, collected, definition, resolve_type)
+let env.lower_calls.(callable, calls, collect_calls, copy_operation, signature)
+let env.lower_functions.(lower_body, lower_constant)
+let env.lower_parts.(copied_types, function_of, progress, reach_at, world)
+
+let {pub} env.lower_base.(accessor_name)
+
+let gathered := (
+  ids : list u32,
+  declared : list declaration,
+)
+
+let added : u32 -> declaration -> gathered -> gathered / alloc, fail oom :=
+  | id declared made -> (
+    let gathered (ids := ids, declared := all,) := made;
+    gathered (ids := cons (id, ids), declared := cons (declared, all),)
+  )
+
+let placement := (
+  id : u32,
+  declared : declaration,
+)
+
+let definition_named : str -> ref {r} (list definition) -> option (ref {r} definition) :=
+  | _ nil -> none
+  | name (cons (head, rest)) -> match text.equal name (function_view (ref head.name)) with
+    | true  -> some head
+    | false -> definition_named name rest
+
+let constant_type : ref entry -> ref node_id -> str -> u32 -> ref world -> ref export_file ->
+    value_type / alloc, fail oom, fail codegen_error :=
+  | found type name naturals held file -> (
+    let typed := node_at type file;
+    match typed_as (ref typed.id) naturals held with
+      | some resolved -> resolved
+      | none -> (
+        let message := "constant \"${name}\" has a type that is not supported";
+        fail (at_node found (string.view message))
+      )
+  )
+
+let typed_as : ref node_id -> u32 -> ref world -> option value_type / alloc, fail oom :=
+  | type 0 held -> resolve_type type (ref held.known)
+  | _ _ _       -> none
+
+let constant_value : ref definition -> str -> u32 -> ref world -> ref export_file -> progress ->
+    (declaration, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target name naturals held file made -> (
+    let found := node_at (ref target.id) file;
+    let type := constant_type found (ref target.type) name naturals held file;
+    lower_constant target type held file made
+  )
+
+let inside : str -> ref codegen_error -> codegen_error / alloc, fail oom :=
+  | name cause -> (
+    let message := "in \"${name}\": ${error_text cause}";
+    stopped (string.view message)
+  )
+
+let generated_constant : ref definition -> str -> u32 -> ref world -> ref export_file ->
+    progress -> gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target name naturals held file made values -> (
+    let outcome := with attempt codegen_error
+      constant_value target name naturals held file made;
+    match outcome with
+      | err cause -> fail (inside name (ref cause))
+      | ok (declared, next) -> (
+        (added (node_number (ref target.id)) declared values, next)
+      )
+  )
+
+let generated_found : option u32 -> ref definition -> str -> ref function_representation ->
+    ref world -> ref export_file -> progress -> gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | none target name head held file made values ->
+    generated_constant target name (list.size (ref head.naturals)) held file made values
+  | (some slot) _ _ _ held _ made values ->
+    (values, reach_at (slot + 0) (slot + 0) (ref held.calls.callables) made)
+
+let generated_one : ref function_representation -> ref (list definition) -> ref world ->
+    ref export_file -> progress -> gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | head definitions held file made values -> (
+    let name := "${function_view (ref head.name)}";
+    match definition_named (string.view name) definitions with
+      | none -> (values, made)
+      | some target -> generated_found
+        (number_of (string.view name) (ref held.calls.slots)) target (string.view name) head held
+        file made values
+  )
+
+let generated_all : ref (list function_representation) -> ref (list definition) -> ref world ->
+    ref export_file -> progress -> gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ _ _ made values -> (values, made)
+  | (cons (head, rest)) definitions held file made values -> (
+    let (next_values, next) := generated_one head definitions held file made values;
+    generated_all rest definitions held file next next_values
+  )
+
+let function_declaring : ref callable -> ref signature -> expression -> declaration /
+    alloc, fail oom :=
+  | target signed body -> function_of (ref target.name)
+    (copied_types (ref signed.parameters) nil) (copy_type (ref signed.result)) body
+
+let lowered_signed : ref callable -> ref signature -> ref world -> ref export_file -> progress ->
+    gathered -> (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target signed held file made values -> (
+    let name := "${function_view (ref target.name)}";
+    let outcome := with attempt codegen_error
+      lower_body target signed held file made;
+    match outcome with
+      | err cause -> fail (inside (string.view name) (ref cause))
+      | ok (body, next) ->
+        (added (node_number (ref target.id)) (function_declaring target signed body) values, next)
+  )
+
+let lowered_one : ref callable -> ref world -> ref export_file -> progress -> gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | target held file made values -> match ref target.signature with
+    | none        -> (values, made)
+    | some signed -> lowered_signed target signed held file made values
+
+let taken : progress -> (list u32, progress) / alloc, fail oom :=
+  | made -> (
+    let progress (bindings := bindings, reached := reached, added := added,) := made;
+    (list.reverse added, progress (bindings := bindings, reached := reached, added := nil,))
+  )
+
+let lowered_at : u32 -> ref (list callable) -> ref world -> ref export_file -> progress ->
+    gathered ->
+    (gathered, progress) / alloc, diverge, fail oom, fail codegen_error :=
+  | _ nil _ _ made values -> (values, made)
+  | 0 (cons (head, _)) held file made values -> lowered_one head held file made values
+  | left (cons (_, rest)) held file made values ->
+    lowered_at (left - 1) rest held file made values
+
+// The queue takes what each function reached behind what waits already.
+let drained : list u32 -> progress -> gathered -> ref world -> ref export_file ->
+    gathered / alloc, diverge, fail oom, fail codegen_error :=
+  | nil _ values _ _ -> values
+  | (cons (slot, rest)) made values held file -> (
+    let (next_values, after) :=
+      lowered_at (slot + 0) (ref held.calls.callables) held file made values;
+    let (added, next) := taken after;
+    drained (list.append rest added) next next_values held file
+  )
+
+let noted_primitive : gathered -> ref callable ->
+    gathered / alloc, fail oom :=
+  | made found -> match ref found.operation with
+    | none -> made
+    | some operation -> (
+      let result := match ref found.signature with
+        | none      -> none
+        | some held -> some (copy_type (ref held.result));
+      let declared := primitive_declared (
+        primitive (
+          name := function_name_of "${function_view (ref found.name)}",
+          operation := copy_operation operation,
+          result := result,
+        )
+      );
+      added (node_number (ref found.id)) declared made
+    )
+
+let with_primitives : gathered -> ref (list callable) ->
+    gathered / alloc, fail oom :=
+  | values nil -> values
+  | values (cons (head, rest)) -> with_primitives (noted_primitive values head) rest
+
+let typed_pairs : list placement -> list u32 -> list declaration ->
+    list placement / alloc, fail oom :=
+  | made (cons (id, ids)) (cons (declared, others)) ->
+    typed_pairs (cons (placement (id := id, declared := declared,), made)) ids others
+  | made _ _ -> made
+
+let placed : placement -> list placement -> list placement / alloc, fail oom :=
+  | held nil -> cons (held, nil)
+  | held (cons (head, rest)) -> match held.id < head.id with
+    | true  -> cons (held, cons (head, rest))
+    | false -> cons (head, placed held rest)
+
+// The declarations stand in the order of their nodes.
+let ordered_by_node : list placement -> list placement -> list placement / alloc, fail oom :=
+  | made nil -> made
+  | made (cons (head, rest)) -> ordered_by_node (placed head made) rest
+
+let declarations_of : list declaration -> list placement -> list declaration / alloc, fail oom :=
+  | made nil -> list.reverse made
+  | made (cons (head, rest)) -> (
+    let placement (id := _, declared := declared,) := head;
+    declarations_of (cons (declared, made)) rest
+  )
+
+let values_of : ref representation -> ref (list definition) -> ref world -> ref export_file ->
+    gathered / alloc, diverge, fail oom, fail codegen_error :=
+  | held definitions known file -> (
+    let start := progress (bindings := 0, reached := nil, added := nil,);
+    let (values, after) := generated_all (ref held.generated) definitions known file start (gathered (ids := nil, declared := nil,));
+    let (pending, made) := taken after;
+    let lowered := drained pending made values known file;
+    with_primitives lowered (ref known.calls.callables)
+  )
+
+let lowered_program : ref export_file -> ref export_file -> ref representation ->
+    program / alloc, diverge, fail oom, fail codegen_error, state :=
+  | file base held -> (
+    let collected (
+      known := known, names := names, definitions := definitions, ids := ids,
+      declared := declared, tables := tables,
+    ) := collect_types file base (ref held.records) (ref held.initial);
+    let types := program (declarations := declared, tables := tables,);
+    let model := model_of (ref types);
+    let memo := restorer_for file;
+    let (calls, known_types) :=
+      collect_calls held (ref definitions) names known (ref model) (ref memo) file;
+    let read := world (known := known_types, model := model, calls := calls, memo := memo,);
+    let values := values_of held (ref definitions) (ref read) file;
+    let program (declarations := type_declarations, tables := listed,) := types;
+    let gathered (ids := value_ids, declared := value_declarations,) := values;
+    let typed := typed_pairs nil ids type_declarations;
+    let pairs := typed_pairs typed value_ids value_declarations;
+    let ordered := ordered_by_node nil pairs;
+    program (declarations := declarations_of nil ordered, tables := listed,)
+  )
+
+// nodes is the export of representation_fields and base that of representation_base.
+let {pub} lower : ref export_file -> ref export_file -> ref representation ->
+    result program codegen_error / alloc, diverge, fail oom, state :=
+  | nodes base held -> (
+    let outcome := with attempt codegen_error
+      lowered_program nodes base held;
+    outcome
+  )
+
+let defined_names : list function_name -> ref entry -> list function_name / alloc, fail oom :=
+  | made held -> match ref held.content with
+    | (def_node (_, _, name)) -> cons (function_name_of "${name_view name}", made)
+    | _                       -> made
+
+let no_export : () -> export_file / alloc, fail oom, state :=
+  | () -> (
+    let entries := mut (vec.empty ());
+    export_of entries
+  )
+
+// An export without a representation, in which each definition is a function or a constant.
+let {pub} lower_standalone : ref export_file ->
+    result program codegen_error / alloc, diverge, fail oom, state :=
+  | nodes -> (
+    let names := list.reverse (fold_entries defined_names nil nodes);
+    let declared := standalone (ref names);
+    let base := no_export ();
+    lower nodes (ref base) (ref declared)
+  )
