@@ -16,3 +16,17 @@ pkce.public_client_requires_pkce: Claims state this in two parts: no code is iss
 properties.replayed_tokens_are_revoked: The claim of code_reuse_revokes states this with always_good and good_stopped.
 replies.authenticated_client_is_accepted: Shows when the premise about the client check in the claims holds.
 replies.public_client_is_accepted: Shows when the premise about the client check in the claims holds.
+access.*: No claim uses it, because the requirements of RFC 6750 are not declared yet.
+access_examples.*: No claim uses it, because the requirements of RFC 6750 are not declared yet.
+access_lifetime.*: No claim uses it, because the requirements of RFC 6750 are not declared yet.
+access_refusals.*: No claim uses it, because the requirements of RFC 6750 are not declared yet.
+access_replays.*: No claim uses it, because the requirements of RFC 6750 are not declared yet.
+session.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+prompts.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_endings.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_codes.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_sessions.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+ownership_refusals.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.
+login_examples.*: Part of the session design of this project. The requirements of OpenID Connect for it are not declared yet.

@@ -1,0 +1,11 @@
+--- a/spec/login.lyr
++++ b/spec/login.lyr
+@@ -264,7 +264,7 @@
+   | m t v ->
+     elim (| (y : number_match) -> login_verdict) (
+       elim (| (z : timeliness) -> login_verdict) v (unchanged_with stale_login) t
+-    ) (unchanged_with stale_login) m
++    ) (elim (| (z : timeliness) -> login_verdict) v (unchanged_with stale_login) t) m
+ 
+ let {pub} placing : type 0 := (
+   sessions : nat -> session_slot,

@@ -60,6 +60,18 @@ for patch in "$root"/mutations/spec/*.patch; do
     allow-long-lifetime) module=access_lifetime file=access_lifetime lemma=allowed_is_within ;;
     extend-granted-token)
       module=access_lifetime file=access_lifetime lemma=recorded_terms_are_kept ;;
+    reopen-finished-session) module=login_endings file=login_endings lemma=candidate_sound ;;
+    use-expired-session) module=login_endings file=login_endings lemma=idle_session_is_nobody ;;
+    skip-consent) module=login_codes file=login_codes lemma=unconsented_never_proceeds ;;
+    consent-by-other-user)
+      module=login_codes file=login_codes lemma=consent_by_other_user_allows_no_code ;;
+    consent-from-other-browser)
+      module=login_codes file=login_codes lemma=consent_from_other_browser_allows_no_code ;;
+    keep-other-user-session) module=login_sessions file=login_sessions lemma=other_user_placement ;;
+    ignore-token-user)
+      module=ownership_refusals file=ownership_refusals lemma=other_user_bearer_is_refused ;;
+    exchange-after-sign-out)
+      module=ownership_refusals file=ownership_refusals lemma=finished_session_bearer_is_refused ;;
     *) fail "$name: no lemma is expected to fail" ;;
   esac
   mkdir "$dir"

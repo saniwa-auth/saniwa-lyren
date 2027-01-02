@@ -1,0 +1,588 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(expired, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  consent_mark, match_number, nobody, not_consented, number_match, numbers_differ, presence, presence_at,
+  session_limits, session_record, session_slot, signed_in, numbers_match,
+)
+let env.prompts.(
+  ask_consent, ask_sign_in, choose_step, consent_required, demand_consent, demand_sign_in, expected_user,
+  match_expected, not_reusable, nothing_consented, proceed, prompt, recency, reusable, reuse, reuse_matching,
+  reuse_of, reuse_recent, sign_in_required, silent, silent_consented, step,
+)
+let env.login.(
+  admitted, allow_consent, answer_consent, ask_agreement, ask_user, awaiting_consent, awaiting_user,
+  binding_slot, code_binding, code_unbound, consent_decision, consent_denied, consent_page, consent_request,
+  consent_to, consenting_user, decide_request, decided_consent, deny_consent, expected_sign_in, first_sign_in,
+  guarded_login, issue_consented, issue_directly, login_done, login_of, login_progress, login_record,
+  login_reply, login_request, login_rule, login_slot, login_state, login_verdict, none_opened, password_result,
+  placement, progress_consent, progress_sign_in, request_login, resent_sign_in, same_user_sign_in, sign_in,
+  sign_in_again, sign_in_mark, sign_in_page, sign_in_request, sign_in_to, sign_out, sign_out_of, turned_away,
+  when_code_free, when_login_free, place_session, placed_session, placing_of,
+)
+let env.expired.(timeliness_past)
+let env.reachable.(absurd, one_not_zero, zero)
+
+let proceeds : step -> nat :=
+  | s -> elim (| (y : step) -> nat) 0 (| (r : session_record) -> 0) (| (r : session_record) -> 1) 0 0 s
+
+let login_free_unbound :
+  forall (x : login_slot) (v : login_verdict) ->
+    v.effect.binding = code_unbound -> (when_login_free x v).effect.binding = code_unbound :=
+  opaque
+    | x v kept ->
+      elim (| (y : login_slot) -> (when_login_free y v).effect.binding = code_unbound) kept (
+        | (held : login_record) -> refl
+      ) x
+
+let unproceeded_unbound :
+  forall (d : step) (now : nat) (limits : session_limits) (q : login_request) (x : login_slot)
+    (k : binding_slot) ->
+    proceeds d = zero -> (decide_request d now limits q x k).effect.binding = code_unbound :=
+  opaque
+    | d now limits q x k never ->
+      elim (
+        | (y : step) -> proceeds y = zero -> (decide_request y now limits q x k).effect.binding = code_unbound
+      ) (
+        | (p : proceeds demand_sign_in = zero) -> login_free_unbound x (ask_user now limits q) refl
+      ) (
+        | (r : session_record) ->
+          (| (p : proceeds (demand_consent r) = zero) ->
+            login_free_unbound x (ask_agreement now limits q r) refl)
+      ) (
+        | (r : session_record) ->
+          (| (bad : proceeds (proceed r) = zero) ->
+            absurd ((decide_request (proceed r) now limits q x k).effect.binding = code_unbound) (
+              one_not_zero bad
+            ))
+      ) (| (p : proceeds sign_in_required = zero) -> refl) (
+        | (p : proceeds consent_required = zero) -> refl
+      ) d never
+
+let request_unbound :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) (u : reuse) ->
+    reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected = u ->
+    proceeds (choose_step q.prompt u q.client) = zero ->
+    (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q u same never ->
+      trans (
+        cong (
+          | (v : reuse) ->
+            (
+              decide_request (choose_step q.prompt v q.client) w.clock limits q (b.logins q.login) (
+                b.bindings q.code
+              )
+            ).effect.binding
+        ) same
+      ) (
+        unproceeded_unbound (choose_step q.prompt u q.client) w.clock limits q (b.logins q.login) (
+          b.bindings q.code
+        ) never
+      )
+
+let absent_never_proceeds :
+  forall (p : prompt) (client : nat) -> proceeds (choose_step p not_reusable client) = zero :=
+  opaque
+    | p client ->
+      elim (| (y : prompt) -> proceeds (choose_step y not_reusable client) = zero) refl refl refl refl p
+
+let unconsented_never_proceeds :
+  forall (p : prompt) (r : session_record) (client : nat) ->
+    r.consents client = not_consented -> proceeds (choose_step p (reusable r) client) = zero :=
+  opaque
+    | p r client none ->
+      elim (| (y : prompt) -> proceeds (choose_step y (reusable r) client) = zero) (
+        cong (| (m : consent_mark) -> proceeds (silent_consented m r)) none
+      ) refl refl (cong (| (m : consent_mark) -> proceeds (nothing_consented m r)) none) p
+
+let recent_never_proceeds :
+  forall (p : prompt) (t : timeliness) (e : expected_user) (r : session_record) (client : nat) ->
+    proceeds (choose_step p (reusable r) client) = zero ->
+    proceeds (choose_step p (reuse_recent t e r) client) = zero :=
+  opaque
+    | p t e r client never ->
+      elim (| (y : timeliness) -> proceeds (choose_step p (reuse_recent y e r) client) = zero) (
+        elim (| (m : number_match) -> proceeds (choose_step p (reuse_matching m r) client) = zero) never (
+          absent_never_proceeds p client
+        ) (match_expected e r.user)
+      ) (absent_never_proceeds p client) t
+
+let {pub} request_without_user_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    presence_at w.clock q.proof (b.sessions q.session) = nobody ->
+    (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q absent ->
+      request_unbound w b limits q not_reusable (
+        cong (| (v : presence) -> reuse_of w.clock v q.age q.expected) absent
+      ) (absent_never_proceeds q.prompt q.client)
+
+let {pub} request_without_consent_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) (r : session_record) ->
+    presence_at w.clock q.proof (b.sessions q.session) = signed_in r -> r.consents q.client = not_consented ->
+    (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q r present none ->
+      request_unbound w b limits q (
+        reuse_recent (recency w.clock r.signed_in_at q.age) q.expected r
+      ) (cong (| (v : presence) -> reuse_of w.clock v q.age q.expected) present) (
+        recent_never_proceeds q.prompt (recency w.clock r.signed_in_at q.age) q.expected r q.client (
+          unconsented_never_proceeds q.prompt r q.client none
+        )
+      )
+
+let {pub} request_for_sign_in_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    q.prompt = ask_sign_in -> (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q asked ->
+      request_unbound w b limits q (
+        reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+      ) refl (
+        cong (
+          | (p : prompt) ->
+            proceeds (
+              choose_step p (
+                reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+              ) q.client
+            )
+        ) asked
+      )
+
+let consent_never_proceeds :
+  forall (u : reuse) (client : nat) -> proceeds (choose_step ask_consent u client) = zero :=
+  opaque
+    | u client ->
+      elim (| (y : reuse) -> proceeds (choose_step ask_consent y client) = zero) refl (
+        | (r : session_record) -> refl
+      ) u
+
+let {pub} request_for_consent_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    q.prompt = ask_consent -> (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q asked ->
+      request_unbound w b limits q (
+        reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+      ) refl (
+        trans (
+          cong (
+            | (p : prompt) ->
+              proceeds (
+                choose_step p (
+                  reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+                ) q.client
+              )
+          ) asked
+        ) (
+          consent_never_proceeds (
+            reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+          ) q.client
+        )
+      )
+
+let {pub} request_for_other_user_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) (r : session_record) ->
+    presence_at w.clock q.proof (b.sessions q.session) = signed_in r ->
+    match_expected q.expected r.user = numbers_differ ->
+    (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q r present other ->
+      request_unbound w b limits q not_reusable (
+        trans (cong (| (v : presence) -> reuse_of w.clock v q.age q.expected) present) (
+          elim (| (t : timeliness) -> reuse_recent t q.expected r = not_reusable) (
+            cong (| (m : number_match) -> reuse_matching m r) other
+          ) refl (recency w.clock r.signed_in_at q.age)
+        )
+      ) (absent_never_proceeds q.prompt q.client)
+
+let {pub} request_with_old_sign_in_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) (r : session_record) ->
+    presence_at w.clock q.proof (b.sessions q.session) = signed_in r ->
+    recency w.clock r.signed_in_at q.age = expired ->
+    (login_rule w b limits (request_login q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q r present old ->
+      request_unbound w b limits q not_reusable (
+        trans (cong (| (v : presence) -> reuse_of w.clock v q.age q.expected) present) (
+          cong (| (t : timeliness) -> reuse_recent t q.expected r) old
+        )
+      ) (absent_never_proceeds q.prompt q.client)
+
+let page_rank : login_reply -> nat :=
+  | a -> elim (| (y : login_reply) -> nat) 1 1 0 0 0 0 0 0 0 0 0 a
+
+let silent_login_free :
+  forall (k : binding_slot) (v : login_verdict) ->
+    page_rank v.reply = zero -> page_rank (when_code_free k v).reply = zero :=
+  opaque
+    | k v quiet ->
+      elim (| (y : binding_slot) -> page_rank (when_code_free y v).reply = zero) quiet (
+        | (held : code_binding) -> refl
+      ) k
+
+let silent_decides_no_page :
+  forall (u : reuse) (now : nat) (limits : session_limits) (q : login_request) (x : login_slot)
+    (k : binding_slot) ->
+    page_rank (decide_request (choose_step silent u q.client) now limits q x k).reply = zero :=
+  opaque
+    | u now limits q x k ->
+      elim (
+        | (y : reuse) -> page_rank (decide_request (choose_step silent y q.client) now limits q x k).reply = zero
+      ) refl (
+        | (r : session_record) ->
+          elim (
+            | (m : consent_mark) ->
+              page_rank (decide_request (silent_consented m r) now limits q x k).reply = zero
+          ) refl (silent_login_free k (issue_directly now limits q r) refl) (r.consents q.client)
+      ) u
+
+let silent_shows_nothing :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    q.prompt = silent -> page_rank (login_rule w b limits (request_login q)).reply = zero :=
+  opaque
+    | w b limits q quiet ->
+      trans (
+        cong (
+          | (p : prompt) ->
+            page_rank (
+              decide_request (
+                choose_step p (
+                  reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+                ) q.client
+              ) w.clock limits q (b.logins q.login) (b.bindings q.code)
+            ).reply
+        ) quiet
+      ) (
+        silent_decides_no_page (
+          reuse_of w.clock (presence_at w.clock q.proof (b.sessions q.session)) q.age q.expected
+        ) w.clock limits q (b.logins q.login) (b.bindings q.code)
+      )
+
+let {pub} silent_request_shows_no_sign_in_page :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    q.prompt = silent -> (login_rule w b limits (request_login q)).reply = sign_in_page -> 1 <= 0 :=
+  opaque
+    | w b limits q quiet shown ->
+      one_not_zero (trans (symm (cong page_rank shown)) (silent_shows_nothing w b limits q quiet))
+
+let {pub} silent_request_shows_no_consent_page :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : login_request) ->
+    q.prompt = silent -> (login_rule w b limits (request_login q)).reply = consent_page -> 1 <= 0 :=
+  opaque
+    | w b limits q quiet shown ->
+      one_not_zero (trans (symm (cong page_rank shown)) (silent_shows_nothing w b limits q quiet))
+
+let {pub} consent_from_other_browser_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> match_number held.browser q.browser = numbers_differ ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q held found other ->
+      trans (
+        cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
+      ) (
+        trans (
+          cong (
+            | (m : number_match) ->
+              (
+                guarded_login m (timeliness_at w.clock held.expires_at) (
+                  progress_consent held.progress w.clock b limits q held
+                )
+              ).effect.binding
+          ) other
+        ) (
+          elim (
+            | (t : timeliness) ->
+              (
+                guarded_login numbers_differ t (progress_consent held.progress w.clock b limits q held)
+              ).effect.binding = code_unbound
+          ) refl refl (timeliness_at w.clock held.expires_at)
+        )
+      )
+
+let expired_unbound :
+  forall (m : number_match) (v : login_verdict) -> (guarded_login m expired v).effect.binding = code_unbound :=
+  opaque
+    | m v ->
+      elim (| (y : number_match) -> (guarded_login y expired v).effect.binding = code_unbound) refl refl m
+
+let {pub} consent_after_expiry_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> held.expires_at <= w.clock ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q held found late ->
+      trans (
+        cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
+      ) (
+        trans (
+          cong (
+            | (t : timeliness) ->
+              (
+                guarded_login (match_number held.browser q.browser) t (
+                  progress_consent held.progress w.clock b limits q held
+                )
+              ).effect.binding
+          ) (timeliness_past w.clock held.expires_at late)
+        ) (
+          expired_unbound (match_number held.browser q.browser) (
+            progress_consent held.progress w.clock b limits q held
+          )
+        )
+      )
+
+let guarded_unbound :
+  forall (m : number_match) (t : timeliness) (v : login_verdict) ->
+    v.effect.binding = code_unbound -> (guarded_login m t v).effect.binding = code_unbound :=
+  opaque
+    | m t v kept ->
+      elim (| (y : number_match) -> (guarded_login y t v).effect.binding = code_unbound) (
+        elim (
+          | (z : timeliness) -> (guarded_login numbers_match z v).effect.binding = code_unbound
+        ) kept refl t
+      ) refl m
+
+let {pub} consent_before_sign_in_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> held.progress = awaiting_user ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q held found waiting ->
+      trans (
+        cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
+      ) (
+        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          progress_consent held.progress w.clock b limits q held
+        ) (cong (| (p : login_progress) -> (progress_consent p w.clock b limits q held).effect.binding) waiting)
+      )
+
+let {pub} consent_after_done_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> held.progress = login_done ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q held found done ->
+      trans (
+        cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
+      ) (
+        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          progress_consent held.progress w.clock b limits q held
+        ) (cong (| (p : login_progress) -> (progress_consent p w.clock b limits q held).effect.binding) done)
+      )
+
+let {pub} consent_by_other_user_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record)
+    (mark : sign_in_mark) (r : session_record) ->
+    b.logins q.login = login_of held -> held.progress = awaiting_consent mark ->
+    presence_at w.clock q.proof (b.sessions q.session) = signed_in r ->
+    match_number r.user mark.user = numbers_differ ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q held mark r found waiting present other ->
+      trans (
+        cong (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding) found
+      ) (
+        guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+          progress_consent held.progress w.clock b limits q held
+        ) (
+          trans (
+            cong (| (p : login_progress) -> (progress_consent p w.clock b limits q held).effect.binding) waiting
+          ) (
+            elim (
+              | (d : consent_decision) ->
+                (
+                  decided_consent d (
+                    allow_consent (presence_at w.clock q.proof (b.sessions q.session)) w.clock limits q held mark (
+                      b.bindings q.code
+                    )
+                  ) (deny_consent q.login held)
+                ).effect.binding = code_unbound
+            ) (
+              trans (
+                cong (
+                  | (u : presence) ->
+                    (allow_consent u w.clock limits q held mark (b.bindings q.code)).effect.binding
+                ) present
+              ) (
+                cong (
+                  | (m : number_match) ->
+                    (
+                      consenting_user m (
+                        when_code_free (b.bindings q.code) (issue_consented w.clock limits q held r)
+                      ) (sign_in_again q.login held)
+                    ).effect.binding
+                ) other
+              )
+            ) refl q.decision
+          )
+        )
+      )
+
+let consented_unbound :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    (forall (held : login_record) (mark : sign_in_mark) ->
+      (
+        decided_consent q.decision (
+          allow_consent (presence_at w.clock q.proof (b.sessions q.session)) w.clock limits q held mark (
+            b.bindings q.code
+          )
+        ) (deny_consent q.login held)
+      ).effect.binding = code_unbound) ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q refused ->
+      elim (| (x : login_slot) -> (consent_to x w.clock b limits q).effect.binding = code_unbound) refl (
+        | (held : login_record) ->
+          guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+            progress_consent held.progress w.clock b limits q held
+          ) (
+            elim (
+              | (p : login_progress) ->
+                (progress_consent p w.clock b limits q held).effect.binding = code_unbound
+            ) refl (| (mark : sign_in_mark) -> refused held mark) refl held.progress
+          )
+      ) (b.logins q.login)
+
+let {pub} consent_without_user_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    presence_at w.clock q.proof (b.sessions q.session) = nobody ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q absent ->
+      consented_unbound w b limits q (
+        | (held : login_record) (mark : sign_in_mark) ->
+          elim (
+            | (d : consent_decision) ->
+              (
+                decided_consent d (
+                  allow_consent (presence_at w.clock q.proof (b.sessions q.session)) w.clock limits q held mark (
+                    b.bindings q.code
+                  )
+                ) (deny_consent q.login held)
+              ).effect.binding = code_unbound
+          ) (
+            cong (
+              | (u : presence) ->
+                (allow_consent u w.clock limits q held mark (b.bindings q.code)).effect.binding
+            ) absent
+          ) refl q.decision
+      )
+
+let {pub} denied_consent_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    q.decision = consent_denied ->
+    (login_rule w b limits (answer_consent q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q denied ->
+      consented_unbound w b limits q (
+        | (held : login_record) (mark : sign_in_mark) ->
+          cong (
+            | (d : consent_decision) ->
+              (
+                decided_consent d (
+                  allow_consent (presence_at w.clock q.proof (b.sessions q.session)) w.clock limits q held mark (
+                    b.bindings q.code
+                  )
+                ) (deny_consent q.login held)
+              ).effect.binding
+          ) denied
+      )
+
+let admitted_unbound :
+  forall (p : placement) (n : nat) (held : login_record) (progress : login_progress) ->
+    (admitted p n held progress).effect.binding = code_unbound :=
+  opaque
+    | p n held progress ->
+      elim (| (y : placement) -> (admitted y n held progress).effect.binding = code_unbound) refl (
+        | (s : placed_session) -> refl
+      ) p
+
+let turned_away_unbound :
+  forall (p : placement) (n : nat) (held : login_record) ->
+    (turned_away p n held).effect.binding = code_unbound :=
+  opaque
+    | p n held ->
+      elim (| (y : placement) -> (turned_away y n held).effect.binding = code_unbound) refl (
+        | (s : placed_session) -> refl
+      ) p
+
+let expected_unbound :
+  forall (m : number_match) (p : placement) (now u n : nat) (held : login_record) ->
+    (expected_sign_in m p now u n held).effect.binding = code_unbound :=
+  opaque
+    | m p now u n held ->
+      elim (| (y : number_match) -> (expected_sign_in y p now u n held).effect.binding = code_unbound) (
+        admitted_unbound p n held (awaiting_consent (user := u, at := now))
+      ) (turned_away_unbound p n held) m
+
+let resent_unbound :
+  forall (m : number_match) (p : placement) (n : nat) (held : login_record) (mark : sign_in_mark) ->
+    (same_user_sign_in m p n held mark).effect.binding = code_unbound :=
+  opaque
+    | m p n held mark ->
+      elim (| (y : number_match) -> (same_user_sign_in y p n held mark).effect.binding = code_unbound) (
+        admitted_unbound p n held (awaiting_consent mark)
+      ) refl m
+
+let first_unbound :
+  forall (a : password_result) (now : nat) (limits : session_limits) (f : nat -> session_slot)
+    (q : sign_in_request) (held : login_record) ->
+    (first_sign_in a now limits f q held).effect.binding = code_unbound :=
+  opaque
+    | a now limits f q held ->
+      elim (| (y : password_result) -> (first_sign_in y now limits f q held).effect.binding = code_unbound) refl (
+        | (u : nat) ->
+          expected_unbound (match_expected held.expected u) (
+            place_session none_opened (placing_of now limits u f q)
+          ) now u q.login held
+      ) a
+
+let again_unbound :
+  forall (a : password_result) (now : nat) (limits : session_limits) (f : nat -> session_slot)
+    (q : sign_in_request) (held : login_record) (mark : sign_in_mark) ->
+    (resent_sign_in a now limits f q held mark).effect.binding = code_unbound :=
+  opaque
+    | a now limits f q held mark ->
+      elim (
+        | (y : password_result) -> (resent_sign_in y now limits f q held mark).effect.binding = code_unbound
+      ) refl (
+        | (u : nat) ->
+          resent_unbound (match_number mark.user u) (
+            place_session held.opened (placing_of now limits u f q)
+          ) q.login held mark
+      ) a
+
+let {pub} sign_in_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (q : sign_in_request) ->
+    (login_rule w b limits (sign_in q)).effect.binding = code_unbound :=
+  opaque
+    | w b limits q ->
+      elim (
+        | (x : login_slot) -> (sign_in_to x w.clock limits b.sessions q).effect.binding = code_unbound
+      ) refl (
+        | (held : login_record) ->
+          guarded_unbound (match_number held.browser q.browser) (timeliness_at w.clock held.expires_at) (
+            progress_sign_in held.progress w.clock limits b.sessions q held
+          ) (
+            elim (
+              | (p : login_progress) ->
+                (progress_sign_in p w.clock limits b.sessions q held).effect.binding = code_unbound
+            ) (first_unbound q.password w.clock limits b.sessions q held) (
+              | (mark : sign_in_mark) -> again_unbound q.password w.clock limits b.sessions q held mark
+            ) refl held.progress
+          )
+      ) (b.logins q.login)
+
+let {pub} sign_out_allows_no_code :
+  forall (w : state) (b : login_state) (limits : session_limits) (s : nat) ->
+    (login_rule w b limits (sign_out s)).effect.binding = code_unbound :=
+  opaque
+    | w b limits s ->
+      elim (| (x : session_slot) -> (sign_out_of x s).effect.binding = code_unbound) refl (
+        | (r : session_record) -> refl
+      ) refl (b.sessions s)

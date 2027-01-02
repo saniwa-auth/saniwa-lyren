@@ -8,7 +8,7 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules mainly cover one part of OAuth: the decision to issue an authorization code and the exchange of the code for a token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also decide whether an access token is accepted, but no code is generated for this part yet.
+The rules mainly cover one part of OAuth: the decision to issue an authorization code and the exchange of the code for a token. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also define the acceptance of access tokens, sessions, and sign-in with consent, but no code is generated for these parts yet.
 
 Available now:
 
@@ -21,7 +21,9 @@ Planned, but not available yet:
 
 - **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules with proofs that are specific to OpenID Connect, such as rules for ID tokens
-- Rules with proofs for authorization requests, sessions, sign-in and logout
+- Rules with proofs for authorization requests
+- Generated code and use by the demo for the rules for sessions and sign-in. The rules themselves are already defined
+- Rules with proofs for the destination after logout and for the logout confirmation page
 - Libraries of the generated code, and a CLI for verification
 - Generated code for Blood
 
@@ -36,6 +38,8 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - A request from a client other than the one that received the code changes nothing.
 - A request that presents an expired, unused code changes nothing.
 - An access token that is revoked, has expired or belongs to an ended session is refused.
+- An ended session never becomes ongoing again.
+- The sign-in rules allow no code without a signed-in user and that user's consent.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 

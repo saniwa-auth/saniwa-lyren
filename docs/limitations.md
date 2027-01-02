@@ -13,8 +13,14 @@ This document lists what the model does not cover and what the checks do not gua
 - The model does not handle refresh tokens.
 - The rules take the expiry time of a code from the host and do not limit the lifetime.
 - The rules do not record the values of `redirect_uri`, `code_challenge`, `code_challenge_method` and `nonce`. They also do not record whether the authorization request was an OpenID Connect request. The host must store these values and this fact with the code.
-- The rules for access tokens do not define how a session starts, expires or ends. They also do not compare the user of a token with the user of its session.
+- `judge_access` alone does not compare the user of a token with the user of its session. The host must use `judge_bearer`.
 - No rule connects an exchange with the recording of the terms of its token. If the host does not record the terms, `judge_access` refuses the token.
+- The sign-in rules do not limit the number of attempts with a wrong password.
+- The rules do not handle the destination after sign-out.
+- The rules do not verify `id_token_hint`.
+- The rules do not handle the deletion of session rows.
+- Only `request_login` checks `max_age` and `prompt`. `answer_consent` does not check them again.
+- When the same user signs in again with the same session number, the consent disappears. The rules do not refuse the codes and tokens issued before because of this sign-in.
 
 ## Values supplied by the host
 
@@ -33,10 +39,31 @@ This document lists what the model does not cover and what the checks do not gua
 - whether the request contained `code_verifier`
 - the result of the `code_verifier` check
 - the numbers of codes and tokens
-- the session of an access token and the status of each session
+- the session of an access token
+- the status of each session, if the host does not use `judge_bearer`. With `judge_bearer`, the status follows from the state of sign-in
 - the longest lifetime of an access token
+- the result of the password check
+- the session number in the Cookie and the result of the Cookie secret check, `session_proof`
+- the numbers of sessions, sign-ins and browsers
+- the lifetimes of a session and of a sign-in in progress
+- the values of `prompt` and `max_age`
+- the expected user
+- the answer of the user on the consent page
 
 The project also does not verify the string comparisons of the host.
+
+The rules for sign-in also assume that the host does the following:
+
+- issues a new Cookie secret at every sign-in
+- chooses numbers that cannot be guessed for sessions, sign-ins, browsers and codes
+- reads and changes the state in one transaction
+- passes as the expected user the user of a verified `id_token_hint`
+- calls `read_prompt` and rejects `prompt_conflict`
+- uses `exchange_for_user` for an exchange request
+- calls `sign_out` only after the user has confirmed the sign-out, because `sign_out` does not check the confirmation
+- passes to `sign_out` only a session number that the user may end, because `sign_out` does not check the Cookie secret
+
+The host must run `issue_code` only when `login_rule` allows a code. The host must use the same code number and the client recorded in the binding of the code. No rule connects `login_rule` with `issue_code`. `exchange_for_user` and `judge_bearer` refuse the exchange and the tokens of a code without a binding.
 
 ## What the checks do not guarantee
 
@@ -67,7 +94,7 @@ The following documents describe the limitations of their own subjects:
 
 ### Generator
 
-- The generator does not support `spec/access.lyr`, so the check of the generated code fails while this module is in `spec/`. The generator needs declarations for the new records and functions, an initial constant for a second state, and the addition of a lifetime to a time.
+- The generator does not support `spec/access.lyr`, `spec/session.lyr`, `spec/prompts.lyr`, `spec/login.lyr` and `spec/ownership.lyr`. Support for `spec/access.lyr` needs declarations for the new records and functions, an initial constant for a second state, and the addition of a lifetime to a time.
 - The generated `rule` does not call `decide`. `rule` contains the same case analysis, so the checks compare `decide` and `rule` with `spec/` separately.
 - The Lyren export identifies a record field by its position. The generator takes field names from `codegen/representation.ts`. To find each position, the generator has the Lyren checker export a function that reads the field.
 - The Lyren export contains no parameter names or comments. The generator therefore creates parameter names itself.

@@ -1,0 +1,11 @@
+--- a/spec/ownership.lyr
++++ b/spec/ownership.lyr
+@@ -34,7 +34,7 @@
+   | x u ->
+     elim (| (y : session_slot) -> backing) unbacked (
+       // Expiry withdraws nothing, because a token ends by its own expiry time.
+-      | (r : session_record) -> backing_matching (match_number r.user u) backed
++      | (r : session_record) -> backed
+     ) unbacked x
+ 
+ let {pub} backing_of : login_state -> nat -> binding_slot -> backing :=

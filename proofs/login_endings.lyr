@@ -1,0 +1,567 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.redemption.(expired, timeliness)
+let env.rules.(timeliness_at)
+let env.model.(state)
+let env.session.(
+  both_in_time, close_session, closes_nothing, closes_session, closing, finished_slot, match_number, no_session,
+  nobody, number_match, presence, presence_at, presence_within, presented_slot, session_change,
+  session_finished, session_limits, session_proof, session_record, session_running, session_slot,
+  session_stored, session_unchanged, session_unproven, store_session, touch_session, add_consent,
+  numbers_differ, numbers_match,
+)
+let env.prompts.(choose_step, not_reusable, prompt, reuse_of, match_expected, step)
+let env.login.(
+  admitted, allow_consent, apply_login, ask_user, awaiting_consent, binding_slot, code_binding, consent_request,
+  consent_to, decide_request, decided_consent, deny_consent, earlier_matching, earlier_slot, enter_current,
+  enter_matching, enter_session, expected_sign_in, first_sign_in, guarded_login, keep_or_enter, login_command,
+  login_effect, login_progress, login_record, login_request, login_rule, login_slot, login_state, login_verdict,
+  none_opened, not_placed, open_candidate, open_new, open_spare, opened_session, password_result, place_session,
+  placed, placed_session, placement, placing, placing_of, progress_consent, progress_sign_in, request_at,
+  resent_sign_in, same_user_sign_in, sign_in_again, sign_in_mark, sign_in_request, sign_in_to, sign_out,
+  sign_out_of, turned_away, when_code_free, when_login_free, ask_agreement, consenting_user, issue_consented,
+  issue_directly,
+)
+let env.login.(consent_decision)
+let env.expired.(timeliness_past)
+let env.reachable.(absurd, at_put, one_not_zero, put_here, zero)
+
+let {pub} finished_session_is_nobody :
+  forall (now : nat) (p : session_proof) -> presence_at now p session_finished = nobody :=
+  opaque
+    | now p ->
+      elim (| (y : session_proof) -> presence_at now y session_finished = nobody) refl refl p
+
+let {pub} unproven_session_is_nobody :
+  forall (now : nat) (x : session_slot) -> presence_at now session_unproven x = nobody :=
+  opaque
+    | now x -> refl
+
+let {pub} idle_session_is_nobody :
+  forall (now : nat) (p : session_proof) (r : session_record) ->
+    r.idle_until <= now -> presence_at now p (session_running r) = nobody :=
+  opaque
+    | now p r late ->
+      elim (| (y : session_proof) -> presence_at now y (session_running r) = nobody) (
+        cong (
+          | (t : timeliness) ->
+            presence_within (both_in_time t (timeliness_at now r.expires_at)) r
+        ) (timeliness_past now r.idle_until late)
+      ) refl p
+
+let expired_in_either :
+  forall (s : timeliness) -> both_in_time s expired = expired :=
+  opaque
+    | s -> elim (| (y : timeliness) -> both_in_time y expired = expired) refl refl s
+
+let {pub} old_session_is_nobody :
+  forall (now : nat) (p : session_proof) (r : session_record) ->
+    r.expires_at <= now -> presence_at now p (session_running r) = nobody :=
+  opaque
+    | now p r late ->
+      elim (| (y : session_proof) -> presence_at now y (session_running r) = nobody) (
+        trans (
+          cong (
+            | (t : timeliness) ->
+              presence_within (both_in_time (timeliness_at now r.idle_until) t) r
+          ) (timeliness_past now r.expires_at late)
+        ) (
+          cong (| (t : timeliness) -> presence_within t r) (
+            expired_in_either (timeliness_at now r.idle_until)
+          )
+        )
+      ) refl p
+
+let slot_rank : session_slot -> nat :=
+  | x ->
+    elim (| (y : session_slot) -> nat) 0 (| (r : session_record) -> 0) 1 x
+
+let keeps : (nat -> session_slot) -> session_change -> type 0 :=
+  | f c ->
+    forall (s : nat) -> f s = session_finished -> store_session f c s = session_finished
+
+let unchanged_keeps : forall (f : nat -> session_slot) -> keeps f session_unchanged :=
+  opaque
+    | f -> (| (s : nat) (held : f s = session_finished) -> held)
+
+let stored_keeps :
+  forall (f : nat -> session_slot) (k : nat) (v : session_record) ->
+    slot_rank (f k) = zero -> keeps f (session_stored (session := k, record := v)) :=
+  opaque
+    | f k v open ->
+      (| (s : nat) (held : f s = session_finished) ->
+        at_put f k (session_running v) s (| (y : session_slot) -> y = session_finished) (
+          | (same : k = s) ->
+            absurd (session_running v = session_finished) (
+              one_not_zero (trans (symm (cong slot_rank (trans (cong f same) held))) open)
+            )
+        ) (| (other : k = s -> 1 <= 0) -> held))
+
+let close_keeps :
+  forall (f : nat -> session_slot) (c : closing) (s : nat) ->
+    f s = session_finished -> close_session f c s = session_finished :=
+  opaque
+    | f c s held ->
+      elim (| (y : closing) -> close_session f y s = session_finished) held (
+        | (k : nat) ->
+          at_put f k (finished_slot (f k)) s (| (y : session_slot) -> y = session_finished) (
+            | (same : k = s) -> cong finished_slot (trans (cong f same) held)
+          ) (| (other : k = s -> 1 <= 0) -> held)
+      ) c
+
+let login_free_keeps :
+  forall (f : nat -> session_slot) (x : login_slot) (v : login_verdict) ->
+    keeps f v.effect.session -> keeps f (when_login_free x v).effect.session :=
+  opaque
+    | f x v kept ->
+      elim (| (y : login_slot) -> keeps f (when_login_free y v).effect.session) kept (
+        | (held : login_record) -> unchanged_keeps f
+      ) x
+
+let code_free_keeps :
+  forall (f : nat -> session_slot) (x : binding_slot) (v : login_verdict) ->
+    keeps f v.effect.session -> keeps f (when_code_free x v).effect.session :=
+  opaque
+    | f x v kept ->
+      elim (| (y : binding_slot) -> keeps f (when_code_free y v).effect.session) kept (
+        | (held : code_binding) -> unchanged_keeps f
+      ) x
+
+let guarded_keeps :
+  forall (f : nat -> session_slot) (m : number_match) (t : timeliness) (v : login_verdict) ->
+    keeps f v.effect.session -> keeps f (guarded_login m t v).effect.session :=
+  opaque
+    | f m t v kept ->
+      elim (| (y : number_match) -> keeps f (guarded_login y t v).effect.session) (
+        elim (| (z : timeliness) -> keeps f (guarded_login numbers_match z v).effect.session) kept (
+          unchanged_keeps f
+        ) t
+      ) (unchanged_keeps f) m
+
+let decided_keeps :
+  forall (f : nat -> session_slot) (d : step) (now : nat) (limits : session_limits) (q : login_request)
+    (x : login_slot) (k : binding_slot) ->
+    slot_rank (f q.session) = zero -> keeps f (decide_request d now limits q x k).effect.session :=
+  opaque
+    | f d now limits q x k open ->
+      elim (| (y : step) -> keeps f (decide_request y now limits q x k).effect.session) (
+        login_free_keeps f x (ask_user now limits q) (unchanged_keeps f)
+      ) (
+        | (r : session_record) ->
+          login_free_keeps f x (ask_agreement now limits q r) (
+            stored_keeps f q.session (touch_session now limits r) open
+          )
+      ) (
+        | (r : session_record) ->
+          code_free_keeps f k (issue_directly now limits q r) (
+            stored_keeps f q.session (touch_session now limits r) open
+          )
+      ) (unchanged_keeps f) (unchanged_keeps f) d
+
+let absent_keeps :
+  forall (f : nat -> session_slot) (p : prompt) (now : nat) (limits : session_limits) (q : login_request)
+    (x : login_slot) (k : binding_slot) ->
+    keeps f (decide_request (choose_step p not_reusable q.client) now limits q x k).effect.session :=
+  opaque
+    | f p now limits q x k ->
+      elim (
+        | (y : prompt) ->
+          keeps f (decide_request (choose_step y not_reusable q.client) now limits q x k).effect.session
+      ) (unchanged_keeps f) (login_free_keeps f x (ask_user now limits q) (unchanged_keeps f)) (
+        login_free_keeps f x (ask_user now limits q) (unchanged_keeps f)
+      ) (login_free_keeps f x (ask_user now limits q) (unchanged_keeps f)) p
+
+let request_keeps :
+  forall (now : nat) (b : login_state) (limits : session_limits) (q : login_request) ->
+    keeps b.sessions (request_at now b limits q).effect.session :=
+  opaque
+    | now b limits q ->
+      elim (
+        | (y : session_slot) ->
+          b.sessions q.session = y -> keeps b.sessions (request_at now b limits q).effect.session
+      ) (
+        | (free : b.sessions q.session = no_session) ->
+          decided_keeps b.sessions (
+            choose_step q.prompt (
+              reuse_of now (presence_at now q.proof (b.sessions q.session)) q.age q.expected
+            ) q.client
+          ) now limits q (b.logins q.login) (b.bindings q.code) (cong slot_rank free)
+      ) (
+        | (r : session_record) (running : b.sessions q.session = session_running r) ->
+          decided_keeps b.sessions (
+            choose_step q.prompt (
+              reuse_of now (presence_at now q.proof (b.sessions q.session)) q.age q.expected
+            ) q.client
+          ) now limits q (b.logins q.login) (b.bindings q.code) (cong slot_rank running)
+      ) (
+        | (over : b.sessions q.session = session_finished) ->
+          (| (s : nat) (held : b.sessions s = session_finished) ->
+            trans (
+              cong (
+                | (u : presence) ->
+                  store_session b.sessions (
+                    decide_request (choose_step q.prompt (reuse_of now u q.age q.expected) q.client) now limits q
+                      (b.logins q.login) (b.bindings q.code)
+                  ).effect.session s
+              ) (trans (cong (presence_at now q.proof) over) (finished_session_is_nobody now q.proof))
+            ) (absent_keeps b.sessions q.prompt now limits q (b.logins q.login) (b.bindings q.code) s held))
+      ) (b.sessions q.session) refl
+
+let sound : (nat -> session_slot) -> placement -> type 0 :=
+  | f p ->
+    elim (| (y : placement) -> type 0) (zero = zero) (
+      | (s : placed_session) -> keeps f s.session
+    ) p
+
+let spare_sound :
+  forall (p : placing) (first second : closing) ->
+    sound p.sessions (open_spare (p.sessions p.spare) p first second) :=
+  opaque
+    | p first second ->
+      elim (
+        | (y : session_slot) -> p.sessions p.spare = y -> sound p.sessions (open_spare y p first second)
+      ) (
+        | (free : p.sessions p.spare = no_session) ->
+          stored_keeps p.sessions p.spare p.opening (cong slot_rank free)
+      ) (
+        | (r : session_record) (running : p.sessions p.spare = session_running r) -> refl
+      ) (
+        | (over : p.sessions p.spare = session_finished) -> refl
+      ) (p.sessions p.spare) refl
+
+let candidate_sound :
+  forall (p : placing) (first second : closing) -> sound p.sessions (open_new p first second) :=
+  opaque
+    | p first second ->
+      elim (
+        | (y : session_slot) -> p.sessions p.candidate = y -> sound p.sessions (open_candidate y p first second)
+      ) (
+        | (free : p.sessions p.candidate = no_session) ->
+          stored_keeps p.sessions p.candidate p.opening (cong slot_rank free)
+      ) (
+        | (r : session_record) (running : p.sessions p.candidate = session_running r) ->
+          spare_sound p first second
+      ) (
+        | (over : p.sessions p.candidate = session_finished) -> spare_sound p first second
+      ) (p.sessions p.candidate) refl
+
+let shows_cookie : placing -> type 0 :=
+  | p ->
+    forall (held : session_record) -> p.current = session_running held ->
+      p.sessions p.cookie = session_running held
+
+let enter_sound :
+  forall (p : placing) (first : closing) -> shows_cookie p -> sound p.sessions (enter_session p first) :=
+  opaque
+    | p first shown ->
+      elim (| (y : session_slot) -> p.current = y -> sound p.sessions (enter_current y p first)) (
+        | (none : p.current = no_session) -> candidate_sound p first closes_nothing
+      ) (
+        | (held : session_record) (running : p.current = session_running held) ->
+          elim (| (m : number_match) -> sound p.sessions (enter_matching m p first)) (
+            stored_keeps p.sessions p.cookie p.opening (cong slot_rank (shown held running))
+          ) (candidate_sound p first (closes_session p.cookie)) (match_number held.user p.opening.user)
+      ) (
+        | (over : p.current = session_finished) -> candidate_sound p first closes_nothing
+      ) p.current refl
+
+let kept_sound :
+  forall (p : placing) (k : nat) (at_cookie at_candidate : number_match) ->
+    shows_cookie p -> sound p.sessions (keep_or_enter at_cookie at_candidate p k) :=
+  opaque
+    | p k at_cookie at_candidate shown ->
+      elim (| (y : number_match) -> sound p.sessions (keep_or_enter y at_candidate p k)) (
+        unchanged_keeps p.sessions
+      ) (
+        elim (
+          | (z : number_match) -> sound p.sessions (keep_or_enter numbers_differ z p k)
+        ) (unchanged_keeps p.sessions) (enter_sound p (closes_session k) shown) at_candidate
+      ) at_cookie
+
+let earlier_sound :
+  forall (p : placing) (k : nat) (x : session_slot) ->
+    shows_cookie p -> sound p.sessions (earlier_slot x p k) :=
+  opaque
+    | p k x shown ->
+      elim (| (y : session_slot) -> sound p.sessions (earlier_slot y p k)) (
+        enter_sound p closes_nothing shown
+      ) (
+        | (held : session_record) ->
+          elim (| (m : number_match) -> sound p.sessions (earlier_matching m p k)) (
+            kept_sound p k (match_number k p.cookie) (match_number k p.candidate) shown
+          ) (enter_sound p closes_nothing shown) (match_number held.user p.opening.user)
+      ) (enter_sound p closes_nothing shown) x
+
+let session_sound :
+  forall (p : placing) (o : opened_session) -> shows_cookie p -> sound p.sessions (place_session o p) :=
+  opaque
+    | p o shown ->
+      elim (| (y : opened_session) -> sound p.sessions (place_session y p)) (
+        enter_sound p closes_nothing shown
+      ) (| (k : nat) -> earlier_sound p k (p.sessions k) shown) o
+
+let presented_running :
+  forall (p : session_proof) (x : session_slot) (r : session_record) ->
+    presented_slot p x = session_running r -> x = session_running r :=
+  opaque
+    | p x r ->
+      elim (| (y : session_proof) -> presented_slot y x = session_running r -> x = session_running r) (
+        | (same : x = session_running r) -> same
+      ) (
+        | (bad : no_session = session_running r) ->
+          absurd (x = session_running r) (
+            one_not_zero (
+              symm (
+                cong (
+                  | (s : session_slot) ->
+                    elim (| (y : session_slot) -> nat) 0 (| (v : session_record) -> 1) 0 s
+                ) bad
+              )
+            )
+          )
+      ) p
+
+let placed_sound :
+  forall (now : nat) (limits : session_limits) (u : nat) (f : nat -> session_slot) (q : sign_in_request)
+    (o : opened_session) ->
+    sound f (place_session o (placing_of now limits u f q)) :=
+  opaque
+    | now limits u f q o ->
+      session_sound (placing_of now limits u f q) o (
+        | (held : session_record) (running : presented_slot q.proof (f q.session) = session_running held) ->
+          presented_running q.proof (f q.session) held running
+      )
+
+let admitted_keeps :
+  forall (f : nat -> session_slot) (p : placement) (n : nat) (held : login_record) (progress : login_progress) ->
+    sound f p -> keeps f (admitted p n held progress).effect.session :=
+  opaque
+    | f p n held progress ->
+      elim (| (y : placement) -> sound f y -> keeps f (admitted y n held progress).effect.session) (
+        | (none : sound f not_placed) -> unchanged_keeps f
+      ) (| (s : placed_session) (kept : sound f (placed s)) -> kept) p
+
+let turned_keeps :
+  forall (f : nat -> session_slot) (p : placement) (n : nat) (held : login_record) ->
+    sound f p -> keeps f (turned_away p n held).effect.session :=
+  opaque
+    | f p n held ->
+      elim (| (y : placement) -> sound f y -> keeps f (turned_away y n held).effect.session) (
+        | (none : sound f not_placed) -> unchanged_keeps f
+      ) (| (s : placed_session) (kept : sound f (placed s)) -> kept) p
+
+let first_keeps :
+  forall (a : password_result) (now : nat) (limits : session_limits) (f : nat -> session_slot)
+    (q : sign_in_request) (held : login_record) ->
+    keeps f (first_sign_in a now limits f q held).effect.session :=
+  opaque
+    | a now limits f q held ->
+      elim (| (y : password_result) -> keeps f (first_sign_in y now limits f q held).effect.session) (
+        unchanged_keeps f
+      ) (
+        | (u : nat) ->
+          elim (
+            | (m : number_match) ->
+              keeps f (
+                expected_sign_in m (place_session none_opened (placing_of now limits u f q)) now u q.login held
+              ).effect.session
+          ) (
+            admitted_keeps f (place_session none_opened (placing_of now limits u f q)) q.login held (
+              awaiting_consent (user := u, at := now)
+            ) (placed_sound now limits u f q none_opened)
+          ) (
+            turned_keeps f (place_session none_opened (placing_of now limits u f q)) q.login held (
+              placed_sound now limits u f q none_opened
+            )
+          ) (match_expected held.expected u)
+      ) a
+
+let resent_keeps :
+  forall (a : password_result) (now : nat) (limits : session_limits) (f : nat -> session_slot)
+    (q : sign_in_request) (held : login_record) (mark : sign_in_mark) ->
+    keeps f (resent_sign_in a now limits f q held mark).effect.session :=
+  opaque
+    | a now limits f q held mark ->
+      elim (| (y : password_result) -> keeps f (resent_sign_in y now limits f q held mark).effect.session) (
+        unchanged_keeps f
+      ) (
+        | (u : nat) ->
+          elim (
+            | (m : number_match) ->
+              keeps f (
+                same_user_sign_in m (place_session held.opened (placing_of now limits u f q)) q.login held mark
+              ).effect.session
+          ) (
+            admitted_keeps f (place_session held.opened (placing_of now limits u f q)) q.login held (
+              awaiting_consent mark
+            ) (placed_sound now limits u f q held.opened)
+          ) (unchanged_keeps f) (match_number mark.user u)
+      ) a
+
+let sign_in_keeps :
+  forall (x : login_slot) (now : nat) (limits : session_limits) (f : nat -> session_slot) (q : sign_in_request) ->
+    keeps f (sign_in_to x now limits f q).effect.session :=
+  opaque
+    | x now limits f q ->
+      elim (| (y : login_slot) -> keeps f (sign_in_to y now limits f q).effect.session) (unchanged_keeps f) (
+        | (held : login_record) ->
+          guarded_keeps f (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+            progress_sign_in held.progress now limits f q held
+          ) (
+            elim (
+              | (y : login_progress) -> keeps f (progress_sign_in y now limits f q held).effect.session
+            ) (first_keeps q.password now limits f q held) (
+              | (mark : sign_in_mark) -> resent_keeps q.password now limits f q held mark
+            ) (unchanged_keeps f) held.progress
+          )
+      ) x
+
+let allowed_keeps :
+  forall (f : nat -> session_slot) (u : presence) (now : nat) (limits : session_limits) (q : consent_request)
+    (held : login_record) (mark : sign_in_mark) (k : binding_slot) ->
+    slot_rank (f q.session) = zero -> keeps f (allow_consent u now limits q held mark k).effect.session :=
+  opaque
+    | f u now limits q held mark k open ->
+      elim (| (y : presence) -> keeps f (allow_consent y now limits q held mark k).effect.session) (
+        unchanged_keeps f
+      ) (
+        | (r : session_record) ->
+          elim (
+            | (m : number_match) ->
+              keeps f (
+                consenting_user m (
+                  when_code_free k (issue_consented now limits q held r)
+                ) (sign_in_again q.login held)
+              ).effect.session
+          ) (
+            code_free_keeps f k (issue_consented now limits q held r) (
+              stored_keeps f q.session (
+                add_consent (touch_session now limits r) held.client
+              ) open
+            )
+          ) (unchanged_keeps f) (match_number r.user mark.user)
+      ) u
+
+let answered_keeps :
+  forall (now : nat) (b : login_state) (limits : session_limits) (q : consent_request) (held : login_record)
+    (mark : sign_in_mark) ->
+    keeps b.sessions (
+      allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (b.bindings q.code)
+    ).effect.session :=
+  opaque
+    | now b limits q held mark ->
+      elim (
+        | (y : session_slot) ->
+          b.sessions q.session = y ->
+            keeps b.sessions (
+              allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                b.bindings q.code
+              )
+            ).effect.session
+      ) (
+        | (free : b.sessions q.session = no_session) ->
+          allowed_keeps b.sessions (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+            b.bindings q.code
+          ) (cong slot_rank free)
+      ) (
+        | (r : session_record) (running : b.sessions q.session = session_running r) ->
+          allowed_keeps b.sessions (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+            b.bindings q.code
+          ) (cong slot_rank running)
+      ) (
+        | (over : b.sessions q.session = session_finished) ->
+          (| (s : nat) (kept : b.sessions s = session_finished) ->
+            trans (
+              cong (
+                | (u : presence) ->
+                  store_session b.sessions (
+                    allow_consent u now limits q held mark (b.bindings q.code)
+                  ).effect.session s
+              ) (trans (cong (presence_at now q.proof) over) (finished_session_is_nobody now q.proof))
+            ) kept)
+      ) (b.sessions q.session) refl
+
+let consent_keeps :
+  forall (x : login_slot) (now : nat) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    keeps b.sessions (consent_to x now b limits q).effect.session :=
+  opaque
+    | x now b limits q ->
+      elim (| (y : login_slot) -> keeps b.sessions (consent_to y now b limits q).effect.session) (
+        unchanged_keeps b.sessions
+      ) (
+        | (held : login_record) ->
+          guarded_keeps b.sessions (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+            progress_consent held.progress now b limits q held
+          ) (
+            elim (
+              | (y : login_progress) -> keeps b.sessions (progress_consent y now b limits q held).effect.session
+            ) (unchanged_keeps b.sessions) (
+              | (mark : sign_in_mark) ->
+                elim (
+                  | (d : consent_decision) ->
+                    keeps b.sessions (
+                      decided_consent d (
+                        allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                          b.bindings q.code
+                        )
+                      ) (deny_consent q.login held)
+                    ).effect.session
+                ) (answered_keeps now b limits q held mark) (unchanged_keeps b.sessions) q.decision
+            ) (unchanged_keeps b.sessions) held.progress
+          )
+      ) x
+
+let sign_out_keeps :
+  forall (f : nat -> session_slot) (x : session_slot) (s : nat) -> keeps f (sign_out_of x s).effect.session :=
+  opaque
+    | f x s ->
+      elim (| (y : session_slot) -> keeps f (sign_out_of y s).effect.session) (unchanged_keeps f) (
+        | (r : session_record) -> unchanged_keeps f
+      ) (unchanged_keeps f) x
+
+let rule_keeps :
+  forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    keeps b.sessions (login_rule w b limits c).effect.session :=
+  opaque
+    | w b limits c ->
+      elim (| (y : login_command) -> keeps b.sessions (login_rule w b limits y).effect.session) (
+        | (q : login_request) -> request_keeps w.clock b limits q
+      ) (
+        | (q : sign_in_request) -> sign_in_keeps (b.logins q.login) w.clock limits b.sessions q
+      ) (
+        | (q : consent_request) -> consent_keeps (b.logins q.login) w.clock b limits q
+      ) (
+        | (s : nat) -> sign_out_keeps b.sessions (b.sessions s) s
+      ) c
+
+let applied_keeps :
+  forall (b : login_state) (e : login_effect) (s : nat) ->
+    keeps b.sessions e.session -> b.sessions s = session_finished ->
+    (apply_login b e).sessions s = session_finished :=
+  opaque
+    | b e s kept held ->
+      close_keeps (close_session (store_session b.sessions e.session) e.first) e.second s (
+        close_keeps (store_session b.sessions e.session) e.first s (kept s held)
+      )
+
+let {pub} finished_session_stays_finished :
+  forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) (s : nat) ->
+    b.sessions s = session_finished ->
+    (apply_login b (login_rule w b limits c).effect).sessions s = session_finished :=
+  opaque
+    | w b limits c s held ->
+      applied_keeps b (login_rule w b limits c).effect s (rule_keeps w b limits c) held
+
+let {pub} signed_out_session_is_finished :
+  forall (w : state) (b : login_state) (limits : session_limits) (s : nat) (r : session_record) ->
+    b.sessions s = session_running r ->
+    (apply_login b (login_rule w b limits (sign_out s)).effect).sessions s = session_finished :=
+  opaque
+    | w b limits s r held ->
+      trans (
+        cong (| (x : session_slot) -> (apply_login b (sign_out_of x s).effect).sessions s) held
+      ) (
+        trans (put_here b.sessions s (finished_slot (b.sessions s))) (cong finished_slot held)
+      )

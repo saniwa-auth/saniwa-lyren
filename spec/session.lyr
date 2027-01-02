@@ -1,0 +1,137 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.std.proof.set.(decision, nat_decided)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.maps.(put)
+let env.access.(session_ended, session_ongoing, session_status, unknown_session)
+
+let {pub} number_match : type 0 := (
+  | numbers_match
+  | numbers_differ
+)
+
+let {pub} session_proof : type 0 := (
+  | session_proven
+  | session_unproven
+)
+
+let {pub} consent_mark : type 0 := (
+  | not_consented
+  | consented
+)
+
+let {pub} session_limits : type 0 := (idle : nat, longest : nat, login : nat)
+
+let {pub} session_record : type 0 := (
+  user : nat,
+  signed_in_at : nat,
+  idle_until : nat,
+  expires_at : nat,
+  consents : nat -> consent_mark
+)
+
+let {pub} session_slot : type 0 := (
+  | no_session
+  | session_running session_record
+  | session_finished
+)
+
+let {pub} presence : type 0 := (
+  | nobody
+  | signed_in session_record
+)
+
+let {pub} stored_session : type 0 := (session : nat, record : session_record)
+
+let {pub} session_change : type 0 := (
+  | session_unchanged
+  | session_stored stored_session
+)
+
+let {pub} closing : type 0 := (
+  | closes_nothing
+  | closes_session nat
+)
+
+let {pub} match_number : nat -> nat -> number_match :=
+  | x y ->
+    elim (| (d : decision (x = y)) -> number_match) (| (same : x = y) -> numbers_match) (
+      | (other : x = y -> 1 <= 0) -> numbers_differ
+    ) (nat_decided x y)
+
+let {pub} status_of : session_slot -> session_status :=
+  | x ->
+    elim (| (y : session_slot) -> session_status) unknown_session (
+      | (r : session_record) -> session_ongoing
+    ) session_ended x
+
+let {pub} start_session : nat -> session_limits -> nat -> session_record :=
+  | now limits user ->
+    (
+      user := user,
+      signed_in_at := now,
+      idle_until := now + limits.idle,
+      expires_at := now + limits.longest,
+      consents := | (c : nat) -> not_consented
+    )
+
+let {pub} touch_session : nat -> session_limits -> session_record -> session_record :=
+  | now limits r ->
+    (
+      user := r.user,
+      signed_in_at := r.signed_in_at,
+      idle_until := now + limits.idle,
+      expires_at := r.expires_at,
+      consents := r.consents
+    )
+
+let {pub} add_consent : session_record -> nat -> session_record :=
+  | r client ->
+    (
+      user := r.user,
+      signed_in_at := r.signed_in_at,
+      idle_until := r.idle_until,
+      expires_at := r.expires_at,
+      consents := put r.consents client consented
+    )
+
+let {pub} both_in_time : timeliness -> timeliness -> timeliness :=
+  | s t -> elim (| (y : timeliness) -> timeliness) t expired s
+
+let {pub} session_standing : nat -> session_record -> timeliness :=
+  | now r -> both_in_time (timeliness_at now r.idle_until) (timeliness_at now r.expires_at)
+
+let {pub} presented_slot : session_proof -> session_slot -> session_slot :=
+  | p x -> elim (| (y : session_proof) -> session_slot) x no_session p
+
+let {pub} presence_within : timeliness -> session_record -> presence :=
+  | t r -> elim (| (y : timeliness) -> presence) (signed_in r) nobody t
+
+let {pub} presence_of : nat -> session_slot -> presence :=
+  | now x ->
+    elim (| (y : session_slot) -> presence) nobody (
+      | (r : session_record) -> presence_within (session_standing now r) r
+    ) nobody x
+
+let {pub} presence_at : nat -> session_proof -> session_slot -> presence :=
+  | now p x -> presence_of now (presented_slot p x)
+
+let {pub} store_session : (nat -> session_slot) -> session_change -> nat -> session_slot :=
+  | sessions c ->
+    elim (| (y : session_change) -> nat -> session_slot) sessions (
+      | (s : stored_session) -> put sessions s.session (session_running s.record)
+    ) c
+
+let {pub} finished_slot : session_slot -> session_slot :=
+  | x ->
+    elim (| (y : session_slot) -> session_slot) no_session (
+      | (r : session_record) -> session_finished
+    ) session_finished x
+
+let {pub} close_session : (nat -> session_slot) -> closing -> nat -> session_slot :=
+  | sessions c ->
+    elim (| (y : closing) -> nat -> session_slot) sessions (
+      | (s : nat) -> put sessions s (finished_slot (sessions s))
+    ) c
