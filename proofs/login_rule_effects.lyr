@@ -1,0 +1,24 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.model.(state)
+let env.session.(session_limits)
+let env.login.(
+  consent_request, login_command, login_request, login_rule, login_state, sign_in_request,
+)
+let env.login_effects.(verdict_fits)
+let env.login_request_effects.(request_fits)
+let env.login_sign_in_effects.(sign_in_fits)
+let env.login_consent_effects.(consent_fits, sign_out_fits)
+
+let {pub} rule_fits :
+  forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    verdict_fits b (login_rule w b limits c) :=
+  opaque
+    | w b limits c ->
+      elim (| (y : login_command) -> verdict_fits b (login_rule w b limits y)) (
+        | (q : login_request) -> request_fits w.clock b limits q
+      ) (
+        | (q : sign_in_request) -> sign_in_fits (b.logins q.login) w.clock limits b q refl
+      ) (
+        | (q : consent_request) -> consent_fits (b.logins q.login) w.clock b limits q refl
+      ) (| (s : nat) -> sign_out_fits b (b.sessions s) s) c

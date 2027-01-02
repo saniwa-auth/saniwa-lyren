@@ -1,0 +1,132 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.rules.(timeliness_at)
+let env.session.(
+  match_number, number_match, presence, presence_at, presented_slot, session_limits, session_record,
+  session_running, session_slot,
+)
+let env.login.(
+  allow_consent, awaiting_user, consent_decision, consent_request, consent_to, consenting_user,
+  decided_consent, deny_consent, issue_consented, login_done, login_of, login_progress, login_record,
+  login_slot, login_state, moved_login, no_login, not_signed_in, progress_consent, sign_in_again,
+  sign_in_mark, sign_out_of, stale_login, when_code_free,
+)
+let env.login_effects.(
+  code_free_fits, guarded_fits, held_record_fits, presence_has, present_session, reply_fits,
+  running_fits, verdict_fits,
+)
+let env.reachable.(zero)
+
+let again_fits :
+  forall (b : login_state) (n : nat) (held : login_record) ->
+    b.logins n = login_of held -> verdict_fits b (sign_in_again n held) :=
+  opaque
+    | b n held found -> (
+      stores := refl,
+      records := held_record_fits b n (moved_login held held.opened awaiting_user) held found (
+        browser := refl, client := refl
+      ),
+      binds := refl
+    )
+
+let denied_fits :
+  forall (b : login_state) (x : session_slot) (q : consent_request) (held : login_record) ->
+    b.logins q.login = login_of held -> verdict_fits b (deny_consent x q held) :=
+  opaque
+    | b x q held found -> (
+      stores := refl,
+      records := held_record_fits b q.login (moved_login held held.opened login_done) held found (
+        browser := refl, client := refl
+      ),
+      binds := refl
+    )
+
+let issued_fits :
+  forall (b : login_state) (now : nat) (limits : session_limits) (q : consent_request) (held : login_record)
+    (r : session_record) ->
+    b.logins q.login = login_of held -> b.sessions q.session = session_running r ->
+      verdict_fits b (issue_consented now limits q held r) :=
+  opaque
+    | b now limits q held r found running -> (
+      stores := running_fits b q.session r running,
+      records := held_record_fits b q.login (moved_login held held.opened login_done) held found (
+        browser := refl, client := refl
+      ),
+      binds := (session := refl, user := refl)
+    )
+
+let allowed_fits :
+  forall (b : login_state) (u : presence) (now : nat) (limits : session_limits) (q : consent_request)
+    (held : login_record) (mark : sign_in_mark) ->
+    b.logins q.login = login_of held ->
+    presence_has (| (r : session_record) -> b.sessions q.session = session_running r) u ->
+      verdict_fits b (allow_consent u now limits q held mark (b.bindings q.code)) :=
+  opaque
+    | b u now limits q held mark found ->
+      elim (
+        | (y : presence) ->
+          presence_has (| (r : session_record) -> b.sessions q.session = session_running r) y ->
+            verdict_fits b (allow_consent y now limits q held mark (b.bindings q.code))
+      ) (| (none : zero = zero) -> again_fits b q.login held found) (
+        | (r : session_record) (running : b.sessions q.session = session_running r) ->
+          elim (
+            | (m : number_match) ->
+              verdict_fits b (
+                consenting_user m (
+                  when_code_free (b.bindings q.code) (issue_consented now limits q held r)
+                ) (sign_in_again q.login held)
+              )
+          ) (
+            code_free_fits b (b.bindings q.code) (issue_consented now limits q held r) (
+              issued_fits b now limits q held r found running
+            )
+          ) (again_fits b q.login held found) (match_number r.user mark.user)
+      ) u
+
+let progress_fits :
+  forall (progress : login_progress) (now : nat) (b : login_state) (limits : session_limits) (q : consent_request)
+    (held : login_record) ->
+    b.logins q.login = login_of held -> verdict_fits b (progress_consent progress now b limits q held) :=
+  opaque
+    | progress now b limits q held found ->
+      elim (| (y : login_progress) -> verdict_fits b (progress_consent y now b limits q held)) (
+        reply_fits b stale_login
+      ) (
+        | (mark : sign_in_mark) ->
+          elim (
+            | (d : consent_decision) ->
+              verdict_fits b (
+                decided_consent d (
+                  allow_consent (presence_at now q.proof (b.sessions q.session)) now limits q held mark (
+                    b.bindings q.code
+                  )
+                ) (deny_consent (presented_slot q.proof (b.sessions q.session)) q held)
+              )
+          ) (
+            allowed_fits b (presence_at now q.proof (b.sessions q.session)) now limits q held mark found (
+              present_session now q.proof (b.sessions q.session)
+            )
+          ) (denied_fits b (presented_slot q.proof (b.sessions q.session)) q held found) q.decision
+      ) (reply_fits b stale_login) progress
+
+let {pub} consent_fits :
+  forall (x : login_slot) (now : nat) (b : login_state) (limits : session_limits) (q : consent_request) ->
+    b.logins q.login = x -> verdict_fits b (consent_to x now b limits q) :=
+  opaque
+    | x now b limits q ->
+      elim (| (y : login_slot) -> b.logins q.login = y -> verdict_fits b (consent_to y now b limits q)) (
+        | (none : b.logins q.login = no_login) -> reply_fits b stale_login
+      ) (
+        | (held : login_record) (found : b.logins q.login = login_of held) ->
+          guarded_fits b (match_number held.browser q.browser) (timeliness_at now held.expires_at) (
+            progress_consent held.progress now b limits q held
+          ) (progress_fits held.progress now b limits q held found)
+      ) x
+
+let {pub} sign_out_fits :
+  forall (b : login_state) (x : session_slot) (s : nat) -> verdict_fits b (sign_out_of x s) :=
+  opaque
+    | b x s ->
+      elim (| (y : session_slot) -> verdict_fits b (sign_out_of y s)) (reply_fits b not_signed_in) (
+        | (r : session_record) -> (stores := refl, records := refl, binds := refl)
+      ) (reply_fits b not_signed_in) x

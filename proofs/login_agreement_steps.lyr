@@ -1,0 +1,12 @@
+let env.model.(state)
+let env.session.(session_limits)
+let env.login.(apply_login, login_command, login_rule, login_state)
+let env.login_invariants.(holds, holds_as, owners_agree, stated)
+let env.login_users.(rule_keeps_connection)
+
+let {pub} agreement_after_login :
+  forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    holds owners_agree b -> holds owners_agree (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | w b limits c h ->
+      holds_as (rule_keeps_connection w b limits c (stated owners_agree b h))

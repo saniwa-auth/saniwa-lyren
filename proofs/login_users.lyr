@@ -1,0 +1,244 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(symm, trans)
+let env.model.(state)
+let env.session.(
+  closing, finished_slot, no_session, session_change, session_finished, session_limits, session_record,
+  session_running, session_slot, session_unchanged, stored_session,
+)
+let env.login.(
+  apply_login, binding_change, binding_slot, bound_to, close_session, code_binding, code_bound,
+  login_change, login_command, login_of, login_record, login_rule, login_slot, login_state,
+  login_verdict, no_login, store_binding, store_login, store_session, stored_binding, stored_login,
+)
+let env.login_effects.(
+  binding_fits, login_fits, names_session, record_fits, same_login, slot_fits, store_fits, verdict_fits,
+)
+let env.login_rule_effects.(rule_fits)
+let env.reachable.(absurd, at_put, zero)
+
+let {pub} slot_owned : nat -> session_slot -> type 0 :=
+  | u x ->
+    elim (| (y : session_slot) -> type 0) (1 <= 0) (| (r : session_record) -> r.user = u) (zero = zero) x
+
+let {pub} owned : nat -> nat -> login_state -> type 0 :=
+  | s u b -> slot_owned u (b.sessions s)
+
+let {pub} login_kept : login_record -> login_slot -> type 0 :=
+  | r x -> elim (| (y : login_slot) -> type 0) (1 <= 0) (| (h : login_record) -> same_login r h) x
+
+let {pub} started : nat -> login_record -> login_state -> type 0 :=
+  | l r b -> login_kept r (b.logins l)
+
+let {pub} binding_owned : login_state -> binding_slot -> type 0 :=
+  | b x ->
+    elim (| (y : binding_slot) -> type 0) (zero = zero) (| (k : code_binding) -> owned k.session k.user b) x
+
+let {pub} connected : login_state -> type 0 :=
+  | b -> forall (c : nat) -> binding_owned b (b.bindings c)
+
+let same_owner :
+  forall (u v : nat) (x : session_slot) -> slot_fits v x -> slot_owned u x -> v = u :=
+  opaque
+    | u v x ->
+      elim (| (y : session_slot) -> slot_fits v y -> slot_owned u y -> v = u) (
+        | (fits : slot_fits v no_session) (none : 1 <= 0) -> absurd (v = u) none
+      ) (
+        | (r : session_record) (fits : r.user = v) (held : r.user = u) -> trans (symm fits) held
+      ) (
+        | (none : 1 <= 0) (held : slot_owned u session_finished) -> absurd (v = u) none
+      ) x
+
+let stored_owned :
+  forall (b : login_state) (e : session_change) (s u : nat) ->
+    store_fits b e -> owned s u b -> owned s u (store_session b e) :=
+  opaque
+    | b e s u fits held ->
+      elim (| (y : session_change) -> store_fits b y -> owned s u (store_session b y)) (
+        | (none : store_fits b session_unchanged) -> held
+      ) (
+        | (n : stored_session) (kept : slot_fits n.record.user (b.sessions n.session)) ->
+          at_put b.sessions n.session (session_running n.record) s (slot_owned u) (
+            | (same : n.session = s) ->
+              same_owner u n.record.user (b.sessions s) (
+                elim (| (i : nat) (q : n.session = i) -> slot_fits n.record.user (b.sessions i)) kept same
+              ) held
+          ) (| (other : n.session = s -> 1 <= 0) -> held)
+      ) e fits
+
+let finished_owned : forall (u : nat) (x : session_slot) -> slot_owned u x -> slot_owned u (finished_slot x) :=
+  opaque
+    | u x ->
+      elim (| (y : session_slot) -> slot_owned u y -> slot_owned u (finished_slot y)) (
+        | (none : 1 <= 0) -> none
+      ) (
+        | (r : session_record) (held : r.user = u) -> refl
+      ) (| (held : zero = zero) -> refl) x
+
+let {pub} closed_owned :
+  forall (s u : nat) (b : login_state) (x : closing) -> owned s u b -> owned s u (close_session b x) :=
+  opaque
+    | s u b x held ->
+      elim (| (y : closing) -> owned s u (close_session b y)) held (
+        | (n : nat) ->
+          at_put b.sessions n (finished_slot (b.sessions n)) s (slot_owned u) (
+            | (same : n = s) ->
+              elim (| (i : nat) (q : s = i) -> slot_owned u (finished_slot (b.sessions i))) (
+                finished_owned u (b.sessions s) held
+              ) (symm same)
+          ) (| (other : n = s -> 1 <= 0) -> held)
+      ) x
+
+let applied_owned :
+  forall (b : login_state) (v : login_verdict) (s u : nat) ->
+    verdict_fits b v -> owned s u b -> owned s u (apply_login b v.effect) :=
+  opaque
+    | b v s u fits held ->
+      closed_owned s u (close_session (store_session b v.effect.session) v.effect.first) v.effect.second (
+        closed_owned s u (store_session b v.effect.session) v.effect.first (
+          stored_owned b v.effect.session s u fits.stores held
+        )
+      )
+
+let {pub} rule_keeps_owner :
+  forall (s u : nat) (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    owned s u b -> owned s u (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | s u w b limits c held -> applied_owned b (login_rule w b limits c) s u (rule_fits w b limits c) held
+
+let same_start :
+  forall (r n : login_record) (x : login_slot) -> login_fits n x -> login_kept r x -> same_login r n :=
+  opaque
+    | r n x ->
+      elim (| (y : login_slot) -> login_fits n y -> login_kept r y -> same_login r n) (
+        | (fits : login_fits n no_login) (none : 1 <= 0) -> absurd (same_login r n) none
+      ) (
+        | (h : login_record) (fits : same_login n h) (held : same_login r h) -> (
+          browser := trans (symm fits.browser) held.browser, client := trans (symm fits.client) held.client
+        )
+      ) x
+
+let stored_started :
+  forall (b : login_state) (e : login_change) (l : nat) (r : login_record) ->
+    record_fits b e -> started l r b -> started l r (store_login b e) :=
+  opaque
+    | b e l r fits held ->
+      elim (| (y : login_change) -> record_fits b y -> started l r (store_login b y)) (
+        | (none : zero = zero) -> held
+      ) (
+        | (n : stored_login) (kept : login_fits n.record (b.logins n.login)) ->
+          at_put b.logins n.login (login_of n.record) l (login_kept r) (
+            | (same : n.login = l) ->
+              same_start r n.record (b.logins l) (
+                elim (| (i : nat) (q : n.login = i) -> login_fits n.record (b.logins i)) kept same
+              ) held
+          ) (| (other : n.login = l -> 1 <= 0) -> held)
+      ) e fits
+
+let applied_started :
+  forall (b : login_state) (v : login_verdict) (l : nat) (r : login_record) ->
+    verdict_fits b v -> started l r b -> started l r (apply_login b v.effect) :=
+  opaque
+    | b v l r fits held -> stored_started b v.effect.login l r fits.records held
+
+let {pub} rule_keeps_start :
+  forall (l : nat) (r : login_record) (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    started l r b -> started l r (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | l r w b limits c held -> applied_started b (login_rule w b limits c) l r (rule_fits w b limits c) held
+
+let {pub} closed_started :
+  forall (l : nat) (r : login_record) (b : login_state) (x : closing) ->
+    started l r b -> started l r (close_session b x) :=
+  opaque
+    | l r b x held -> elim (| (y : closing) -> started l r (close_session b y)) held (| (n : nat) -> held) x
+
+let named_owned :
+  forall (b : login_state) (e : session_change) (k : stored_binding) ->
+    binding_fits e (code_bound k) -> owned k.record.session k.record.user (store_session b e) :=
+  opaque
+    | b e k ->
+      elim (
+        | (y : session_change) ->
+          binding_fits y (code_bound k) -> owned k.record.session k.record.user (store_session b y)
+      ) (
+        | (none : 1 <= 0) -> absurd (owned k.record.session k.record.user b) none
+      ) (
+        | (n : stored_session) (named : names_session n k.record) ->
+          at_put b.sessions n.session (session_running n.record) k.record.session (slot_owned k.record.user) (
+            | (same : n.session = k.record.session) -> named.user
+          ) (
+            | (other : n.session = k.record.session -> 1 <= 0) ->
+              absurd (slot_owned k.record.user (b.sessions k.record.session)) (other named.session)
+          )
+      ) e
+
+let binding_kept :
+  forall (b next : login_state) (x : binding_slot) ->
+    (forall (s u : nat) -> owned s u b -> owned s u next) -> binding_owned b x -> binding_owned next x :=
+  opaque
+    | b next x keeps ->
+      elim (| (y : binding_slot) -> binding_owned b y -> binding_owned next y) (
+        | (none : zero = zero) -> none
+      ) (| (k : code_binding) (held : owned k.session k.user b) -> keeps k.session k.user held) x
+
+let bound_connected :
+  forall (b next : login_state) (v : login_verdict) (e : binding_change) (c : nat) ->
+    (forall (s u : nat) -> owned s u b -> owned s u next) ->
+    (forall (s u : nat) -> owned s u (store_session b v.effect.session) -> owned s u next) ->
+    binding_fits v.effect.session e -> binding_owned b (b.bindings c) ->
+      binding_owned next ((store_binding b e).bindings c) :=
+  opaque
+    | b next v e c keeps closes fits held ->
+      elim (
+        | (y : binding_change) ->
+          binding_fits v.effect.session y -> binding_owned next ((store_binding b y).bindings c)
+      ) (
+        | (none : zero = zero) -> binding_kept b next (b.bindings c) keeps held
+      ) (
+        | (k : stored_binding) (named : binding_fits v.effect.session (code_bound k)) ->
+          at_put b.bindings k.code (bound_to k.record) c (binding_owned next) (
+            | (same : k.code = c) ->
+              closes k.record.session k.record.user (named_owned b v.effect.session k named)
+          ) (| (other : k.code = c -> 1 <= 0) -> binding_kept b next (b.bindings c) keeps held)
+      ) e fits
+
+let applied_connected :
+  forall (b : login_state) (v : login_verdict) ->
+    verdict_fits b v -> connected b -> connected (apply_login b v.effect) :=
+  opaque
+    | b v fits held ->
+      (| (c : nat) ->
+        bound_connected b (apply_login b v.effect) v v.effect.binding c (
+          | (s u : nat) (own : owned s u b) -> applied_owned b v s u fits own
+        ) (
+          | (s u : nat) (own : owned s u (store_session b v.effect.session)) ->
+            closed_owned s u (close_session (store_session b v.effect.session) v.effect.first) v.effect.second (
+              closed_owned s u (store_session b v.effect.session) v.effect.first own
+            )
+        ) fits.binds (held c))
+
+let {pub} rule_keeps_connection :
+  forall (w : state) (b : login_state) (limits : session_limits) (c : login_command) ->
+    connected b -> connected (apply_login b (login_rule w b limits c).effect) :=
+  opaque
+    | w b limits c held -> applied_connected b (login_rule w b limits c) (rule_fits w b limits c) held
+
+let closed_bindings :
+  forall (b : login_state) (x : closing) (c : nat) (goal : binding_slot -> type 0) ->
+    goal (b.bindings c) -> goal ((close_session b x).bindings c) :=
+  opaque
+    | b x c goal held ->
+      elim (| (y : closing) -> goal ((close_session b y).bindings c)) held (| (n : nat) -> held) x
+
+let {pub} closed_connected :
+  forall (b : login_state) (x : closing) -> connected b -> connected (close_session b x) :=
+  opaque
+    | b x held ->
+      (| (c : nat) ->
+        closed_bindings b x c (binding_owned (close_session b x)) (
+          binding_kept b (close_session b x) (b.bindings c) (
+            | (s u : nat) (own : owned s u b) -> closed_owned s u b x own
+          ) (held c)
+        ))

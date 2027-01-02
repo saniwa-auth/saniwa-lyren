@@ -1,0 +1,39 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(symm)
+let env.login.(login_of, login_record, login_slot, login_state)
+let env.logout.(logout_state)
+let env.login_effects.(same_login)
+let env.login_invariants.(holds, holds_as, login_start, stated)
+let env.login_users.(login_kept)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_invariant_sequences.(requests_keep)
+
+let start_held :
+  forall (b : login_state) (l : nat) (r : login_record) ->
+    b.logins l = login_of r -> holds (login_start (login := l, record := r)) b :=
+  opaque
+    | b l r found ->
+      holds_as (
+        elim (| (y : login_slot) (q : login_of r = y) -> login_kept r y) (browser := refl, client := refl) (symm found)
+      )
+
+let start_read :
+  forall (b : login_state) (l : nat) (r h : login_record) ->
+    holds (login_start (login := l, record := r)) b -> b.logins l = login_of h -> same_login r h :=
+  opaque
+    | b l r h held found ->
+      elim (| (y : login_slot) (q : b.logins l = y) -> login_kept r y) (
+        stated (login_start (login := l, record := r)) b held
+      ) found
+
+let {pub} login_browser_and_client_never_change :
+  forall (o last : logout_state) (arrivals : nat -> arrival) (l k : nat) (r h : login_record) ->
+    folded logout_state arrival arrive o arrivals k = last ->
+    o.login.logins l = login_of r -> last.login.logins l = login_of h -> same_login r h :=
+  opaque
+    | o last arrivals l k r h reached first later ->
+      start_read last.login l r h (
+        requests_keep (login_start (login := l, record := r)) o last arrivals k reached (start_held o.login l r first)
+      ) later

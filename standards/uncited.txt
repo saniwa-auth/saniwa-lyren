@@ -155,3 +155,25 @@ browser_answer_origins.*: Part of the model of browsers in docs/threat-model.md.
 browser_page_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_confirmations.
 browser_confirmations.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
 browser_confirmation_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+login_effects.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_request_effects.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_sign_in_effects.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_consent_effects.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_rule_effects.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_users.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_invariants.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_owner_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_start_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_bond_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_agreement_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+login_invariant_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_invariants.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_invariant_login.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_invariant_logout.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_invariant_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_invariant_sequences.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_session_users, browser_login_starts, browser_code_bindings and browser_bound_users.
+browser_session_users.*: A requirement of this project that docs/threat-model.md describes. No standard states it.
+browser_login_starts.*: A requirement of this project that docs/threat-model.md describes. No standard states it.
+browser_code_bindings.*: A requirement of this project that docs/threat-model.md describes. No standard states it.
+browser_bound_users.*: A requirement of this project that docs/threat-model.md describes. No standard states it.
+browser_flow_examples.*: A requirement of this project that docs/threat-model.md describes. No standard states it.

@@ -16,7 +16,7 @@
 
 [サインインの試行回数の制限](#サインインの試行回数の制限)の規則は、専用の状態 `attempt_state` を持ちます。証明では、受け付けた試行と返却した試行の履歴を送信元ごとと組ごとに記録します。この履歴は [`proofs/attempts_counted.lyr`](../../proofs/attempts_counted.lyr) で定義しており、規則は参照できません。`source_admissions_stay_within_the_limit`・`pair_admissions_stay_within_the_limit`・`source_counts_stay_within_the_limit`・`pair_counts_stay_within_the_limit` は、`initial_attempts` から始まることを前提とします。
 
-モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused` の4つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。`answer_ends_only_a_session_shown_to_its_browser` も同じ種類の列を対象とします。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
+モデルが空の状態から始まるという前提を使う定理は、`at_most_once`・`replayed_tokens_are_revoked`・`never_overwritten`・`replayed_code_token_is_refused`・`bound_user_is_session_user` の5つです。「何も変更しないリクエスト」と「応答」の節の定理、アクセストークンについての他の定理、および `owner_replay_is_detected` は任意の状態で成り立ちます。モデルがその状態に到達できるかどうかは問いません。セッション、ログイン、ログアウト、コードとトークンの利用者についての一般の定理も、任意の状態で成り立ちます。例外の1つは `session_that_was_never_shown_is_not_closed` です。この定理の対象は、空の `logouts` から始まるログアウトのコマンドの列です。`answer_ends_only_a_session_shown_to_its_browser` も同じ種類の列を対象とします。[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理は、任意の状態から始まる列を対象とします。[セッションとコードの利用者](#セッションとコードの利用者)の定理も任意の状態から始まる列を対象としますが、`bound_user_is_session_user` は空の状態から始まる列を対象とします。[ログインの例](#ログインの例)と[ログアウトの例](#ログアウトの例)は、特定の状態と値についての定理です。
 
 ## 用語
 
@@ -333,7 +333,7 @@ OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トー
 - `ended_session_bearer_is_always_refused`: どの列の後も、`judge_bearer` は、コードの対応がこのセッションを示すアクセストークンを拒否します。
   - 証明: [`proofs/browser_ended_tokens.lyr`](../../proofs/browser_ended_tokens.lyr)
 
-後の3つの定理は、列の後の状態にあるコードの対応を使います。コードの対応が変わらないことは示していません。
+後の3つの定理は、列の後の状態にあるコードの対応を使います。コードの対応が変わらないことは `code_binding_never_changes` が示します。
 
 次の例は、この拒否が実際に起こることを示します。どちらの例でも、コードのセッションは終了しています。
 
@@ -341,6 +341,24 @@ OpenID Connect Core の 5.3.2 節は、UserInfo の応答の `sub` と ID トー
   - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
 - `code_of_ended_session_is_refused`: 同じリクエストに、`exchange_for_user` は `invalid_grant` を返します。
   - 証明: [`proofs/browser_ended_examples.lyr`](../../proofs/browser_ended_examples.lyr)
+
+### セッションとコードの利用者
+
+次の定理は、[セッションの終了後のリクエスト](#セッションの終了後のリクエスト)の定理と同じ種類の列を対象とします。この列は、`login_rule` と `logout_rule` のコマンドを任意の順序で並べた任意の長さの列です。列には、複数の利用者と複数のブラウザーのリクエストが含まれます。
+
+- `session_user_never_changes`: 列の前後でセッションが継続中であれば、そのセッションの利用者は同じです。
+  - 証明: [`proofs/browser_session_users.lyr`](../../proofs/browser_session_users.lyr)
+- `login_browser_and_client_never_change`: 進行中のログインの記録のブラウザーとクライアントは、どの列の後も同じです。
+  - 証明: [`proofs/browser_login_starts.lyr`](../../proofs/browser_login_starts.lyr)
+- `code_binding_never_changes`: コードの対応は、どの列の後も同じです。
+  - 証明: [`proofs/browser_code_bindings.lyr`](../../proofs/browser_code_bindings.lyr)
+- `bound_user_is_session_user`: 空の状態から始まるどの列の後も、コードの対応が示すセッションが継続中であれば、そのセッションの利用者はコードの対応の利用者と一致します。
+  - 証明: [`proofs/browser_bound_users.lyr`](../../proofs/browser_bound_users.lyr)
+
+次の例は、定理の条件を満たせることを示します。各例は、前の例の結果の状態から始まります。最初の例は空の状態から始まります。3件のリクエストを1つの列にまとめた例は、検査器の容量を超えるため証明していません。
+
+- `request_starts_a_sign_in`・`sign_in_opens_a_session`・`consent_binds_a_code`: 例は次の手順を順に示します。リクエストがログインの記録を作ります。利用者5のサインインがセッション2を開始します。同意がコード4をセッション2と利用者5に対応させます。
+  - 証明: [`proofs/browser_flow_examples.lyr`](../../proofs/browser_flow_examples.lyr)
 
 ### サインインの試行回数の制限
 

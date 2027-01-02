@@ -1,0 +1,32 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.session.(session_record, session_running)
+let env.login.(binding_slot, bound_to, code_binding, login_state)
+let env.logout.(initial_logout, logout_state)
+let env.login_invariants.(holds, holds_as, owners_agree, stated)
+let env.login_users.(binding_owned)
+let env.browser_session_users.(owner_read)
+let env.sequences.(folded)
+let env.browser_requests.(arrival, arrive)
+let env.browser_invariant_sequences.(requests_keep)
+
+let agreement_read :
+  forall (b : login_state) (c : nat) (k : code_binding) (h : session_record) ->
+    holds owners_agree b -> b.bindings c = bound_to k -> b.sessions k.session = session_running h -> h.user = k.user :=
+  opaque
+    | b c k h held bound running ->
+      owner_read b k.session k.user h (
+        holds_as (
+          elim (| (y : binding_slot) (q : b.bindings c = y) -> binding_owned b y) (stated owners_agree b held c) bound
+        )
+      ) running
+
+let {pub} bound_user_is_session_user :
+  forall (last : logout_state) (arrivals : nat -> arrival) (c n : nat) (k : code_binding) (h : session_record) ->
+    folded logout_state arrival arrive initial_logout arrivals n = last ->
+    last.login.bindings c = bound_to k -> last.login.sessions k.session = session_running h -> h.user = k.user :=
+  opaque
+    | last arrivals c n k h reached ->
+      agreement_read last.login c k h (
+        requests_keep owners_agree initial_logout last arrivals n reached (holds_as (| (i : nat) -> refl))
+      )

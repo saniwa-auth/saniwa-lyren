@@ -1,0 +1,12 @@
+let env.login.(login_command)
+let env.logout.(logout_state)
+let env.login_invariants.(invariant)
+let env.login_invariant_steps.(holds_after_login)
+let env.browser_requests.(arrival, by_login)
+let env.browser_invariants.(inside, within, within_of)
+
+let {pub} login_keeps :
+  forall (i : invariant) (o : logout_state) (a : arrival) -> within i o ->
+    forall (c : login_command) -> within i (by_login o a c) :=
+  opaque
+    | i o a held c -> within_of (holds_after_login i a.world o.login a.limits c (inside i o held))
