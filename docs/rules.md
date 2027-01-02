@@ -388,6 +388,8 @@ The rules allow a code only if the user is signed in and has already given conse
 
 `sign_in` and `answer_consent` return `stale_login` for a sign-in that does not exist, belongs to another browser, has expired or is complete.
 
+They also return `stale_login` if the session that the sign-in opened earlier has finished or is not in the state. The rules then change no session, leave the sign-in in progress as it is and allow no code. A user who signs out in one tab therefore cannot open a new session by sending the password again from an older tab of the same sign-in. The same reply goes to an older tab after another sign-in in the same browser has ended the session. The user can start again with a new authorization request. A session that is only past a deadline has not finished, so this check does not refuse it.
+
 ### Session number at sign-in
 
 The rules choose the session number as follows:
@@ -401,7 +403,7 @@ The host may send the same sign-in again before the consent answer. The rules ke
 - The session belongs to the same user.
 - The number of the session equals the number of the Cookie, the candidate number or the spare number.
 
-Otherwise the rules choose the number as above.
+If the earlier session has finished or is not in the state, the rules return `stale_login`, as described above. In every other case, the rules choose the number as above.
 
 The host supplies a candidate number and a spare number for a new number. If both are in use, the rules return `number_in_use`.
 

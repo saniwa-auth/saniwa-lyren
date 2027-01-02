@@ -170,8 +170,12 @@
   - 証明: [`proofs/login_replacing.lyr`](../../proofs/login_replacing.lyr)
 - `sign_in_sent_again_keeps_the_session`: `sign_in` が同意画面を返し、ホストがその効果を適用した後に、ほかの操作を挟まず同じ `sign_in` を再送する場合の定理です。条件は、進行中のログインと、そのログインが記録するセッションが、期限内であることです。このとき規則は同意画面を返し、セッションの番号を維持し、どのセッションも変更しません。
   - 証明: [`proofs/login_resending.lyr`](../../proofs/login_resending.lyr)
-- `other_user_session_is_closed`: Cookie に別の利用者の継続中のセッションがある状態で、利用者がサインインする場合の定理です。対象は、期限内の進行中のログインに対する最初の `sign_in` です。条件は、ブラウザーと Cookie の秘密が一致し、候補の番号が未使用であることです。このとき規則は Cookie のセッションを終了します。
+- `other_user_session_is_closed`: Cookie に別の利用者の継続中のセッションがある状態で、利用者がサインインする場合の定理です。対象は、期限内の進行中のログインに対する最初の `sign_in` です。条件は、ブラウザーと Cookie の秘密が一致し、候補の番号が未使用であることです。その進行中のログインがまだセッションを開いていないか、開いたセッションが状態に存在して終了していないことも条件です。このとき規則は Cookie のセッションを終了します。
   - 証明: [`proofs/login_other_user.lyr`](../../proofs/login_other_user.lyr)
+- `sign_in_is_refused_once_its_session_is_over` と `consent_is_refused_once_its_session_is_over`: 対象は、進行中のログインで先に開いたセッションが、終了しているか状態に存在しない場合です。このとき `sign_in` と `answer_consent` は `stale_login` を返します。効果は、どのセッションも進行中のログインも変更せず、コードを許可しません。効果を適用しても、ログインの状態は変わりません。これらの定理は、`other_user_session_is_closed` が除外する場合を対象とします。その場合、別の利用者のセッションは継続します。
+  - 証明: [`proofs/login_over.lyr`](../../proofs/login_over.lyr)
+- `finished_session_is_over` と `missing_session_is_over`: 上の2つの定理が使う確認は、終了したセッションと状態に存在しないセッションを終了済みと扱います。
+  - 証明: [`proofs/login_over.lyr`](../../proofs/login_over.lyr)
 - `allowed_consent_closes_the_replaced_session`: `answer_consent` が `code_allowed` を返す場合の定理です。対象は、進行中のログインで先に開いたセッションが継続中で、番号が回答のセッションと異なる場合です。効果を適用すると、先のセッションは終了します。
   - 証明: [`proofs/login_consent.lyr`](../../proofs/login_consent.lyr)
 - `denied_consent_closes_the_replaced_session`: `answer_consent` が `access_denied` を返し、Cookie の秘密が一致し、Cookie に継続中のセッションがある場合の定理です。進行中のログインで先に開いたセッションが継続中で番号が異なれば、効果を適用すると、そのセッションは終了します。
@@ -359,15 +363,17 @@
 - `resent_sign_in_keeps_the_session`: 同意の回答より前にサインインを再送しても、セッションは維持されます。この例のセッションは期限内で、番号は候補の番号と等しい値です。
   - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
 - `resent_sign_in_after_expiry_opens_a_new_session`: 先のセッションの期限切れの後にサインインを再送すると、規則はそのセッションを終了し、別の番号でセッションを開きます。
-  - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
+  - 証明: [`proofs/login_earlier_examples.lyr`](../../proofs/login_earlier_examples.lyr)
 - `sign_in_sent_twice_after_expiry_keeps_the_spare_session`: 先のセッションが期限切れの例です。1回目の再送で規則はそのセッションを終了し、予備の番号でセッションを開きます。2回目の再送で規則はそのセッションを維持し、同意画面を返します。
   - 証明: [`proofs/login_resend_examples.lyr`](../../proofs/login_resend_examples.lyr)
 - `sign_in_sent_again_keeps_the_spare_number`: 最初のサインインで候補の番号が使用中のため、規則が予備の番号でセッションを開く例です。サインインを再送すると、規則は予備の番号を維持します。
-  - 証明: [`proofs/login_resend_examples.lyr`](../../proofs/login_resend_examples.lyr)
+  - 証明: [`proofs/login_spare_examples.lyr`](../../proofs/login_spare_examples.lyr)
 - `cookie_session_of_the_same_user_is_closed_when_the_earlier_one_is_kept`: 再送で規則が先のセッションを維持する場合、規則は Cookie のセッションを終了します。この例の Cookie のセッションは、利用者が同じで番号が異なります。
-  - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
+  - 証明: [`proofs/login_earlier_examples.lyr`](../../proofs/login_earlier_examples.lyr)
 - `earlier_session_is_closed_by_a_new_sign_in_of_the_same_user` と `earlier_session_is_closed_by_a_sign_in_of_another_user`: 進行中のログインがサインイン画面に戻った後の例です。次のサインインは、利用者が同じでも別でも、先に開いたセッションを終了します。
-  - 証明: [`proofs/login_examples.lyr`](../../proofs/login_examples.lyr)
+  - 証明: [`proofs/login_earlier_examples.lyr`](../../proofs/login_earlier_examples.lyr)
+- `other_user_stays_signed_in_when_the_sign_in_is_over`: 進行中のログインで開いたセッションが終了していて、Cookie に別の利用者の継続中のセッションがある例です。`sign_in` は `stale_login` を返し、別の利用者のセッションは継続します。この例は、`other_user_session_is_closed` に先のセッションについての条件が必要な理由を示します。
+  - 証明: [`proofs/login_over_examples.lyr`](../../proofs/login_over_examples.lyr)
 - `consent_allowed_on_another_session_closes_the_earlier_one` と `consent_denied_on_another_session_closes_the_earlier_one`: 同意の回答が、サインインで開いたセッションとは別の継続中のセッションの Cookie で届く例です。利用者が同意を許可する場合も拒否する場合も、規則は先のセッションを終了します。
   - 証明: [`proofs/login_consent_examples.lyr`](../../proofs/login_consent_examples.lyr)
 

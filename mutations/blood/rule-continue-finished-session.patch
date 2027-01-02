@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2991,7 +2991,7 @@
+     match session_slot {
+         .NoSession => FlowStanding.FlowOver,
+         .SessionRunning(_) => FlowStanding.FlowOpen,
+-        .SessionFinished => FlowStanding.FlowOver,
++        .SessionFinished => FlowStanding.FlowOpen,
+     }
+ }
+ 
