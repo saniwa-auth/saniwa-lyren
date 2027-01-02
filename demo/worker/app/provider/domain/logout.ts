@@ -23,6 +23,7 @@ import {
   initialLogin,
   initialLogout,
   logoutRule,
+  presenceAt,
   put,
   type AskedClient,
   type BrowserId,
@@ -37,6 +38,7 @@ import {
   type LogoutRecord,
   type LogoutSlot,
   type LogoutVerdict,
+  type Presence,
   type ReturnUri,
   type SessionId,
   type SessionProof,
@@ -127,7 +129,7 @@ export type Answered = Readonly<{
 type Screen = Readonly<{ language: Language; writes: readonly (LogoutWrite | RowWrite)[] }>;
 
 export type LogoutOutcome =
-  | Readonly<{ kind: "refused"; language: Language | null }>
+  | Readonly<{ kind: "refused"; language: Language | null; presence: Presence["kind"] }>
   | (Screen & Readonly<{ kind: "confirmation"; shown: SessionId; user: UserId | null }>)
   | (Screen & Readonly<{ kind: "completed"; back: Back | null; session: "session_closed" | "session_untouched" }>)
   | (Screen & Readonly<{ kind: "canceled" }>);
@@ -141,6 +143,7 @@ type RuledLogout = Readonly<{
   session: "session_closed" | "session_untouched";
   shown: SessionId | null;
   user: UserId | null;
+  presence: Presence["kind"] | null;
 }>;
 
 export type Ruled = Readonly<{ ruled: RuledLogout; writes: readonly (LogoutWrite | RowWrite)[] }>;
@@ -155,6 +158,7 @@ type Context = Readonly<{
   back: Back | null;
   sessions: LoginState["sessions"];
   target: Session | null;
+  presence: Presence["kind"];
 }>;
 
 const progressOf = (value: unknown): LogoutProgress | undefined => {
@@ -273,7 +277,7 @@ const closingWrites = (
 const outcomeOf = (verdict: LogoutVerdict, context: Context): Result<LogoutOutcome, LogoutFailure> => {
   const { reply, closing } = verdict;
   if (reply.kind === "logout_refused" || reply.kind === "stale_logout") {
-    return ok({ kind: "refused", language: context.language });
+    return ok({ kind: "refused", language: context.language, presence: context.presence });
   }
   if (reply.kind === "logout_number_in_use") return err(reply.kind);
   const { language } = context;
@@ -344,6 +348,8 @@ const factsCookie = (value: unknown): PresentedCookie | null | undefined =>
   value === null ? null : PresentedCookie.parse(value);
 
 type StoredFacts = Readonly<Record<"hint" | "language" | "cookie", unknown>>;
+export type RefusalFacts = Readonly<{ cookie: PresentedCookie | null }>;
+
 type StoredAnswer = Readonly<Record<"decision" | "shown" | "cookie", unknown>>;
 
 export const LogoutFacts = {
@@ -376,6 +382,14 @@ export const AnswerFacts = {
     if (shown === undefined || cookie === undefined) return err("unreadable_facts");
     if (decision !== "logout_confirmed" && decision !== "logout_canceled") return err("unreadable_facts");
     return ok({ decision, shown, cookie });
+  },
+} as const;
+
+export const RefusalFacts = {
+  parse: (value: unknown): Result<RefusalFacts, "unreadable_facts"> => {
+    if (typeof value !== "object" || value === null) return err("unreadable_facts");
+    const cookie = factsCookie((value as Readonly<Record<"cookie", unknown>>).cookie);
+    return cookie === undefined ? err("unreadable_facts") : ok({ cookie });
   },
 } as const;
 
@@ -415,6 +429,9 @@ export const Current = {
     session,
     proof: proofOf(session, cookie, digest),
   }),
+
+  presence: ({ session, proof }: Current, now: Time): Presence["kind"] =>
+    presenceAt(now, proof, Session.slot(session)).kind,
 } as const;
 
 const ruledOf = (outcome: LogoutOutcome): RuledLogout => {
@@ -425,9 +442,11 @@ const ruledOf = (outcome: LogoutOutcome): RuledLogout => {
     session: "session_untouched",
     shown: null,
     user: null,
+    presence: null,
   };
   switch (outcome.kind) {
     case "refused":
+      return { ...ruled, presence: outcome.presence };
     case "canceled":
       return ruled;
     case "confirmation":
@@ -451,11 +470,18 @@ export const Logout = {
 
   row: writeOf,
 
+  refusal: (current: Current, now: Time): LogoutOutcome => ({
+    kind: "refused",
+    language: null,
+    presence: Current.presence(current, now),
+  }),
+
   request: (requested: Requested): Result<LogoutOutcome, LogoutFailure> => {
     const { now, hint, wanted, language, current, logout, browser } = requested;
     // The rule throws instead of returning when the expiry of the confirmation is not a time.
     if (timeAfter(now, confirmationLifetime) === undefined) return err("expiry_out_of_range");
     const sessions = sessionsOf([[current.id, current.session]]);
+    const presence = Current.presence(current, now);
     const verdict = judge(now, sessions, put(initialLogout.logouts, logout, requestedSlot(requested)), {
       kind: "request_logout",
       value: {
@@ -466,7 +492,7 @@ export const Logout = {
         browser,
       },
     });
-    return outcomeOf(verdict, { now, language, back: wanted.back, sessions, target: current.session });
+    return outcomeOf(verdict, { now, language, back: wanted.back, sessions, target: current.session, presence });
   },
 
   answer: (answered: Answered): Result<LogoutOutcome, LogoutFailure> => {
@@ -493,6 +519,7 @@ export const Logout = {
       },
     });
     const language = held?.language ?? null;
-    return outcomeOf(verdict, { now, language, back: held?.back ?? null, sessions, target });
+    const presence = Current.presence(current, now);
+    return outcomeOf(verdict, { now, language, back: held?.back ?? null, sessions, target, presence });
   },
 } as const;

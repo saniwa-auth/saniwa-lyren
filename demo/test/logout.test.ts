@@ -570,6 +570,49 @@ describe("the end session endpoint", () => {
     assert.equal(rowOf(session)?.["status"], "ended");
   });
 
+  test("a refused answer has no link unless its cookie proves an ongoing session", async () => {
+    const { session, access_token } = await signedIn();
+    const ended = await signedIn("taro");
+    assert.equal(await title(await confirm(await confirmation(await leave({}, ended.session)), ended.session)), "Signed out");
+    const asked = await confirmation(await leave({}, session));
+    const { request, binding, shown } = asked;
+    const withoutShown = { request, binding, decision: "signout" };
+    const complete = { ...withoutShown, shown };
+    const otherBinding = { ...complete, request: "another" };
+    const linked = async (form: client.Form, cookies: string): Promise<boolean> => {
+      const response = await client.post(send, "/logout/confirm", form, { cookie: jar(asked.cookie, cookies) });
+      assert.equal(response.status, 400);
+      const html = await response.text();
+      assert.ok(html.includes("The sign-out request is not valid."), html);
+      return html.includes('href="/logout');
+    };
+    const unproven: [string, string][] = [
+      ["no cookie", ""],
+      ["another secret", `${sessionCookiePrefix}${parts(session).id}.${parts(ended.session).secret}`],
+      ["an ended session", ended.session],
+    ];
+    const checked = async (label: string, form: client.Form): Promise<void> => {
+      for (const [name, cookies] of unproven) assert.equal(await linked(form, cookies), false, `${label}, ${name}`);
+      assert.equal(await linked(form, session), true, label);
+    };
+    await checked("without shown", withoutShown);
+    await checked("another binding", otherBinding);
+    assert.equal(await userinfoStatus(access_token), 200);
+    now += 600_000;
+    await checked("expired", complete);
+    assert.equal(rowOf(session)?.["status"], "ongoing");
+  });
+
+  test("a refused answer has no link after the session of its cookie expired", async () => {
+    const { session } = await signedIn();
+    const { request, binding, shown, cookie } = await confirmation(await leave({}, session));
+    now += 86_400_000;
+    const form = { request, binding, shown, decision: "signout" };
+    const response = await client.post(send, "/logout/confirm", form, { cookie: jar(cookie, session) });
+    assert.equal(response.status, 400);
+    assert.ok(!(await response.text()).includes('href="/logout'));
+  });
+
   test("a refused request for a sign-out has no link to start again", async () => {
     const { session } = await signedIn();
     const response = await leave({ client_id: "other" }, session);

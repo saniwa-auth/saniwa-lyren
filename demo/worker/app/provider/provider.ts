@@ -4,7 +4,7 @@ import { authorizationRequestCheck } from "./authorization-request.ts";
 import type { Core } from "./core.ts";
 import type { Issue } from "./domain/login-rule.ts";
 import { authorizationFlow, consentFlow, signInFlow, signInGate } from "./login-flow.ts";
-import { logoutAnswerFlow, logoutFlow } from "./logout-flow.ts";
+import { logoutAnswerFlow, logoutFlow, logoutRefusalFlow } from "./logout-flow.ts";
 import { base64url, fromBase64url, randomValue, sha256, sign, signedBy, hiddenSender } from "../../plugins/crypto.ts";
 import type { Setup } from "../../plugins/keys.ts";
 import type { Derivation } from "../../plugins/password.ts";
@@ -63,6 +63,7 @@ type Decision = {
     | { readonly sign_in: unknown }
     | { readonly logout: unknown }
     | { readonly logout_answer: unknown }
+    | { readonly logout_refusal: unknown }
     | { readonly exchange: unknown }
     | { readonly access: unknown }
     // The windows that counted an attempt, as the core gave them.
@@ -217,6 +218,10 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
         const ruled = logoutAnswerFlow(host.sql, made.result.logout_answer, [digests], now);
         return answerRuled({ ...ruled, issue: null });
       }
+      if ("logout_refusal" in made.result) {
+        const ruled = logoutRefusalFlow(host.sql, made.result.logout_refusal, [digests], now);
+        return answerRuled({ ...ruled, issue: null });
+      }
       applyWrites(host.sql, made.writes, host.maximumRows, now, site);
       return Answered.of(made.result);
     });
@@ -249,6 +254,7 @@ const answer = async (request: Request, host: Host): Promise<Response> => {
   if ("sign_in" in decision) throw new Error("the sign-in was asked for twice");
   if ("logout" in decision) throw new Error("the logout was asked for twice");
   if ("logout_answer" in decision) throw new Error("the answer to the logout was asked for twice");
+  if ("logout_refusal" in decision) throw new Error("the refused answer to the logout was asked for twice");
   if (!("sign" in decision)) return respond(decision);
   const signature = await sign(host.setup.signingKey, decision.sign);
   return respond(host.core("complete", { pending: decision.pending, signature }) as Made);
