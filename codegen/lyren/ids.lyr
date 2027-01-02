@@ -1,0 +1,123 @@
+let env.core.(
+  num.(u32, u64),
+  mem.(ref),
+  text.(str, string),
+)
+
+let {pub} node_id := (
+  | node_id_of u32
+)
+
+let {pub} line_number := (
+  | line_number_of u32
+)
+
+let {pub} node_count := (
+  | node_count_of u32
+)
+
+let {pub} declaration_count := (
+  | declaration_count_of u32
+)
+
+// An export may hold any integer that a JavaScript number keeps exactly, which needs more than 32 bits.
+let {pub} natural := (
+  | natural_of u64
+)
+
+let {pub} parameter_count := (
+  | parameter_count_of u64
+)
+
+let {pub} binder_flags := (
+  | binder_flags_of u64
+)
+
+let {pub} projection_side := (
+  | projection_side_of u64
+)
+
+let {pub} line_text := (
+  | line_text_of string
+)
+
+let {pub} declaration_name := (
+  | declaration_name_of string
+)
+
+let {pub} primitive_tag := (
+  | primitive_tag_of string
+)
+
+let {pub} parameter_index := (
+  | parameter_index_of u32
+)
+
+let {pub} sum_name := (
+  | sum_name_of string
+)
+
+let {pub} constructor_name := (
+  | constructor_name_of string
+)
+
+let {pub} function_name := (
+  | function_name_of string
+)
+
+let {pub} node_number : ref node_id -> u32 :=
+  | (node_id_of number) -> number
+
+let {pub} line_of : ref line_number -> u32 :=
+  | (line_number_of number) -> number
+
+let {pub} natural_value : ref natural -> u64 :=
+  | (natural_of value) -> value
+
+let {pub} parameters_value : ref parameter_count -> u64 :=
+  | (parameter_count_of value) -> value
+
+let {pub} flags_value : ref binder_flags -> u64 :=
+  | (binder_flags_of value) -> value
+
+let {pub} side_value : ref projection_side -> u64 :=
+  | (projection_side_of value) -> value
+
+let {pub} nodes_value : ref node_count -> u32 :=
+  | (node_count_of value) -> value
+
+let {pub} declarations_value : ref declaration_count -> u32 :=
+  | (declaration_count_of value) -> value
+
+let {pub} text_view : ref line_text -> str :=
+  | (line_text_of text) -> string.view text
+
+let {pub} name_view : ref declaration_name -> str :=
+  | (declaration_name_of name) -> string.view name
+
+let {pub} tag_view : ref primitive_tag -> str :=
+  | (primitive_tag_of tag) -> string.view tag
+
+let {pub} index_of : ref parameter_index -> u32 :=
+  | (parameter_index_of number) -> number
+
+let {pub} sum_view : ref sum_name -> str :=
+  | (sum_name_of name) -> string.view name
+
+let {pub} constructor_view : ref constructor_name -> str :=
+  | (constructor_name_of name) -> string.view name
+
+let {pub} function_view : ref function_name -> str :=
+  | (function_name_of name) -> string.view name
+
+let {pub} copy_node_id : ref node_id -> node_id :=
+  | id -> node_id_of (node_number id)
+
+let {pub} copy_sum_name : ref sum_name -> sum_name :=
+  | name -> sum_name_of "${sum_view name}"
+
+let {pub} copy_constructor_name : ref constructor_name -> constructor_name :=
+  | name -> constructor_name_of "${constructor_view name}"
+
+let {pub} copy_function_name : ref function_name -> function_name :=
+  | name -> function_name_of "${function_view name}"

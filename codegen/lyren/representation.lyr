@@ -1,0 +1,10 @@
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc),
+)
+let env.std.(list.(cons, list, nil))
+let env.ids.(function_name, function_name_of)
+
+let {pub} generated : () -> list function_name / alloc, fail oom :=
+  | () -> cons (function_name_of "check_redirect", nil)

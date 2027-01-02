@@ -1,0 +1,231 @@
+let env.core.(
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(attempt, diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, arena, mut, ref),
+  num.(u8, u32),
+  option.(none, some),
+  result.(result),
+  text.(bytes, str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  text.builder,
+  text.builder.(builder),
+)
+let env.ids.(
+  constructor_name, constructor_view, function_view, index_of, sum_name, sum_view,
+)
+let env.ir.(
+  argument_read, branch, constructed, expression, function_definition, matched,
+)
+
+let {pub} emit_error := (
+  | emit_error_of string
+)
+
+let {pub} emit_message : ref emit_error -> str :=
+  | (emit_error_of message) -> string.view message
+
+let width : u32 := 100
+
+let step : () -> str :=
+  | () -> "    "
+
+let argument_limit : u32 := 7
+
+let variable_name := (
+  | variable_name_of string
+)
+
+let rust_type := (
+  | rust_type_of string
+)
+
+let parameter := (
+  name : variable_name,
+  type : rust_type,
+)
+
+let variable_view : ref variable_name -> str :=
+  | (variable_name_of name) -> string.view name
+
+let rust_view : ref rust_type -> str :=
+  | (rust_type_of name) -> string.view name
+
+let letter_a : u8 := 97
+
+let underscore : u8 := 95
+
+let capital : u32 := 32
+
+let upper : u8 -> u32 :=
+  | byte when byte - letter_a < 26 -> u32 byte - capital
+  | byte                           -> u32 byte
+
+// Names are ASCII, since the lowering admits no other.
+let pascal_from : u32 -> bool -> bytes -> mut {r} builder -> () / alloc, fail oom, state r :=
+  | at first data page when at < slice.len data -> (
+    let byte := data[at];
+    match decide_bool (byte = underscore) with
+      | true  -> pascal_from (at + 1) true data page
+      | false -> (
+        let code := match first with
+          | true  -> upper byte
+          | false -> u32 byte;
+        builder.add_char code page;
+        pascal_from (at + 1) false data page
+      )
+  )
+  | _ _ _ _ -> ()
+
+let pascal_name : str -> string / alloc, fail oom :=
+  | name -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    pascal_from 0 true (str.bytes name) page;
+    builder.text page
+  )
+
+let type_name : ref sum_name -> rust_type / alloc, fail oom :=
+  | name -> rust_type_of (pascal_name (sum_view name))
+
+let variant_name : ref sum_name -> ref constructor_name -> string / alloc, fail oom :=
+  | type constructor -> (
+    let head := pascal_name (sum_view type);
+    let tail := pascal_name (constructor_view constructor);
+    "${head}::${tail}"
+  )
+
+let occurrences : u32 -> str -> ref (list sum_name) -> u32 :=
+  | made _ nil -> made
+  | made wanted (cons (head, rest)) -> match text.equal wanted (sum_view (ref head)) with
+    | true  -> occurrences (made + 1) wanted rest
+    | false -> occurrences made wanted rest
+
+let preceding : u32 -> u32 -> str -> ref (list sum_name) -> u32 :=
+  | 0 made _ _ -> made
+  | _ made _ nil -> made
+  | left made wanted (cons (head, rest)) -> match text.equal wanted (sum_view (ref head)) with
+    | true  -> preceding (left - 1) (made + 1) wanted rest
+    | false -> preceding (left - 1) made wanted rest
+
+let numbered_variable : u32 -> str -> ref (list sum_name) -> variable_name / alloc, fail oom :=
+  | index base types -> match occurrences 0 base types with
+    | 1 -> variable_name_of "${base}"
+    | _ -> (
+      let number := preceding (index + 1) 0 base types;
+      variable_name_of "${base}${number}"
+    )
+
+let parameters_from :
+  u32 -> list parameter -> ref (list sum_name) -> ref (list sum_name) ->
+    list parameter / alloc, fail oom :=
+  | _ made nil _ -> list.reverse made
+  | index made (cons (head, rest)) types -> (
+    let next := parameter (
+      name := numbered_variable index (sum_view (ref head)) types,
+      type := type_name (ref head),
+    );
+    parameters_from (index + 1) (cons (next, made)) rest types
+  )
+
+let declared : list string -> ref parameter -> list string / alloc, fail oom :=
+  | made held -> cons ("${variable_view (ref held.name)}: &${rust_view (ref held.type)}", made)
+
+let indented : list string -> ref string -> list string / alloc, fail oom :=
+  | made line -> cons ("${step ()}${line},", made)
+
+let signature_source :
+  str -> ref (list parameter) -> str -> string / alloc, fail oom :=
+  | name parameters result -> (
+    let declarations := list.reverse (list.look declared nil parameters);
+    let joined := text.join ", " (ref declarations);
+    let single := "pub fn ${name}(${joined}) -> ${result} {";
+    let signature := match str.len (string.view single) ≤ width with
+      | true  -> single
+      | false -> (
+        let lines := list.reverse (list.look indented nil (ref declarations));
+        let body := text.join "\n" (ref lines);
+        "pub fn ${name}(\n${body}\n) -> ${result} {"
+      );
+    match argument_limit < list.size parameters with
+      | true  -> "#[must_use]\n#[allow(clippy::too_many_arguments)]\n${signature}"
+      | false -> "#[must_use]\n${signature}"
+  )
+
+let argument_at : u32 -> ref {r} (list parameter) -> ref {r} parameter / fail emit_error :=
+  | index parameters -> match list.at index parameters with
+    | some held -> held
+    | none      -> fail (emit_error_of "argument ${index} does not exist")
+
+// Every supported sum is an enumeration, which is Copy in Rust, so a borrowed one is dereferenced.
+let value_source : ref expression -> ref (list parameter) -> string ->
+    string / alloc, diverge, fail oom, fail emit_error :=
+  | (argument_read index) parameters _ -> (
+    let held := argument_at (index_of index) parameters;
+    "*${variable_view (ref held.name)}"
+  )
+  | (constructed (type, constructor)) _ _ -> variant_name type constructor
+  | (matched (target, type, branches)) parameters indent ->
+    match_source target type branches parameters indent
+
+let subject_source : ref expression -> ref (list parameter) ->
+    string / alloc, diverge, fail oom, fail emit_error :=
+  | (argument_read index) parameters -> (
+    let held := argument_at (index_of index) parameters;
+    "${variable_view (ref held.name)}"
+  )
+  | (constructed (type, constructor)) _ -> variant_name type constructor
+  | (matched _) _ -> fail (emit_error_of "a match on the result of a match is not supported")
+
+let arm_source : ref sum_name -> ref branch -> ref (list parameter) -> str ->
+    string / alloc, diverge, fail oom, fail emit_error :=
+  | type held parameters indent -> (
+    let pattern := variant_name type (ref held.constructor);
+    let value := value_source (ref held.body) parameters "${indent}";
+    let arm := "${indent}${pattern} => ${value},";
+    match text.has "\n" (string.view arm) || str.len (string.view arm) ≤ width with
+      | true  -> arm
+      | false -> "${indent}${pattern} => {\n${step ()}${indent}${value}\n${indent}}"
+  )
+
+let arms : list string -> ref sum_name -> ref (list branch) -> ref (list parameter) -> str ->
+    list string / alloc, diverge, fail oom, fail emit_error :=
+  | made _ nil _ _ -> made
+  | made type (cons (head, rest)) parameters indent -> (
+    let arm := arm_source type (ref head) parameters indent;
+    arms (cons (arm, made)) type rest parameters indent
+  )
+
+let match_source : ref expression -> ref sum_name -> ref (list branch) -> ref (list parameter) ->
+    string -> string / alloc, diverge, fail oom, fail emit_error :=
+  | target type branches parameters indent -> (
+    let subject := subject_source target parameters;
+    let inner := "${indent}${step ()}";
+    let made := arms (cons ("match ${subject} {", nil)) type branches parameters (string.view inner);
+    let lines := list.reverse (cons ("${indent}}", made));
+    text.join "\n" (ref lines)
+  )
+
+let written : ref function_definition -> string / alloc, diverge, fail oom, fail emit_error :=
+  | definition -> (
+    let parameters :=
+      parameters_from 0 nil (ref definition.parameters) (ref definition.parameters);
+    let result := type_name (ref definition.result);
+    let signature :=
+      signature_source (function_view (ref definition.name)) (ref parameters) (rust_view (ref result));
+    let value := value_source (ref definition.body) (ref parameters) "${step ()}";
+    "${signature}\n${step ()}${value}\n}"
+  )
+
+let {pub} function_source : ref function_definition ->
+    result string emit_error / alloc, diverge, fail oom, state :=
+  | definition -> (
+    let outcome := with attempt emit_error
+      written definition;
+    outcome
+  )

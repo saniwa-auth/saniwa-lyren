@@ -1,0 +1,20 @@
+let env.std.(list.(list))
+let env.ids.(constructor_name, function_name, parameter_index, sum_name)
+
+let {pub} expression := (
+  | argument_read parameter_index
+  | constructed   (sum_name, constructor_name)
+  | matched       (expression, sum_name, list branch)
+)
+
+let {pub} branch := (
+  constructor : constructor_name,
+  body : expression,
+)
+
+let {pub} function_definition := (
+  name : function_name,
+  parameters : list sum_name,
+  result : sum_name,
+  body : expression,
+)

@@ -1,0 +1,88 @@
+let env.core.(
+  effect.(diverge, fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+  fs,
+  host.(argument, exit, failure, print, print_error, reason, success),
+)
+let env.export.(export_file, parse_export, parse_message)
+let env.ids.(function_name)
+let env.lower.(lower_function, lower_message)
+let env.representation.(generated)
+let env.reprint.(reprinted)
+let env.rust.(emit_message, function_source)
+
+let usage : () -> str :=
+  | () -> "usage: lyren-codegen rust|reprint EXPORT"
+
+let refused : str -> exit / io :=
+  | message -> (
+    let _ := print_error "codegen: ${message}\n";
+    failure 1
+  )
+
+let emitted : ref string -> exit / io :=
+  | output -> match print output with
+    | ok _      -> success
+    | err cause -> refused (string.view (reason cause))
+
+let functions : list string -> ref (list function_name) -> ref export_file ->
+    result (list string) string / alloc, diverge, fail oom, state :=
+  | made nil _ -> ok (list.reverse made)
+  | made (cons (name, rest)) file -> match lower_function name file with
+    | err cause -> err "${lower_message (ref cause)}"
+    | ok definition -> match function_source (ref definition) with
+      | err cause -> err "${emit_message (ref cause)}"
+      | ok source -> functions (cons (source, made)) rest file
+
+let rust : ref export_file -> exit / alloc, diverge, fail oom, io, state :=
+  | file -> (
+    let names := generated ();
+    match functions nil (ref names) file with
+      | err message -> refused (string.view message)
+      | ok sources -> (
+        let joined := text.join "\n\n" (ref sources);
+        let output := "${joined}\n";
+        emitted (ref output)
+      )
+  )
+
+let run : str -> str -> exit / alloc, diverge, fail oom, io, state :=
+  | command source -> match parse_export source with
+    | err cause -> (
+      let message := parse_message (ref cause);
+      refused (string.view message)
+    )
+    | ok parsed -> (
+      match command with
+        | "rust" -> rust (ref parsed)
+        | "reprint" -> (
+          let output := reprinted (ref parsed);
+          emitted (ref output)
+        )
+        | _ -> refused (usage ())
+    )
+
+let read : str -> str -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | command path -> (
+    let owned := "${path}";
+    match fs.read_to_string (ref owned) with
+      | err cause -> (
+        let message := "cannot read ${path}: ${reason cause}";
+        refused (string.view message)
+      )
+      | ok source -> run command (string.view source)
+  )
+
+let main : () -> exit / fs.read, io, alloc, diverge, fail oom, state :=
+  | () -> match (argument 0, argument 1, argument 2) with
+    | (some command, some path, none) -> read (string.view command) (string.view path)
+    | _                               -> refused (usage ())
