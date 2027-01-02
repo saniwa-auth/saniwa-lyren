@@ -1,0 +1,14 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -418,7 +418,10 @@
+                 },
+                 .RedirectMissing => Redemption.RejectRequest,
+             },
+-            .DifferentClient => Redemption.RejectGrant,
++            .DifferentClient => match code_status {
++                .CodeUnused => Redemption.RejectGrant,
++                .CodeRedeemed => Redemption.ReportReplay,
++            },
+         },
+         .ClientRejected => Redemption.RejectClient,
+     }

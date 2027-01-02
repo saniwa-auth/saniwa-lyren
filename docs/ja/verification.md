@@ -23,4 +23,4 @@
 
 ## コード生成の検査
 
-生成器と生成したコードの検査は、[コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md)で説明しています。生成したコードと `spec/` を比較する方法は、[出力の検査](code-generation.md#出力の検査)で説明しています。
+生成器と生成したコードの検査は、[コード生成](code-generation.md)・[TypeScript のコード生成](code-generation-typescript.md)・[Rust のコード生成](code-generation-rust.md)・[Blood のコード生成](code-generation-blood.md)で説明しています。生成したコードと `spec/` を比較する方法は、[出力の検査](code-generation.md#出力の検査)で説明しています。

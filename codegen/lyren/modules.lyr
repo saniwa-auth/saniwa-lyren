@@ -17,16 +17,37 @@ let env.std.(
 )
 let env.errors.(codegen_error, codegen_error_of)
 let env.ids.(
-  copy_module_name, field_view, module_name, module_name_of, module_view, name_view, record_view,
+  copy_module_name, declaration_name, declaration_name_of, field_name, field_name_of, field_view,
+  function_name, function_name_of, module_name, module_name_of, module_view, name_view, record_name,
+  record_name_of, record_view,
 )
 let env.representation.(
   field, field_type, named_field, number_field, record_representation, representation, table_field,
+)
+
+let {pub} source_type := (
+  | natural_source
+  | named_source  declaration_name
+  | table_source  declaration_name
+  | unsupported_source
+)
+
+let {pub} source_field := (
+  name : field_name,
+  type : source_type,
+)
+
+let {pub} source_definition := (
+  | record_source   (record_name, list source_field)
+  | constant_source (function_name, declaration_name)
+  | function_source function_name
 )
 
 let {pub} spec_module := (
   name : module_name,
   names : list string,
   imports : list (module_name, list string),
+  definitions : list source_definition,
 )
 
 let {pub} record_index := (
@@ -258,6 +279,141 @@ let declared_from : u32 -> str -> list string -> list string / alloc, diverge, f
   )
   | _ _ made -> list.reverse made
 
+let trivia_end : u32 -> str -> u32 / diverge :=
+  | at source -> (
+    let data  := str.bytes source;
+    let after := blank_end at data;
+    let commented := decide_bool (byte_at after data = 47)
+      && decide_bool (byte_at (after + 1) data = 47);
+    match commented with
+      | true  -> trivia_end (next_line after source) source
+      | false -> after
+  )
+
+let after_trivia : str -> str / diverge :=
+  | source -> rest_of (trivia_end 0 source) source
+
+let token_taken : str -> str -> option str / diverge :=
+  | token source -> text.drop_start token (after_trivia source)
+
+let name_at : str -> option (str, str) / diverge :=
+  | source -> (
+    let found := after_trivia source;
+    let data  := str.bytes found;
+    match lower_case (byte_at 0 data) with
+      | false -> none
+      | true  -> (
+        let end := run_end word_byte 0 data;
+        some (head_of end found, rest_of end found)
+      )
+  )
+
+let table_at : str -> (source_type, str) / alloc, diverge, fail oom :=
+  | source -> match name_at source with
+    | none                -> (unsupported_source, source)
+    | some (value, after) -> (table_source (declaration_name_of "${value}"), after)
+
+let natural_at : str -> (source_type, str) / alloc, diverge, fail oom :=
+  | source -> match token_taken "->" source with
+    | none       -> (natural_source, source)
+    | some value -> table_at value
+
+let type_at : str -> (source_type, str) / alloc, diverge, fail oom :=
+  | source -> match name_at source with
+    | none               -> (unsupported_source, source)
+    | some (word, after) -> match text.equal word "nat" with
+      | true  -> natural_at after
+      | false -> (named_source (declaration_name_of "${word}"), after)
+
+let field_of_source : str -> source_type -> source_field / alloc, fail oom :=
+  | name type -> source_field (name := field_name_of "${name}", type := type,)
+
+let fields_at : str -> list source_field -> list source_field / alloc, diverge, fail oom :=
+  | source made -> match token_taken ")" source with
+    | some _ -> list.reverse made
+    | none   -> field_at source made
+
+let field_at : str -> list source_field -> list source_field / alloc, diverge, fail oom :=
+  | source made -> (
+    let (name, after) := match name_at source with
+      | some found -> found
+      | none       -> ("", source);
+    match token_taken ":" after with
+      | none -> list.reverse (cons (field_of_source name unsupported_source, made))
+      | some typed -> (
+        let (type, rest) := type_at typed;
+        field_ended name type rest made
+      )
+  )
+
+let field_ended : str -> source_type -> str -> list source_field ->
+    list source_field / alloc, diverge, fail oom :=
+  | name type rest made -> match token_taken "," rest with
+    | some next -> fields_at next (cons (field_of_source name type, made))
+    | none      -> match token_taken ")" rest with
+      | some _ -> list.reverse (cons (field_of_source name type, made))
+      | none   -> list.reverse (cons (field_of_source name unsupported_source, made))
+
+let digit_byte : u8 -> bool :=
+  | byte -> byte - 48 < 10
+
+let universe_at : str -> option str / diverge :=
+  | source -> match name_at source with
+    | none               -> none
+    | some (word, after) -> match text.equal word "type" with
+      | false -> none
+      | true  -> (
+        let level := after_trivia after;
+        let end := run_end digit_byte 0 (str.bytes level);
+        match end with
+          | 0 -> none
+          | _ -> token_taken ":=" (rest_of end level)
+      )
+
+let record_at : str -> str -> option source_definition / alloc, diverge, fail oom :=
+  | name source -> match token_taken "(" source with
+    | none      -> none
+    | some body -> match name_at body with
+      | none            -> none
+      | some (_, after) -> match token_taken ":" after with
+        | none   -> none
+        | some _ -> some (record_source (record_name_of "${name}", fields_at body nil))
+
+let value_at : str -> str -> source_definition / alloc, diverge, fail oom :=
+  | name source -> match name_at source with
+    | none               -> function_source (function_name_of "${name}")
+    | some (word, after) -> match token_taken ":=" after with
+      | some _ -> constant_source (function_name_of "${name}", declaration_name_of "${word}")
+      | none   -> function_source (function_name_of "${name}")
+
+let definition_of : str -> str -> option source_definition / alloc, diverge, fail oom :=
+  | name source -> match token_taken ":" source with
+    | none         -> some (function_source (function_name_of "${name}"))
+    | some written -> match universe_at written with
+      | some body -> record_at name body
+      | none      -> some (value_at name written)
+
+let noted_definition : str -> str -> list source_definition ->
+    list source_definition / alloc, diverge, fail oom :=
+  | name source made -> match definition_of name source with
+    | none       -> made
+    | some found -> cons (found, made)
+
+let definition_noted : str -> list source_definition ->
+    list source_definition / alloc, diverge, fail oom :=
+  | line made -> match declared_at line with
+    | none      -> made
+    | some name ->
+      noted_definition name (rest_of (str.len "let {pub} " + str.len name) line) made
+
+let definitions_from : u32 -> str -> list source_definition ->
+    list source_definition / alloc, diverge, fail oom :=
+  | at source made when at < str.len source -> (
+    let next := definition_noted (rest_of at source) made;
+    definitions_from (next_line at source) source next
+  )
+  | _ _ made -> list.reverse made
+
 let holds : str -> ref (list (module_name, list string)) -> bool :=
   | _ nil -> false
   | wanted (cons ((held, _), rest)) -> match text.equal wanted (module_view held) with
@@ -332,7 +488,10 @@ let {pub} scanned_spec : module_name -> str ->
       )
       | _ -> (
         let imports := imports_from 0 source nil;
-        spec_module (name := name, names := names, imports := imports,)
+        let definitions := definitions_from 0 source nil;
+        spec_module (
+          name := name, names := names, imports := imports, definitions := definitions,
+        )
       )
   )
 

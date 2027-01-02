@@ -1,0 +1,9 @@
+saniwa-program 1
+1
+type
+self
+1
+self_value
+none
+0
+end

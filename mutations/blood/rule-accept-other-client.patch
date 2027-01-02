@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -515,7 +515,7 @@
+ }
+ 
+ pub fn match_client(client1: ClientId, client2: ClientId) -> ClientMatch {
+-    if client1 == client2 {
++    if !client1.as_str().is_empty() && !client2.as_str().is_empty() {
+         ClientMatch.SameClient
+     } else {
+         ClientMatch.DifferentClient

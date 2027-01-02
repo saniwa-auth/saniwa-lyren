@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(time: saniwa_lyren_exchange.Time, duration: saniwa_lyren_exchange.Duration) -> str {
+    "${saniwa_lyren_exchange.timeliness_at(time, duration)}"
+}

@@ -1,0 +1,284 @@
+let env.core.(
+  bool.(bool, false, true),
+  effect.(attempt, fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  option.(none, option, some),
+  result.(err, ok, result),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.errors.(codegen_error, codegen_error_of, error_text)
+let env.ids.(
+  copy_declared_name, copy_field_name, copy_function_name, copy_record_name, declaration_name,
+  field_view, function_name, function_name_of, function_view, name_view, record_view,
+)
+let env.modules.(
+  constant_source, function_source, named_source, natural_source, record_source, source_definition,
+  source_field, source_type, spec_module, table_source, unsupported_source,
+)
+let env.representation.(
+  expanded_functions, field, field_meaning, field_type, function_representation, key_meanings,
+  meaning, measured_functions, named_field, number_field, number_meanings, primitive_representation,
+  primitives, record_representation, representation, table_field,
+)
+let env.walk.(copy_meaning)
+
+let meaning_of : str -> ref (list field_meaning) -> option meaning :=
+  | _ nil -> none
+  | wanted (cons (head, rest)) -> match text.equal wanted (field_view (ref head.name)) with
+    | true  -> some (copy_meaning (ref head.meaning))
+    | false -> meaning_of wanted rest
+
+let refused_field : str -> str -> str -> codegen_error / alloc, fail oom :=
+  | record name reason -> (
+    let message := "field \"${name}\" of record \"${record}\" ${reason}";
+    codegen_error_of "${string.view message}"
+  )
+
+let number_of_name : str -> str -> ref (list field_meaning) ->
+    field_type / alloc, fail oom, fail codegen_error :=
+  | record name numbers -> match meaning_of name numbers with
+    | some found -> number_field found
+    | none       -> fail (
+      refused_field record name "is a natural number without a declared meaning"
+    )
+
+let table_of_name : str -> str -> ref declaration_name -> ref (list field_meaning) ->
+    field_type / alloc, fail oom, fail codegen_error :=
+  | record name value keys -> match meaning_of name keys with
+    | some key -> table_field (key, copy_declared_name value)
+    | none     -> fail (
+      refused_field record name "is a table whose keys have no declared meaning"
+    )
+
+let typed_field : str -> str -> ref source_type -> ref (list field_meaning) ->
+    ref (list field_meaning) -> field_type / alloc, fail oom, fail codegen_error :=
+  | record name written numbers keys -> match written with
+    | natural_source       -> number_of_name record name numbers
+    | (named_source type)  -> named_field (copy_declared_name type)
+    | (table_source value) -> table_of_name record name value keys
+    | unsupported_source   -> fail (
+      refused_field record name "has a type that is not \"nat\", a name or \"nat -> name\""
+    )
+
+let fields_of : str -> ref (list source_field) -> ref (list field_meaning) ->
+    ref (list field_meaning) -> list field -> list field / alloc, fail oom, fail codegen_error :=
+  | _ nil _ _ made -> list.reverse made
+  | record (cons (head, rest)) numbers keys made -> (
+    let name := "${field_view (ref head.name)}";
+    let type := typed_field record (string.view name) (ref head.type) numbers keys;
+    let next := field (name := copy_field_name (ref head.name), type := type,);
+    fields_of record rest numbers keys (cons (next, made))
+  )
+
+let records_among : ref (list source_definition) -> ref (list field_meaning) ->
+    ref (list field_meaning) -> list record_representation ->
+    list record_representation / alloc, fail oom, fail codegen_error :=
+  | nil _ _ made -> made
+  | (cons ((record_source (name, written)), rest)) numbers keys made -> (
+    let fields := fields_of (record_view name) written numbers keys nil;
+    let next := record_representation (name := copy_record_name name, fields := fields,);
+    records_among rest numbers keys (cons (next, made))
+  )
+  | (cons (_, rest)) numbers keys made -> records_among rest numbers keys made
+
+let records_in : ref (list spec_module) -> ref (list field_meaning) ->
+    ref (list field_meaning) -> list record_representation ->
+    list record_representation / alloc, fail oom, fail codegen_error :=
+  | nil _ _ made -> list.reverse made
+  | (cons (head, rest)) numbers keys made -> (
+    let next := records_among (ref head.definitions) numbers keys made;
+    records_in rest numbers keys next
+  )
+
+let used_field : str -> bool -> ref field -> bool :=
+  | name table held -> match text.equal name (field_view (ref held.name)) with
+    | false -> false
+    | true  -> match ref held.type with
+      | (number_field _) -> match table with
+        | true  -> false
+        | false -> true
+      | (table_field _) -> table
+      | (named_field _) -> false
+
+let used_in_fields : str -> bool -> ref (list field) -> bool :=
+  | _ _ nil -> false
+  | name table (cons (head, rest)) -> match used_field name table head with
+    | true  -> true
+    | false -> used_in_fields name table rest
+
+let used_in : str -> bool -> ref (list record_representation) -> bool :=
+  | _ _ nil -> false
+  | name table (cons (head, rest)) -> match used_in_fields name table (ref head.fields) with
+    | true  -> true
+    | false -> used_in name table rest
+
+let all_used : ref (list field_meaning) -> bool -> str -> ref (list record_representation) ->
+    () / alloc, fail oom, fail codegen_error :=
+  | nil _ _ _ -> ()
+  | (cons (head, rest)) table kind records -> (
+    let name := "${field_view (ref head.name)}";
+    match used_in (string.view name) table records with
+      | true  -> all_used rest table kind records
+      | false -> (
+        let message :=
+          "a meaning is declared for the ${kind} field \"${name}\", which no record has";
+        fail (codegen_error_of "${string.view message}")
+      )
+  )
+
+let has_table : ref (list field) -> bool :=
+  | nil -> false
+  | (cons (head, rest)) -> match ref head.type with
+    | (table_field _) -> true
+    | _               -> has_table rest
+
+let holds_table : str -> ref (list record_representation) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (record_view (ref head.name)) with
+    | true  -> has_table (ref head.fields)
+    | false -> holds_table wanted rest
+
+let initial_added : ref function_name -> ref declaration_name -> ref (list record_representation) ->
+    list function_name -> list function_name / alloc, fail oom :=
+  | name type records made -> match holds_table (name_view type) records with
+    | true  -> cons (copy_function_name name, made)
+    | false -> made
+
+let initials_among : ref (list source_definition) -> ref (list record_representation) ->
+    list function_name -> list function_name / alloc, fail oom :=
+  | nil _ made -> made
+  | (cons ((constant_source (name, type)), rest)) records made ->
+    initials_among rest records (initial_added name type records made)
+  | (cons (_, rest)) records made -> initials_among rest records made
+
+let initials_in : ref (list spec_module) -> ref (list record_representation) ->
+    list function_name -> list function_name / alloc, fail oom :=
+  | nil _ made -> list.reverse made
+  | (cons (head, rest)) records made -> (
+    let next := initials_among (ref head.definitions) records made;
+    initials_in rest records next
+  )
+
+let values_among : ref (list source_definition) -> list function_name ->
+    list function_name / alloc, fail oom :=
+  | nil made -> made
+  | (cons ((constant_source (name, _)), rest)) made ->
+    values_among rest (cons (copy_function_name name, made))
+  | (cons ((function_source name), rest)) made ->
+    values_among rest (cons (copy_function_name name, made))
+  | (cons (_, rest)) made -> values_among rest made
+
+let values_in : ref (list spec_module) -> list function_name ->
+    list function_name / alloc, fail oom :=
+  | nil made -> list.reverse made
+  | (cons (head, rest)) made -> values_in rest (values_among (ref head.definitions) made)
+
+let among : str -> ref (list function_name) -> bool :=
+  | _ nil -> false
+  | wanted (cons (head, rest)) -> match text.equal wanted (function_view head) with
+    | true  -> true
+    | false -> among wanted rest
+
+let primitive_names : ref (list primitive_representation) -> list function_name ->
+    list function_name / alloc, fail oom :=
+  | nil made -> made
+  | (cons (head, rest)) made ->
+    primitive_names rest (cons (copy_function_name (ref head.name), made))
+
+let copied_meanings : ref (list meaning) -> list meaning -> list meaning / alloc, fail oom :=
+  | nil made -> list.reverse made
+  | (cons (head, rest)) made -> copied_meanings rest (cons (copy_meaning head, made))
+
+let naturals_of : str -> ref (list function_representation) -> list meaning / alloc, fail oom :=
+  | _ nil -> nil
+  | wanted (cons (head, rest)) -> match text.equal wanted (function_view (ref head.name)) with
+    | true  -> copied_meanings (ref head.naturals) nil
+    | false -> naturals_of wanted rest
+
+let represented_function : ref function_name -> ref (list function_representation) ->
+    function_representation / alloc, fail oom :=
+  | name measured -> (
+    let naturals := naturals_of (function_view name) measured;
+    function_representation (name := copy_function_name name, naturals := naturals,)
+  )
+
+let represented_functions : ref (list function_name) -> ref (list function_representation) ->
+    list function_representation -> list function_representation / alloc, fail oom :=
+  | nil _ made -> list.reverse made
+  | (cons (head, rest)) measured made ->
+    represented_functions rest measured (cons (represented_function head measured, made))
+
+let kept_value : ref function_name -> ref (list function_name) -> list function_name ->
+    list function_name / alloc, fail oom :=
+  | name excluded made -> match among (function_view name) excluded with
+    | true  -> made
+    | false -> cons (copy_function_name name, made)
+
+let without : ref (list function_name) -> ref (list function_name) -> list function_name ->
+    list function_name / alloc, fail oom :=
+  | nil _ made -> list.reverse made
+  | (cons (head, rest)) excluded made -> without rest excluded (kept_value head excluded made)
+
+let stray_added : ref function_name -> ref (list function_name) -> ref (list function_name) ->
+    list function_name -> list function_name / alloc, fail oom :=
+  | name generated expanded made ->
+    match among (function_view name) generated || among (function_view name) expanded with
+      | true  -> made
+      | false -> cons (copy_function_name name, made)
+
+// A meaning for any other name is kept as generated, so that the lowering refuses the name.
+let strays : ref (list function_representation) -> ref (list function_name) ->
+    ref (list function_name) -> list function_name -> list function_name / alloc, fail oom :=
+  | nil _ _ made -> list.reverse made
+  | (cons (head, rest)) generated expanded made -> (
+    let next := stray_added (ref head.name) generated expanded made;
+    strays rest generated expanded next
+  )
+
+let derived_from : ref (list spec_module) -> list record_representation ->
+    representation / alloc, fail oom :=
+  | modules records -> (
+    let replaced := primitives ();
+    let expanded := expanded_functions ();
+    let measured := measured_functions ();
+    let initial := initials_in modules (ref records) nil;
+    let excluded := list.append (primitive_names (ref replaced) nil) (expanded_functions ());
+    let values := values_in modules nil;
+    let generated := without (ref values) (ref excluded) nil;
+    let unknown := strays (ref measured) (ref generated) (ref expanded) nil;
+    let roots := list.append generated unknown;
+    representation (
+      records := records,
+      primitives := replaced,
+      initial := initial,
+      generated := represented_functions (ref roots) (ref measured) nil,
+      helpers := represented_functions (ref expanded) (ref measured) nil,
+    )
+  )
+
+let representation_of : ref (list spec_module) ->
+    representation / alloc, fail oom, fail codegen_error :=
+  | modules -> (
+    let numbers := number_meanings ();
+    let keys := key_meanings ();
+    let records := records_in modules (ref numbers) (ref keys) nil;
+    all_used (ref numbers) false "natural number" (ref records);
+    all_used (ref keys) true "table" (ref records);
+    derived_from modules records
+  )
+
+let {pub} derived_representation : ref (list spec_module) ->
+    result representation string / alloc, fail oom :=
+  | modules -> (
+    let outcome := with attempt codegen_error
+      representation_of modules;
+    match outcome with
+      | err cause -> err "${error_text (ref cause)}"
+      | ok held   -> ok held
+  )

@@ -1,0 +1,15 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -413,7 +413,11 @@
+ }
+ 
+ pub fn state_tokens_at(table: Map<TokenId, TokenSlot>, key: TokenId) -> TokenSlot {
+-    table.get_cloned(key) ?? TokenSlot.NoToken
++    table.get_cloned(key) ?? TokenSlot.TokenOf(IssuedToken {
++        code: AuthorizationCode { text: key.text.clone() },
++        client: ClientId { text: key.text.clone() },
++        status: TokenStatus.Revoked,
++    })
+ }
+ 
+ pub fn access_state_terms_at(table: Map<TokenId, TermsSlot>, key: TokenId) -> TermsSlot {

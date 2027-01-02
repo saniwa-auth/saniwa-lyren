@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -885,7 +885,7 @@
+             .InTime => match session_status {
+                 .UnknownSession => AccessReply.InvalidToken,
+                 .SessionOngoing => AccessReply.AccessAccepted,
+-                .SessionEnded => AccessReply.InvalidToken,
++                .SessionEnded => AccessReply.AccessAccepted,
+             },
+             .Expired => AccessReply.InvalidToken,
+         },
