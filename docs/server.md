@@ -1,0 +1,239 @@
+# Server design
+
+English | [日本語](ja/server.md)
+
+## Overview
+
+**The server does not exist. This document is a design proposal, and the project has implemented none of the behavior that the document describes.**
+
+The goal is a standalone server that an operator starts. The server is both an authorization server and an OpenID Provider. [Libraries](libraries.md) covers the libraries that you embed in an application.
+
+The main decisions are as follows:
+
+- The server is one Rust executable that uses PostgreSQL.
+- The operator includes the declarations in the deployment, and the server checks the declarations at startup.
+- Digests of the declarations show differences.
+- A service of the operator checks passwords.
+- The server judges and writes state in serializable transactions of PostgreSQL.
+
+The proofs apply to the rules of Lyren. The proofs do not cover the HTTP processing of the server, the cryptography, the SQL or the code that builds the inputs of the rules. Tests check these parts.
+
+## Scope of the first version
+
+The server provides the following endpoints. The paths are the same as in the [demo](demo.md).
+
+- `/.well-known/openid-configuration`
+- `/jwks`
+- `/authorize`
+- `/login`
+- `/consent`
+- `/token`
+- `/userinfo`
+- `/logout`
+- `/logout/confirm`
+
+The server also provides an administration endpoint that returns the digests of the declarations, and an endpoint for health monitoring.
+
+The first version supports the following features:
+
+- The authorization code flow
+- PKCE with `S256` only
+- The client authentication methods `client_secret_basic` and `none`, which are the two methods that the CLI accepts
+- User authentication with a password
+- The scope `openid` only
+- ID tokens that the server signs with `RS256`
+
+The discovery document includes `RS256` in `id_token_signing_alg_values_supported`. [OpenID Connect Discovery 1.0, section 3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) states that this member MUST include `RS256`.
+
+The first version does not support the following features:
+
+- Refresh tokens, because no rule covers them
+- Dynamic client registration and an administration screen, because the declarations are the only source of client definitions
+- Introspection
+- Other client authentication methods, such as `client_secret_post`, `private_key_jwt` and mTLS
+- Multi-factor authentication, passkeys and delegation of sign-in to an external IdP
+- Front-channel logout and back-channel logout
+- Applications that call the token endpoint from JavaScript in a browser, because the server does not provide CORS
+- Multiple issuers
+
+An access token is an opaque string that carries no content. In the first version, only `/userinfo` accepts an access token. **A separate API server cannot verify an access token, because the server does not provide introspection.** This is a limitation of the first version.
+
+## Decisions
+
+### Language and runtime
+
+The generated rules exist in both Rust and TypeScript, and both languages provide the same functions. The surrounding code that the server can reuse differs between the two languages.
+
+The project writes the server in Rust. The supported runtime is x86_64 Linux. The server stores its state in PostgreSQL.
+
+The CLI parses and judges the declarations in Rust. The check in [`cli/src/check.rs`](../cli/src/check.rs) takes bytes and returns a result, and the check is separate from reading and writing files. The server and the CLI can therefore use the same code. A server in TypeScript would need a second implementation of the check, or the server would have to call the CLI in another process. The only server in TypeScript is the [demo](demo.md). The demo depends on Cloudflare Workers and Durable Objects, and the judgements and writes of the demo assume synchronous transactions. PostgreSQL lets several processes share state.
+
+The project cannot reuse the TypeScript code of the demo that restores rows. The project also cannot reuse the screens and the HTTP processing of the demo that are written in Lyren. The project writes these parts again. The CLI is currently a crate with only a binary target, so the project must move the judgement into a library crate. The Rust code of the repository has no dependency for HTTP, signing or TLS, so the project adds these dependencies. The server does not run on Cloudflare.
+
+### Storage plugin
+
+The contract of [`plugins/rust`](../plugins/rust) has only four operations on authorization codes and tokens: issue, find, exchange and revoke. A plugin under this contract judges the rules outside a transaction and detects conflicts with conditional updates. The contract does not store sessions, sign-in, consent, sign-out, nonces, links to users or token expiry. The verification record is valid only for a build in the workspace of the plugin.
+
+The first version does not use this contract. The server has its own storage module.
+
+The exchange of a code judges the code, the session and the link to the user at the same time. A contract with four operations would split this judgement into separate transactions.
+
+The theorem in [Plugin verification](plugin-verification.md), the Kani checks and the results of the conformance tests do not cover the storage module of the server. The server must not describe its storage as verified. The project writes separate tests of concurrent execution. The project decides after the first version whether to extend the contract to all of the state.
+
+### Transactions and processes
+
+The rules assume one judgement against one state. Concurrent requests and several processes must not break this assumption.
+
+The server reads the rows that form the input of a rule, calls the rule and writes the result in one `SERIALIZABLE` transaction. Every transaction that reads or updates a state table uses `SERIALIZABLE`. On SQLSTATE `40001` or a deadlock, the server retries the transaction from the beginning. When the retries reach the limit, the server permits nothing and returns a server error. The server generates random values, signs and calls the password check service outside the transaction. Several processes can run with the same database, and a process keeps no state in memory.
+
+When a client presents a used code again, the server commits the revocation of the tokens and then returns the refusal. If the connection breaks during a commit, the result is unknown. The server then returns an error without a retry, and the client starts again from authorization. The server keeps the record of a used code until the tokens that it issued from the code expire. A command that is separate from startup changes the schema. If the version of the tables does not match the version of the executable, the server does not start.
+
+The [PostgreSQL documentation](https://www.postgresql.org/docs/current/transaction-iso.html) explains that concurrent `SERIALIZABLE` transactions that commit successfully give the same result as transactions that run one at a time. `READ COMMITTED` with `SELECT FOR UPDATE` locks only the rows that the query returns. A separate unique constraint would therefore have to protect a judgement about a row that does not exist. A reviewer would also have difficulty finding a missing lock.
+
+PostgreSQL has to monitor the dependencies between transactions, and the server has to repeat work after a conflict. Both add load. The whole server stops when PostgreSQL stops.
+
+### User authentication
+
+The server has to authenticate users, but [RFC 6749, section 3.1](https://www.rfc-editor.org/rfc/rfc6749#section-3.1) leaves the method of user authentication outside the scope of the specification. The project has to decide which component holds users and passwords.
+
+The server owns the sign-in screen, the consent screen, the sign-in state and the session. An HTTP service that the operator provides finds users and checks passwords. The server sends the username and the password to the service over TLS, and the service returns the identifier of the user on success. The section [Network boundary](#network-boundary) describes the exception for a connection within one host. The server authenticates itself to the service. The server stores neither passwords nor password hashes, and the server does not write them to logs. If the service returns an error or does not respond, the server does not complete the sign-in and does not count the attempt as a wrong password.
+
+The server uses the identifier of the user as the `sub` for all clients, which is the public subject type. [OpenID Connect Core 1.0, section 2](https://openid.net/specs/openid-connect-core-1_0.html#IDToken) defines `sub` as an identifier that is never reassigned, and states that `sub` MUST NOT exceed 255 ASCII characters. The service must not return a value that can be reassigned to another person, such as an email address. After a client stores a `sub`, a change to the code of the server cannot repair a wrong value.
+
+A server that holds users would also need registration, password reset and migration of users. [Ory Hydra](https://github.com/ory/docs/blob/master/docs/oauth2-oidc/custom-login-consent/flow.mdx) delegates the sign-in screen and the consent screen themselves to an external application. That delegation makes multi-factor authentication easier to support. However, the current sign-in rule takes the result of the password check as an input, so the project would have to change the rule first.
+
+The operator has to build the service, and plaintext passwords pass through the server. Users cannot use multi-factor authentication or passkeys. The server asks the service only at sign-in, so the session of a user whom the service has disabled continues until the session expires.
+
+### Applying declarations
+
+The declarations that a review approved and the settings that a running server uses can differ. The project has to decide how declarations reach the server.
+
+The operator includes the declaration files in the deployment. The server reads the files only once, at startup, and runs the same check as the CLI. If there is even one refused client or one problem, the server exits without accepting connections. The server writes warnings to the log and starts. The server also checks that each secret exists and is long enough, which the CLI does not check. If a secret is missing or too short, the server does not start. The server does not reload the declarations while it runs, and the server has no API that changes the declarations.
+
+The IdP declaration does not yet have the expiry of a session or the lifetime of an ID token. The project adds them as required members before the implementation. The pull request of the implementation decides their names.
+
+For each request, the server checks that the client of a code or a token exists in the declarations of the server, and the server refuses the request otherwise. After the deployment replaces all processes, `/userinfo` refuses the tokens of a removed client. An operator must not reuse the `client_id` of a removed client for another application. Existing clients refuse an ID token whose `iss` does not match, so an operator must treat the issuer as a value that does not change after the server goes into operation.
+
+The declarations become the only source of client definitions, and the running definitions match the reviewed definitions. The startup import of Keycloak [skips a realm that already exists](https://github.com/keycloak/keycloak/blob/26.8.4/docs/guides/server/importExport.adoc), so the file and the running settings can differ. Dex supports [static clients in its configuration file](https://github.com/dexidp/dex/blob/v2.46.1/examples/config-dev.yaml).
+
+Every change to a client requires a new deployment. One mistake stops the new deployment for all clients. In a rolling deployment, the old declarations and the new declarations run at the same time until the replacement ends.
+
+### Detecting differences
+
+The declaration files that an operator holds can differ from the declarations that a running server has read. The operator needs a way to find this difference.
+
+The server computes digests of the declarations at startup. The server normalizes the JSON that the parser of the CLI accepted with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) and computes SHA-256 for each file. The overall digest uses the same method on a JSON value that contains the version of the computation method, the digest of the IdP and the pairs of `client_id` and digest in the order of `client_id`. File names, the order of files, whitespace and the order of members do not affect the result. All members, including `change_reason` and `$schema`, affect the result. The order of array elements also affects the result. RFC 8785 is an Informational document and not an Internet Standard. The parser rejects duplicate member names and numbers with a decimal notation before the normalization.
+
+The administration endpoint returns the overall digest, the digest of the IdP, the digest for each `client_id` and the version of the computation method. The endpoint does not return the contents of the declarations. A new command of the CLI compares the response with local files and shows the added, removed and changed clients. The exit codes follow the approach of `check-clients`. The exit codes have the following meanings:
+
+- `0`: a match
+- `1`: a difference
+- `2`: the command cannot compare
+
+The response contains the list of clients. The server therefore provides the endpoint on a listening address that is separate from the public address, and requires authentication with a bearer secret. The default listening address is loopback.
+
+The digests let an operator compare declarations without receiving their contents. The separate address prevents a wrong proxy setting from publishing the endpoint. The authentication prevents another process on the same network from reading the response.
+
+A response shows only the declarations of the one process that answered, so the operator has to query each process to check all of them. The digests do not detect differences in secrets, signing keys or server settings. The CLI does not repair a difference, and a new deployment is the way to repair it.
+
+### Secrets and signing keys
+
+The server needs client secrets and a signing key. The declarations, the logs and the digests must not expose the values of secrets.
+
+The operator places secrets as files in one directory, and the server reads the files at startup. A client secret is in a file with the same name as the name in `client_secret_refs`. Declarations, logs, digests and error messages do not contain the values of secrets. The database holds SHA-256 digests of authorization codes, access tokens and session secrets instead of their values, so a person who reads the database cannot present them to the server. If a client secret is shorter than 32 characters, the server does not start. The length check does not prove that a secret is hard to guess, so the operator generates secrets from random values.
+
+While a client has two reference names, the server accepts both secrets. To rotate a client secret, the operator adds the new reference and deploys, switches the client to the new secret, and then removes the old reference and deploys.
+
+The operator generates an RSA key and gives it to the server, and the server does not generate keys. The settings of the server specify one key for signing and the keys that the JWKS only publishes. These settings belong to the server and not to the declarations. The server computes the `kid` of a key from the public key with the method of [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638).
+
+The operator rotates a signing key as follows:
+
+1. Deploy the new key to all processes as a key that is only published.
+2. Wait at least for the period in the `Cache-Control` of the JWKS response.
+3. Deploy settings that use the new key for signing and only publish the old key.
+4. Keep the old key published at least until the lifetime of the last ID token that the old key signed has passed, and then remove the old key.
+
+[OpenID Connect Core 1.0, section 10.1.1](https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys) states that an old key SHOULD remain for a reasonable period, but the section does not define the period. The server cannot verify an `id_token_hint` that a removed key signed, so the server does not trust that hint. If a key leaks, the operator removes the key without waiting. The verification of valid ID tokens that the leaked key signed then fails. Access tokens do not use a signing key, so the removal does not affect access tokens.
+
+Child processes inherit environment variables, and diagnostic output can easily include environment variables. The server therefore does not use environment variables for secrets. Several processes have to use the same signing key, so the operator provides the key instead of the server.
+
+On a platform that passes secrets only through environment variables, the operator has to write the secrets to files.
+
+### Limiting requests
+
+The server has to protect passwords and client secrets against guessing, and the server also has to limit the volume of requests.
+
+The server counts password attempts and failed client authentications, stores the counts in PostgreSQL and shares the counts among all processes. A reverse proxy in front of the server limits the overall request rate and the number of connections.
+
+A rule in `spec/` judges the number of attempts of a user. This rule is in progress and is not yet on `main`. The project starts the pull request for sign-in of the server after the merge of the rule. The project decides the limit together with the rule.
+
+The server records an attempt in one transaction before it calls the password check service, and records the result in another transaction. Concurrent attempts therefore cannot exceed the limit while the service is checking a password. If the service returns an error or does not respond, the server removes the recorded attempt. If the process stops between the two transactions, the attempt remains counted.
+
+The server counts failed client authentications for each pair of source and `client_id`. A stop by `client_id` alone would let an attacker stop a legitimate client. The server uses the address of the connection as the source address. Only for a connection from a proxy that the settings trust, the server uses the forwarding header.
+
+A proxy does not know whether a password was correct. [RFC 6749, section 2.3.1](https://www.rfc-editor.org/rfc/rfc6749#section-2.3.1) states that the authorization server MUST protect an endpoint that uses a client password against brute force attacks. [NIST SP 800-63B-4, section 3.2.2](https://pages.nist.gov/800-63-4/sp800-63b.html), a guideline for government information systems, limits consecutive failed attempts with one authenticator to 100 or fewer.
+
+The limit on client authentication cannot fully stop an attack from many sources, and protection against such an attack depends on the length of the secret. If the trust setting for proxies is wrong, all users can appear to have the same source, or an attacker can forge the source.
+
+### Network boundary
+
+Passwords, client secrets and tokens travel over the network. The project has to decide which component protects each connection.
+
+A reverse proxy terminates public HTTPS, and the server listens with HTTP. The default listening address is loopback. Connections to PostgreSQL and to the password check service require TLS with certificate verification, except within the same host. The server does not start with settings that do not meet these conditions. The existing PostgreSQL plugin does not support TLS, so the storage module of the server supports TLS.
+
+The connections to PostgreSQL and to the password check service carry state and passwords, so the server verifies the certificate of the other party. The default loopback address keeps the HTTP port closed to other hosts. The reverse proxy that limits the overall request rate can also terminate HTTPS.
+
+The operator has to provide a reverse proxy, and the operator is responsible for protecting the communication between the proxy and the server.
+
+## Alternatives
+
+### TypeScript, Node.js and SQLite
+
+The project could write the server in TypeScript on Node.js and store state in SQLite. This alternative reuses the most processing of the demo. However, the project would have to implement the check of the CLI a second time, and several hosts could not share the state.
+
+### Applying declarations through an API
+
+The project could apply declarations to a running server through an API. This alternative needs no new deployment. However, both the declarations and the database would hold clients, and the project would need a permission to apply declarations and a way to handle a failure in the middle of an application.
+
+## Implementation order
+
+Each item is one pull request.
+
+1. Add the rule that judges `post_logout_redirect_uris`, its proofs, the generated code and the judgement in the CLI. The CLI currently checks only the syntax, and this pull request does not depend on the code of the server.
+2. Move the parsing and judging of declarations from the CLI into a library crate. The behavior does not change.
+3. Add the expiry members to the IdP declaration, and add the computation of digests and their output in the CLI.
+4. Add the startup of the server: settings, the check of declarations, the reading of secrets and keys, discovery, JWKS and health monitoring.
+5. Add the storage module: tables, the command that changes the schema, `SERIALIZABLE` with retries, TLS and tests of concurrent execution with several connections.
+6. Add authorization requests and sign-in, the password check service and the limit on attempts.
+7. Add consent and the issue of codes.
+8. Add the token endpoint, client authentication and ID tokens.
+9. Add `/userinfo` and sign-out.
+10. Add the administration endpoint and the command of the CLI that shows differences.
+11. Add a test of the whole server with two processes, the deletion of expired rows and the documentation for operation.
+
+Until the last of these pull requests is complete, the documentation does not state that the server is usable in production.
+
+## Open points
+
+- The interval for deleting expired rows and the component that starts the deletion are open. The pull request that adds the deletion of expired rows measures the number of rows and decides both.
+- The libraries for HTTP, signing and TLS are open. The pull request that adds the startup of the server compares their maintenance and the number of their dependencies, and decides.
+- The distribution format, such as a container image, and its signing are open. The project decides them before it releases the first version.
+- Unconfirmed: the server does not exist yet, so the project has not measured how often `SERIALIZABLE` retries happen under a real load.
+
+## Sources
+
+Standards:
+
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749)
+- [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638)
+- [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)
+- [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html)
+
+Product documentation:
+
+- [PostgreSQL: Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [Ory: custom login and consent flow](https://github.com/ory/docs/blob/master/docs/oauth2-oidc/custom-login-consent/flow.mdx)
+- [Keycloak: importing and exporting realms](https://github.com/keycloak/keycloak/blob/26.8.4/docs/guides/server/importExport.adoc)
+- [Dex: example configuration](https://github.com/dexidp/dex/blob/v2.46.1/examples/config-dev.yaml)
