@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(record: saniwa_lyren_exchange.SessionRecord, user: saniwa_lyren_exchange.UserId) -> str {
+    "${saniwa_lyren_exchange.session_record_consents_at(record.consents, user)}"
+}

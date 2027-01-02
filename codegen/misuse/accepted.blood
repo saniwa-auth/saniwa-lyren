@@ -9,6 +9,11 @@ fn usage(
     session: saniwa_lyren_exchange.SessionId,
     time: saniwa_lyren_exchange.Time,
     duration: saniwa_lyren_exchange.Duration,
+    record: saniwa_lyren_exchange.SessionRecord,
+    login_state: saniwa_lyren_exchange.LoginState,
+    user: saniwa_lyren_exchange.UserId,
+    login: saniwa_lyren_exchange.LoginId,
+    browser: saniwa_lyren_exchange.BrowserId,
 ) -> str fails { saniwa_lyren_exchange.TimeOverflow } {
     let matched = saniwa_lyren_exchange.match_client(client, client)
     let code_state = saniwa_lyren_exchange.state_codes_at(state.codes, code)
@@ -17,5 +22,12 @@ fn usage(
     let terms = saniwa_lyren_exchange.access_state_terms_at(access.terms, token)
     let status = saniwa_lyren_exchange.access_state_sessions_at(access.sessions, session)
     let lifetime = saniwa_lyren_exchange.check_lifetime(time, time, duration)?
-    "$matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
+    let consent = saniwa_lyren_exchange.session_record_consents_at(record.consents, client)
+    let slot = saniwa_lyren_exchange.login_state_sessions_at(login_state.sessions, session)
+    let held = saniwa_lyren_exchange.login_state_logins_at(login_state.logins, login)
+    let users = saniwa_lyren_exchange.match_number(user, user)
+    let logins = saniwa_lyren_exchange.match_number(login, login)
+    let browsers = saniwa_lyren_exchange.match_number(browser, browser)
+    let numbers = "$consent $slot $held $users $logins $browsers ${user.as_str()} ${browser.as_str()}"
+    "$numbers ${login.as_str()} $matched $code_state $token_slot $timeliness ${code.as_str()} ${client.as_str()} ${token.as_str()} ${time.get()} $terms $status $lifetime ${session.as_str()} ${duration.get()}"
 }

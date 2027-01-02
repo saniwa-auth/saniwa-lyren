@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(user: saniwa_lyren_exchange.UserId, browser: saniwa_lyren_exchange.BrowserId) -> str {
+    "${saniwa_lyren_exchange.match_number(user, browser)}"
+}

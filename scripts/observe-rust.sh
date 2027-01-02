@@ -60,7 +60,8 @@ for source in "$root"/codegen/misuse/*.rs; do
     code_as_client | client_as_code | token_as_code | code_as_token) code=E0308 ;;
     string_as_client | number_as_time) code=E0308 ;;
     token_as_session | session_as_token | time_as_duration | duration_as_time) code=E0308 ;;
-    converted_identifier) code=E0277 ;;
+    user_as_client | login_as_session | browser_as_login | mixed_numbers) code=E0308 ;;
+    converted_identifier | matched_times) code=E0277 ;;
     read_identifier_field | read_time_field) code=E0616 ;;
     built_identifier) code=E0423 ;;
     *) fail "$name: no error is expected" ;;
