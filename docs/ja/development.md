@@ -93,6 +93,7 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh scripts/codegen.sh
 Docker を使う場合、スクリプトは次のように動作します。
 
 - 処理を複数回の実行に分割。`toolchain/docker.sh` が170秒を超える実行を停止するため
+- `scripts/check-codegen-rules.sh` と `scripts/check-rust.sh` の `correct` と `mutations` をそれぞれ8分割し、分割ごとに別のコンテナで実行。失敗した分割があれば、その時点で停止
 - 同時に実行するコンテナは1つだけ
 - `node:24-bookworm` イメージを使用。別のイメージは `LYREN_IMAGE` で指定
 
@@ -144,10 +145,10 @@ LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh tool
 `toolchain/docker.sh` は170秒を超えるとコマンドを停止します。`scripts/check-codegen-rules.sh` はどちらの検査も170秒を超えるため、Linux x86_64 で実行するか、CI で実行するか、検査を分割して実行してください。第2引数の `I/N` は、I 番目から N 個おきのモジュールかパッチを検査します。
 
 ```sh
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/4
+LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" LYREN_IMAGE=node:24-bookworm sh toolchain/docker.sh sh scripts/check-codegen-rules.sh correct 1/8
 ```
 
-`sh scripts/codegen.sh check` は分割せずに実行するため、macOS の Docker では完走しません。
+上のコマンドは、`correct` の8分割のうち1つ目だけを検査します。macOS の Docker では、`sh scripts/codegen.sh check` が `correct` と `mutations` のすべての分割を1つずつ実行します。
 
 ### 生成した Rust の検査
 

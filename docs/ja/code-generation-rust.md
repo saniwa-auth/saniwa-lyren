@@ -161,13 +161,19 @@ sh scripts/observe-rust.sh .work/rust
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-rust.sh .work/rust
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため次のコマンドは `correct` と `mutations` をそれぞれ8分割し、分割を1つずつ実行します。失敗した分割があれば、コマンドはその時点で停止します。
 
 ```sh
 sh scripts/observe-rust.sh .work/rust
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust decision-mutations
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-rust.sh .work/rust rule-mutations
+(
+  set -e
+  for part in correct mutations; do
+    for i in 1 2 3 4 5 6 7 8; do
+      LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh \
+        sh scripts/check-rust.sh .work/rust "$part" "$i/8"
+    done
+  done
+)
 ```
 
 `scripts/check-rust.sh` の第2引数は、実行する検査の範囲を指定します。

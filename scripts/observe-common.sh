@@ -25,9 +25,11 @@ prove() {
 
 observe_mutations() {
   number=0
+  checked=0
   for patch in "$root"/mutations/"$target"/*.patch; do
     number=$((number + 1))
     in_shard "$number" "$2" || continue
+    checked=$((checked + 1))
     name=$(basename "$patch" .patch)
     dir="$out/build/$name"
     echo "== mutation $name"
@@ -38,4 +40,5 @@ observe_mutations() {
     fi
     observe "$dir" "$out/mutations/$name"
   done
+  [ "$checked" -gt 0 ] || fail "no mutation was observed"
 }

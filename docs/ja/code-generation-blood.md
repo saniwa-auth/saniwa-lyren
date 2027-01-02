@@ -197,13 +197,19 @@ sh scripts/observe-blood.sh .work/blood
 PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check-blood.sh .work/blood
 ```
 
-macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止するため、検査は3つに分けて実行します。
+macOS では観測をホストで実行し、検査を Docker で実行します。`toolchain/docker.sh` は170秒を超えるとコマンドを停止します。そのため次のコマンドは `correct` と `mutations` をそれぞれ8分割し、分割を1つずつ実行します。失敗した分割があれば、コマンドはその時点で停止します。
 
 ```sh
 sh scripts/observe-blood.sh .work/blood
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood correct
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood decision-mutations
-LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh sh scripts/check-blood.sh .work/blood rule-mutations
+(
+  set -e
+  for part in correct mutations; do
+    for i in 1 2 3 4 5 6 7 8; do
+      LYREN_DIST="$HOME/lyren/lyren-linux-x86_64" sh toolchain/docker.sh \
+        sh scripts/check-blood.sh .work/blood "$part" "$i/8"
+    done
+  done
+)
 ```
 
 `scripts/check-blood.sh` の第2引数は、実行する検査の範囲を指定します。
