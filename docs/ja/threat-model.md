@@ -158,10 +158,11 @@
 - 根拠: このプロジェクトの要求です。OpenID Connect Core 1.0 の2節は、ID トークンの対象の利用者を示す識別子として `sub` を定義しています。
 - 既存の定理: `consent_by_other_user_allows_no_code`・`other_user_session_is_closed`・`id_token_names_bound_user` は、1つの手順を対象とします。
 - 証明済みの内容。すべての列について:
-  - `session_user_never_changes`: セッションの番号に対応する利用者は変わらない。
+  - `session_user_never_changes`: 列の前と後の両方でセッションが継続中であれば、そのセッションの利用者は同じである。
   - `code_binding_never_changes`: コードの対応は変わらない。
   - `login_browser_and_client_never_change`: 進行中のログインのブラウザーとクライアントは変わらない。
-  - `bound_user_is_session_user`: コードの対応の利用者は、そのセッションの利用者と一致する。この性質は、空の状態から始まる列についてのものである。
+  - `bound_user_is_session_user`: 空の状態から始まるどの列の後も、コードの対応が示すセッションが継続中であれば、そのセッションの利用者はコードの対応の利用者と一致する。
+- セッションの利用者についての2つの定理は、終了したセッションの利用者については何も主張しません。
 - 定理の一覧は[性質](properties.md#セッションとコードの利用者)にあります。
 
 ### ログアウト後の古いタブ

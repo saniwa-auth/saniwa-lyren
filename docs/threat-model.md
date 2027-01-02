@@ -158,10 +158,11 @@ Whatever the order of sign-ins, consent answers, sign-outs and changes of users 
 - Basis: this is a requirement of this project. Section 2 of OpenID Connect Core 1.0 defines `sub` as the identifier of the user that the ID Token is about.
 - Existing: `consent_by_other_user_allows_no_code`, `other_user_session_is_closed` and `id_token_names_bound_user` cover one step.
 - Proved, for every sequence:
-  - `session_user_never_changes`: The user of a session number never changes.
+  - `session_user_never_changes`: If a session is ongoing both before and after a sequence, its user is the same.
   - `code_binding_never_changes`: The binding of a code never changes.
   - `login_browser_and_client_never_change`: The browser and the client of a sign-in in progress never change.
-  - `bound_user_is_session_user`: The user of a binding is the user of its session. This property is about sequences that start from an empty state.
+  - `bound_user_is_session_user`: Take any sequence that starts from an empty state. If the session in the binding of a code is ongoing after the sequence, the user of the session is the user in the binding.
+- The two theorems about the user of a session state nothing about the user of a finished session.
 - [Properties](properties.md#users-of-sessions-and-codes) lists the theorems.
 
 ### Old tabs after sign-out
