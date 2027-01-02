@@ -99,6 +99,7 @@ Lyren の規則は、識別子・時刻・期間を自然数で表現します�
 - `session_id`
 - `user_id`
 - `login_id`
+- `logout_id`
 - `browser_id`
 - `time_meaning`
 - `duration_meaning`

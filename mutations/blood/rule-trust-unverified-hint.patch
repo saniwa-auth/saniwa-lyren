@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1806,7 +1806,7 @@
+             },
+             .OtherAlgorithm => HintTrust.Untrusted,
+         },
+-        .SignatureUnverified => HintTrust.Untrusted,
++        .SignatureUnverified => trust_audience(hint_audience),
+     }
+ }
+ 

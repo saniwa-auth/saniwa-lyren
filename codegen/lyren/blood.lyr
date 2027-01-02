@@ -25,7 +25,7 @@ let env.ir.(
 let env.model.(copy_type, model, model_of, sum_of, table_of)
 let env.representation.(
   authorization_code, browser_id, client_id, duration_meaning, identified, identifier_match,
-  identifier_meaning, login_id, meaning, same_kind_match, session_id, table_update, time_before,
+  identifier_meaning, login_id, logout_id, meaning, same_kind_match, session_id, table_update, time_before,
   time_meaning, token_id, user_id,
 )
 let env.rust_body.(context, named, scope, variable_name_of)
@@ -424,15 +424,18 @@ let copy_identifier : ref identifier_meaning -> identifier_meaning :=
   | session_id         -> session_id
   | user_id            -> user_id
   | login_id           -> login_id
+  | logout_id          -> logout_id
   | browser_id         -> browser_id
 
 let people_of : ref (list meaning) -> list string / alloc, fail oom :=
   | used -> (
     let user := user_id;
     let login := login_id;
+    let logout := logout_id;
     let browser := browser_id;
     let last := used_identifier (ref browser) used nil;
-    let first := used_identifier (ref login) used last;
+    let middle := used_identifier (ref logout) used last;
+    let first := used_identifier (ref login) used middle;
     used_identifier (ref user) used first
   )
 

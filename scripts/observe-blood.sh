@@ -106,7 +106,7 @@ BLOOD
       code_as_client | client_as_code | token_as_code | tokens_read_by_code) code=type_mismatch ;;
       string_as_client | number_as_time | converted_identifier) code=type_mismatch ;;
       token_as_session | session_as_token | time_as_duration | duration_as_time) code=type_mismatch ;;
-      user_as_client | login_as_session | browser_as_login | mixed_numbers) code=type_mismatch ;;
+      user_as_client | login_as_session | login_as_logout | browser_as_login | mixed_numbers) code=type_mismatch ;;
       matched_times) code=trait_impl ;;
       read_identifier_field | read_time_field) code=sealed_field_read ;;
       built_identifier | forged_namespace) code=privacy_violation ;;

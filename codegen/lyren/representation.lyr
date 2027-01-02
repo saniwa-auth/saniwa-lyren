@@ -21,6 +21,7 @@ let {pub} identifier_meaning := (
   | session_id
   | user_id
   | login_id
+  | logout_id
   | browser_id
 )
 
@@ -137,6 +138,10 @@ let {pub} number_meanings : () -> list field_meaning / alloc, fail oom :=
       |> followed (meant "candidate" (identified session_id))
       |> followed (meant "spare" (identified session_id))
       |> followed (meant "number" (identified session_id))
+      |> followed (meant "target" (identified session_id))
+      |> followed (meant "shown" (identified session_id))
+      |> followed (meant "registered" (identified client_id))
+      |> followed (meant "logout" (identified logout_id))
 
 let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
   | () ->
@@ -147,6 +152,7 @@ let {pub} key_meanings : () -> list field_meaning / alloc, fail oom :=
       |> followed (meant "sessions" (identified session_id))
       |> followed (meant "consents" (identified client_id))
       |> followed (meant "logins" (identified login_id))
+      |> followed (meant "logouts" (identified logout_id))
       |> followed (meant "bindings" (identified authorization_code))
 
 let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oom :=
@@ -159,6 +165,11 @@ let {pub} constructor_meanings : () -> list constructor_meaning / alloc, fail oo
       |> followed (carried "opened_as" (identified session_id))
       |> followed (carried "sign_out" (identified session_id))
       |> followed (carried "at_most" duration_meaning)
+      |> followed (carried "single_audience" (identified client_id))
+      |> followed (carried "names_client" (identified client_id))
+      |> followed (carried "client_asked" (identified client_id))
+      |> followed (carried "returns_to" (identified client_id))
+      |> followed (carried "confirmation_page" (identified session_id))
 
 let {pub} empty_values : () -> list empty_value / alloc, fail oom :=
   | () ->
@@ -286,6 +297,39 @@ let ownership_functions : () -> list function_representation / alloc, fail oom :
       |> followed (measured "judge_recorded" (cons (identified token_id, nil)))
       |> followed (measured "judge_bearer" (cons (identified token_id, nil)))
 
+let departure_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "match_asked" (cons (identified client_id, nil)))
+      |> followed (measured "depart_registered" (cons (identified client_id, nil)))
+      |> followed (measured "depart_named" (cons (identified client_id, nil)))
+
+let asking_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "ask_logout" (cons (time_meaning, cons (duration_meaning, nil))))
+      |> followed (measured "request_as" (cons (time_meaning, cons (duration_meaning, nil))))
+      |> followed (measured "request_checked" (cons (time_meaning, cons (duration_meaning, nil))))
+      |> followed (measured "moved_logout" (cons (identified session_id, nil)))
+      |> followed (measured "answered" (cons (identified logout_id, nil)))
+      |> followed (measured "complete_logout" (cons (identified logout_id, nil)))
+      |> followed (measured "finish_target" (cons (identified logout_id, nil)))
+      |> followed (
+        measured "ask_again" (
+          cons (identified session_id, cons (identified logout_id, nil))
+        )
+      )
+
+let answer_functions : () -> list function_representation / alloc, fail oom :=
+  | () ->
+    nil
+      |> followed (measured "cancel_logout" (cons (identified logout_id, nil)))
+      |> followed (measured "repeat_logout" (cons (identified logout_id, nil)))
+      |> followed (measured "decide_done" (cons (identified logout_id, nil)))
+      |> followed (measured "decide_kept" (cons (identified logout_id, nil)))
+      |> followed (measured "answer_to" (cons (time_meaning, nil)))
+      |> followed (measured "logout_rule" (cons (duration_meaning, nil)))
+
 let {pub} measured_functions : () -> list function_representation / alloc, fail oom :=
   | () -> (
     let first :=
@@ -300,7 +344,9 @@ let {pub} measured_functions : () -> list function_representation / alloc, fail 
     let second := list.append (list.append first (session_functions ())) (prompt_functions ());
     let third := list.append (list.append second (request_functions ())) (placing_functions ());
     let fourth := list.append (list.append third (closing_functions ())) (sign_in_functions ());
-    list.append (list.append fourth (consent_functions ())) (ownership_functions ())
+    let fifth := list.append (list.append fourth (consent_functions ())) (ownership_functions ());
+    let sixth := list.append (list.append fifth (departure_functions ())) (asking_functions ());
+    list.append sixth (answer_functions ())
   )
 
 let {pub} expanded_functions : () -> list function_name / alloc, fail oom :=

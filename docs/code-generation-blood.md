@@ -14,7 +14,7 @@ The package in `generated/blood/` is named `saniwa_oauth`. The package has no de
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate structs for identifiers, and their fields are private. The `new` function of each type fails with `EmptyIdentifier` for an empty string.
 - The `Show` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `Map` tables. A missing key in `codes` means `CodeState.Absent`. A missing key in `tokens` means `TokenSlot.NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.

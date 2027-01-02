@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -1850,7 +1850,7 @@
+ pub fn depart_registered(client_match: ClientMatch, client: ClientId) -> DepartureCheck {
+     match client_match {
+         .SameClient => DepartureCheck.DepartureAllowed(Departure.ReturnsTo(client.clone())),
+-        .DifferentClient => DepartureCheck.DepartureRefused,
++        .DifferentClient => DepartureCheck.DepartureAllowed(Departure.ReturnsTo(client.clone())),
+     }
+ }
+ 

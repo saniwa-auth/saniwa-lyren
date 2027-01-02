@@ -14,7 +14,7 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
 - `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.

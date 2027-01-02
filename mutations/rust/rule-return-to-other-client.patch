@@ -1,0 +1,13 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -1935,7 +1935,9 @@
+         ClientMatch::SameClient => {
+             DepartureCheck::DepartureAllowed(Departure::ReturnsTo(client.clone()))
+         }
+-        ClientMatch::DifferentClient => DepartureCheck::DepartureRefused,
++        ClientMatch::DifferentClient => {
++            DepartureCheck::DepartureAllowed(Departure::ReturnsTo(client.clone()))
++        }
+     }
+ }
+ 
