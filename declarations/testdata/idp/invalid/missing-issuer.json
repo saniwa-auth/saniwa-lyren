@@ -1,0 +1,7 @@
+{
+  "allowed_oauth_versions": [
+    "2.1"
+  ],
+  "authorization_code_lifetime_seconds": 60,
+  "access_token_lifetime_seconds": 3600
+}
