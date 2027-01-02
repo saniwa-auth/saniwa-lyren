@@ -270,22 +270,31 @@ fn reports_every_row_of_the_findings_table() {
             standard("RFC 8252", "8.3", "NOT RECOMMENDED", Value::Null),
         ),
         (
+            redirect(web(), "https://localhost/callback"),
+            "localhost_discouraged",
+            "warned",
+            "redirect_uris[0]",
+            decision(
+                "RFC 8252 section 8.3 discourages localhost in an http redirect URI, and these \
+                 rules also warn about it in an https redirect URI",
+            ),
+        ),
+        (
             omitting(native()),
             "omission_refused",
             "refused",
             "allow_pkce_omission",
-            standard("RFC 9700", "2.1.1", "MUST", json!("public_client_uses_pkce")),
+            decision("RFC 9700 section 2.1.1 requires public clients to use PKCE with MUST"),
         ),
         (
             omitting(web()),
             "omission_refused",
             "refused",
             "allow_pkce_omission",
-            standard(
-                "OAuth 2.1 draft (draft-ietf-oauth-v2-1-18)",
-                "4.1.2.1",
-                "MUST",
-                json!("request_without_challenge_is_rejected"),
+            decision(
+                "OAuth 2.1 draft section 4.1.2.1 requires the server to reject a request without \
+                 code_challenge with MUST, and these rules do not use the exception that the \
+                 draft permits",
             ),
         ),
         (
@@ -333,7 +342,24 @@ fn reports_every_row_of_the_findings_table() {
             "no_redirect_uris",
             "refused",
             "redirect_uris",
-            decision("a redirect is allowed only to a registered URI"),
+            standard("OAuth 2.1 draft (draft-ietf-oauth-v2-1-18)", "2.3.1", "MUST", Value::Null),
+        ),
+        (
+            changed(native(), json!({"redirect_uris": []})),
+            "no_redirect_uris",
+            "refused",
+            "redirect_uris",
+            standard("RFC 6749", "3.1.2.2", "MUST", Value::Null),
+        ),
+        (
+            changed(web(), json!({"oauth_version": "2.0", "redirect_uris": []})),
+            "no_redirect_uris",
+            "refused",
+            "redirect_uris",
+            decision(
+                "a redirect is allowed only to a registered URI, although RFC 6749 section \
+                 3.1.2.2 requires the registration for this client only with SHOULD",
+            ),
         ),
         (
             without_refs(web(), "private_key_jwt"),

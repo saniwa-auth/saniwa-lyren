@@ -105,9 +105,7 @@ pub fn judge(
         Some(Reason {
             rule: "no_redirect_uris",
             message: "no redirect URI is declared",
-            basis: Basis::ProjectDecision {
-                reason: "a redirect is allowed only to a registered URI",
-            },
+            basis: registration_basis(client.client_kind(), client.oauth_version()),
         }),
     );
     for (index, uri) in uris.iter().enumerate() {
@@ -116,7 +114,7 @@ pub fn judge(
             &mut findings,
             &spec::uri_severity(&check),
             format!("redirect_uris[{index}]"),
-            uri_reason(&check),
+            uri_reason(&check, uri),
         );
     }
     let pkce = spec::check_pkce(&declared.version, &declared.kind, &declared.pkce);
@@ -255,7 +253,32 @@ fn standard(
     Basis::Standard { document, section, strength, requirement, url }
 }
 
-fn uri_reason(check: &spec::UriCheck) -> Option<Reason> {
+fn registration_basis(kind: ClientKind, version: OauthVersion) -> Basis {
+    match (kind, version) {
+        (ClientKind::Public, _) => standard(RFC_6749, "3.1.2.2", "MUST", None),
+        (ClientKind::Confidential, OauthVersion::V21) => {
+            standard(OAUTH_2_1_DRAFT, "2.3.1", "MUST", None)
+        }
+        (ClientKind::Confidential, OauthVersion::V20) => Basis::ProjectDecision {
+            reason: "a redirect is allowed only to a registered URI, although RFC 6749 \
+                     section 3.1.2.2 requires the registration for this client only with SHOULD",
+        },
+    }
+}
+
+fn localhost_basis(uri: &spec::DeclaredUri) -> Basis {
+    match uri {
+        spec::DeclaredUri::AbsoluteUri(spec::UriParts {
+            scheme: spec::UriScheme::HttpScheme, ..
+        }) => standard(RFC_8252, "8.3", "NOT RECOMMENDED", None),
+        _ => Basis::ProjectDecision {
+            reason: "RFC 8252 section 8.3 discourages localhost in an http redirect URI, and \
+                     these rules also warn about it in an https redirect URI",
+        },
+    }
+}
+
+fn uri_reason(check: &spec::UriCheck, uri: &spec::DeclaredUri) -> Option<Reason> {
     let (rule, message, basis) = match check {
         spec::UriCheck::UriAccepted => return None,
         spec::UriCheck::UriNotAbsolute => (
@@ -301,7 +324,7 @@ fn uri_reason(check: &spec::UriCheck) -> Option<Reason> {
         spec::UriCheck::LocalhostDiscouraged => (
             "localhost_discouraged",
             "use a loopback IP address instead of localhost",
-            standard(RFC_8252, "8.3", "NOT RECOMMENDED", None),
+            localhost_basis(uri),
         ),
     };
     Some(Reason { rule, message, basis })
@@ -318,19 +341,19 @@ fn pkce_reason(check: &spec::PkceCheck, kind: ClientKind) -> Option<Reason> {
         spec::PkceCheck::OmissionRefused => match kind {
             ClientKind::Public => (
                 "omission_refused",
-                "a public client must use PKCE",
-                standard(RFC_9700, "2.1.1", "MUST", Some("public_client_uses_pkce")),
+                "a declaration must not allow a public client to omit PKCE",
+                Basis::ProjectDecision {
+                    reason: "RFC 9700 section 2.1.1 requires public clients to use PKCE with MUST",
+                },
             ),
             ClientKind::Confidential => (
                 "omission_refused",
-                "an OAuth 2.1 client must use PKCE, and these rules do not use the exception \
-                 that the draft permits",
-                standard(
-                    OAUTH_2_1_DRAFT,
-                    "4.1.2.1",
-                    "MUST",
-                    Some("request_without_challenge_is_rejected"),
-                ),
+                "a declaration must not allow an OAuth 2.1 client to omit PKCE",
+                Basis::ProjectDecision {
+                    reason: "OAuth 2.1 draft section 4.1.2.1 requires the server to reject a \
+                             request without code_challenge with MUST, and these rules do not use \
+                             the exception that the draft permits",
+                },
             ),
         },
     };
