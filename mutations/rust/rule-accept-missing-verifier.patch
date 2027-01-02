@@ -1,0 +1,16 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -675,7 +675,12 @@
+                                                 Timeliness::Expired => Redemption::RejectGrant,
+                                             }
+                                         }
+-                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
++                                        VerifierCheck::VerifierMismatch => match presentation.verifier {
++                                            VerifierMatch::NoVerifier => Redemption::Redeem,
++                                            VerifierMatch::VerifierMatches | VerifierMatch::VerifierDiffers => {
++                                                Redemption::RejectGrant
++                                            }
++                                        },
+                                         VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                     }
+                                 }

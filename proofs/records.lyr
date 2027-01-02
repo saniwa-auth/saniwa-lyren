@@ -1,0 +1,63 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.std.proof.path.(cong, trans)
+let env.redemption.(check_redirect, client_accepted, redirect_allowed, verifier_allowed)
+let env.model.(
+  command, event, exchange_code, exchange_record, happened, issuance, issued_token, outcome,
+  presentation, replay_record, revoked, spent, token_of, used,
+)
+let env.rules.(rule)
+let env.history.(advance, replay_mark, replayed, run, world)
+let env.reachable.(at_put, client_for, good, good_stopped, put_here, run_keeps, verifier_for)
+let env.replies.(owner_replay_is_detected)
+
+let {pub} replay_by_owner_is_recorded :
+  forall (w : world) (p : presentation) (s : spent) ->
+    w.current.codes p.code = used s -> p.client = s.granted.client ->
+    client_for s.granted p = client_accepted ->
+    check_redirect s.granted.version p.redirect = redirect_allowed ->
+    verifier_for s.granted p = verifier_allowed ->
+    (run w (exchange_code p)).past.replays p.code = replayed :=
+  opaque
+    | w p s again own client redirect verifier ->
+      trans (
+        cong (| (o : outcome) -> (advance w o).past.replays p.code) (
+          owner_replay_is_detected w.current p s again own client redirect verifier
+        )
+      ) (put_here w.past.replays p.code replayed)
+
+let {pub} replay_record_is_kept :
+  forall (w : world) (c : command) (code : nat) -> w.past.replays code = replayed ->
+    (run w c).past.replays code = replayed :=
+  opaque
+    | w c code kept ->
+      elim (| (o : outcome) -> (advance w o).past.replays code = replayed) kept (
+        | (e : event) ->
+          elim (| (y : event) -> (advance w (happened y)).past.replays code = replayed) (
+            | (i : issuance) -> kept
+          ) (| (r : exchange_record) -> kept) (
+            | (r : replay_record) ->
+              at_put w.past.replays r.code replayed code (| (m : replay_mark) -> m = replayed) (
+                | (same : r.code = code) -> refl
+              ) (| (other : r.code = code -> 1 <= 0) -> kept)
+          ) kept e
+      ) (rule w.current c).outcome
+
+let {pub} replay_by_owner_revokes_tokens :
+  forall (w : world) -> good w -> forall (p : presentation) (s : spent) ->
+    w.current.codes p.code = used s -> p.client = s.granted.client ->
+    client_for s.granted p = client_accepted ->
+    check_redirect s.granted.version p.redirect = redirect_allowed ->
+    verifier_for s.granted p = verifier_allowed ->
+    forall (t : nat) (r : issued_token) ->
+      (run w (exchange_code p)).current.tokens t = token_of r ->
+      r.code = p.code -> r.status = revoked :=
+  opaque
+    | w h p s again own client redirect verifier t r held same ->
+      good_stopped (run w (exchange_code p)) (
+        run_keeps w (exchange_code p) h
+      ) t r held (
+        trans (
+          cong (| (k : nat) -> (run w (exchange_code p)).past.replays k) same
+        ) (replay_by_owner_is_recorded w p s again own client redirect verifier)
+      )

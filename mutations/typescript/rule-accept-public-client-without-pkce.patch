@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -648,7 +648,7 @@
+                 const redirectCheck = checkRedirect(grant.version, presentation.redirect);
+                 switch (redirectCheck) {
+                   case "redirect_allowed": {
+-                    const verifierCheck = checkVerifier(grant.version, grant.kind, grant.challenge, presentation.verifier);
++                    const verifierCheck = checkVerifier(grant.version, "confidential", grant.challenge, presentation.verifier);
+                     switch (verifierCheck) {
+                       case "verifier_allowed": {
+                         const timeliness = timelinessAt(state.clock, grant.expiresAt);

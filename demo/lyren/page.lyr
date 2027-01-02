@@ -1,45 +1,192 @@
-// The show templates of env.std.html do not compile to Wasm, so values are escaped here.
+// env.std.html does not compile to Wasm, and env.std.encoding.html costs much of the parser's limit on bytes.
 let env.core.(
-  effect.(fail),
+  array.(slice),
+  bool.(bool, decide_bool, false, true),
+  effect.(fail, state),
   failure.(oom),
-  mem.(alloc),
-  text.(str, string),
+  mem.(alloc, arena, mut, ref),
+  num.(u8, u32),
+  result.(err, ok),
+  text.(bytes, str, string),
 )
-let env.std.encoding.html.(encode_value)
+let env.std.(text.builder, text.builder.(builder))
+let env.locale
+let env.locale.(language)
+let env.registry
+let env.ui
+let env.words
 
-// The same words as in demo/worker/src/html.ts.
-let notice :
-  str :=
-  "This is a demo for evaluation. It cannot be used for real authentication. Do not enter real information."
+let encode_value : str -> string / alloc, fail oom :=
+  | value -> (
+    let room := arena 4294967295;
+    let page := mut (builder.empty_in room);
+    escaped_from (str.len value) 0 0 (str.bytes value) value page;
+    builder.text page
+  )
 
-let document : str -> str -> string / alloc, fail oom :=
-  | title body ->
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"stylesheet\" href=\"/style.css\"></head><body><p class=\"notice\">${notice}</p><main><h1>${title}</h1>${body}</main></body></html>"
+let escaped_from :
+  u32 -> u32 -> u32 -> bytes -> str -> mut {r} builder ->
+    () / alloc, fail oom, state r :=
+  | left from at data value page when 0 < left ∧ at < slice.len data -> (
+    let mark := entity data[at];
+    match decide_bool (str.len mark = 0) with
+      | true  -> escaped_from (left - 1) from (at + 1) data value page
+      | false -> (
+        builder.add (slice_of from at value) page;
+        builder.add mark page;
+        escaped_from (left - 1) (at + 1) (at + 1) data value page
+      )
+  )
+  | _ from _ _ value page -> builder.add (slice_of from (str.len value) value) page
 
-let {pub} sign_in : str -> str -> str -> string / alloc, fail oom :=
-  | request binding client -> (
+let entity : u8 -> str :=
+  | 34 -> "&quot;"
+  | 38 -> "&amp;"
+  | 39 -> "&#39;"
+  | 60 -> "&lt;"
+  | 62 -> "&gt;"
+  | _  -> ""
+
+let slice_of : u32 -> u32 -> str -> str :=
+  | from to value -> match str.slice from to value with
+    | ok part -> part
+    | err _   -> ""
+
+// The same frame as screen in demo/worker/app/html.ts.
+let document : ref language -> str -> str -> string / alloc, fail oom :=
+  | shown title body -> (
+    let tag    := locale.tag shown;
+    let role   := ui.badge (words.role shown);
+    let notice := words.notice shown;
+    let head   :=
+      "<!doctype html><html lang=\"${tag}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>${title}</title><link rel=\"icon\" href=\"/logo.svg\" type=\"image/svg+xml\"><link rel=\"stylesheet\" href=\"/style.css\"><link rel=\"stylesheet\" href=\"/ui.css\"></head>";
+    let banner :=
+      "<body><header class=\"site-header\"><a class=\"brand\" href=\"/?lang=${tag}\"><span class=\"wordmark\" aria-hidden=\"true\"></span><span class=\"visually-hidden\">saniwa-lyren</span></a>${role}</header><p class=\"notice\">${notice}</p>";
+    "${head}${banner}<main><h1>${title}</h1>${body}</main></body></html>"
+  )
+
+// request and binding have to be escaped by the caller.
+let form : str -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | action request binding fields buttons ->
+    "<form method=\"post\" action=\"${action}\"><input type=\"hidden\" name=\"request\" value=\"${request}\"><input type=\"hidden\" name=\"binding\" value=\"${binding}\">${fields}<div class=\"actions\">${buttons}</div></form>"
+
+let demo_user : str -> str -> string / alloc, fail oom :=
+  | name password ->
+    "<tr><td><code>${name}</code></td><td><code>${password}</code></td></tr>"
+
+let demo_users : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let name   := words.user_name_label shown;
+    let secret := words.password_label  shown;
+    let first  := demo_user "hanako" registry.hanako_password;
+    let second := demo_user "taro"   registry.taro_password;
+    "<table><thead><tr><th scope=\"col\">${name}</th><th scope=\"col\">${secret}</th></tr></thead><tbody>${first}${second}</tbody></table>"
+  )
+
+let {pub} answered := (
+  | unanswered
+  | refused
+  | throttled
+)
+
+// The error does not say which field is wrong, so both fields point to it.
+let fields : ref language -> str -> answered -> string / alloc, fail oom :=
+  | shown username unanswered -> entry shown username "" ""
+  | shown username refused    -> (
+    let marks   := ui.refusal "password-hint";
+    let message := ui.hint "password-hint" (words.wrong_credentials shown);
+    entry shown username (string.view marks) (string.view message)
+  )
+  | shown username throttled  -> (
+    let marks   := ui.described "password-hint";
+    let message := ui.hint "password-hint" (words.too_many shown);
+    entry shown username (string.view marks) (string.view message)
+  )
+
+let entry : ref language -> str -> str -> str -> string / alloc, fail oom :=
+  | shown username marks message -> (
+    let safe  := encode_value username;
+    let value := ui.filled (string.view safe);
+    let first := ui.input "text" "username" "username" (
+      words.user_name_label shown
+    ) (string.view value) marks "";
+    let second := ui.input "password" "password" "current-password" (
+      words.password_label shown
+    ) "" marks message;
+    "${first}${second}"
+  )
+
+let {pub} sign_in :
+  ref language -> str -> str -> str -> str -> answered -> string / alloc, fail oom :=
+  | shown request binding client username answer -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
-    let body         :=
-      "<p>Choose a demo user to continue to ${safe_client}.</p><form method=\"post\" action=\"/login\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"user\" value=\"hanako\">Hanako</button> <button type=\"submit\" name=\"user\" value=\"taro\">Taro</button></form>";
-    document "Sign in" (string.view body)
+    let intro        := words.sign_in_to shown (string.view safe_client);
+    let users        := demo_users shown;
+    let typed_fields := fields shown username answer;
+    let button       := ui.submit (words.sign_in_title shown);
+    let chooser      := form "/login" (string.view safe_request) (
+      string.view safe_binding
+    ) (string.view typed_fields) (string.view button);
+    let body := "<p>${intro}</p>${users}${chooser}";
+    document shown (words.sign_in_title shown) (string.view body)
   )
 
-let {pub} consent : str -> str -> str -> str -> string / alloc, fail oom :=
-  | request binding client name -> (
+// name is one of the names in words.lyr, and not a value of the request.
+let {pub} consent :
+  ref language -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | shown request binding client name -> (
     let safe_request := encode_value request;
     let safe_binding := encode_value binding;
     let safe_client  := encode_value client;
-    let safe_name    := encode_value name;
-    let body         :=
-      "<p>Signed in as ${safe_name}.</p><p>${safe_client} asks to know who you are (openid).</p><form method=\"post\" action=\"/consent\"><input type=\"hidden\" name=\"request\" value=\"${safe_request}\"><input type=\"hidden\" name=\"binding\" value=\"${safe_binding}\"><button type=\"submit\" name=\"decision\" value=\"allow\">Allow</button> <button type=\"submit\" name=\"decision\" value=\"deny\">Deny</button></form>";
-    document "Allow access" (string.view body)
+    let signed       := words.signed_in_as shown name;
+    let asks         := words.asks_for shown (string.view safe_client);
+    let allow        := ui.button "decision" "allow" (words.allow shown);
+    let deny         := ui.quiet_button "decision" "deny" (words.deny shown);
+    let buttons      := "${allow}${deny}";
+    let answers      := form "/consent" (string.view safe_request) (
+      string.view safe_binding
+    ) "" (string.view buttons);
+    let body := "<p>${signed}</p><p>${asks}</p>${answers}";
+    document shown (words.consent_title shown) (string.view body)
   )
 
-let {pub} failure : str -> str -> string / alloc, fail oom :=
-  | title message -> (
+// name is one of the names in words.lyr, and not a value of the request.
+let {pub} signout_screen :
+  ref language -> str -> str -> str -> string / alloc, fail oom :=
+  | shown request binding name -> (
+    let safe_request := encode_value request;
+    let safe_binding := encode_value binding;
+    let asks         := words.asks_signout shown name;
+    let ends         := words.tokens_end shown;
+    let leave        := ui.button "decision" "signout" (words.signout_label shown);
+    let keep         := ui.quiet_button "decision" "cancel" (words.cancel shown);
+    let buttons      := "${leave}${keep}";
+    let answers      := form "/logout/confirm" (string.view safe_request) (
+      string.view safe_binding
+    ) "" (string.view buttons);
+    let body := "<p>${asks}</p><p>${ends}</p>${answers}";
+    document shown (words.signout_title shown) (string.view body)
+  )
+
+let {pub} signed_out_screen : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let text := words.signed_out_text shown;
+    let body := "<p>${text}</p>";
+    document shown (words.signed_out_title shown) (string.view body)
+  )
+
+let {pub} canceled_screen : ref language -> string / alloc, fail oom :=
+  | shown -> (
+    let text := words.still_signed_in shown;
+    let body := "<p>${text}</p>";
+    document shown (words.canceled_title shown) (string.view body)
+  )
+
+let {pub} failure : ref language -> str -> str -> string / alloc, fail oom :=
+  | shown title message -> (
     let safe := encode_value message;
     let body := "<p>${safe}</p>";
-    document title (string.view body)
+    document shown title (string.view body)
   )

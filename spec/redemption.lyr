@@ -1,14 +1,26 @@
 let env.core.proof.(elim)
 let env.core.universe.(type)
 
+let {pub} client_kind : type 0 := (
+  | confidential
+  | public
+)
+
+// The host reports missing credentials as they are. The rules decide whether the client needs them.
 let {pub} client_authentication : type 0 := (
   | authenticated
+  | no_credentials
   | unauthenticated
 )
 
 let {pub} client_match : type 0 := (
   | same_client
   | different_client
+)
+
+let {pub} client_check : type 0 := (
+  | client_accepted
+  | client_rejected
 )
 
 let {pub} code_status : type 0 := (
@@ -33,9 +45,22 @@ let {pub} redirect_check : type 0 := (
   | redirect_missing
 )
 
+let {pub} code_challenge : type 0 := (
+  | with_challenge
+  | without_challenge
+)
+
 let {pub} verifier_match : type 0 := (
   | verifier_matches
   | verifier_differs
+  | no_verifier
+)
+
+// A verifier is unpaired if the code has no code_challenge and the request contains code_verifier, or if both are absent but required.
+let {pub} verifier_check : type 0 := (
+  | verifier_allowed
+  | verifier_mismatch
+  | verifier_unpaired
 )
 
 let {pub} timeliness : type 0 := (
@@ -64,14 +89,64 @@ let {pub} check_redirect : oauth_version -> redirect_match -> redirect_check :=
       ) o
     ) u
 
+let {pub} check_client : client_match -> client_kind -> client_authentication -> client_check :=
+  | m k a ->
+    elim (| (a0 : client_authentication) -> client_check) client_accepted (
+      elim (| (m0 : client_match) -> client_check) (
+        elim (| (k0 : client_kind) -> client_check) (
+          // RFC 6749 section 3.2.1: a confidential client must authenticate.
+          client_rejected
+        ) (
+          // RFC 6749 section 3.2.1: a public client identifies itself with client_id.
+          client_accepted
+        ) k
+      ) (
+        // The kind belongs to the original client, so it says nothing about another client. The client comparison rejects the request.
+        client_accepted
+      ) m
+    ) client_rejected a
+
+let {pub} check_absent_pair : oauth_version -> client_kind -> verifier_check :=
+  | o k ->
+    elim (| (o0 : oauth_version) -> verifier_check) (
+      elim (| (k0 : client_kind) -> verifier_check) (
+        // RFC 9700 section 2.1.1: a confidential client may use the OpenID Connect nonce instead of PKCE, with the precautions in section 4.5.3.2.
+        verifier_allowed
+      ) (
+        // RFC 9700 section 2.1.1: a public client must use PKCE.
+        verifier_unpaired
+      ) k
+    ) (
+      // The OAuth 2.1 setting requires PKCE for every client. The draft permits an exception that this setting does not use.
+      verifier_unpaired
+    ) o
+
+let {pub} check_verifier :
+  oauth_version -> client_kind -> code_challenge -> verifier_match -> verifier_check :=
+  | o k c v ->
+    elim (| (c0 : code_challenge) -> verifier_check) (
+      elim (| (v0 : verifier_match) -> verifier_check) verifier_allowed (
+        // RFC 7636 section 4.6: code_verifier must match the code challenge.
+        verifier_mismatch
+      ) (
+        // No standard names the error for a missing code_verifier. Treating it as a mismatch is our interpretation of RFC 7636 section 4.6.
+        verifier_mismatch
+      ) v
+    ) (
+      elim (| (v0 : verifier_match) -> verifier_check) (
+        // draft-ietf-oauth-v2-1-18 section 3.2.4: a code_verifier without a code_challenge is invalid_request.
+        verifier_unpaired
+      ) verifier_unpaired (check_absent_pair o k) v
+    ) c
+
 let {pub} decide :
-  client_authentication -> client_match -> code_status -> redirect_check ->
-    verifier_match -> timeliness -> redemption :=
-  | a m s u v t ->
-    elim (| (a0 : client_authentication) -> redemption) (
+  client_check -> client_match -> code_status -> redirect_check -> verifier_check ->
+    timeliness -> redemption :=
+  | c m s u v t ->
+    elim (| (c0 : client_check) -> redemption) (
       elim (| (m0 : client_match) -> redemption) (
         elim (| (u0 : redirect_check) -> redemption) (
-          elim (| (v0 : verifier_match) -> redemption) (
+          elim (| (v0 : verifier_check) -> redemption) (
             elim (| (s0 : code_status) -> redemption) (
               elim (| (t0 : timeliness) -> redemption) redeem (
                 // RFC 6749 section 4.1.2: an authorization code expires.
@@ -82,13 +157,20 @@ let {pub} decide :
               report_replay
             ) s
           ) (
-            // RFC 7636 section 4.6: code_verifier must match the code challenge.
             // draft-ietf-oauth-v2-1-18 section 7.5.3, an Internet-Draft, recommends against revoking tokens when a replay has invalid parameters. It names code_verifier. Treating redirect_uri the same way is our interpretation.
             reject_grant
+          ) (
+            // draft-ietf-oauth-v2-1-18 section 3.2.4, an Internet-Draft: a code_verifier without a code_challenge is invalid_request.
+            reject_request
           ) v
         ) (
-          // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
-          reject_grant
+          elim (| (v0 : verifier_check) -> redemption) (
+            // RFC 6749 section 4.1.3: redirect_uri must match the authorization request.
+            reject_grant
+          ) reject_grant (
+            // A malformed request is reported before a mismatched value.
+            reject_request
+          ) v
         ) (
           // RFC 6749 section 5.2: a request without a required parameter is reported as invalid_request.
           reject_request
@@ -100,4 +182,4 @@ let {pub} decide :
     ) (
       // RFC 6749 section 5.2: failed client authentication is reported as invalid_client.
       reject_client
-    ) a
+    ) c

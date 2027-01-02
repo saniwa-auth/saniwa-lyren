@@ -1,6 +1,6 @@
 --- a/spec/redemption.lyr
 +++ b/spec/redemption.lyr
-@@ -57,7 +57,7 @@
+@@ -82,7 +82,7 @@
      elim (| (u0 : redirect_match) -> redirect_check) redirect_allowed redirect_mismatch (
        elim (| (o0 : oauth_version) -> redirect_check) (
          // RFC 6749 section 4.1.3: redirect_uri is required if the authorization request contained it.

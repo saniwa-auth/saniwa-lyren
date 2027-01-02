@@ -1,0 +1,76 @@
+let env.core.universe.(type)
+
+// Enumerations only, so that both the full program and the dependent checks can read this module.
+let {pub} document_id : type 0 := (
+  | rfc6749
+  | rfc7636
+  | oauth21_draft
+)
+
+let {pub} requirement_id : type 0 := (
+  | client_id_alone_is_not_authentication
+  | public_authentication_is_not_relied_on
+  | client_uses_one_authentication_method
+  | basic_authentication_is_supported
+  | password_requests_use_tls
+  | password_endpoints_resist_brute_force
+  | credentials_in_body_may_be_supported
+  | clients_with_credentials_authenticate
+  | unauthenticated_client_sends_client_id
+  | code_reuse_denied
+  | code_reuse_revokes
+  | code_expires_shortly
+  | code_lifetime_is_limited
+  | code_is_bound
+  | redirect_uri_enforced
+  | client_authentication_is_required
+  | included_authentication_is_checked
+  | code_belongs_to_client
+  | code_is_valid
+  | grant_type_is_authorization_code
+  | invalid_client_error
+  | invalid_grant_error
+  | invalid_request_error
+  | unsupported_grant_type_error
+  | error_status_is_400
+  | basic_failure_returns_401
+  | invalid_client_may_return_401
+  | credentials_resist_guessing
+  | guessing_probability_is_limited
+  | verifier_format
+  | verifier_has_enough_entropy
+  | s256_transformation
+  | client_uses_s256
+  | challenge_method_defaults_to_plain
+  | challenge_is_required
+  | challenge_is_bound_to_code
+  | challenge_is_not_exposed
+  | missing_challenge_error
+  | unsupported_method_error
+  | verifier_is_required
+  | verifier_uses_bound_method
+  | verifier_mismatch_rejected
+  | matching_verifier_continues
+  | invalid_replay_keeps_tokens
+  | redirect_uri_compatibility
+)
+
+let {pub} decision_id : type 0 := (
+  | mismatched_redirect_uri_is_invalid
+)
+
+let {pub} effect_id : type 0 := (
+  | redirect_uri_omission
+)
+
+// The full dialect cannot import spec/, so scripts/check-standards.sh compares this list with it.
+let {pub} oauth_version : type 0 := (
+  | oauth_2_0
+  | oauth_2_1
+)
+
+let {pub} stance : type 0 := (
+  | user
+  | legitimate_client
+  | third_party
+)

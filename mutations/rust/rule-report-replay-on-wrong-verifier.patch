@@ -1,11 +1,11 @@
 --- a/generated/rust/src/exchange.rs
 +++ b/generated/rust/src/exchange.rs
-@@ -561,7 +561,7 @@
-                             match redirect_check2 {
-                                 RedirectCheck::RedirectAllowed => match presentation.verifier {
-                                     VerifierMatch::VerifierMatches => Redemption::ReportReplay,
--                                    VerifierMatch::VerifierDiffers => Redemption::RejectGrant,
-+                                    VerifierMatch::VerifierDiffers => Redemption::ReportReplay,
-                                 },
-                                 RedirectCheck::RedirectMismatch => Redemption::RejectGrant,
-                                 RedirectCheck::RedirectMissing => Redemption::RejectRequest,
+@@ -724,7 +724,7 @@
+                                     );
+                                     match verifier_check3 {
+                                         VerifierCheck::VerifierAllowed => Redemption::ReportReplay,
+-                                        VerifierCheck::VerifierMismatch => Redemption::RejectGrant,
++                                        VerifierCheck::VerifierMismatch => Redemption::ReportReplay,
+                                         VerifierCheck::VerifierUnpaired => Redemption::RejectRequest,
+                                     }
+                                 }

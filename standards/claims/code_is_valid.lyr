@@ -1,0 +1,35 @@
+let env.core.universe.(type)
+let env.model.(absent, grant, invalid_grant, presentation, spent)
+let env.history.(start, world)
+let env.replies.(accepted_only_on_exchange, unknown_code_is_not_accepted, used_is_not_unused)
+let env.refusals.(unchanged_is_not_accepted)
+let env.expired.(expired_unused_changes_nothing)
+let env.examples.(unknown_code_is_invalid_grant)
+let env.vocabulary.(
+  already_used, example_matching_exchange, not_accepted, refused_with, unused_and_expired,
+)
+
+let {pub} code_is_valid_claim : type 0 := (
+  unrecorded_code_is_not_accepted :
+    forall (w : world) (p : presentation) -> w.current.codes p.code = absent -> not_accepted w p,
+  used_code_is_not_accepted :
+    forall (w : world) (p : presentation) (s : spent) -> already_used w p s -> not_accepted w p,
+  expired_code_is_not_accepted :
+    forall (w : world) (p : presentation) (g : grant) ->
+      unused_and_expired w p g -> not_accepted w p,
+  unknown_code_example : refused_with start example_matching_exchange invalid_grant
+)
+
+let {pub} code_is_valid_evidence : code_is_valid_claim := (
+  unrecorded_code_is_not_accepted := | w p unknown ok ->
+    unknown_code_is_not_accepted w.current p unknown ok,
+  used_code_is_not_accepted := | w p s again ok ->
+    used_is_not_unused w.current p.code s (accepted_only_on_exchange w.current p ok).held again (
+      accepted_only_on_exchange w.current p ok
+    ).code_open,
+  expired_code_is_not_accepted := | w p g q ->
+    unchanged_is_not_accepted w p (
+      expired_unused_changes_nothing w p g q.still_unused q.past_expiry
+    ),
+  unknown_code_example := unknown_code_is_invalid_grant
+)

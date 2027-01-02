@@ -1,7 +1,9 @@
 {
   "name": "saniwa-lyren-demo",
-  "main": "src/index.ts",
+  "main": "app/index.ts",
   "compatibility_date": "2026-12-01",
+  // The password hash is scrypt of node:crypto.
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "lyren-demo.saniwa.kosui.me", "custom_domain": true }],
@@ -11,7 +13,15 @@
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "4101", "simple": { "limit": 60, "period": 60 } }],
   "assets": { "directory": "./public" },
   "durable_objects": {
-    "bindings": [{ "name": "PROVIDER", "class_name": "Provider" }]
+    "bindings": [
+      { "name": "PROVIDER", "class_name": "Provider" },
+      { "name": "HASHER", "class_name": "Hasher" },
+      { "name": "CLIENT", "class_name": "Client" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Provider"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Provider"] },
+    { "tag": "v2", "new_sqlite_classes": ["Hasher"] },
+    { "tag": "v3", "new_sqlite_classes": ["Client"] }
+  ]
 }

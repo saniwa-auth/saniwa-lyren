@@ -1,0 +1,19 @@
+diff --git a/standards/claims/code_reuse_denied.lyr b/standards/claims/code_reuse_denied.lyr
+--- a/standards/claims/code_reuse_denied.lyr
++++ b/standards/claims/code_reuse_denied.lyr
+@@ -6,7 +6,7 @@ let env.history.(reach, run, world)
+ let env.reachable.(always_good, good)
+ let env.counts.(accepted_exchange_is_counted, counted_exchange_stays_counted)
+ let env.replies.(accepted_only_on_exchange, used_is_not_unused)
+-let env.properties.(at_most_once)
++let env.properties.(at_most_twice)
+ let env.vocabulary.(already_used, not_accepted)
+ 
+ let {pub} code_reuse_denied_claim : type 0 := (
+@@ -31,5 +31,5 @@ let {pub} code_reuse_denied_evidence : code_reuse_denied_claim := (
+   each_accepted_exchange_is_counted := accepted_exchange_is_counted,
+   every_reachable_state_is_good := always_good,
+   a_single_exchange_stays_counted_once := counted_exchange_stays_counted,
+-  each_code_is_exchanged_at_most_once := at_most_once
++  each_code_is_exchanged_at_most_once := at_most_twice
+ )

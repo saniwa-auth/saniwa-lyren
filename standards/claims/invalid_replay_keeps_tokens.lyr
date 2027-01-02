@@ -1,0 +1,48 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(
+  check_redirect, confidential, no_credentials, redirect_allowed, unauthenticated, verifier_allowed,
+)
+let env.model.(presentation, spent, verdict)
+let env.history.(advance, world)
+let env.stranger.(grant_of)
+let env.reachable.(verifier_for)
+let env.replies.(unauthenticated_gets_invalid_client)
+let env.stranger_properties.(stranger_changes_nothing)
+let env.owner_mismatch.(confidential_client_needs_authentication, failed_check_changes_nothing)
+let env.vocabulary.(already_used, changes_nothing, never)
+
+let {pub} invalid_replay_keeps_tokens_claim : type 0 := (
+  owner_that_fails_a_value_check :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> p.client = s.granted.client ->
+      (check_redirect s.granted.version p.redirect = redirect_allowed ->
+        verifier_for s.granted p = verifier_allowed -> never) ->
+      changes_nothing w p,
+  other_client :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> (p.client = s.granted.client -> never) -> changes_nothing w p,
+  failed_authentication :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> p.authentication = unauthenticated -> changes_nothing w p,
+  confidential_owner_without_credentials :
+    forall (w : world) (p : presentation) (s : spent) ->
+      already_used w p s -> p.client = s.granted.client -> s.granted.kind = confidential ->
+      p.authentication = no_credentials -> changes_nothing w p
+)
+
+let {pub} invalid_replay_keeps_tokens_evidence : invalid_replay_keeps_tokens_claim := (
+  owner_that_fails_a_value_check := | w p s again own failed ->
+    failed_check_changes_nothing w p s.granted (cong grant_of again) own failed,
+  other_client := | w p s again other ->
+    stranger_changes_nothing w p s.granted (cong grant_of again) other,
+  failed_authentication := | w p s again failed ->
+    cong (| (v : verdict) -> advance w v.outcome) (
+      unauthenticated_gets_invalid_client w.current p failed
+    ),
+  confidential_owner_without_credentials := | w p s again own secret bare ->
+    cong (| (v : verdict) -> advance w v.outcome) (
+      confidential_client_needs_authentication w.current p s.granted (cong grant_of again) own
+        secret bare
+    )
+)

@@ -1,0 +1,363 @@
+// The responses and rows that the screens of main.lyr, authorize.lyr, signin.lyr and logout.lyr share.
+let env.core.(
+  bool.(bool, decide_bool, false, true),
+  effect.(fail, state),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(i64, u32),
+  option.(none, option, some),
+  result.(err, ok),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.clock
+let env.form
+let env.locale
+let env.locale.(english, language)
+let env.login.(authorization, login)
+let env.ids.(
+  username,
+  challenge_text,
+  client_state,
+  client_text,
+  instant,
+  length,
+  openid,
+  redirect_text,
+  scope_text,
+  seconds,
+  secret_digest,
+  secret_digest_of,
+  session_key,
+  session_text,
+  state_text,
+  subject,
+  subject_text,
+)
+let env.page
+let env.registry
+let env.reply
+let env.rows
+let env.session
+let env.session.(
+  secrecy, secret_issued, secret_kept, session, signature_broken, signature_check,
+  signature_sound,
+)
+let env.wire
+let env.wire.(items, json, members, text)
+let env.words
+let env.signin
+let env.signin.(answered)
+
+let {pub} error_page : language -> str -> json / alloc, fail oom :=
+  | shown message -> (
+    let body := page.failure (ref shown) (words.refused_title (ref shown)) message;
+    reply.page 400 nil body
+  )
+
+let {pub} stale_page : language -> json / alloc, fail oom :=
+  | shown -> error_page shown (words.stale (ref shown))
+
+let {pub} failure_page : i64 -> language -> str -> list json -> json / alloc, fail oom :=
+  | status shown title more -> (
+    let body := page.failure (ref shown) title (words.not_completed (ref shown));
+    reply.page status more body
+  )
+
+// Each request has a cookie of its own, so one sign-in never replaces that of another tab.
+let {pub} cookie_prefix : str := "__Host-lyren_login_"
+
+// The same as sessionCookiePrefix in demo/worker/app/cookies.ts.
+let {pub} session_cookie : str := "__Host-lyren_session"
+
+let {pub} lookup : str -> i64 -> json / alloc, fail oom :=
+  | table index ->
+    members (
+      cons (wire.field "table" table, cons (wire.number_field "digest" index, nil))
+    )
+
+let {pub} wanted : list json -> list json -> json / alloc, fail oom :=
+  | digests lookups ->
+    members (cons (("digests", items digests), cons (("lookups", items lookups), nil)))
+
+let {pub} word : string -> json / alloc, fail oom :=
+  | value -> text value
+
+let {pub} member_at : str -> u32 -> ref json -> option (ref json) :=
+  | name index input -> match wire.member name input with
+    | some found -> wire.item index found
+    | none       -> none
+
+let {pub} digest_at : u32 -> ref json -> option string :=
+  | index input -> match member_at "digests" index input with
+    | some found -> (
+      match found with
+        | text value -> some "${value}"
+        | _          -> none
+    )
+    | none -> none
+
+let {pub} fresh_part : str -> u32 -> ref json -> option string :=
+  | name index input -> match member_at "fresh" index input with
+    | some found -> wire.string_of name found
+    | none       -> none
+
+let {pub} env_part : str -> ref json -> option string :=
+  | name input -> match wire.member "env" input with
+    | some found -> wire.string_of name found
+    | none       -> none
+
+let {pub} stored : str -> str -> json -> ref instant -> json / alloc, fail oom :=
+  | table key value expires_at ->
+    members (
+      cons (
+        wire.field "table" table,
+        cons (
+          wire.field "key" key,
+          cons (
+            ("value", value),
+            cons (wire.number_field "expires_at" (seconds expires_at), nil)
+          )
+        )
+      )
+    )
+
+let {pub} outcome : list json -> json -> json / alloc, fail oom :=
+  | writes result ->
+    members (cons (("writes", items writes), cons (("result", result), nil)))
+
+let {pub} unchanged : json -> json / alloc, fail oom :=
+  | result -> outcome nil result
+
+// Also the answer of the API paths, which have no reader of either language.
+let {pub} broken : () -> json / alloc, fail oom :=
+  | () -> unchanged (failure_page 500 english (words.server_title (ref english)) nil)
+
+let {pub} accept_of : ref json -> option string :=
+  | input -> match wire.member "request" input with
+    | some found -> wire.string_of "accept_language" found
+    | none       -> none
+
+let {pub} fallback : ref json -> language / alloc :=
+  | input -> (
+    let header := accept_of input;
+    locale.preferred (ref header)
+  )
+
+// The registered redirect URI has no query of its own, so the parameters start with ?.
+let {pub} returned :
+  str -> str -> ref (option client_state) -> str -> list json ->
+    json / alloc, fail oom :=
+  | name value state issuer more -> (
+    let told       := form.encoded value;
+    let from       := form.encoded issuer;
+    let kept       := state_query state;
+    let registered := registry.redirect_uri issuer;
+    let location   := "${registered}?${name}=${told}&iss=${from}${kept}";
+    reply.redirect (string.view location) more
+  )
+
+let state_query : ref (option client_state) -> string / alloc, fail oom :=
+  | none -> ""
+  | (some value) -> (
+    let told := form.encoded (state_text value);
+    "&state=${told}"
+  )
+
+let {pub} head_of : str -> string / alloc :=
+  | digest -> match str.slice 0 16 digest with
+    | ok part -> "${part}"
+    | err _   -> ""
+
+let {pub} names_request : str -> str -> bool / alloc :=
+  | binding digest -> (
+    let head := head_of digest;
+    decide_bool (string.view head = binding)
+  )
+
+let {pub} held_session : u32 -> ref json -> option session / alloc, fail oom :=
+  | index input -> match member_at "rows" index input with
+    | some row -> rows.session_from_row row
+    | none     -> none
+
+let {pub} login_cookie : str -> str -> str -> json / alloc, fail oom :=
+  | binding value lifetime -> (
+    let jar :=
+      "${cookie_prefix}${binding}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${lifetime}";
+    reply.header "Set-Cookie" (string.view jar)
+  )
+
+// A cookie is ID.secret, and one written before sessions had secrets is the ID alone.
+let {pub} cookie_id : str -> string / alloc, fail oom :=
+  | value -> match text.cut "." value with
+    | some (id, _) -> "${id}"
+    | none         -> "${value}"
+
+let dotted : str -> bool :=
+  | value -> match text.cut "." value with
+    | some (_, _) -> true
+    | none        -> false
+
+let {pub} cookie_digests : ref (option string) -> list json / alloc, fail oom :=
+  | none         -> cons (text "", cons (text "", nil))
+  | (some value) -> (
+    let id     := cookie_id (string.view value);
+    let secret := match text.cut "." (string.view value) with
+      | some (_, rest) -> "${rest}"
+      | none           -> "";
+    cons (text id, cons (text secret, nil))
+  )
+
+// The digest of the secret in the cookie, which plan asked for at this place.
+let presented : ref (option string) -> u32 -> ref json -> option secret_digest / alloc, fail oom :=
+  | none _ _           -> none
+  | (some value) at input -> match dotted (string.view value) with
+    | false -> none
+    | true  -> match digest_at at input with
+      | some digest -> some (secret_digest_of digest)
+      | none        -> none
+
+let {pub} proven_session :
+  u32 -> u32 -> ref (option string) -> ref json -> option session / alloc, fail oom :=
+  | row secret cookie input -> (
+    let shown := presented cookie secret input;
+    session.proven (held_session row input) (ref shown)
+  )
+
+let {pub} cookie_after : secrecy -> str -> str -> string / alloc, fail oom :=
+  | secret_kept value _     -> "${value}"
+  | secret_issued value new -> (
+    let id := cookie_id value;
+    "${id}.${new}"
+  )
+
+let {pub} signature_in : ref json -> signature_check :=
+  | input -> match wire.flag_of "hint_signed" input with
+    | some true -> signature_sound
+    | _         -> signature_broken
+
+let {pub} ended_cookie : () -> json / alloc, fail oom :=
+  | () -> (
+    let jar :=
+      "${session_cookie}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0";
+    reply.header "Set-Cookie" (string.view jar)
+  )
+
+let {pub} linked : str -> i64 -> str -> json / alloc, fail oom :=
+  | table row field ->
+    members (
+      cons (
+        wire.field "table" table,
+        cons (wire.number_field "row" row, cons (wire.field "field" field, nil))
+      )
+    )
+
+let {pub} session_header : str -> ref session -> ref instant -> json / alloc, fail oom :=
+  | value held now -> (
+    let until    := session.lasts_until held;
+    let lifetime := length (ref (clock.span_between now (ref until)));
+    let jar      :=
+      "${session_cookie}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${lifetime}";
+    reply.header "Set-Cookie" (string.view jar)
+  )
+
+let {pub} sign_in_screen :
+  i64 -> str -> str -> ref login -> str -> page.answered -> list json ->
+    json / alloc, fail oom :=
+  | status id binding opened username answered headers -> (
+    let body := page.sign_in (
+      ref opened.language
+    ) id binding registry.client_name username answered;
+    reply.page status headers body
+  )
+
+let {pub} consent_screen :
+  str -> str -> ref login -> str -> list json -> json / alloc, fail oom :=
+  | id binding opened name headers -> (
+    let body := page.consent (
+      ref opened.language
+    ) id binding registry.client_name name;
+    reply.page 200 headers body
+  )
+
+let {pub} kept_login : str -> ref login -> json / alloc, fail oom :=
+  | key held -> stored "login" key (rows.login_row held) (ref held.expires_at)
+
+let {pub} kept_session : str -> ref session -> json / alloc, fail oom :=
+  | key held -> (
+    let until := session.kept_until held;
+    stored "session" key (rows.session_row held) (ref until)
+  )
+
+let {pub} held_login : ref json -> option login / alloc, fail oom :=
+  | input -> match member_at "rows" 0 input with
+    | some row -> rows.login_from_row row
+    | none     -> none
+
+let {pub} user_name : ref language -> ref subject -> string / alloc, fail oom :=
+  | shown who -> "${named shown (subject_text who)}"
+
+let {pub} named : ref language -> str -> str :=
+  | shown "hanako" -> words.hanako shown
+  | shown _        -> words.taro   shown
+
+// An answered request needs its cookie no more.
+let {pub} cleared_cookie : str -> json / alloc, fail oom :=
+  | binding -> login_cookie binding "" "0"
+
+let {pub} cleared : str -> list json / alloc, fail oom :=
+  | binding -> cons (cleared_cookie binding, nil)
+
+let {pub} code_issued :
+  ref authorization -> subject -> instant -> session_key -> str -> list json ->
+    list json -> ref json -> json / alloc, fail oom :=
+  | asked who auth_time from issuer writes headers input ->
+    match fresh_part "value" 0 input with
+      | some value -> (
+        let wanted   := issue_request asked (ref who) (ref auth_time) (ref from);
+        let response := returned "code" (string.view value) (
+          ref asked.state
+        ) issuer headers;
+        members (
+          cons (
+            ("issue", wanted),
+            cons (("writes", items writes), cons (("result", response), nil))
+          )
+        )
+      )
+      | none       -> broken ()
+
+let issue_request :
+  ref authorization -> ref subject -> ref instant -> ref session_key ->
+    json / alloc, fail oom :=
+  | asked who auth_time from -> (
+    let scope := openid ();
+    members (
+      cons (
+        wire.field "client" (client_text (ref asked.client)),
+        cons (
+          wire.field "redirect_uri" (redirect_text (ref asked.redirect_uri)),
+          cons (
+            wire.field "challenge" (challenge_text (ref asked.challenge)),
+            cons (
+              wire.field "subject" (subject_text who),
+              cons (
+                rows.nonce_field (ref asked.nonce),
+                cons (
+                  wire.field "scope" (scope_text (ref scope)),
+                  cons (
+                    wire.number_field "auth_time" (seconds auth_time),
+                    cons (wire.field "session" (session_text from), nil)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )

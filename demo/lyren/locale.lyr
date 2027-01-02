@@ -1,0 +1,141 @@
+// demo/worker/app/language.ts follows the same rules, and demo/test/language.test.ts compares them.
+let env.core.(
+  array.(slice),
+  bool.(false, true),
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u8, u32),
+  option.(none, option, some),
+  text.(bytes, str, string),
+)
+let env.std.text
+
+let {pub} language := (
+  | japanese
+  | english
+)
+
+let {pub} tag : ref language -> str :=
+  | japanese -> "ja"
+  | english  -> "en"
+
+let {pub} copy_language : ref language -> language :=
+  | japanese -> japanese
+  | english  -> english
+
+let {pub} stored : str -> option language :=
+  | "ja" -> some japanese
+  | "en" -> some english
+  | _    -> none
+
+// ja-JP is Japanese, and language tags ignore case (BCP 47).
+let matched : str -> option language :=
+  | full -> match text.cut "-" full with
+    | some (primary, _) -> by_letters (str.bytes primary)
+    | none              -> by_letters (str.bytes full)
+
+let by_letters : bytes -> option language :=
+  | data when 1 < slice.len data ∧ slice.len data < 3 -> (
+    match (data[0] | 32, data[1] | 32) with
+      | (106, 97)  -> some japanese
+      | (101, 110) -> some english
+      | _          -> none
+  )
+  | _                                                 -> none
+
+// OpenID Connect Core, section 3.1.2.1, orders ui_locales by preference.
+let from_locales : str -> option language :=
+  | locales -> first_match (str.len locales + 1) locales
+
+let first_match : u32 -> str -> option language :=
+  | 0 _ -> none
+  | left locales -> match text.cut " " locales with
+    | some (head, rest) -> (
+      match matched head with
+        | some found -> some found
+        | none       -> first_match (left - 1) rest
+    )
+    | none -> matched locales
+
+// RFC 9110, section 12.5.4, weighs the languages, and the first of the highest wins.
+let from_accept : str -> option language :=
+  | header -> heaviest (str.len header + 1) header 0 none
+
+let heaviest : u32 -> str -> u32 -> option language -> option language :=
+  | 0 _ _ found -> found
+  | left header top found -> match text.cut "," header with
+    | some (part, rest) -> (
+      match weighed part with
+        | some (candidate, weight) when top < weight ->
+          heaviest (left - 1) rest weight (some candidate)
+        | _ -> heaviest (left - 1) rest top found
+    )
+    | none -> (
+      match weighed header with
+        | some (candidate, weight) when top < weight -> some candidate
+        | _                                          -> found
+    )
+
+let weighed : str -> option (language, u32) :=
+  | part -> match text.cut ";" part with
+    | none -> entry (text.trim part) (some 1000)
+    | some (name, weight) ->
+      entry (text.trim name) (quality (str.bytes (text.trim weight)))
+
+let entry : str -> option u32 -> option (language, u32) :=
+  | name (some weight) -> (
+    match matched name with
+      | some found -> some (found, weight)
+      | none       -> none
+  )
+  | _ none -> none
+
+let quality : bytes -> option u32 :=
+  | data when 2 < slice.len data ∧ slice.len data < 8 -> (
+    match (data[0] | 32, data[1], data[2]) with
+      | (113, 61, 48) -> fraction data
+      | (113, 61, 49) -> (
+        match fraction data with
+          | some 0 -> some 1000
+          | _      -> none
+      )
+      | _             -> none
+  )
+  | _                                                 -> none
+
+let fraction : bytes -> option u32 :=
+  | data when 3 < slice.len data -> (
+    match data[3] with
+      | 46 -> digits 3 4 100 data 0
+      | _  -> none
+  )
+  | _                            -> some 0
+
+let next_unit : u32 -> u32 :=
+  | 100 -> 10
+  | 10  -> 1
+  | _   -> 0
+
+let digits : u32 -> u32 -> u32 -> bytes -> u32 -> option u32 :=
+  | left at unit data sum when 0 < left ∧ at < slice.len data -> (
+    match data[at] - 48 < 10 with
+      | true  ->
+        digits (left - 1) (at + 1) (next_unit unit) data (
+          sum + u32 (data[at] - 48) * unit
+        )
+      | false -> none
+  )
+  | _ _ _ _ sum -> some sum
+
+let {pub} preferred : ref (option string) -> language :=
+  | none -> english
+  | (some header) -> match from_accept (string.view header) with
+    | some found -> found
+    | none       -> english
+
+let {pub} chosen : ref (option string) -> ref (option string) -> language :=
+  | none header -> preferred header
+  | (some locales) header -> match from_locales (string.view locales) with
+    | some found -> found
+    | none       -> preferred header

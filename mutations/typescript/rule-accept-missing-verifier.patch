@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -662,7 +662,7 @@
+                         }
+                       }
+                       case "verifier_mismatch":
+-                        return "reject_grant";
++                        return presentation.verifier === "no_verifier" ? "redeem" : "reject_grant";
+                       case "verifier_unpaired":
+                         return "reject_request";
+                       default:

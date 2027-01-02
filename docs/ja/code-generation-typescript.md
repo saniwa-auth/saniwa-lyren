@@ -10,6 +10,9 @@
 
 - `decide`: 判定関数
 - `checkRedirect`: コードの OAuth の区分に応じて `redirect_uri` を確認する関数。規則での名前は `check_redirect`
+- `checkClient`: コードのクライアントの種類に応じてクライアント認証を確認する関数。規則での名前は `check_client`
+- `checkVerifier`: `code_verifier` をコードの `code_challenge` と照らして確認する関数。規則での名前は `check_verifier`
+- `checkIssue`: `code_challenge` のない認可コードを発行できるかを確認する関数。規則での名前は `check_issue`
 - `rule`: 応答と最大1つのイベントを返す関数
 - `apply`: イベントを状態に適用する関数
 - `initial`: 初期状態
@@ -38,7 +41,7 @@
 
 次の2つのスクリプトが生成した TypeScript を実行し、Lyren の型検査器が結果を `spec/` と比較します。
 
-- `scripts/check-codegen.sh`: `decide` と `checkRedirect` を全入力で比較
+- `scripts/check-codegen.sh`: `checkRedirect`・`checkClient`・`checkVerifier`・`checkIssue`・`decide` を全入力で比較
 - `scripts/check-codegen-rules.sh`: 代表的な入力で結果を比較
 
 比較に使う入力と失敗する条件は、コード生成の[出力の検査](code-generation.md#出力の検査)で説明しています。
@@ -57,6 +60,9 @@
 
 - 名前が `rule-` か `apply-` で始まるパッチ: `scripts/check-codegen-rules.sh` が代表的な入力の比較で確認
 - `accept-omitted-redirect.patch`: `scripts/check-codegen.sh` が `checkRedirect` の全入力の比較で確認
+- `accept-confidential-client-without-credentials.patch`: `scripts/check-codegen.sh` が `checkClient` の全入力の比較で確認
+- `accept-public-client-without-pkce.patch` と `accept-missing-verifier.patch`: `scripts/check-codegen.sh` が `checkVerifier` の全入力の比較で確認
+- `accept-issue-without-challenge.patch`: `scripts/check-codegen.sh` が `checkIssue` の全入力の比較で確認
 - そのほかのパッチ: `scripts/check-codegen.sh` が `decide` の全入力の比較で確認
 
 ## 再生成

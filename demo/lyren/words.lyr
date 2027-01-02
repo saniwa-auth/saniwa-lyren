@@ -1,0 +1,150 @@
+// A match without one of the languages does not build. Callers escape the values they put in.
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  text.(str, string),
+)
+let env.locale.(english, japanese, language)
+
+let {pub} notice : ref language -> str :=
+  | japanese ->
+    "評価用のデモです。本番の認証には使用できません。実在する個人の情報を入力しないでください。"
+  | english  ->
+    "This is a demo for evaluation. It cannot be used for real authentication. Do not enter information about real people."
+
+let {pub} role : ref language -> str :=
+  | japanese -> "IdP"
+  | english  -> "Provider"
+
+let {pub} sign_in_title : ref language -> str :=
+  | japanese -> "ログイン"
+  | english  -> "Sign in"
+
+let {pub} sign_in_to : ref language -> str -> string / alloc, fail oom :=
+  | japanese client ->
+    "${client} にログインします。次のデモ用の利用者を使用してください。利用者は架空の人物です。"
+  | english client  ->
+    "Sign in to ${client} with one of these demo users. The users are fictitious."
+
+let {pub} user_name_label : ref language -> str :=
+  | japanese -> "ユーザー名"
+  | english  -> "User name"
+
+let {pub} password_label : ref language -> str :=
+  | japanese -> "パスワード"
+  | english  -> "Password"
+
+let {pub} wrong_credentials : ref language -> str :=
+  | japanese -> "ユーザー名またはパスワードが正しくありません。"
+  | english  -> "The user name or the password is not correct."
+
+let {pub} too_many : ref language -> str :=
+  | japanese ->
+    "試行の回数が上限に達しました。15分ほど待ってから、もう一度お試しください。"
+  | english  -> "Too many attempts. Wait about 15 minutes and try again."
+
+let {pub} hanako : ref language -> str :=
+  | japanese -> "花子 (Hanako)"
+  | english  -> "Hanako"
+
+let {pub} taro : ref language -> str :=
+  | japanese -> "太郎 (Taro)"
+  | english  -> "Taro"
+
+let {pub} consent_title : ref language -> str :=
+  | japanese -> "情報の提供の確認"
+  | english  -> "Allow access"
+
+let {pub} signed_in_as : ref language -> str -> string / alloc, fail oom :=
+  | japanese name -> "${name}としてログインしています。"
+  | english name  -> "Signed in as ${name}."
+
+let {pub} asks_for : ref language -> str -> string / alloc, fail oom :=
+  | japanese client -> "${client} が、利用者の識別子 (openid) の提供を求めています。"
+  | english client  -> "${client} asks for your user identifier (openid)."
+
+let {pub} allow : ref language -> str :=
+  | japanese -> "許可"
+  | english  -> "Allow"
+
+let {pub} deny : ref language -> str :=
+  | japanese -> "拒否"
+  | english  -> "Deny"
+
+let {pub} signout_title : ref language -> str :=
+  | japanese -> "ログアウトの確認"
+  | english  -> "Sign out"
+
+let {pub} signout_label : ref language -> str :=
+  | japanese -> "ログアウト"
+  | english  -> "Sign out"
+
+let {pub} cancel : ref language -> str :=
+  | japanese -> "キャンセル"
+  | english  -> "Cancel"
+
+let {pub} asks_signout : ref language -> str -> string / alloc, fail oom :=
+  | japanese name -> "${name} としてログインしています。IdP からログアウトしますか？"
+  | english name  -> "You are signed in as ${name}. Do you want to sign out of the IdP?"
+
+let {pub} tokens_end : ref language -> str :=
+  | japanese ->
+    "ログアウトすると、発行済みのアクセストークンも使用できなくなります。"
+  | english  -> "Signing out also ends the access tokens that were issued."
+
+let {pub} signed_out_title : ref language -> str :=
+  | japanese -> "ログアウトの完了"
+  | english  -> "Signed out"
+
+let {pub} signed_out_text : ref language -> str :=
+  | japanese -> "IdP からログアウトしました。"
+  | english  -> "You are signed out of the IdP."
+
+let {pub} canceled_title : ref language -> str :=
+  | japanese -> "ログアウトのキャンセル"
+  | english  -> "Sign-out canceled"
+
+let {pub} still_signed_in : ref language -> str :=
+  | japanese -> "IdP にログインしたままです。"
+  | english  -> "You are still signed in to the IdP."
+
+let {pub} invalid_signout : ref language -> str :=
+  | japanese -> "ログアウトの要求が正しくありません。"
+  | english  -> "The sign-out request is not valid."
+
+let {pub} refused_title : ref language -> str :=
+  | japanese -> "リクエストの拒否"
+  | english  -> "Request refused"
+
+let {pub} unregistered_client : ref language -> str :=
+  | japanese -> "クライアントが登録されていません。"
+  | english  -> "The client is not registered."
+
+let {pub} unregistered_redirect : ref language -> str :=
+  | japanese -> "この redirect_uri は、クライアントに登録されていません。"
+  | english  -> "This redirect_uri is not registered for the client."
+
+let {pub} stale : ref language -> str :=
+  | japanese -> "このログインの要求は無効か、期限が切れています。"
+  | english  -> "This sign-in request is not valid or has expired."
+
+let {pub} malformed : ref language -> str :=
+  | japanese -> "認可リクエストの形式が正しくありません。"
+  | english  -> "The authorization request is not well formed."
+
+let {pub} not_found_title : ref language -> str :=
+  | japanese -> "ページが見つかりません"
+  | english  -> "Page not found"
+
+let {pub} method_title : ref language -> str :=
+  | japanese -> "許可されていないメソッド"
+  | english  -> "Method not allowed"
+
+let {pub} server_title : ref language -> str :=
+  | japanese -> "サーバーのエラー"
+  | english  -> "Server error"
+
+let {pub} not_completed : ref language -> str :=
+  | japanese -> "要求を完了できませんでした。"
+  | english  -> "The request was not completed."

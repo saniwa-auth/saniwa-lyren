@@ -1,3 +1,5 @@
+import { passwords } from "./client.ts";
+
 export type Page = { readonly url: URL; readonly status: number; readonly headers: Headers; readonly body: string };
 
 const unescaped = (text: string): string =>
@@ -8,10 +10,16 @@ export class Browser {
   readonly jar = new Map<string, string>();
   readonly #send: (request: Request) => Promise<Response>;
   readonly #origin: string;
+  readonly #preferences: Readonly<Record<string, string>>;
 
-  constructor(send: (request: Request) => Promise<Response>, origin: string) {
+  constructor(
+    send: (request: Request) => Promise<Response>,
+    origin: string,
+    preferences: Readonly<Record<string, string>> = {},
+  ) {
     this.#send = send;
     this.#origin = origin;
+    this.#preferences = preferences;
   }
 
   async open(path: string, init: RequestInit = {}): Promise<Page> {
@@ -19,6 +27,7 @@ export class Browser {
     let next = init;
     for (;;) {
       const headers = new Headers(next.headers);
+      for (const [name, value] of Object.entries(this.#preferences)) headers.set(name, value);
       const cookie = [...this.jar].map(([name, value]) => `${name}=${value}`).join("; ");
       if (cookie !== "") headers.set("cookie", cookie);
       const response = await this.#send(new Request(url, { ...next, headers, redirect: "manual" }));
@@ -43,14 +52,21 @@ export class Browser {
     return this.open(new URL(unescaped(href), page.url).href);
   }
 
-  press(page: Page, label: string): Promise<Page> {
+  press(page: Page, label: string, typed: Readonly<Record<string, string>> = {}): Promise<Page> {
     for (const [, action = "", inside = ""] of page.body.matchAll(/<form method="post" action="([^"]*)">(.*?)<\/form>/g)) {
-      for (const [, attributes = "", text = ""] of inside.matchAll(/<button type="submit"([^>]*)>([^<]*)<\/button>/g)) {
+      for (const [, attributes = "", text = ""] of inside.matchAll(/<button class="ly-button(?: ly-button-quiet)?" type="submit"([^>]*)>([^<]*)<\/button>/g)) {
         if (text !== label) continue;
         const fields = new URLSearchParams();
         for (const [, name = "", value = ""] of inside.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)) {
           fields.set(name, unescaped(value));
         }
+        const entries = [...inside.matchAll(/<input type="(?:text|password)"([^>]*)>/g)].map(([, written = ""]) => ({
+          name: /\sname="([^"]*)"/.exec(written)?.[1] ?? "",
+          value: /\svalue="([^"]*)"/.exec(written)?.[1] ?? "",
+        }));
+        for (const { name, value } of entries) fields.set(name, typed[name] ?? unescaped(value));
+        const unknown = Object.keys(typed).filter((name) => !entries.some((entry) => entry.name === name));
+        if (unknown.length > 0) throw new Error(`no field ${unknown.join()} in\n${page.body}`);
         const named = /name="([^"]*)" value="([^"]*)"/.exec(attributes);
         if (named !== null) fields.set(named[1] ?? "", named[2] ?? "");
         return this.open(new URL(action, page.url).href, {
@@ -68,6 +84,19 @@ export class Browser {
     throw new Error(`no button "${label}" in\n${page.body}`);
   }
 }
+
+export const signInWith = (
+  browser: Browser,
+  page: Page,
+  user = "hanako",
+  language: "en" | "ja" = "en",
+): Promise<Page> =>
+  browser.press(page, language === "en" ? "Sign in" : "ログイン", { username: user, password: passwords[user] ?? "" });
+
+// The provider keeps the old session, as when a browser loses its cookie.
+export const forgetSession = (browser: Browser): void => {
+  browser.jar.delete("__Host-lyren_session");
+};
 
 export const fillCookies = (browser: Browser): void => {
   browser.jar.set("unrelated", "x".repeat(20_000));

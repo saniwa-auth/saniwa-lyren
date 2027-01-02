@@ -110,17 +110,50 @@ export const casesFor = (program: Program): readonly Case[] => {
   const oauth20 = tagged("oauth_2_0");
   const oauth21 = tagged("oauth_2_1");
   complete("oauth_version", [oauth20, oauth21]);
-  const sentRedirects = [tagged("same_redirect_uri"), tagged("different_redirect_uri")];
+  const sameRedirect = tagged("same_redirect_uri");
+  const sentRedirects = [sameRedirect, tagged("different_redirect_uri")];
   const noRedirect = [tagged("no_redirect_uri")];
   complete("redirect_match", [...sentRedirects, ...noRedirect]);
+  const wrongRedirects = [tagged("different_redirect_uri"), ...noRedirect];
+  const authenticated = tagged("authenticated");
+  const noCredentials = tagged("no_credentials");
+  const unauthenticated = tagged("unauthenticated");
+  complete("client_authentication", [authenticated, noCredentials, unauthenticated]);
+  const confidential = tagged("confidential");
+  const publicKind = tagged("public");
+  complete("client_kind", [confidential, publicKind]);
+  const withChallenge = tagged("with_challenge");
+  const withoutChallenge = tagged("without_challenge");
+  complete("code_challenge", [withChallenge, withoutChallenge]);
+  const matches = tagged("verifier_matches");
+  const differs = tagged("verifier_differs");
+  const noVerifier = tagged("no_verifier");
+  const verifiers = complete("verifier_match", [matches, differs, noVerifier]);
+  const withNonce = tagged("with_nonce");
+  const withoutNonce = tagged("without_nonce");
+  complete("nonce_presence", [withNonce, withoutNonce]);
 
-  const grantOf = (version: Datum): Datum =>
-    one("grant", { client: naturals(1), expires_at: naturals(2), version: [version] });
-  const unusedOf = (version: Datum): Datum => tagged("unused", grantOf(version));
-  const usedOf = (version: Datum): Datum =>
-    tagged("used", one("spent", { granted: [grantOf(version)], token: naturals(1) }));
+  const grantOf = (
+    version: Datum,
+    challenge: Datum = withChallenge,
+    kind: Datum = confidential,
+  ): Datum =>
+    one("grant", {
+      client: naturals(1),
+      expires_at: naturals(2),
+      version: [version],
+      challenge: [challenge],
+      kind: [kind],
+    });
+  const unusedOf = (granted: Datum): Datum => tagged("unused", granted);
+  const usedOf = (granted: Datum): Datum =>
+    tagged("used", one("spent", { granted: [granted], token: naturals(1) }));
   const grant = grantOf(oauth20);
-  const codeStates = complete("code_state", [tagged("absent"), unusedOf(oauth20), usedOf(oauth21)]);
+  const codeStates = complete("code_state", [
+    tagged("absent"),
+    unusedOf(grant),
+    usedOf(grantOf(oauth21)),
+  ]);
 
   const issued = (status: Datum): Datum =>
     tagged(
@@ -139,59 +172,181 @@ export const casesFor = (program: Program): readonly Case[] => {
     [1, issued(tagged("active"))],
     [3, issued(tagged("revoked"))],
   ]);
+  const stateWith = (clock: number, codes: Datum): Datum =>
+    one("state", { clock: naturals(clock), codes: [codes], tokens: [tokens] });
   const stateAt = (clock: number, unused: Datum, used: Datum): Datum =>
-    one("state", { clock: naturals(clock), codes: [codesOf(unused, used)], tokens: [tokens] });
-  const state = stateAt(1, oauth20, oauth21);
-  const states = [state, stateAt(2, oauth21, oauth20), stateAt(3, oauth20, oauth21)];
-  const swapped = stateAt(1, oauth21, oauth20);
+    stateWith(clock, codesOf(unused, used));
+  const pkce20 = grantOf(oauth20);
+  const pkce21 = grantOf(oauth21);
+  const state = stateAt(1, pkce20, pkce21);
+  const swapped = stateAt(1, pkce21, pkce20);
+  const versions = [state, stateAt(2, pkce21, pkce20)];
+  const states = [...versions, stateAt(3, pkce20, pkce21)];
+  const bothVersions = (challenge: Datum, kind: Datum): readonly Datum[] => [
+    stateAt(1, grantOf(oauth20, challenge, kind), grantOf(oauth21, challenge, kind)),
+    stateAt(1, grantOf(oauth21, challenge, kind), grantOf(oauth20, challenge, kind)),
+  ];
+  const publicStates = bothVersions(withChallenge, publicKind);
+  const nonceStates = bothVersions(withoutChallenge, confidential);
+  const bareStates = bothVersions(withoutChallenge, publicKind);
+  const expiredStates = [
+    stateAt(3, grantOf(oauth20, withChallenge, publicKind), pkce21),
+    stateAt(3, grantOf(oauth20, withoutChallenge), pkce21),
+  ];
+  const nonceIssued = stateWith(
+    1,
+    table([
+      [
+        3,
+        unusedOf(
+          one("grant", {
+            client: naturals(2),
+            expires_at: naturals(3),
+            version: [oauth20],
+            challenge: [withoutChallenge],
+            kind: [confidential],
+          }),
+        ),
+      ],
+    ]),
+  );
 
   const presentationsOf = (
     codes: readonly number[],
     clients: readonly number[],
     chosen: readonly number[],
     redirect: readonly Datum[],
+    authentication: readonly Datum[],
+    verifier: readonly Datum[],
   ): readonly Datum[] =>
     records("presentation", {
       code: naturals(...codes),
       client: naturals(...clients),
       token: naturals(...chosen),
+      authentication,
       redirect,
+      verifier,
     });
+  const answered = [authenticated, unauthenticated];
+  const compared = [matches, differs];
+  const owned = (
+    redirect: readonly Datum[],
+    authentication: readonly Datum[],
+    verifier: readonly Datum[],
+  ): readonly Datum[] => presentationsOf([1, 2], [1], [2], redirect, authentication, verifier);
   const exchanges = [
-    ...product(states, presentationsOf([1, 2, 3], [1, 2], [1, 2], sentRedirects)),
-    ...product([...states, swapped], presentationsOf([1, 2], [1, 2], [2], noRedirect)),
+    ...product(
+      states,
+      presentationsOf([1, 2, 3], [1, 2], [1, 2], sentRedirects, answered, compared),
+    ),
+    ...product(
+      [...states, swapped],
+      presentationsOf([1, 2], [1, 2], [2], noRedirect, answered, compared),
+    ),
     ...product(
       [swapped],
       [
-        ...presentationsOf([1, 2], [1], [2], sentRedirects),
-        ...presentationsOf([1], [1], [1], noRedirect),
+        ...presentationsOf([1, 2], [1], [2], sentRedirects, answered, compared),
+        ...presentationsOf([1], [1], [1], noRedirect, answered, compared),
       ],
     ),
+    ...product(versions, owned([sameRedirect], [noCredentials], verifiers)),
+    ...product(versions, owned([sameRedirect], answered, [noVerifier])),
+    ...product(
+      [state],
+      [
+        ...presentationsOf([3], [1], [2], [sameRedirect], [noCredentials], [matches]),
+        ...presentationsOf([1, 2], [2], [2], [sameRedirect], [noCredentials], [matches]),
+      ],
+    ),
+    ...product(publicStates, [
+      ...owned([sameRedirect], [noCredentials], verifiers),
+      ...owned([sameRedirect], answered, [matches]),
+    ]),
+    ...product(publicStates.slice(0, 1), [
+      ...presentationsOf([1, 2], [2], [2], [sameRedirect], [noCredentials], [matches]),
+      ...presentationsOf([1], [1], [1], [sameRedirect], [noCredentials], [matches]),
+    ]),
+    ...product(nonceStates, [
+      ...owned([sameRedirect], [authenticated], verifiers),
+      ...owned([sameRedirect], [noCredentials, unauthenticated], [noVerifier]),
+    ]),
+    ...product(bareStates, [
+      ...owned([sameRedirect], [noCredentials], [matches, noVerifier]),
+      ...owned([sameRedirect], [authenticated], [noVerifier]),
+    ]),
+    ...product(bareStates.slice(0, 1), owned([sameRedirect], [unauthenticated], [noVerifier])),
+    ...product(
+      expiredStates,
+      presentationsOf(
+        [1],
+        [1],
+        [2],
+        [sameRedirect],
+        [authenticated, noCredentials],
+        [matches, noVerifier],
+      ),
+    ),
+    ...product(
+      [nonceIssued],
+      presentationsOf(
+        [3],
+        [2],
+        [2],
+        [sameRedirect],
+        [authenticated, noCredentials],
+        [noVerifier],
+      ),
+    ),
+    ...product(versions, owned(wrongRedirects, [authenticated], [noVerifier])),
+    ...product([state], owned(wrongRedirects, [noCredentials], [differs, noVerifier])),
+    ...product(publicStates, owned(wrongRedirects, [noCredentials], verifiers)),
+    ...product(nonceStates, owned(wrongRedirects, [authenticated], [matches])),
+    ...product(bareStates, owned(wrongRedirects, [noCredentials], [noVerifier])),
   ];
-  const valid = (token: number): Datum =>
+  const presentationWith = (
+    token: number,
+    authentication: Datum,
+    verifier: Datum,
+  ): Datum =>
     one("presentation", {
       code: naturals(2),
       client: naturals(1),
       token: naturals(token),
-      authentication: [tagged("authenticated")],
-      redirect: [tagged("same_redirect_uri")],
-      verifier: [tagged("verifier_matches")],
+      authentication: [authentication],
+      redirect: [sameRedirect],
+      verifier: [verifier],
     });
-  const presentation = valid(2);
-  const takenNumber = valid(1);
+  const presentation = presentationWith(2, authenticated, matches);
+  const takenNumber = presentationWith(1, authenticated, matches);
+  const withoutCredentials = presentationWith(2, noCredentials, matches);
+  const withoutVerifier = presentationWith(2, authenticated, noVerifier);
 
-  const issuanceOf = (code: number, version: Datum): Datum =>
+  const issuanceOf = (
+    code: number,
+    version: Datum,
+    challenge: Datum,
+    kind: Datum,
+    nonce: Datum,
+  ): Datum =>
     one("issuance", {
       code: naturals(code),
       client: naturals(2),
       expires_at: naturals(3),
       version: [version],
+      challenge: [challenge],
+      kind: [kind],
+      nonce: [nonce],
     });
   const issuances = [
-    issuanceOf(1, oauth20),
-    issuanceOf(2, oauth21),
-    issuanceOf(3, oauth20),
-    issuanceOf(3, oauth21),
+    issuanceOf(1, oauth20, withChallenge, confidential, withNonce),
+    issuanceOf(2, oauth21, withChallenge, publicKind, withoutNonce),
+    issuanceOf(3, oauth20, withoutChallenge, confidential, withNonce),
+    issuanceOf(3, oauth21, withChallenge, confidential, withNonce),
+  ];
+  const checkedIssuances = [
+    ...records("issuance", { code: naturals(3), client: naturals(2), expires_at: naturals(3) }),
+    issuanceOf(1, oauth20, withoutChallenge, publicKind, withNonce),
   ];
 
   const requests = [
@@ -199,6 +354,7 @@ export const casesFor = (program: Program): readonly Case[] => {
       ...issuances.map((value) => tagged("issue_code", value)),
       tagged("pass_time"),
     ]),
+    ...checkedIssuances.map((value) => [state, tagged("issue_code", value)] as const),
     ...exchanges.map(([current, value]) => [current, tagged("exchange_code", value)] as const),
   ];
   complete("command", requests.map(([, command]) => command));
@@ -216,7 +372,7 @@ export const casesFor = (program: Program): readonly Case[] => {
   const events = complete("event", [
     ...issuances.map((value) => tagged("code_issued", value)),
     exchanged(1, grant, 2),
-    exchanged(3, grantOf(oauth21), 1),
+    exchanged(3, pkce21, 1),
     replayed(1),
     replayed(2),
     replayed(3),
@@ -247,8 +403,14 @@ export const casesFor = (program: Program): readonly Case[] => {
     ...product(states, events).map(([current, event]) => call("apply", current, event)),
     ...events.map((event) => call("apply", initial, event)),
 
-    ...inputs("decide").map((values) => call("decide", ...values)),
-    ...inputs("check_redirect").map((values) => call("check_redirect", ...values)),
+    ...[
+      "check_redirect",
+      "check_client",
+      "check_absent_pair",
+      "check_verifier",
+      "decide",
+      "check_issue",
+    ].flatMap((name) => inputs(name).map((values) => call(name, ...values))),
 
     ...[presentation, takenNumber].map((value) => call("exchange_with", state, value, grant)),
     ...codeStates.map((value) => call("replay_of", presentation, value)),
@@ -264,10 +426,17 @@ export const casesFor = (program: Program): readonly Case[] => {
       call("ruled", redemption, state, presentation, grant, value),
     ),
     ...authentications.map((value) => call("unknown_code_reply", value)),
-    ...codeStates.map((value) => call("present_at", state, presentation, value)),
+    ...product([presentation, withoutCredentials], codeStates).map(([presented, value]) =>
+      call("present_at", state, presented, value),
+    ),
+    call("present_at", state, withoutVerifier, unusedOf(grantOf(oauth20, withoutChallenge))),
     ...product(issuances, codeStates).map(([issuance, value]) =>
       call("issue_at", issuance, value),
     ),
+    ...product(every("issue_check"), [
+      one("verdict", { reply: [tagged("accepted")], outcome: outcomes.slice(1) }),
+      one("verdict", { reply: [tagged("host_reused_number")], outcome: outcomes.slice(0, 1) }),
+    ]).map(([check, verdict]) => call("issue_checked", check, verdict)),
     ...slots.map((slot) => call("revoke", slot)),
 
     ...product(OPERANDS, OPERANDS).map(([left, right]) =>
@@ -276,7 +445,7 @@ export const casesFor = (program: Program): readonly Case[] => {
     ...product(OPERANDS, OPERANDS).map(([now, limit]) =>
       call("timeliness_at", natural(now), natural(limit)),
     ),
-    ...updates("codes", codesOf(oauth20, oauth21), codeStates),
+    ...updates("codes", codesOf(pkce20, pkce21), codeStates),
     ...updates("tokens", tokens, slots),
   ];
 };

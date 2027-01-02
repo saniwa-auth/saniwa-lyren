@@ -4,49 +4,16 @@ let env.core.(
   mem.(alloc, ref),
   option.(none, option, some),
 )
-let env.clock
 let env.ids.(
-  alike, client_id, code_challenge, compare_client, compare_pkce, compare_redirect,
-  copy_challenge, copy_client, copy_instant, copy_nonce, copy_redirect, copy_scope,
-  copy_subject, copy_token_key, instant, lapsed, nonce, openid, redirect_uri, scope,
-  standing_at, subject, token_key, unalike, unexpired, verifier_digest,
+  client_id, copy_subject, instant, lapsed, nonce, scope, session_key, standing_at,
+  subject, unexpired,
 )
-let env.login.(authorization)
-let env.redemption.(
-  authenticated, client_authentication, client_match, code_redeemed, code_status,
-  code_unused, decide, different_client, expired, in_time, redeem, redemption,
-  redirect_allowed, redirect_check, redirect_mismatch, reject_client, reject_grant,
-  reject_request, report_replay, same_client, timeliness, unauthenticated,
-  verifier_differs, verifier_match, verifier_matches,
-)
-
-let {pub} code_use := (
-  | unused
-  | used (token_key, instant)
-)
-
-let {pub} code := (
-  client       : client_id,
-  redirect_uri : redirect_uri,
-  challenge    : code_challenge,
-  subject      : subject,
-  nonce        : option nonce,
-  scope        : scope,
-  auth_time    : instant,
-  expires_at   : instant,
-  use          : code_use,
-)
+let env.session
+let env.session.(backed, backing, unbacked)
 
 let {pub} access := (
-  | active (client_id, subject, scope, instant)
+  | active (client_id, subject, scope, instant, option session_key)
   | revoked
-)
-
-let {pub} presentation := (
-  client          : client_id,
-  authentication  : client_authentication,
-  redirect_uri    : option redirect_uri,
-  verifier_digest : verifier_digest,
 )
 
 let {pub} claims := (
@@ -56,164 +23,20 @@ let {pub} claims := (
   expires_at : instant,
   issued_at  : instant,
   auth_time  : instant,
+  session    : option session_key,
 )
 
-let {pub} exchange_result := (
-  | issued   (code, access, instant)
-  | replayed (option (token_key, access, instant))
-  | client_refused
-  | grant_refused
-  | request_refused
-)
-
-let {pub} issue :
-  ref authorization -> subject -> instant -> ref instant ->
-    option code / alloc, fail oom :=
-  | asked who auth_time now -> match clock.later (clock.code_lifetime ()) now with
-    | some expires_at ->
-      some (
-        restore_code
-          (copy_client (ref asked.client))
-          (copy_redirect (ref asked.redirect_uri))
-          (copy_challenge (ref asked.challenge))
-          who
-          (copy_nonce (ref asked.nonce))
-          (openid ())
-          auth_time
-          expires_at
-          unused
-      )
-    | none            -> none
-
-// decide judges the state of a stored code, which an unknown code does not have.
-let {pub} unknown : client_authentication -> exchange_result :=
-  | authenticated   -> grant_refused
-  | unauthenticated -> client_refused
-
-let {pub} exchange :
-  ref code -> ref presentation -> token_key -> ref instant ->
-    exchange_result / alloc, fail oom :=
-  | held input key now -> (
-    let result := decide (authentication_copy (ref input.authentication)) (
-      match_client (ref held.client) (ref input.client)
-    ) (status_of (ref held.use)) (
-      check_redirect (ref held.redirect_uri) (ref input.redirect_uri)
-    ) (
-      match_verifier (ref held.challenge) (ref input.verifier_digest)
-    ) (timeliness_of (ref held.expires_at) now);
-    match result with
-      | redeem         -> redeemed held key now
-      | report_replay  -> replay held.use now
-      | reject_client  -> client_refused
-      | reject_grant   -> grant_refused
-      | reject_request -> request_refused
-  )
-
-let authentication_copy : ref client_authentication -> client_authentication :=
-  | authenticated   -> authenticated
-  | unauthenticated -> unauthenticated
-
-let match_client : ref client_id -> ref client_id -> client_match :=
-  | owner presented -> match compare_client owner presented with
-    | alike   -> same_client
-    | unalike -> different_client
-
-let status_of : ref code_use -> code_status :=
-  | unused        -> code_unused
-  | (used (_, _)) -> code_redeemed
-
-// The token request may leave redirect_uri out (OAuth 2.1).
-let check_redirect : ref redirect_uri -> ref (option redirect_uri) -> redirect_check :=
-  | _ none -> redirect_allowed
-  | registered (some presented) -> match compare_redirect registered presented with
-    | alike   -> redirect_allowed
-    | unalike -> redirect_mismatch
-
-let match_verifier : ref code_challenge -> ref verifier_digest -> verifier_match :=
-  | challenge digest -> match compare_pkce challenge digest with
-    | alike   -> verifier_matches
-    | unalike -> verifier_differs
-
-let timeliness_of : ref instant -> ref instant -> timeliness :=
-  | expires_at now -> match standing_at now expires_at with
-    | unexpired -> in_time
-    | lapsed    -> expired
-
-let redeemed :
-  ref code -> token_key -> ref instant -> exchange_result / alloc, fail oom :=
-  | held key now -> match clock.later (clock.token_lifetime ()) now with
-    | none     -> grant_refused
-    | some end -> (
-      let token := restore_active
-        (copy_client (ref held.client))
-        (copy_subject (ref held.subject))
-        (copy_scope (ref held.scope))
-        (copy_instant (ref end));
-      let spent := restore_code
-        (copy_client (ref held.client))
-        (copy_redirect (ref held.redirect_uri))
-        (copy_challenge (ref held.challenge))
-        (copy_subject (ref held.subject))
-        (copy_nonce (ref held.nonce))
-        (copy_scope (ref held.scope))
-        (copy_instant (ref held.auth_time))
-        (copy_instant (ref held.expires_at))
-        (used (key, copy_instant (ref end)));
-      issued (spent, token, end)
-    )
-
-let replay : ref code_use -> ref instant -> exchange_result / alloc, fail oom :=
-  | unused _ -> grant_refused
-  | (used (key, end)) now -> match standing_at now end with
-    | unexpired ->
-      replayed (some (copy_token_key key, revoked, copy_instant end))
-    | lapsed    -> replayed none
-
-let {pub} holder : ref access -> ref instant -> option subject / alloc, fail oom :=
-  | revoked _ -> none
-  | (active (_, who, _, end)) now -> match standing_at now end with
+let {pub} holder :
+  ref access -> backing -> ref instant -> option subject / alloc, fail oom :=
+  | revoked _ _ -> none
+  | _ unbacked _ -> none
+  | (active (_, who, _, end, _)) backed now -> match standing_at now end with
     | unexpired -> some (copy_subject who)
     | lapsed    -> none
 
-let {pub} claims_of : ref code -> ref instant -> option claims / alloc, fail oom :=
-  | held now -> match clock.later (clock.token_lifetime ()) now with
-    | none     -> none
-    | some end ->
-      some (
-        claims (
-          subject    := copy_subject (ref held.subject),
-          audience   := copy_client (ref held.client),
-          nonce      := copy_nonce (ref held.nonce),
-          expires_at := end,
-          issued_at  := copy_instant now,
-          auth_time  := copy_instant (ref held.auth_time),
-        )
-      )
-
-let {pub} restore_code :
-  client_id -> redirect_uri -> code_challenge -> subject -> option nonce -> scope ->
-    instant -> instant -> code_use -> code :=
-  | client redirect_uri challenge subject nonce scope auth_time expires_at use ->
-    code (
-      client       := client,
-      redirect_uri := redirect_uri,
-      challenge    := challenge,
-      subject      := subject,
-      nonce        := nonce,
-      scope        := scope,
-      auth_time    := auth_time,
-      expires_at   := expires_at,
-      use          := use,
-    )
-
-let {pub} restore_unused : () -> code_use :=
-  | () -> unused
-
-let {pub} restore_used : token_key -> instant -> code_use :=
-  | key end -> used (key, end)
-
-let {pub} restore_active : client_id -> subject -> scope -> instant -> access :=
-  | client who scope end -> active (client, who, scope, end)
+let {pub} restore_active :
+  client_id -> subject -> scope -> instant -> option session_key -> access :=
+  | client who scope end from -> active (client, who, scope, end, from)
 
 let {pub} restore_revoked : () -> access :=
   | () -> revoked

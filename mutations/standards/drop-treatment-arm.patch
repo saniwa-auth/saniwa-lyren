@@ -1,0 +1,22 @@
+diff --git a/standards/requirements.lyr b/standards/requirements.lyr
+--- a/standards/requirements.lyr
++++ b/standards/requirements.lyr
+@@ -577,18 +577,6 @@ let {pub} requirement_of : ref requirement_id -> requirement :=
+       ja := "規則は `code_challenge_method` を記録しません。ホストは、方式をコードとともに保存し、保存した方式で値を比較する必要があります。",
+     ),
+   )
+-  | ids.verifier_mismatch_rejected -> (
+-    name := "verifier_mismatch_rejected",
+-    document := rfc7636,
+-    section := "4.6",
+-    strength := must,
+-    text := "If the values are not equal, an error response indicating \"invalid_grant\" as described in Section 5.2 of [RFC6749] MUST be returned.",
+-    versions := both_versions,
+-    treatment := partly (
+-      en := "The theorem covers only a request from the original client that passes client authentication. If a request for an OAuth 2.0 code lacks `redirect_uri`, the rules return `invalid_request` instead. The cited theorem does not state the reply to another client. The host transforms `code_verifier` and compares the result with `code_challenge`. The theorem does not cover that work of the host.",
+-      ja := "この定理の対象は、クライアント認証を通った発行先のクライアントのリクエストだけです。OAuth 2.0 の区分のコードで `redirect_uri` がない場合、規則は代わりに `invalid_request` を返します。引用した定理は別のクライアントへの応答を示しません。ホストは `code_verifier` を変換して `code_challenge` と比較します。この定理はホストのこの処理を対象にしません。",
+-    ),
+-  )
+   | ids.matching_verifier_continues -> (
+     name := "matching_verifier_continues",
+     document := rfc7636,

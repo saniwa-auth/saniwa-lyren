@@ -1,6 +1,6 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -188,7 +188,7 @@
+@@ -320,7 +320,7 @@
                          case "in_time":
                            return "redeem";
                          case "expired":

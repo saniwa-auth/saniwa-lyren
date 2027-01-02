@@ -8,18 +8,22 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ## 現在の対応範囲
 
-規則の対象は、OAuth のうち認可コードをトークンと交換する処理だけです。`redirect_uri` は、認可コードの発行時に記録した区分に従って確認します。区分は OAuth 2.0 と、草案段階の OAuth 2.1 の2つです。
+規則の対象は、OAuth のうち認可コードをトークンと交換する処理だけです。`redirect_uri` の扱いと PKCE を省略できるかどうかは、認可コードの発行時に記録した区分に従います。区分は OAuth 2.0 と、草案段階の OAuth 2.1 の2つです。
 
 現在提供しているもの:
 
 - 認可コードを交換する規則と、Lyren で検証済みの証明
 - 規則から生成した TypeScript と Rust
 
-提供していないもの:
+今後提供する予定のもの:
 
-- **動作する認可サーバー。** saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
+- **動作する認可サーバー。** 現時点では、saniwa-lyren を認可サーバーや OpenID Provider として利用することはできません。
 - ID トークンなど、OpenID Connect に固有の規則
-- 他のプログラミング言語の生成コード。Blood には対応する予定です。
+- 認可リクエスト・セッション・ログイン・ログアウトの規則
+- 生成コードのライブラリと、検証用の CLI
+- Blood の生成コード
+
+予定している作業とその順序は[ロードマップ](https://github.com/saniwa-auth/saniwa-lyren/issues/27)に記載しています。
 
 証明の対象は Lyren の規則であり、生成したコードではありません。検査スクリプトは、生成した状態遷移を代表的な入力だけで規則と比較します。そのため、すべての入力で両者が一致することは保証されません。制限の全項目は[制限事項](docs/ja/limitations.md)に記載しています。
 
@@ -36,16 +40,15 @@ saniwa-lyren は、この目的に向けた実験的なプロジェクトです�
 
 ## しくみ
 
-```mermaid
-flowchart LR
-  spec["Lyren の規則<br>spec/"]
-  proofs["証明<br>proofs/"]
-  generator["生成器<br>codegen/"]
-  code["TypeScript と Rust<br>generated/"]
-  proofs -->|性質を証明| spec
-  spec --> generator --> code
-  code -.->|規則と比較| spec
-```
+![コード生成と検証の流れ。人が標準仕様と命題を比較し、Lyren は規則の証明が命題を示すことを検査する。TypeScript で実装した生成器は規則から TypeScript と Rust を生成し、Lyren は生成器の読み取り結果と生成コードの出力を規則と照合する。](docs/images/flow.ja.svg)
+
+`spec/` の規則が正本です。`codegen/` の生成器は、Node.js で動く TypeScript のプログラムです。生成器は、Lyren の型検査器がエクスポートした規則を読み取り、TypeScript と Rust を出力します。
+
+結果は次の方法で検査します。
+
+- **標準仕様への適合:** 命題は標準仕様の要求を表し、証明は規則が命題を満たすことを示します。現在の命題は、どれも要求の一部だけを対象にします。命題と標準仕様は人が比較します。詳細は[標準仕様の宣言](docs/ja/standards.md)で説明しています。
+- **読み取りの検査:** 生成器が読み取った規則と `spec/` の規則が等しいことを、Lyren で証明します。
+- **出力の検査:** 生成コードの実行結果と規則を、Lyren で比較します。詳細は[コード生成](docs/ja/code-generation.md)で説明しています。
 
 ## 証明の検査
 
@@ -71,8 +74,9 @@ PATH="$HOME/lyren/lyren-linux-x86_64:$PATH" sh scripts/check.sh
 
 - [性質](docs/ja/properties.md): モデルと証明済みの定理
 - [規則](docs/ja/rules.md): 規則の構成・応答・判定
-- [検証](docs/ja/verification.md): 規則との照合と変異テスト
+- [検証](docs/ja/verification.md): 規則の検査と変異テスト
 - [プラグインの検証](docs/ja/plugin-verification.md): 保存方式のモデル・要件・定理
+- [標準仕様の宣言](docs/ja/standards.md): 標準仕様の要求・命題・対応表
 - [コード生成](docs/ja/code-generation.md): 生成器とその検査
 - [TypeScript のコード生成](docs/ja/code-generation-typescript.md): 型・検査・再生成
 - [Rust のコード生成](docs/ja/code-generation-rust.md): API・検査・再生成

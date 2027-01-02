@@ -15,7 +15,13 @@ const generated = file("../generated/typescript/exchange.ts");
 const mixedModule = file("testdata/mixed.ts");
 
 const specs = ["--spec", `redemption=${file("testdata/redemption.exp")}`];
-const targets = ["decide=observed", "check_redirect=observed_check_redirect"];
+const targets = [
+  "decide=observed",
+  "check_redirect=observed_check_redirect",
+  "check_client=observed_check_client",
+  "check_absent_pair=observed_check_absent_pair",
+  "check_verifier=observed_check_verifier",
+];
 const mixedSpec = ["--spec", `mixed=${file("testdata/mixed.exp")}`];
 const mixedTargets = [
   "fallback=o_fallback",
@@ -77,7 +83,7 @@ test("writes a row for every input, including constructor arguments", () => {
   const text = output([generated, ...specs, ...targets]);
   const [, decide = "", checkRedirect = ""] = text.split("\nlet {pub} ");
   const redemption = /\b(redeem|report_replay|reject_client|reject_grant|reject_request)\b/g;
-  assert.equal(decide.slice(decide.indexOf("  | x1 x2")).match(redemption)?.length, 96);
+  assert.equal(decide.slice(decide.indexOf("  | x1 x2")).match(redemption)?.length, 144);
   const check = /\bredirect_(allowed|mismatch|missing)\b/g;
   assert.equal(checkRedirect.slice(checkRedirect.indexOf("  | x1 x2")).match(check)?.length, 6);
   assert.match(

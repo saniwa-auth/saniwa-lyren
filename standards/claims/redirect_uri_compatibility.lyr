@@ -1,0 +1,51 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(different_redirect_uri, no_redirect_uri, oauth_2_0, verifier_unpaired)
+let env.model.(
+  accepted, exchange_code, grant, invalid_grant, invalid_request, presentation, verdict,
+)
+let env.history.(run, start, world)
+let env.reachable.(verifier_for)
+let env.stranger_properties.(owner_or_stranger, stranger_changes_nothing)
+let env.owner_mismatch.(
+  owner_omitted_redirect_is_invalid_request, owner_wrong_redirect_changes_nothing,
+  owner_wrong_redirect_is_invalid_grant,
+)
+let env.examples.(valid_exchange_is_accepted)
+let env.vocabulary.(
+  changes_nothing, code_was_issued_as, example_confidential_issue, example_matching_exchange, never,
+  passes_client_check, presented_by_owner, refused_with, replies_with,
+)
+
+// The example stays last, because with it first the checker runs out of proof records.
+let {pub} redirect_uri_compatibility_claim : type 0 := (
+  different_redirect_changes_nothing :
+    forall (w : world) (p : presentation) (g : grant) ->
+      code_was_issued_as w p g -> p.redirect = different_redirect_uri -> changes_nothing w p,
+  owner_with_different_redirect_gets_invalid_grant :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> p.redirect = different_redirect_uri ->
+      (verifier_for g p = verifier_unpaired -> never) ->
+      refused_with w (exchange_code p) invalid_grant,
+  owner_with_omitted_redirect_gets_invalid_request :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> g.version = oauth_2_0 ->
+      p.redirect = no_redirect_uri -> refused_with w (exchange_code p) invalid_request,
+  matching_redirect_example :
+    replies_with (run start example_confidential_issue) example_matching_exchange accepted
+)
+
+let {pub} redirect_uri_compatibility_evidence : redirect_uri_compatibility_claim := (
+  different_redirect_changes_nothing := | w p g issued differs ->
+    owner_or_stranger p g (changes_nothing w p) (
+      | (own : p.client = g.client) ->
+        owner_wrong_redirect_changes_nothing w p g issued own differs
+    ) (
+      | (other : p.client = g.client -> never) -> stranger_changes_nothing w p g issued other
+    ),
+  owner_with_different_redirect_gets_invalid_grant := | w p g q client differs paired ->
+    owner_wrong_redirect_is_invalid_grant w.current p g q.issued q.own client differs paired,
+  owner_with_omitted_redirect_gets_invalid_request := | w p g q client old omitted ->
+    owner_omitted_redirect_is_invalid_request w.current p g q.issued q.own client old omitted,
+  matching_redirect_example := cong (| (v : verdict) -> v.reply) valid_exchange_is_accepted
+)

@@ -1,4 +1,7 @@
-let env.core.proof.(refl)
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.set.(decision, nat_decided)
 let env.model.(exchange_code, grant, outcome, presentation)
 let env.history.(advance, run, world)
 let env.stranger.(grant_of, held_by, stranger_rule)
@@ -10,3 +13,12 @@ let {pub} stranger_changes_nothing :
   opaque
     | w p g issued other ->
       stranger_rule w p g issued other (| (o : outcome) -> advance w o = w) refl
+
+let {pub} owner_or_stranger :
+  forall (p : presentation) (g : grant) (goal : type 0) ->
+    (p.client = g.client -> goal) -> ((p.client = g.client -> 1 <= 0) -> goal) -> goal :=
+  opaque
+    | p g goal own other ->
+      elim (| (d : decision (p.client = g.client)) -> goal) own other (
+        nat_decided p.client g.client
+      )

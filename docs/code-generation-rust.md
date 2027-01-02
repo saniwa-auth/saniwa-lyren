@@ -6,7 +6,7 @@ English | [日本語](ja/code-generation-rust.md)
 
 The generator writes Rust from the Lyren rules. The generator uses the same intermediate representation for Rust and TypeScript. [Code generation](code-generation.md) explains how the generator reads the rules, how a proof checks this step and what `codegen/representation.ts` declares.
 
-The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `decide`, `rule`, `apply` and `initial`.
+The crate in `generated/rust/` is named `saniwa-lyren-exchange` and has no dependencies. The crate provides the types of the rules and the functions `check_redirect`, `check_client`, `check_verifier`, `check_issue`, `decide`, `rule`, `apply` and `initial`.
 
 The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rust-toolchain.toml`, `src/lib.rs` and `tests/` by hand. The project does not publish the crate to crates.io.
 
@@ -26,7 +26,10 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 The functions generated from the rules take references as arguments and return new values. The functions do not change their arguments.
 
 - `check_redirect` takes the OAuth version and the result of the `redirect_uri` comparison and returns a `RedirectCheck`.
-- `decide` takes the facts about a request, including a `RedirectCheck`, and returns a `Redemption`.
+- `check_client` takes the result of the client comparison, the kind of the client and the result of client authentication and returns a `ClientCheck`.
+- `check_verifier` takes the OAuth version, the kind of the client, the presence of `code_challenge` and the result of the `code_verifier` comparison and returns a `VerifierCheck`.
+- `check_issue` takes the OAuth version, the kind of the client, the presence of `code_challenge` and the presence of `nonce` and returns an `IssueCheck`.
+- `decide` takes the facts about a request, including a `ClientCheck`, a `RedirectCheck` and a `VerifierCheck`, and returns a `Redemption`.
 - `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
 - `apply` takes a state and an event and returns a new state. Only `apply` returns `Err(TimeOverflow)`. `apply` returns this error when the clock would exceed `u64::MAX`.
 - `initial` returns a state with the clock at zero and empty tables.
@@ -57,6 +60,9 @@ fn main() {
         client: client.clone(),
         expires_at: Time::new(1),
         version: OauthVersion::Oauth20,
+        challenge: CodeChallenge::WithChallenge,
+        kind: ClientKind::Confidential,
+        nonce: NoncePresence::WithNonce,
     });
     let (state, reply) = step(initial(), &issue).expect("time overflow");
     assert_eq!(reply, Reply::Accepted);

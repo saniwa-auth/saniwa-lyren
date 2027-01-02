@@ -5,11 +5,16 @@ let env.core.(
   option.(none, option, some),
 )
 let env.clock
+let env.locale
+let env.locale.(language)
+let env.session
+let env.session.(no_longer_signed_in, same_user_signed_in)
 let env.ids.(
   alike, browser_key, client_id, client_state, code_challenge, compare_browser,
-  comparison, copy_browser, copy_challenge, copy_client, copy_instant, copy_nonce,
-  copy_redirect, copy_state, copy_subject, instant, lapsed, nonce, redirect_uri,
-  standing, standing_at, subject, unalike, unexpired,
+  compare_subject, comparison, copy_browser, copy_challenge, copy_client, copy_hinted,
+  copy_instant, copy_nonce, copy_redirect, copy_session, copy_state, copy_subject, fit,
+  fitting, instant, lapsed, nonce, redirect_uri, session_key, standing, standing_at,
+  subject, unalike, unexpired,
 )
 
 let {pub} authorization := (
@@ -31,12 +36,36 @@ let {pub} login := (
   asked      : authorization,
   expires_at : instant,
   progress   : progress,
+  language   : language,
+  expected   : option subject,
+  opened     : option session_key,
 )
 
-let {pub} signed_in := (
-  next      : login,
-  who       : subject,
-  auth_time : instant,
+let {pub} proof := (
+  | proven subject
+  | unproven
+)
+
+let {pub} gate := (
+  | accepting
+  | closed
+)
+
+let {pub} admission := (
+  | admitted    (login, subject)
+  | turned_away (login, subject)
+  | mistaken
+)
+
+let {pub} consent_decision := (
+  | consent_allowed
+  | consent_denied
+)
+
+let {pub} consent_answer := (
+  | consented     (login, subject, instant)
+  | declined      login
+  | sign_in_again login
 )
 
 let {pub} requested :
@@ -51,37 +80,116 @@ let {pub} requested :
       challenge    := challenge,
     )
 
-let {pub} begin : browser_key -> authorization -> ref instant -> option login :=
-  | browser asked now -> match clock.later (clock.request_lifetime ()) now with
-    | some end -> some (restore browser asked end awaiting_user)
-    | none     -> none
+let {pub} begin :
+  browser_key -> authorization -> language -> option subject -> ref instant ->
+    option login :=
+  | browser asked shown expected now ->
+    match clock.later (clock.request_lifetime ()) now with
+      | some end -> some (restore browser asked end awaiting_user shown expected none)
+      | none     -> none
 
-let {pub} choose_user :
-  ref login -> ref browser_key -> subject -> ref instant ->
-    option login / alloc, fail oom :=
-  | held browser who now -> match held.progress with
+let {pub} begin_signed_in :
+  browser_key -> authorization -> language -> subject -> instant -> option subject ->
+    ref instant -> option login :=
+  | browser asked shown who auth_time expected now ->
+    match clock.later (clock.request_lifetime ()) now with
+      | some end ->
+        some (
+          restore browser asked end (awaiting_consent (who, auth_time)) shown expected none
+        )
+      | none     -> none
+
+// Asked before the password is hashed, so that only a screen of this browser costs it.
+// A login that awaits consent takes the sign-in that was sent twice.
+let {pub} sign_in_gate : ref login -> ref browser_key -> ref instant -> gate :=
+  | held browser now -> match held.progress with
+    | finished -> closed
+    | _        -> match usable held browser now with
+      | unexpired -> accepting
+      | lapsed    -> closed
+
+let {pub} resent : ref login -> option session_key / alloc, fail oom :=
+  | held -> match held.progress with
+    | (awaiting_consent (_, _)) -> copy_opened (ref held.opened)
+    | _                         -> none
+
+let {pub} bound : ref login -> ref session_key -> login / alloc, fail oom :=
+  | held key ->
+    restore (copy_browser (ref held.browser)) (asked_copy (ref held.asked)) (
+      copy_instant (ref held.expires_at)
+    ) (progress_copy (ref held.progress)) (
+      locale.copy_language (ref held.language)
+    ) (copy_hinted (ref held.expected)) (some (copy_session key))
+
+let copy_opened : ref (option session_key) -> option session_key / alloc, fail oom :=
+  | none       -> none
+  | (some key) -> some (copy_session key)
+
+let progress_copy : ref progress -> progress / alloc, fail oom :=
+  | awaiting_user                     -> awaiting_user
+  | (awaiting_consent (who, auth_time)) ->
+    awaiting_consent (copy_subject who, copy_instant auth_time)
+  | finished                          -> finished
+
+// An unknown name and an oversized password are refused whatever the hashes say.
+let {pub} proof_of :
+  ref (option subject) -> fit -> comparison -> proof / alloc, fail oom :=
+  | (some who) fitting alike -> proven (copy_subject who)
+  | _ _ _ -> unproven
+
+let {pub} admit :
+  ref login -> ref browser_key -> ref proof -> ref instant ->
+    option admission / alloc, fail oom :=
+  | held browser shown_proof now -> match held.progress with
     | awaiting_user -> (
       match usable held browser now with
-        | unexpired -> some (moved held (awaiting_consent (who, copy_instant now)))
         | lapsed    -> none
+        | unexpired -> match shown_proof with
+          | unproven     -> some mistaken
+          | (proven who) -> match wanted_user (ref held.expected) who with
+            | alike   -> (
+              let next := moved held (
+                awaiting_consent (copy_subject who, copy_instant now)
+              );
+              some (admitted (next, copy_subject who))
+            )
+            | unalike ->
+              some (turned_away (moved held finished, copy_subject who))
     )
-    | _             -> none
+    // The same sign-in sent twice, of which the other one has already moved the login.
+    | _ -> match consenting (ref held.progress) with
+      | none -> none
+      | some (waiting, since) -> match usable held browser now with
+        | lapsed    -> none
+        | unexpired -> match shown_proof with
+          | unproven     -> none
+          | (proven who) -> match compare_subject (ref waiting) who with
+            | unalike -> none
+            | alike   -> (
+              let next := moved held (awaiting_consent (waiting, since));
+              some (admitted (next, copy_subject who))
+            )
 
+let wanted_user : ref (option subject) -> ref subject -> comparison :=
+  | none _           -> alike
+  | (some wanted) who -> compare_subject wanted who
+
+// A code goes only to the user who is still signed in, so a tab left behind gets none.
 let {pub} answer_consent :
-  ref login -> ref browser_key -> ref instant -> option signed_in / alloc, fail oom :=
-  | held browser now -> match consenting (ref held.progress) with
+  ref login -> ref browser_key -> ref (option session.session) -> consent_decision ->
+    ref instant -> option consent_answer / alloc, fail oom :=
+  | held browser current decision now -> match consenting (ref held.progress) with
     | none -> none
     | some (who, auth_time) -> (
       match usable held browser now with
-        | unexpired ->
-          some (
-            signed_in (
-              next      := moved held finished,
-              who       := who,
-              auth_time := auth_time,
-            )
-          )
         | lapsed    -> none
+        | unexpired -> match decision with
+          | consent_denied  -> some (declined (moved held finished))
+          | consent_allowed -> match session.continuity_of current (ref who) now with
+            | (same_user_signed_in current_auth_time) ->
+              some (consented (moved held finished, who, current_auth_time))
+            | no_longer_signed_in ->
+              some (sign_in_again (moved held awaiting_user))
     )
 
 let consenting : ref progress -> option (subject, instant) / alloc, fail oom :=
@@ -96,29 +204,34 @@ let usable : ref login -> ref browser_key -> ref instant -> standing :=
 
 let moved : ref login -> progress -> login / alloc, fail oom :=
   | held progress ->
-    restore
-      (copy_browser (ref held.browser))
-      (asked_copy (ref held.asked))
-      (copy_instant (ref held.expires_at))
-      progress
+    restore (copy_browser (ref held.browser)) (asked_copy (ref held.asked)) (
+      copy_instant (ref held.expires_at)
+    ) progress (locale.copy_language (ref held.language)) (
+      copy_hinted (ref held.expected)
+    ) (copy_opened (ref held.opened))
 
 let asked_copy : ref authorization -> authorization / alloc, fail oom :=
   | asked ->
-    requested
-      (copy_client (ref asked.client))
-      (copy_redirect (ref asked.redirect_uri))
-      (copy_state (ref asked.state))
-      (copy_nonce (ref asked.nonce))
-      (copy_challenge (ref asked.challenge))
+    requested (copy_client (ref asked.client)) (
+      copy_redirect (ref asked.redirect_uri)
+    ) (copy_state (ref asked.state)) (copy_nonce (ref asked.nonce)) (
+      copy_challenge (ref asked.challenge)
+    )
 
-let {pub} restore : browser_key -> authorization -> instant -> progress -> login :=
-  | browser asked expires_at progress ->
+let {pub} restore :
+  browser_key -> authorization -> instant -> progress -> language -> option subject ->
+    option session_key -> login :=
+  | browser asked expires_at progress shown expected opened ->
     login (
       browser    := browser,
       asked      := asked,
       expires_at := expires_at,
       progress   := progress,
+      language   := shown,
+      expected   := expected,
+      opened     := opened,
     )
+
 
 let {pub} restore_awaiting_user : () -> progress :=
   | () -> awaiting_user

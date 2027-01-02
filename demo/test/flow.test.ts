@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
-import { CoreFailure } from "../worker/src/core.ts";
-import { loadSetup, type Setup } from "../worker/src/crypto.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
+import { CoreFailure } from "../worker/app/provider/core.ts";
+import { loadSetup, type Setup } from "../worker/plugins/keys.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
 import {
   createSchema,
   deleteExpired,
@@ -12,9 +12,9 @@ import {
   applyWrites,
   sweepTime,
   type Sql,
-} from "../worker/src/store.ts";
+} from "../worker/plugins/store.ts";
 import * as client from "./client.ts";
-import { core, database } from "./harness.ts";
+import { core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 let sql: Sql;
@@ -30,7 +30,7 @@ beforeEach(async () => {
   setup = await loadSetup(sql);
   secret = String(sql.all("SELECT value FROM rows WHERE tbl = 'setup' AND key = 'client_secret'")[0]?.["value"]);
   now = Date.now();
-  host = { core, sql, setup, issuer, now: () => now, maximumRows };
+  host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   send = (path, init) => handle(new Request(`${issuer}${path}`, init), host);
 });
 
@@ -134,7 +134,7 @@ describe("the authorization code flow", () => {
     assert.equal(started.page.headers.get("cache-control"), "no-store");
     assert.equal(
       started.page.headers.get("content-security-policy"),
-      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
     assert.match(
       started.page.headers.get("set-cookie") ?? "",
@@ -299,7 +299,7 @@ describe("the browser that started a request", () => {
   });
 
   const finish = async (tab: client.Started, cookies: string): Promise<void> => {
-    const target = client.location(await client.consent(send, tab, "allow", cookies));
+    const target = client.location(await client.consent(send, tab, "allow", `${cookies}; ${tab.session}`));
     const form = client.tokenRequest(target.searchParams.get("code") ?? "", tab.verifier);
     assert.equal((await client.exchange(send, secret, form)).status, 200);
   };
@@ -364,10 +364,10 @@ describe("the browser that started a request", () => {
       const started = await client.start(send);
       await client.login(send, started);
       const answered = await client.consent(send, started, decision);
-      assert.equal(
-        answered.headers.get("set-cookie"),
-        `${started.cookie.split("=")[0]}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
-      );
+      // Consent is a use of the session, whose cookie is then set again.
+      const [cleared, ...others] = answered.headers.getSetCookie();
+      assert.equal(cleared, `${started.cookie.split("=")[0]}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`);
+      assert.equal(others.length, decision === "allow" ? 1 : 0);
     }
   });
 
@@ -377,7 +377,7 @@ describe("the browser that started a request", () => {
     const cookies = `${others}; ${started.cookie}`;
     assert.ok(cookies.length < 8192);
     assert.equal((await client.login(send, started, "hanako", cookies)).status, 200);
-    assert.equal((await client.consent(send, started, "allow", cookies)).status, 303);
+    assert.equal((await client.consent(send, started, "allow", `${cookies}; ${started.session}`)).status, 303);
   });
 
   test("each step happens once and in order", async () => {
@@ -393,7 +393,10 @@ describe("the browser that started a request", () => {
 
   test("an unknown user, decision or request", async () => {
     const started = await client.start(send);
-    await assertRefusedPage(await client.login(send, started, "mallory"));
+    const unknown = await client.login(send, started, "mallory");
+    assert.equal(unknown.status, 200);
+    assert.match(await unknown.text(), /The user name or the password is not correct\./);
+    assert.equal(rows("session"), 0);
     await assertRefusedPage(await client.login(send, { ...started, request: "unknown" }));
     await client.login(send, started);
     await assertRefusedPage(await client.consent(send, started, "maybe"));
@@ -509,6 +512,22 @@ describe("the token endpoint", () => {
     assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
   });
 
+  test("a request without code_verifier is refused once the client is authenticated, and uses up nothing", async () => {
+    const { code, verifier } = await client.obtainCode(send);
+    const { code_verifier: _, ...bare } = client.tokenRequest(code, verifier);
+    await refused(await client.exchange(send, secret, bare), 400, "invalid_grant");
+    const elsewhere = { ...bare, redirect_uri: "https://client.example/other" };
+    await refused(await client.exchange(send, secret, elsewhere), 400, "invalid_grant");
+    await refused(await client.exchange(send, "wrong", bare), 401, "invalid_client");
+    await refused(await client.exchange(send, secret, { ...bare, code: "unknown" }), 400, "invalid_grant");
+    assert.equal(rows("token"), 0);
+    const issued = await client.exchange(send, secret, client.tokenRequest(code, verifier));
+    assert.equal(issued.status, 200);
+    const access = String((await json(issued))["access_token"]);
+    await refused(await client.exchange(send, secret, bare), 400, "invalid_grant");
+    assert.equal((await client.userinfo(send, access)).status, 200);
+  });
+
   test("a code at the second of its end is expired", async () => {
     const before = await client.obtainCode(send);
     now += 59_000;
@@ -560,10 +579,9 @@ describe("the token endpoint", () => {
   test("requests that are not well formed", async () => {
     const { code, verifier } = await client.obtainCode(send);
     const form = client.tokenRequest(code, verifier);
-    const { code_verifier: _, ...noVerifier } = form;
-    const { code: __, ...noCode } = form;
-    const { grant_type: ___, ...noGrant } = form;
-    for (const bad of [noVerifier, noCode, noGrant, { ...form, code_verifier: "short" }]) {
+    const { code: _, ...noCode } = form;
+    const { grant_type: __, ...noGrant } = form;
+    for (const bad of [noCode, noGrant, { ...form, code_verifier: "short" }]) {
       await refused(await client.exchange(send, secret, bad), 400, "invalid_request");
     }
     await refused(
@@ -654,7 +672,7 @@ describe("hostile input", () => {
     const escaped = "&quot;&gt;&lt;script&gt;&#39;&amp;";
     const asked = { content_type: null, authorization: null, cookie: null, body: "", query: "" };
     const env = { issuer, client_secret_digest: "", kid: "", n: "", e: "" };
-    const call = (request: object, rowsGiven: unknown[], value: string): string => {
+    const call = (request: object, rowsGiven: unknown[], value: string, more: object = {}): string => {
       const made = core("decide", {
         request,
         now: 100,
@@ -662,8 +680,9 @@ describe("hostile input", () => {
           { value, digest: "abcdefghijklmnop-key" },
           { value: "cookie", digest: "browser" },
         ],
-        digests: ["abcdefghijklmnop-key", "browser"],
+        digests: ["abcdefghijklmnop-key", "browser", "source", "pair", "session", "secret"],
         rows: rowsGiven,
+        ...more,
         env,
       }) as { result: { status: number; body: string } };
       assert.equal(made.result.status, 200);
@@ -678,7 +697,7 @@ describe("hostile input", () => {
         path: "/login",
         content_type: "application/x-www-form-urlencoded",
         cookie: "__Host-lyren_login_abcdefghijklmnop=cookie",
-        body: Buffer.from(new URLSearchParams({ request: hostile, binding: "abcdefghijklmnop", user: "hanako" }).toString()).toString("base64url"),
+        body: Buffer.from(new URLSearchParams({ request: hostile, binding: "abcdefghijklmnop", username: "hanako", password: "lyren-hanako" }).toString()).toString("base64url"),
       },
       [
         {
@@ -688,9 +707,16 @@ describe("hostile input", () => {
           challenge: "x",
           expires_at: 200,
           progress: "awaiting_user",
+          language: "en",
         },
+        null,
+        null,
+        null,
+        null,
+        null,
       ],
       "unused",
+      { password_matched: true },
     );
     for (const page of [signIn, consentPage]) {
       assert.ok(!page.includes("<script>"), page);
@@ -708,6 +734,18 @@ describe("hostile input", () => {
     const token = await json(await client.exchange(send, secret, form));
     const payload = String(token["id_token"]).split(".")[1] ?? "";
     assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).nonce, state);
+  });
+
+  test("the claims are written as JSON.stringify writes them", async () => {
+    const nonce = '\b\t\n\f\r\u0000\u001f\u007f"\\/<é花😀>\u2028';
+    const started = await client.start(send, { nonce });
+    await client.login(send, started);
+    const target = client.location(await client.consent(send, started));
+    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
+    const token = await json(await client.exchange(send, secret, form));
+    const payload = Buffer.from(String(token["id_token"]).split(".")[1] ?? "", "base64url").toString();
+    assert.equal(JSON.parse(payload).nonce, nonce);
+    assert.equal(payload, JSON.stringify(JSON.parse(payload)));
   });
 
   test("broken percent escapes and bytes that are no UTF-8", async () => {
@@ -779,39 +817,38 @@ describe("the host", () => {
     assert.equal((await client.exchange(send, secret, client.tokenRequest(code, verifier))).status, 200);
   });
 
-  test("a flow that has started goes to the end while no more can start", async () => {
+  test("a full table of requests before a sign-in makes room and stays at its limit", async () => {
     const started = await client.start(send);
     host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
-    assert.equal(await authorize(), 503);
+    assert.equal(await authorize(), 200);
     assert.equal(rows("login"), 1);
-    assert.equal((await client.login(send, started)).status, 200);
-    const target = client.location(await client.consent(send, started));
-    const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
-    assert.equal((await client.exchange(send, secret, form)).status, 200);
-    assert.equal(await authorize(), 503);
+    assert.equal((await client.login(send, started)).status, 400);
   });
 
   test("ended rows do not count toward a limit", async () => {
-    host = { ...host, maximumRows: { ...maximumRows, login: 1 } };
-    assert.equal(await authorize(), 200);
-    assert.equal(await authorize(), 503);
-    now += 599_000;
-    assert.equal(await authorize(), 503);
-    now += 1_000;
-    assert.equal(await authorize(), 200);
-    assert.equal(rows("login"), 1);
-    assert.equal(rows("setup"), 2);
+    const signedIn = async (): Promise<number> => {
+      const started = await client.start(send);
+      await client.login(send, started);
+      return (await client.consent(send, started)).status;
+    };
+    host = { ...host, maximumRows: { ...maximumRows, code: 1 } };
+    assert.equal(await signedIn(), 303);
+    assert.equal(await signedIn(), 503);
+    now += 60_000;
+    assert.equal(await signedIn(), 303);
+    assert.equal(rows("code"), 1);
+    assert.equal(rows("setup"), 3);
   });
 
   test("a row that exists is updated however full its table is", async () => {
     const started = await client.start(send);
-    host = { ...host, maximumRows: { login: 0, code: 1, token: 1 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 1, token: 1 } };
     assert.equal((await client.login(send, started)).status, 200);
     const target = client.location(await client.consent(send, started));
     const form = client.tokenRequest(target.searchParams.get("code") ?? "", started.verifier);
-    host = { ...host, maximumRows: { login: 0, code: 0, token: 1 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 0, token: 1 } };
     const token = await json(await client.exchange(send, secret, form));
-    host = { ...host, maximumRows: { login: 0, code: 0, token: 0 } };
+    host = { ...host, maximumRows: { ...maximumRows, login: 0, code: 0, token: 0 } };
     await refused(await client.exchange(send, secret, form), 400, "invalid_grant");
     assert.equal((await client.userinfo(send, String(token["access_token"]))).status, 401);
   });
@@ -822,7 +859,7 @@ describe("the host", () => {
       const write = { table, key: "client_secret", value: "x", expires_at: at + 60 };
       assert.throws(() => sql.transaction(() => applyWrites(sql, [write], maximumRows, at)), /without a limit/);
     }
-    assert.equal(rows("setup"), 2);
+    assert.equal(rows("setup"), 3);
     assert.equal(rows("other") + rows("constructor"), 0);
   });
 
@@ -838,7 +875,11 @@ describe("the host", () => {
     assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 60);
     deleteExpired(sql, Math.floor(now / 1000) + 600);
     assert.equal(rows("login") + rows("code") + rows("token"), 0);
-    assert.equal(rows("setup"), 2);
+    assert.equal(rows("setup"), 3);
+    assert.equal(nextExpiry(sql), Math.floor(now / 1000) + 900);
+    deleteExpired(sql, Math.floor(now / 1000) + 87_060);
+    assert.equal(rows("session") + rows("throttle"), 0);
+    assert.equal(rows("setup"), 3);
     assert.equal(nextExpiry(sql), undefined);
   });
 
@@ -855,6 +896,12 @@ describe("the host", () => {
     for (let i = 0; i < 2000; i++) core("plan", { ...asked, query: "a".repeat(1000) });
     assert.throws(() => core("plan", { ...asked, authorization: `Bearer ${"a".repeat(400_000)}` }), CoreFailure);
     assert.throws(() => core("plan", "a".repeat(600_000)), CoreFailure);
-    assert.deepEqual(core("plan", asked), { digests: ["a"], lookups: [{ table: "token", digest: 0 }] });
+    assert.deepEqual(core("plan", asked), {
+      digests: ["a"],
+      lookups: [
+        { table: "token", digest: 0 },
+        { table: "session", row: 0, field: "session" },
+      ],
+    });
   });
 });

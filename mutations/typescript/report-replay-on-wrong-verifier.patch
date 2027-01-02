@@ -1,11 +1,11 @@
 --- a/generated/typescript/exchange.ts
 +++ b/generated/typescript/exchange.ts
-@@ -198,7 +198,7 @@
+@@ -330,7 +330,7 @@
                        return unexpected(codeStatus, "CodeStatus");
                    }
-                 case "verifier_differs":
+                 case "verifier_mismatch":
 -                  return "reject_grant";
 +                  return "report_replay";
+                 case "verifier_unpaired":
+                   return "reject_request";
                  default:
-                   return unexpected(verifierMatch, "VerifierMatch");
-               }

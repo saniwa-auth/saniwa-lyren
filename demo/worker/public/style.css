@@ -1,45 +1,221 @@
+/* The variables are those of the saniwa site. */
 :root {
-  color-scheme: light;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  color-scheme: light dark;
+  --bg: light-dark(#f8f9f6, #161917);
+  --surface: light-dark(#eef1eb, #1f2421);
+  --text: light-dark(#222824, #e2e6e2);
+  --muted: light-dark(#515a54, #aab3ad);
+  --line: light-dark(#d5dbd3, #353d38);
+  --accent: light-dark(#4d6b57, #a3c2ad);
+  --bad: light-dark(#8c4636, #dfa293);
+  --soft: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --rule: color-mix(in srgb, var(--muted) 60%, var(--bg));
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   max-width: 44rem;
   margin: 0 auto;
-  padding: 1rem;
-  color: #222;
-  background: #fafaf8;
+  padding: 0 1rem 2rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 1rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1rem;
+}
+
+.brand {
+  display: flex;
+  color: var(--text);
+}
+
+.wordmark {
+  width: 10.25rem;
+  height: 1.75rem;
+  background: currentColor;
+  -webkit-mask: url(/wordmark.svg) center / contain no-repeat;
+  mask: url(/wordmark.svg) center / contain no-repeat;
+}
+
+.site-header .ly-badge {
+  margin-left: auto;
+}
+
+@media (max-width: 24rem) {
+  .site-header {
+    gap: 0.5rem;
+  }
+
+  .wordmark {
+    width: 8.5rem;
+  }
+}
+
+.language {
+  font-size: 0.875rem;
 }
 
 .notice {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #c9c2a6;
-  background: #f4f1e4;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+h1,
+h2 {
+  line-height: 1.5;
+  font-weight: 600;
 }
 
 h1 {
-  font-size: 1.5rem;
+  margin: 1.5rem 0 1rem;
+  font-size: 1.6rem;
 }
 
 h2 {
+  margin: 2rem 0 0.75rem;
   font-size: 1.2rem;
 }
 
-button {
-  font: inherit;
-  padding: 0.4rem 0.9rem;
-  margin: 0 0.25rem 0.5rem 0;
+p {
+  margin: 0 0 1rem;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0 0 0.5rem;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+}
+
+code {
+  font-size: 0.9em;
 }
 
 pre {
   padding: 0.75rem;
-  background: #efeee9;
+  background: var(--surface);
+  font-size: 0.875rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-dd,
-p {
-  overflow-wrap: anywhere;
+table {
+  margin: 0 0 1rem;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem 1.5rem 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0 0 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.facts > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 1.25rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.facts .claim {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
+.facts time {
+  margin-left: 1rem;
+  color: var(--muted);
+  font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .facts time {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+.ly-fold pre {
+  margin: 0 0 1rem;
+}
+
+.folds {
+  margin-bottom: 1.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
 }

@@ -1,0 +1,22 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.model.(accepted, verdict)
+let env.history.(run, start)
+let env.examples.(public_client_with_pkce_is_accepted, valid_exchange_is_accepted)
+let env.vocabulary.(
+  example_confidential_issue, example_matching_exchange,
+  example_matching_exchange_without_credentials, example_public_issue, replies_with,
+)
+
+let {pub} matching_verifier_continues_claim : type 0 := (
+  confidential_client_example :
+    replies_with (run start example_confidential_issue) example_matching_exchange accepted,
+  public_client_example :
+    replies_with (run start example_public_issue) example_matching_exchange_without_credentials
+      accepted
+)
+
+let {pub} matching_verifier_continues_evidence : matching_verifier_continues_claim := (
+  confidential_client_example := cong (| (v : verdict) -> v.reply) valid_exchange_is_accepted,
+  public_client_example := public_client_with_pkce_is_accepted
+)

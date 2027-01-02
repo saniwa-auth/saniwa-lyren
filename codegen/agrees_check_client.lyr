@@ -1,0 +1,47 @@
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.redemption.(
+  authenticated, check_client, client_authentication, client_kind, client_match, confidential,
+  different_client, no_credentials, public, same_client, unauthenticated,
+)
+let env.observed.(observed_check_client)
+
+let row : client_match -> client_kind -> type 0 :=
+  | m k ->
+    forall (a : client_authentication) -> check_client m k a = observed_check_client m k a
+
+let by_authentication :
+  forall (m : client_match) (k : client_kind) ->
+    check_client m k authenticated = observed_check_client m k authenticated ->
+    check_client m k no_credentials = observed_check_client m k no_credentials ->
+    check_client m k unauthenticated = observed_check_client m k unauthenticated ->
+    row m k :=
+  opaque
+    | m k one two three a ->
+      elim (
+        | (y : client_authentication) -> check_client m k y = observed_check_client m k y
+      ) one two three a
+
+let by_kind : forall (m : client_match) -> row m confidential -> row m public ->
+  forall (k : client_kind) -> row m k :=
+  opaque
+    | m one two k -> elim (| (y : client_kind) -> row m y) one two k
+
+let {pub} agrees_check_client :
+  forall (m : client_match) (k : client_kind) (a : client_authentication) ->
+    check_client m k a = observed_check_client m k a :=
+  opaque
+    | m k a ->
+      elim (| (y : client_match) -> forall (z : client_kind) -> row y z) (
+        by_kind same_client (
+          by_authentication same_client confidential refl refl refl
+        ) (
+          by_authentication same_client public refl refl refl
+        )
+      ) (
+        by_kind different_client (
+          by_authentication different_client confidential refl refl refl
+        ) (
+          by_authentication different_client public refl refl refl
+        )
+      ) m k a

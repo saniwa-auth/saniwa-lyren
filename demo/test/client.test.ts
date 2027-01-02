@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
-import { handleClient, type Context } from "../worker/src/client/app.ts";
-import { Attempt } from "../worker/src/client/domain/attempt.ts";
+import { handleClient, type Context } from "../worker/app/client/app.ts";
+import { Attempt } from "../worker/app/client/domain/attempt.ts";
 import {
   AccessToken,
   AuthorizationCode,
@@ -9,16 +9,16 @@ import {
   CodeVerifier,
   Instant,
   Nonce,
-} from "../worker/src/client/domain/brand.ts";
-import { clientCookiePrefix, loginCookiePrefix, longestCookie } from "../worker/src/cookies.ts";
-import { loadSetup, readClientSecret, type Setup } from "../worker/src/crypto.ts";
-import { enter } from "../worker/src/entry.ts";
-import { notice } from "../worker/src/html.ts";
-import { handle, type Host } from "../worker/src/provider.ts";
-import { createSchema, maximumRows, type Sql } from "../worker/src/store.ts";
-import { Browser, fillCookies, type Page } from "./browser.ts";
+} from "../worker/app/client/domain/brand.ts";
+import { clientCookiePrefix, loginCookiePrefix, longestCookie, sessionCookiePrefix } from "../worker/app/cookies.ts";
+import { loadSetup, readClientSecret, type Setup } from "../worker/plugins/keys.ts";
+import { enter } from "../worker/app/entry.ts";
+import { messages } from "../worker/app/messages.ts";
+import { handle, type Host } from "../worker/app/provider/provider.ts";
+import { createSchema, maximumRows, type Sql } from "../worker/plugins/store.ts";
+import { Browser, fillCookies, forgetSession, signInWith, type Page } from "./browser.ts";
 import * as relying from "./client.ts";
-import { core, database } from "./harness.ts";
+import { clientStore, core, database, hashing } from "./harness.ts";
 
 const issuer = "https://op.example";
 
@@ -35,9 +35,10 @@ beforeEach(async () => {
   createSchema(sql);
   setup = await loadSetup(sql);
   now = Date.now();
-  host = { core, sql, setup, issuer, now: () => now, maximumRows };
+  host = { core, sql, setup, issuer, now: () => now, maximumRows, ...hashing };
   const provider = (request: Request): Promise<Response> => handle(request, host);
-  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now };
+  const { sessions } = await clientStore();
+  context = { issuer, secret: async () => readClientSecret(sql), idp: provider, now: () => now, sessions };
   send = (request) =>
     enter(request, {
       limiter: { limit: async () => ({ success: true }) },
@@ -47,17 +48,27 @@ beforeEach(async () => {
   browser = new Browser(send, issuer);
 });
 
-const toCallback = async (decision = "Allow", user = "Hanako"): Promise<Page> => {
+const toCallback = async (decision = "Allow", user = "hanako"): Promise<Page> => {
+  forgetSession(browser);
   const signIn = await browser.press(await browser.open("/"), "Start the demo");
   assert.equal(signIn.status, 200);
-  const consent = await browser.press(signIn, user);
+  const consent = await signInWith(browser, signIn, user);
   return browser.press(consent, decision);
 };
 
 const buttons = (page: Page): string[] =>
-  [...page.body.matchAll(/<button type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
+  [...page.body.matchAll(/<button class="ly-button(?: ly-button-quiet)?" type="submit"[^>]*>([^<]*)<\/button>/g)].map(([, label = ""]) => label);
 
-const attemptCookies = (): string[] => [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix));
+const attemptCookies = (): string[] =>
+  [...browser.jar.keys()].filter((name) => name.startsWith(clientCookiePrefix) && name.length === clientCookiePrefix.length + 16);
+
+// The access token is the last field of the cookie of an exchanged attempt.
+const keptAccessToken = (): string =>
+  attemptCookies()
+    .map((name) => browser.jar.get(name))
+    .join(" ")
+    .split(".")
+    .at(-1) ?? "";
 
 const override = (path: string, answer: (response: Response) => Promise<Response> | Response): void => {
   const inner = context.idp;
@@ -72,13 +83,13 @@ const override = (path: string, answer: (response: Response) => Promise<Response
 
 const assertCodeLost = (page: Page): void => {
   assert.equal(page.status, 200);
-  assert.match(page.body, /The provider refused the exchange: <code>invalid_grant<\/code> \(status 400\)/);
-  assert.match(page.body, /The code has expired, or it has already been used\./);
-  assert.match(page.body, /Pressing the button twice also uses the code/);
-  assert.match(page.body, /the provider revokes the access token/);
+  assert.match(page.body, /The IdP refused the exchange: <code>invalid_grant<\/code> \(status 400\)/);
+  assert.match(page.body, /The code has expired, has already been used, or was revoked by a sign-out\./);
+  assert.match(page.body, /If the button was pressed twice/);
+  assert.match(page.body, /the IdP revokes the access token/);
   assert.ok(!page.body.includes("seconds"), page.body);
   assert.deepEqual(buttons(page), []);
-  assert.match(page.body, /<a href="\/">Back to the start<\/a>/);
+  assert.match(page.body, /<a href="\/\?lang=en">Back to the start<\/a>/);
   assert.match(page.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=; .*Max-Age=0$/);
   assert.deepEqual(attemptCookies(), []);
 };
@@ -100,14 +111,16 @@ const assertScreens = (): void => {
     const everything = `${page.body}\n${[...page.headers].join("\n")}`;
     for (const value of hidden) assert.ok(!everything.includes(value), page.url.pathname);
     if (!(page.headers.get("content-type") ?? "").startsWith("text/html")) continue;
-    assert.ok(page.body.includes(`<body><p class="notice">${notice}</p>`), page.body);
-    assert.ok(page.body.includes('<link rel="stylesheet" href="/style.css">'), page.body);
+    const language = /<html lang="(ja|en)">/.exec(page.body)?.[1] as "ja" | "en";
+    assert.ok(page.body.includes(`<p class="notice">${messages[language].notice}</p>`), page.body);
+    assert.equal(page.headers.get("vary"), "Accept-Language");
+    assert.ok(page.body.includes('<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ui.css">'), page.body);
     assert.equal(page.headers.get("cache-control"), "no-store");
     assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.equal(page.headers.get("referrer-policy"), "no-referrer");
     assert.equal(
       page.headers.get("content-security-policy"),
-      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     );
   }
 };
@@ -124,19 +137,19 @@ describe("the demo client", () => {
 
     const tokens = await browser.press(result, "Exchange the code");
     assert.equal(tokens.status, 200, tokens.body);
-    assert.match(tokens.body, /Verified with a key of the provider&#39;s JWKS|Verified with a key of the provider's JWKS/);
+    assert.match(tokens.body, /<dt>Signature verification<\/dt><dd>Succeeded<\/dd>/);
     assert.match(tokens.body, /&quot;alg&quot;: &quot;RS256&quot;/);
-    assert.match(tokens.body, /&quot;sub&quot;: &quot;hanako&quot;/);
-    assert.match(tokens.body, /UserInfo accepted the access token. sub: <code>hanako<\/code>/);
-    const access = [...browser.jar.values()].join(" ").split(".").at(-1) ?? "";
+    assert.match(tokens.body, /<div class="claim"><dt>sub<\/dt><dd>hanako<\/dd><\/div>/);
+    assert.match(tokens.body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code><\/dd>/);
+    const access = keptAccessToken();
     assert.equal(access.length, 43);
-    assert.ok(tokens.body.includes(`<dd>${access.slice(0, 8)}...</dd>`));
+    assert.ok(tokens.body.includes(`<dd><code>${access.slice(0, 8)}...</code></dd>`));
     assert.ok(!tokens.body.includes(access));
 
     const again = await browser.press(tokens, "Send the used code again");
-    assert.match(again.body, /The provider refused the used code: <code>invalid_grant<\/code> \(status 400\)/);
-    assert.match(again.body, /UserInfo refused the access token: <code>invalid_token<\/code> \(status 401\)/);
-    assert.match(again.body, /is revoked or has expired/);
+    assert.match(again.body, /The IdP refused the used code: <code>invalid_grant<\/code> \(status 400\)/);
+    assert.match(again.body, /The IdP refused the access token: <code>invalid_token<\/code> \(status 401\)/);
+    assert.match(again.body, /has been revoked or has expired/);
     assert.ok(!again.body.includes(access));
     assertScreens();
   });
@@ -144,12 +157,12 @@ describe("the demo client", () => {
   test("a wrong code_verifier is refused and leaves the code", async () => {
     const result = await toCallback();
     const refused = await browser.press(result, "Exchange with a wrong code_verifier");
-    assert.match(refused.body, /The provider refused the exchange: <code>invalid_grant<\/code>/);
+    assert.match(refused.body, /The IdP refused the exchange: <code>invalid_grant<\/code>/);
     assert.match(refused.body, /does not use up the code/);
     assert.deepEqual(buttons(refused), ["Exchange the code", "Exchange with a wrong code_verifier"]);
     assert.equal(attemptCookies().length, 1);
     const tokens = await browser.press(refused, "Exchange the code");
-    assert.match(tokens.body, /The provider exchanged the code/);
+    assert.match(tokens.body, /The IdP accepted the code and issued tokens/);
     assertScreens();
   });
 
@@ -167,8 +180,8 @@ describe("the demo client", () => {
     const result = await toCallback();
     const before = new Map(browser.jar);
     const first = await browser.press(result, "Exchange the code");
-    assert.match(first.body, /The provider exchanged the code/);
-    const access = [...browser.jar.values()].join(" ").split(".").at(-1) ?? "";
+    assert.match(first.body, /The IdP accepted the code and issued tokens/);
+    const access = keptAccessToken();
     // The second press is sent before the response to the first one has changed the cookie.
     browser.jar.clear();
     for (const [name, value] of before) browser.jar.set(name, value);
@@ -190,17 +203,17 @@ describe("the demo client", () => {
       override("/userinfo", failing);
       const tokens = await browser.press(result, "Exchange the code");
       assert.equal(tokens.status, 200);
-      assert.match(tokens.body, /The provider exchanged the code/);
-      assert.match(tokens.body, /The client could not get a result from UserInfo/);
+      assert.match(tokens.body, /The IdP accepted the code and issued tokens/);
+      assert.match(tokens.body, /<dt>UserInfo<\/dt><dd>Unavailable<\/dd>/);
       assert.ok(!tokens.body.includes("leaked-detail"));
       assert.match(tokens.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=exchanged\./);
       assert.deepEqual(buttons(tokens), ["Send the used code again"]);
       assert.deepEqual(buttons(await browser.open(result.url.href)), ["Send the used code again"]);
 
       const again = await browser.press(tokens, "Send the used code again");
-      assert.match(again.body, /The provider refused the used code: <code>invalid_grant<\/code>/);
-      assert.match(again.body, /The client could not get a result from UserInfo/);
-      assert.ok(!again.body.includes("is revoked or has expired"));
+      assert.match(again.body, /The IdP refused the used code: <code>invalid_grant<\/code>/);
+      assert.match(again.body, /The UserInfo result could not be obtained/);
+      assert.ok(!again.body.includes("has been revoked or has expired"));
       assert.ok(!again.body.includes("leaked-detail"));
       assert.deepEqual(buttons(again), ["Send the used code again"]);
       browser.jar.clear();
@@ -224,7 +237,7 @@ describe("the demo client", () => {
       override("/token", answer);
       const page = await browser.press(result, "Exchange the code");
       assert.equal(page.status, 502);
-      assert.match(page.body, /The code may already be used\. Start again from the beginning\./);
+      assert.match(page.body, /The code may already have been used\. Start again from the beginning\./);
       assert.ok(!page.body.includes("leaked"), page.body);
       assert.deepEqual(buttons(page), []);
       assert.match(page.headers.get("set-cookie") ?? "", /^__Host-lyren_client_[\w-]{16}=; .*Max-Age=0$/);
@@ -234,16 +247,16 @@ describe("the demo client", () => {
   });
 
   test("a denied consent is shown", async () => {
-    const result = await toCallback("Deny", "Taro");
-    assert.match(result.body, /The provider returned an error: <code>access_denied<\/code>/);
+    const result = await toCallback("Deny", "taro");
+    assert.match(result.body, /The IdP returned an error: <code>access_denied<\/code>/);
     assertScreens();
   });
 
   test("an unregistered redirect URI is not redirected to", async () => {
-    const refused = await browser.follow(await browser.open("/"), "Send a request with an unregistered redirect URI");
+    const refused = await browser.follow(await browser.open("/"), "Send with an unregistered redirect_uri");
     assert.equal(refused.status, 400);
     assert.equal(refused.headers.get("location"), null);
-    assert.match(refused.body, /The redirect URI is not registered/);
+    assert.match(refused.body, /This redirect_uri is not registered for the client/);
     assertScreens();
   });
 
@@ -251,17 +264,27 @@ describe("the demo client", () => {
     const start = await browser.open("/");
     const first = await browser.press(start, "Start the demo");
     const second = await browser.press(start, "Start the demo");
-    const firstResult = await browser.press(await browser.press(first, "Hanako"), "Allow");
-    const secondResult = await browser.press(await browser.press(second, "Taro"), "Allow");
-    assert.match((await browser.press(firstResult, "Exchange the code")).body, /sub: <code>hanako<\/code>/);
-    assert.match((await browser.press(secondResult, "Exchange the code")).body, /sub: <code>taro<\/code>/);
+    const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "hanako"), "Allow");
+    assert.match((await browser.press(firstResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+    assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>hanako<\/code>/);
+  });
+
+  test("the sign-in of another user ends the session behind a code that was not exchanged", async () => {
+    const start = await browser.open("/");
+    const first = await browser.press(start, "Start the demo");
+    const second = await browser.press(start, "Start the demo");
+    const firstResult = await browser.press(await signInWith(browser, first, "hanako"), "Allow");
+    const secondResult = await browser.press(await signInWith(browser, second, "taro"), "Allow");
+    assert.match((await browser.press(firstResult, "Exchange the code")).body, /The code has expired, has already been used, or was revoked by a sign-out/);
+    assert.match((await browser.press(secondResult, "Exchange the code")).body, /<dt>UserInfo sub<\/dt><dd><code>taro<\/code>/);
   });
 
   test("a callback loaded again does not go back to an earlier state", async () => {
     const result = await toCallback();
     await browser.press(result, "Exchange the code");
     const reloaded = await browser.open(result.url.href);
-    assert.match(reloaded.body, /already exchanged this code/);
+    assert.match(reloaded.body, /This code has already been exchanged/);
     assert.match(reloaded.body, /Send the used code again/);
     assert.ok(!reloaded.body.includes("Exchange the code"));
     await assert.rejects(async () => browser.press(reloaded, "Exchange the code"));
@@ -314,7 +337,7 @@ describe("the demo client", () => {
     const started = await send(new Request(`${issuer}/client/start`, { method: "POST", headers: { origin: issuer } }));
     assert.match(
       started.headers.get("set-cookie") ?? "",
-      /^__Host-lyren_client_[\w-]{16}=started(\.[\w-]{43}){3}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/,
+      /^__Host-lyren_client_[\w-]{16}=started\.en(\.[\w-]{43}){3}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/,
     );
     const location = new URL(started.headers.get("location") ?? "");
     assert.equal(`${location.origin}${location.pathname}`, `${issuer}/authorize`);
@@ -328,8 +351,8 @@ describe("the demo client", () => {
     const attempts = [...browser.jar.keys()].filter((name) => name.startsWith("__Host-lyren_client_"));
     assert.equal(attempts.length, 8);
     const last = await browser.press(start, "Start the demo");
-    const result = await browser.press(await browser.press(last, "Hanako"), "Allow");
-    assert.match((await browser.press(result, "Exchange the code")).body, /The provider exchanged the code/);
+    const result = await browser.press(await signInWith(browser, last), "Allow");
+    assert.match((await browser.press(result, "Exchange the code")).body, /The IdP accepted the code and issued tokens/);
   });
 
   test("abandoned and unrelated cookies do not stop the newest attempt", async () => {
@@ -338,7 +361,7 @@ describe("the demo client", () => {
     const path = relying.authorizePath(relying.authorizationRequest(relying.pkce().challenge));
     assert.equal((await browser.open(path)).status, 200);
     const result = await toCallback();
-    assert.match((await browser.press(result, "Exchange the code")).body, /The provider exchanged the code/);
+    assert.match((await browser.press(result, "Exchange the code")).body, /The IdP accepted the code and issued tokens/);
   });
 
   test("the longest cookie of the client fits the limit", async () => {
@@ -347,8 +370,8 @@ describe("the demo client", () => {
     const lengths = [...browser.jar]
       .filter(([name]) => name.startsWith(clientCookiePrefix))
       .map(([name, value]) => `${name}=${value}`.length);
-    assert.equal(Math.max(...lengths), 266);
-    assert.ok(266 < longestCookie);
+    assert.equal(Math.max(...lengths), 269);
+    assert.ok(269 < longestCookie);
   });
 
   test("16 cookies of each prefix at their longest end in no 500", async () => {
@@ -361,11 +384,15 @@ describe("the demo client", () => {
     const type = "application/x-www-form-urlencoded; x=".padEnd(8192, '"');
     const statuses: number[] = [];
     const ask = async (path: string, init: RequestInit = {}): Promise<Response> => {
-      const response = await send(new Request(`${issuer}${path}`, init));
+      const headers = new Headers(init.headers);
+      headers.set("accept-language", languages);
+      const response = await send(new Request(`${issuer}${path}`, { ...init, headers }));
       statuses.push(response.status);
       return response;
     };
-    const full = [...junk(loginCookiePrefix, 16), ...junk(clientCookiePrefix, 16)].join("; ");
+    const sessions = junk(sessionCookiePrefix, 16);
+    const full = [...junk(loginCookiePrefix, 16), ...junk(clientCookiePrefix, 16), ...sessions].join("; ");
+    const languages = "ja;q=0.1,".repeat(910).slice(0, 8192);
     await ask("/", { headers: { cookie: full } });
     await ask("/client/callback?state=a&code=b", { headers: { cookie: full } });
     await ask("/userinfo", { headers: { cookie: full, authorization: `Bearer ${'"'.repeat(8185)}` } });
@@ -389,18 +416,22 @@ describe("the demo client", () => {
         }),
         verifier,
       );
-      const cookie = [...junk(clientCookiePrefix, 16), ...junk(loginCookiePrefix, 15), started.cookie].join("; ");
+      // One session cookie is looked up, and several of one name are not.
+      const carried = unit === " " ? sessions.slice(0, 1) : sessions;
+      const cookie = [...junk(clientCookiePrefix, 16), ...junk(loginCookiePrefix, 15), ...carried, started.cookie].join("; ");
       const headers = { cookie, "content-type": type };
       const fields = { request: started.request, binding: started.binding };
       const signedIn = await ask("/login", {
         method: "POST",
         headers,
-        body: new URLSearchParams({ ...fields, user: "hanako" }).toString(),
+        body: new URLSearchParams({ ...fields, username: "hanako", password: "lyren-hanako" }).toString(),
       });
       assert.equal(signedIn.status, 200);
+      const session = relying.sessionCookie(signedIn);
+      const others = [...junk(clientCookiePrefix, 16), ...junk(loginCookiePrefix, 15), started.cookie, session];
       const consented = await ask("/consent", {
         method: "POST",
-        headers,
+        headers: { ...headers, cookie: others.join("; ") },
         body: new URLSearchParams({ ...fields, decision: "allow" }).toString(),
       });
       assert.equal(consented.status, 303);
@@ -440,8 +471,191 @@ describe("the demo client", () => {
   });
 });
 
+describe("the screen of an exchange", () => {
+  const screenWords = {
+    en: {
+      allow: "Allow",
+      signature: "Signature verification",
+      succeeded: "Succeeded",
+      failed: "Failed",
+      subject: "UserInfo sub",
+      refused: "<code>invalid_token</code> (status 401)",
+      unavailable: "Unavailable",
+      token: "Access token",
+      expires: "Expires in",
+      seconds: "600 seconds",
+      scope: "Scope",
+      claims: "ID Token claims",
+      header: "ID Token header",
+      full: "Full ID Token",
+    },
+    ja: {
+      allow: "許可",
+      signature: "署名の検証",
+      succeeded: "成功",
+      failed: "失敗",
+      subject: "UserInfo の sub",
+      refused: "<code>invalid_token</code> (ステータス 401)",
+      unavailable: "取得失敗",
+      token: "アクセストークン",
+      expires: "有効期間",
+      seconds: "600秒",
+      scope: "スコープ",
+      claims: "ID Token のクレーム",
+      header: "ID Token のヘッダー",
+      full: "ID Token の全文",
+    },
+  } as const;
+
+  const fact = (label: string, value: string): string => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+
+  const exchange = async (language: "en" | "ja", change: () => void = () => {}): Promise<Page> => {
+    forgetSession(browser);
+    const home = await browser.open(`/?lang=${language}`);
+    const signIn = await browser.press(home, messages[language].startDemo);
+    const result = await browser.press(
+      await signInWith(browser, signIn, "hanako", language),
+      screenWords[language].allow,
+    );
+    change();
+    return browser.press(result, messages[language].exchange);
+  };
+
+  const facts = (page: Page): string[] =>
+    [...(/<dl class="facts">(.*?)<\/dl>/s.exec(page.body)?.[1] ?? "").matchAll(/<div><dt>([^<]*)<\/dt>/g)].map(
+      ([, label = ""]) => label,
+    );
+
+  for (const language of ["en", "ja"] as const) {
+    const words = screenWords[language];
+
+    test(`a success, ${language}`, async () => {
+      const page = await exchange(language);
+      const access = keptAccessToken();
+      const expected = [
+        fact(words.signature, words.succeeded),
+        fact(words.subject, "<code>hanako</code>"),
+        fact(words.token, `<code>${access.slice(0, 8)}...</code>`),
+        fact(words.expires, words.seconds),
+        fact(words.scope, "<code>openid</code>"),
+      ].join("");
+      assert.ok(page.body.includes(`<dl class="facts">${expected}</dl>\n<h2>${words.claims}</h2>`), page.body);
+
+      const seconds = Math.floor(now / 1000);
+      const at = (value: number): string => {
+        const iso = new Date(value * 1000).toISOString();
+        return `${value} <time datetime="${iso}">${iso.slice(0, 19).replace("T", " ")} UTC</time>`;
+      };
+      const claims = [...page.body.matchAll(/<div class="claim"><dt>([^<]*)<\/dt><dd>(.*?)<\/dd><\/div>/g)].map(
+        ([, name = "", value = ""]) => [name, value],
+      );
+      assert.deepEqual(claims.slice(0, 6), [
+        ["iss", issuer],
+        ["sub", "hanako"],
+        ["aud", "demo-client"],
+        ["exp", at(seconds + 600)],
+        ["iat", at(seconds)],
+        ["auth_time", at(seconds)],
+      ]);
+      assert.equal(claims.length, 8);
+      assert.equal(claims[6]?.[0], "nonce");
+      assert.equal(claims[7]?.[0], "sid");
+
+      assert.match(
+        page.body,
+        new RegExp(
+          `<div class="folds"><details class="ly-fold"><summary>${words.header}</summary><pre>\\{[^<]*</pre></details><details class="ly-fold"><summary>${words.full}</summary><pre>ey[\\w.-]+</pre></details></div>`,
+        ),
+      );
+    });
+
+    test(`a signature that does not verify, ${language}`, async () => {
+      const other = await crypto.subtle.generateKey(
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
+        true,
+        ["sign", "verify"],
+      );
+      const { n } = await crypto.subtle.exportKey("jwk", other.publicKey);
+      const page = await exchange(language, () =>
+        override("/jwks", async (response) => {
+          const { keys } = (await response.json()) as { keys: object[] };
+          return Response.json({ keys: [{ ...keys[0], n }] });
+        }),
+      );
+      assert.ok(page.body.includes(fact(words.signature, words.failed)), page.body);
+      assert.ok(!page.body.includes(words.succeeded), page.body);
+    });
+
+    test(`UserInfo refused or not obtained, ${language}`, async () => {
+      const working = context.idp;
+      const refused = await exchange(language, () =>
+        override(
+          "/userinfo",
+          () => new Response(null, { status: 401, headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' } }),
+        ),
+      );
+      assert.ok(refused.body.includes(fact("UserInfo", words.refused)), refused.body);
+      assert.ok(!refused.body.includes(words.subject), refused.body);
+
+      context = { ...context, idp: working };
+      const missing = await exchange(language, () =>
+        override("/userinfo", () => new Response("leaked-detail", { status: 500 })),
+      );
+      assert.ok(missing.body.includes(fact("UserInfo", words.unavailable)), missing.body);
+      assert.ok(!missing.body.includes("leaked"), missing.body);
+    });
+  }
+
+  const changedToken = (change: (claims: Record<string, unknown>) => object, answer: object = {}) => (): void =>
+    override("/token", async (response) => {
+      const body = (await response.json()) as Record<string, unknown>;
+      const [header = "", payload = "", signature = ""] = String(body["id_token"]).split(".");
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<string, unknown>;
+      const written = Buffer.from(JSON.stringify(change(claims))).toString("base64url");
+      return Response.json({ ...body, id_token: `${header}.${written}.${signature}`, ...answer });
+    });
+
+  test("a value that the answer does not have is left out", async () => {
+    const page = await exchange(
+      "en",
+      changedToken((claims) => claims, { expires_in: undefined, scope: undefined }),
+    );
+    assert.deepEqual(facts(page), ["Signature verification", "UserInfo sub", "Access token"]);
+  });
+
+  test("names and values of claims are escaped, and other values are JSON", async () => {
+    const page = await exchange(
+      "en",
+      changedToken((claims) => ({
+        ...claims,
+        note: `"><script>'&`,
+        "<b>": { "<i>": [1, null, true] },
+        updated_at: 100,
+      })),
+    );
+    assert.ok(!/<script>|<b>|<i>/.test(page.body), page.body);
+    assert.ok(page.body.includes("<dt>note</dt><dd>&quot;&gt;&lt;script&gt;&#39;&amp;</dd>"), page.body);
+    assert.ok(page.body.includes("<dt>&lt;b&gt;</dt><dd>{&quot;&lt;i&gt;&quot;:[1,null,true]}</dd>"), page.body);
+    assert.ok(page.body.includes("<dt>updated_at</dt><dd>100</dd>"), page.body);
+  });
+
+  test("a time that no date holds has no date beside it", async () => {
+    const page = await exchange(
+      "en",
+      changedToken((claims) => ({ ...claims, exp: 8.64e12 + 1, auth_time: 8.64e12 })),
+    );
+    assert.ok(page.body.includes("<dt>exp</dt><dd>8640000000001</dd>"), page.body);
+    assert.ok(
+      page.body.includes('<dt>auth_time</dt><dd>8640000000000 <time datetime="+275760-09-13T00:00:00.000Z">'),
+      page.body,
+    );
+    assert.equal(page.body.match(/<time /g)?.length, 2);
+  });
+});
+
 describe("the states of an attempt", () => {
   const started = Attempt.start(
+    "en",
     AuthorizationState("state") as AuthorizationState,
     Nonce("nonce") as Nonce,
     CodeVerifier("v".repeat(43)) as CodeVerifier,
@@ -488,10 +702,15 @@ describe("the states of an attempt", () => {
       ["started"],
       [...text(started), "x"],
       ["other", ...text(received).slice(1)],
-      text(received).slice(0, 5),
-      [...text(received).slice(0, 5), "soon"],
-      ["exchanged", "state", "nonce", "short", "code", "token"],
-      ["exchanged", "state", "nonce", "v".repeat(43), "code", ""],
+      text(received).slice(0, 6),
+      [...text(received).slice(0, 6), "soon"],
+      ["exchanged", "en", "state", "nonce", "short", "code", "token"],
+      ["exchanged", "en", "state", "nonce", "v".repeat(43), "code", ""],
+      ["exchanged", "fr", "state", "nonce", "v".repeat(43), "code", "token"],
+      // Cookies written before screens had a language.
+      ["started", "state", "nonce", "v".repeat(43)],
+      ["code_received", "state", "nonce", "v".repeat(43), "code", "100"],
+      ["exchanged", "state", "nonce", "v".repeat(43), "code", "token"],
     ];
     for (const fields of broken) assert.equal(Attempt.restore(fields), undefined, fields.join("."));
   });

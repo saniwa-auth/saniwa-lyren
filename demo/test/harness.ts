@@ -1,7 +1,10 @@
+import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { loadCore } from "../worker/src/core.ts";
-import type { Sql } from "../worker/src/store.ts";
+import { loadSessions, type Sessions } from "../worker/app/client/sessions.ts";
+import { loadCore } from "../worker/app/provider/core.ts";
+import { derive, type Derivation } from "../worker/plugins/password.ts";
+import { createSchema, maximumRows, type Limits, type Sql } from "../worker/plugins/store.ts";
 
 const generated = new URL("../worker/generated/", import.meta.url);
 
@@ -26,4 +29,23 @@ export const database = (): Sql => {
       }
     },
   };
+};
+
+export const clientStore = async (limits: Limits = maximumRows): Promise<{ sql: Sql; sessions: Sessions }> => {
+  const sql = database();
+  createSchema(sql);
+  return { sql, sessions: await loadSessions(sql, limits) };
+};
+
+const derived = new Map<string, Uint8Array>();
+
+// Most tests sign in, and each hash would take a fifth of a second.
+export const hashing = {
+  derive: async (input: Derivation): Promise<Uint8Array> => {
+    const key = JSON.stringify(input);
+    const known = derived.get(key) ?? derive(input);
+    derived.set(key, known);
+    return known;
+  },
+  equal: (one: Uint8Array, other: Uint8Array): boolean => timingSafeEqual(one, other),
 };

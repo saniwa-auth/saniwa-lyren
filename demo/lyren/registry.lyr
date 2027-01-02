@@ -1,11 +1,11 @@
 let env.core.(
-  mem.(alloc),
+  mem.(alloc, ref),
   effect.(fail),
   failure.(oom),
   option.(none, option, some),
   text.(str, string),
 )
-let env.ids.(client_id, client_id_of, subject, subject_of)
+let env.ids.(client_id, client_id_of, subject, subject_of, username, username_text)
 
 let {pub} client_name : str := "demo-client"
 
@@ -15,12 +15,16 @@ let {pub} redirect_uri : str -> string / alloc, fail oom :=
 let {pub} client : () -> client_id / alloc, fail oom :=
   | () -> client_id_of "${client_name}"
 
-let {pub} user : str -> option subject / alloc, fail oom :=
-  | "hanako" -> some (subject_of "hanako")
-  | "taro"   -> some (subject_of "taro")
-  | _        -> none
+let {pub} post_logout_redirect_uri : str -> string / alloc, fail oom :=
+  | issuer -> "${issuer}/client/signed-out"
 
-let {pub} display_name : str -> str :=
-  | "hanako" -> "Hanako"
-  | "taro"   -> "Taro"
-  | _        -> "Unknown user"
+// The passwords of the demo users are public, and the sign-in screen shows them.
+let {pub} hanako_password : str := "lyren-hanako"
+
+let {pub} taro_password : str := "lyren-taro"
+
+let {pub} user_of : ref username -> option subject / alloc, fail oom :=
+  | name -> match username_text name with
+    | "hanako" -> some (subject_of "hanako")
+    | "taro"   -> some (subject_of "taro")
+    | _        -> none

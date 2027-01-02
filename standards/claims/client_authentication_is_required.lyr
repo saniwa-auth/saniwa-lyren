@@ -1,0 +1,24 @@
+let env.core.universe.(type)
+let env.redemption.(confidential, no_credentials, unauthenticated)
+let env.model.(exchange_code, grant, invalid_client, presentation)
+let env.history.(world)
+let env.replies.(unauthenticated_gets_invalid_client)
+let env.owner_mismatch.(confidential_client_needs_authentication)
+let env.vocabulary.(presented_by_owner, refused_with)
+
+let {pub} client_authentication_is_required_claim : type 0 := (
+  failed_authentication_is_refused :
+    forall (w : world) (p : presentation) -> p.authentication = unauthenticated ->
+      refused_with w (exchange_code p) invalid_client,
+  confidential_owner_without_credentials_is_refused :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> g.kind = confidential -> p.authentication = no_credentials ->
+      refused_with w (exchange_code p) invalid_client
+)
+
+let {pub} client_authentication_is_required_evidence : client_authentication_is_required_claim := (
+  failed_authentication_is_refused := | w p failed ->
+    unauthenticated_gets_invalid_client w.current p failed,
+  confidential_owner_without_credentials_is_refused := | w p g q secret bare ->
+    confidential_client_needs_authentication w.current p g q.issued q.own secret bare
+)

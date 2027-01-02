@@ -1,0 +1,461 @@
+let env.core.(
+  bool.(false, true),
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc, ref),
+  num.(u32),
+  option.(none, option, some),
+  text.(str, string),
+)
+let env.std.(
+  list,
+  list.(cons, list, nil),
+  text,
+)
+let env.clock
+let env.login
+let env.locale
+let env.credentials
+let env.throttle
+let env.throttle.(limited, reserved, tally)
+let env.login.(
+  accepting,
+  admitted,
+  closed,
+  consent_decision,
+  consented,
+  declined,
+  login,
+  mistaken,
+  sign_in_again,
+  turned_away,
+)
+let env.ids.(
+  alike,
+  browser_key,
+  comparison,
+  copy_subject,
+  fitting,
+  oversized,
+  password_fit,
+  unalike,
+  username,
+  browser_key_of,
+  client_id,
+  instant,
+  length,
+  round_count,
+  round_of,
+  seconds,
+  password_of,
+  secret_digest_of,
+  session_key,
+  session_key_of,
+  session_text,
+  subject,
+  username_of,
+)
+let env.page
+let env.registry
+let env.reply
+let env.rows
+let env.session
+let env.session.(
+  arrival, named_anew, named_by_cookie, named_by_login, naming, occupancy, row_free,
+  row_taken, secrecy, session,
+)
+let env.wire
+let env.wire.(flag, items, json, members, null, text)
+let env.shared
+let env.shared.(
+  stale_page, lookup, linked, wanted, word, member_at, digest_at, fresh_part, stored,
+  outcome, unchanged, broken, fallback, returned, names_request, held_session,
+  proven_session, cookie_digests, cookie_id, cookie_after, session_header,
+  sign_in_screen, consent_screen, kept_login, kept_session, held_login, user_name,
+  cleared_cookie, cleared, code_issued,
+)
+
+let {pub} sign_in_form := (
+  request  : string,
+  binding  : string,
+  browser  : string,
+  username : string,
+  password : string,
+  session  : option string,
+  source   : string,
+)
+
+let {pub} after_request : string -> string -> option string -> json / alloc, fail oom :=
+  | id browser held -> (
+    let digests := cons (word id, cons (word browser, cookie_digests (ref held)));
+    wanted digests (cons (lookup "login" 0, cons (lookup "session" 2, nil)))
+  )
+
+// Every unknown name is one unit, so that names cannot add rows without end.
+let unit_of : ref username -> str -> string / alloc, fail oom :=
+  | name given -> match registry.user_of name with
+    | some _ -> "${given}"
+    | none   -> ""
+
+let hashed_value : str -> str :=
+  | given -> (
+    let presented := password_of "${given}";
+    match password_fit (ref presented) with
+      | fitting   -> given
+      | oversized -> ""
+  )
+
+let {pub} sign_in_plan : ref sign_in_form -> json / alloc, fail oom :=
+  | given -> (
+    let name    := username_of "${string.view given.username}";
+    let unit    := unit_of (ref name) (string.view given.username);
+    let sender  := "source:${given.source}";
+    let pair    := "pair:${unit}:${given.source}";
+    let record  := credentials.record_of (ref name) (
+      hashed_value (string.view given.password)
+    );
+    let digests := cons (
+      text "${given.request}",
+      cons (
+        text "${given.browser}",
+        cons (text sender, cons (text pair, cookie_digests (ref given.session)))
+      )
+    );
+    // The session of the cookie, the row the login cookie would name, and the one opened before.
+    let lookups := cons (
+      lookup "login" 0,
+      cons (
+        lookup "throttle" 2,
+        cons (
+          lookup "throttle" 3,
+          cons (
+            lookup "session" 4,
+            cons (lookup "session" 1, cons (linked "session" 0 "session", nil))
+          )
+        )
+      )
+    );
+    members (
+      cons (
+        ("digests", items digests),
+        cons (("lookups", items lookups), cons (("password", record), nil))
+      )
+    )
+  )
+
+// A longer name is not put back in the field, so that a screen stays small.
+let longest_username : u32 := 256
+
+let echoed_username : str -> str :=
+  | given when str.len given ≤ longest_username -> given
+  | _                                           -> ""
+
+let occupied : u32 -> ref json -> occupancy :=
+  | index input -> match member_at "rows" index input with
+    | none     -> row_free
+    | some row -> match row with
+      | null -> row_free
+      | _    -> row_taken
+
+// The rows of the ended sessions are written first, so that the limit of a source can drop them.
+let session_writes :
+  ref (list (session_key, session)) -> json -> list json / alloc, fail oom :=
+  | nil last -> cons (last, nil)
+  | (cons ((key, over), later)) last ->
+    cons (kept_session (session_text key) over, session_writes later last)
+
+let session_opened :
+  ref sign_in_form -> ref login -> ref subject -> ref instant -> ref json ->
+    option (session_key, list json, json) / alloc, fail oom :=
+  | given held who now input ->
+    match (
+      fresh_part "value" 0 input,
+      fresh_part "digest" 0 input,
+      fresh_part "value" 1 input,
+      fresh_part "digest" 1 input
+    ) with
+      | (some value, some key, some secret, some digest) -> (
+        match (digest_at 1 input, digest_at 4 input) with
+          | (some login_key, some cookie_key) -> (
+            let current := proven_session 3 5 (ref given.session) input;
+            let earlier := match login.resent held with
+              | none          -> none
+              | some previous -> match held_session 5 input with
+                | some found -> some (previous, found)
+                | none       -> none;
+            let named_key := session_key_of "${cookie_key}";
+            let own_key   := session_key_of "${login_key}";
+            match session.arrive (ref named_key) current (ref own_key) (
+              occupied 4 input
+            ) earlier (copy_subject who) (secret_digest_of "${digest}") now with
+              | none -> none
+              | some (arrival (name := name, next := next, ended := ended)) -> (
+                match named name (ref given) cookie_key login_key (
+                  string.view value
+                ) (string.view key) with
+                  | (id, kept_key) -> (
+                    let cookie := "${id}.${secret}";
+                    let jar    := session_header (string.view cookie) (ref next) now;
+                    let row    := kept_session (string.view kept_key) (ref next);
+                    let writes := session_writes (ref ended) row;
+                    some (session_key_of kept_key, writes, jar)
+                  )
+              )
+          )
+          | _                          -> none
+      )
+      | _                                           -> none
+
+let id_in : ref (option string) -> string / alloc, fail oom :=
+  | none        -> ""
+  | (some held) -> cookie_id (string.view held)
+
+let named :
+  naming -> ref sign_in_form -> string -> string -> str -> str ->
+    (string, string) / alloc, fail oom :=
+  | named_by_cookie given cookie_key _ _ _ -> (id_in (ref given.session), cookie_key)
+  | named_by_login given _ login_key _ _ -> ("${given.browser}", login_key)
+  | named_anew _ _ _ value key -> ("${value}", "${key}")
+
+let held_tally : u32 -> ref json -> option tally / alloc, fail oom :=
+  | index input -> match member_at "rows" index input with
+    | some row -> rows.tally_from_row row
+    | none     -> none
+
+let kept_tally : str -> ref tally -> json / alloc, fail oom :=
+  | key held -> stored "throttle" key (rows.tally_row held) (ref held.until)
+
+let compared_in : ref json -> option comparison :=
+  | input -> match wire.flag_of "password_matched" input with
+    | some true  -> some alike
+    | some false -> some unalike
+    | none       -> none
+
+let given_back :
+  u32 -> str -> str -> u32 -> ref json -> ref instant -> ref json -> list json ->
+    list json / alloc, fail oom :=
+  | row until_name round_name digest slots now input rest -> match (
+    wire.number_of until_name slots,
+    wire.number_of round_name slots,
+    digest_at digest input
+  ) with
+    | (some until, some counted_round, some key) -> (
+      match clock.instant_at until with
+        | none -> rest
+        | some at -> (
+          let held  := held_tally row input;
+          let round := round_of counted_round;
+          match throttle.release (ref held) (ref at) (ref round) now with
+            | some next -> cons (kept_tally (string.view key) (ref next), rest)
+            | none      -> rest
+        )
+    )
+    | _                                          -> rest
+
+// The source keeps the attempt, since its hash was asked for.
+let released : ref json -> ref instant -> ref json -> json / alloc, fail oom :=
+  | slots now input -> (
+    let writes := given_back 2 "pair_until" "pair_round" 3 slots now input nil;
+    outcome writes (members (cons (("released", flag true), nil)))
+  )
+
+// The first pass counts the attempt and asks the host for the hash, the second decides.
+let {pub} sign_in : ref sign_in_form -> str -> ref instant -> ref json -> json / alloc, fail oom :=
+  | given issuer now input -> match wire.member "released" input with
+    | some slots -> released slots now input
+    | none       -> judged_sign_in given issuer now input
+
+let judged_sign_in :
+  ref sign_in_form -> str -> ref instant -> ref json -> json / alloc, fail oom :=
+  | given issuer now input -> match held_login input with
+    | none -> unchanged (stale_page (fallback input))
+    | some held -> match (digest_at 0 input, digest_at 1 input) with
+      | (some key, some browser) -> (
+        match names_request (string.view given.binding) (string.view key) with
+          | false -> unchanged (stale_page (locale.copy_language (ref held.language)))
+          | true  -> (
+            let cookie := browser_key_of browser;
+            match compared_in input with
+              | none -> attempted given (ref held) (ref cookie) now input
+              | some matched ->
+                proved given (ref held) (ref cookie) (
+                  string.view key
+                ) matched issuer now input
+          )
+      )
+      | _                        -> broken ()
+
+// Which window of the pair counted this attempt, for the host to hand back if it cannot check it.
+let counted_in : ref tally -> json / alloc, fail oom :=
+  | pair ->
+    members (
+      cons (
+        wire.number_field "pair_until" (seconds (ref pair.until)),
+        cons (wire.number_field "pair_round" (round_count (ref pair.round)), nil)
+      )
+    )
+
+let attempted :
+  ref sign_in_form -> ref login -> ref browser_key -> ref instant -> ref json ->
+    json / alloc, fail oom :=
+  | given held cookie now input -> match login.sign_in_gate held cookie now with
+    | closed    -> unchanged (stale_page (locale.copy_language (ref held.language)))
+    | accepting -> (
+      let from_source := held_tally 1 input;
+      let of_pair     := held_tally 2 input;
+      match (digest_at 2 input, digest_at 3 input) with
+        | (some source_key, some pair_key) -> (
+          match throttle.reserve (ref from_source) (ref of_pair) now with
+            | none -> broken ()
+            | some (limited until) -> (
+              let wait    := length (ref (clock.span_between now (ref until)));
+              let delay   := "${wait}";
+              let headers := cons (
+                reply.header "Retry-After" (string.view delay), nil
+              );
+              unchanged (
+                sign_in_screen 429 (string.view given.request) (
+                  string.view given.binding
+                ) held (
+                  echoed_username (string.view given.username)
+                ) page.throttled headers
+              )
+            )
+            | some (reserved (next_source, next_pair)) -> (
+              let source_row := kept_tally (string.view source_key) (ref next_source);
+              let pair_row   := kept_tally (string.view pair_key)   (ref next_pair);
+              let slots      := counted_in (ref next_pair);
+              outcome (cons (source_row, cons (pair_row, nil))) (
+                members (cons (("compute", slots), nil))
+              )
+            )
+        )
+        | _                                -> broken ()
+    )
+
+// The right password forgets the failures of its pair.
+let signed_writes :
+  json -> list json -> str -> ref instant -> ref json -> list json / alloc, fail oom :=
+  | row writes pair_key now input -> (
+    let of_pair  := held_tally 2 input;
+    let forgiven := throttle.cleared (ref of_pair) now;
+    cons (row, cons (kept_tally pair_key (ref forgiven), writes))
+  )
+
+let proved :
+  ref sign_in_form -> ref login -> ref browser_key -> str -> comparison -> str ->
+    ref instant -> ref json -> json / alloc, fail oom :=
+  | given held cookie key matched issuer now input -> (
+    let username  := username_of "${string.view given.username}";
+    let presented := password_of "${string.view given.password}";
+    let listed    := registry.user_of (ref username);
+    let proof     := login.proof_of (ref listed) (password_fit (ref presented)) matched;
+    match login.admit held cookie (ref proof) now with
+      | none -> unchanged (stale_page (locale.copy_language (ref held.language)))
+      | some mistaken ->
+        unchanged (
+          sign_in_screen 200 (string.view given.request) (
+            string.view given.binding
+          ) held (
+            echoed_username (string.view given.username)
+          ) page.refused nil
+        )
+      | some (admitted (next, who)) -> (
+        let name := user_name (ref next.language) (ref who);
+        match (session_opened given held (ref who) now input, digest_at 3 input) with
+          | (some (opened_key, writes, jar), some pair_key) -> (
+            let kept     := login.bound (ref next) (ref opened_key);
+            let row      := kept_login key (ref kept);
+            let response := consent_screen (string.view given.request) (
+              string.view given.binding
+            ) (ref kept) (string.view name) (cons (jar, nil));
+            outcome (signed_writes row writes (string.view pair_key) now input) response
+          )
+          | _                                               -> broken ()
+      )
+      | some (turned_away (next, who)) -> (
+        match (session_opened given held (ref who) now input, digest_at 3 input) with
+          | (some (_, writes, jar), some pair_key) -> (
+            let row      := kept_login key (ref next);
+            let response := returned "error" "login_required" (
+              ref next.asked.state
+            ) issuer (cons (jar, cleared (string.view given.binding)));
+            outcome (signed_writes row writes (string.view pair_key) now input) response
+          )
+          | _                                      -> broken ()
+      )
+  )
+
+let remembered :
+  ref subject -> ref client_id -> ref (option string) -> ref instant -> ref json ->
+    (list json, list json) / alloc, fail oom :=
+  | who client (some cookie) now input -> (
+    match (
+      digest_at 2 input,
+      fresh_part "value" 2 input,
+      fresh_part "digest" 2 input
+    ) with
+      | (some key, some new, some digest) -> (
+        let cookie_held := some "${cookie}";
+        match proven_session 1 3 (ref cookie_held) input with
+          | none      -> (nil, nil)
+          | some held -> match session.consent (ref held) who client (
+            secret_digest_of "${digest}"
+          ) now with
+            | none               -> (nil, nil)
+            | some (next, issue) -> (
+              let value := cookie_after issue (string.view cookie) (string.view new);
+              let row   := kept_session (string.view key) (ref next);
+              let jar   := session_header (string.view value) (ref next) now;
+              (cons (row, nil), cons (jar, nil))
+            )
+      )
+      | _                                 -> (nil, nil)
+  )
+  | _ _ _ _ _ -> (nil, nil)
+
+let {pub} answered :
+  str -> str -> ref (option string) -> consent_decision -> str -> ref instant ->
+    ref json -> json / alloc, fail oom :=
+  | id binding held_cookie decision issuer now input -> match held_login input with
+    | none -> unchanged (stale_page (fallback input))
+    | some held -> match (digest_at 0 input, digest_at 1 input) with
+      | (some key, some browser) -> (
+        match names_request binding (string.view key) with
+          | false -> unchanged (stale_page (locale.copy_language (ref held.language)))
+          | true  -> (
+            let cookie  := browser_key_of browser;
+            let current := proven_session 1 3 held_cookie input;
+            match login.answer_consent (ref held) (ref cookie) (ref current) decision now with
+              | none ->
+                unchanged (stale_page (locale.copy_language (ref held.language)))
+              | some (declined next) -> (
+                let row      := kept_login (string.view key) (ref next);
+                let response := returned "error" "access_denied" (
+                  ref next.asked.state
+                ) issuer (cleared binding);
+                outcome (cons (row, nil)) response
+              )
+              | some (sign_in_again next) -> (
+                let row      := kept_login (string.view key) (ref next);
+                let response := sign_in_screen 200 id binding (
+                  ref next
+                ) "" page.unanswered nil;
+                outcome (cons (row, nil)) response
+              )
+              | some (consented (next, who, auth_time)) -> match digest_at 2 input with
+                | none             -> broken ()
+                | some current_key -> (
+                  let row  := kept_login (string.view key) (ref next);
+                  let from := session_key_of current_key;
+                  match remembered (ref who) (
+                    ref next.asked.client
+                  ) held_cookie now input with
+                    | (consents, jars) ->
+                      code_issued (ref next.asked) who auth_time from issuer (
+                        cons (row, consents)
+                      ) (cons (cleared_cookie binding, jars)) input
+                )
+          )
+      )
+      | _                        -> broken ()

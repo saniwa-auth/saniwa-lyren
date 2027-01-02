@@ -1,0 +1,32 @@
+let env.core.universe.(type)
+let env.std.proof.path.(cong)
+let env.redemption.(no_redirect_uri, oauth_2_0, verifier_unpaired)
+let env.model.(exchange_code, grant, invalid_request, presentation, verdict)
+let env.history.(world)
+let env.reachable.(verifier_for)
+let env.owner_mismatch.(
+  owner_omitted_redirect_is_invalid_request, owner_unpaired_verifier_is_invalid_request,
+)
+let env.vocabulary.(passes_client_check, presented_by_owner, replies_with)
+
+let {pub} invalid_request_error_claim : type 0 := (
+  owner_with_omitted_redirect :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g -> g.version = oauth_2_0 ->
+      p.redirect = no_redirect_uri -> replies_with w (exchange_code p) invalid_request,
+  owner_with_unpaired_verifier :
+    forall (w : world) (p : presentation) (g : grant) ->
+      presented_by_owner w p g -> passes_client_check p g ->
+      verifier_for g p = verifier_unpaired -> replies_with w (exchange_code p) invalid_request
+)
+
+let {pub} invalid_request_error_evidence : invalid_request_error_claim := (
+  owner_with_omitted_redirect := | w p g q client old omitted ->
+    cong (| (v : verdict) -> v.reply) (
+      owner_omitted_redirect_is_invalid_request w.current p g q.issued q.own client old omitted
+    ),
+  owner_with_unpaired_verifier := | w p g q client unpaired ->
+    cong (| (v : verdict) -> v.reply) (
+      owner_unpaired_verifier_is_invalid_request w.current p g q.issued q.own client unpaired
+    )
+)

@@ -8,18 +8,22 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` follows either OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
+The rules cover one part of OAuth: the exchange of an authorization code for a token. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued.
 
 Available now:
 
 - Rules for the code exchange and machine-checked proofs about them
 - TypeScript and Rust generated from the rules
 
-Not available:
+Planned, but not available yet:
 
-- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider.
+- **A working authorization server.** You cannot use saniwa-lyren as an authorization server or an OpenID Provider yet.
 - Rules specific to OpenID Connect, such as ID tokens
-- Generated code for other languages. Blood is planned.
+- Rules for authorization requests, sessions, sign-in and logout
+- Libraries of the generated code, and a CLI for verification
+- Generated code for Blood
+
+The [roadmap](https://github.com/saniwa-auth/saniwa-lyren/issues/27) lists the planned work and its order.
 
 The proofs apply to the Lyren rules, not to the generated code. The check scripts compare the generated state transitions with the rules on representative inputs only, so agreement on every input is not guaranteed. See [Limitations](docs/limitations.md) for the full list.
 
@@ -36,16 +40,15 @@ A separate model covers concurrent requests. In this model, at most one request 
 
 ## How it works
 
-```mermaid
-flowchart LR
-  spec["Rules in Lyren<br>spec/"]
-  proofs["Proofs<br>proofs/"]
-  generator["Generator<br>codegen/"]
-  code["TypeScript and Rust<br>generated/"]
-  proofs -->|prove properties of| spec
-  spec --> generator --> code
-  code -.->|compared with| spec
-```
+![Flow of generation and verification: a person compares the standards with propositions, Lyren checks that proofs about the rules show the propositions, the generator, written in TypeScript, turns the rules into TypeScript and Rust, and Lyren compares the generator's reading and the generated output with the rules.](docs/images/flow.svg)
+
+The rules in `spec/` are the source of truth. The generator in `codegen/` is a TypeScript program that runs on Node.js. It reads the rules that the Lyren checker exports and writes TypeScript and Rust.
+
+The results are checked as follows:
+
+- **Conformance:** propositions state what the standards require, and proofs show that the rules satisfy them. So far, each of them covers only a part of its requirement. A person compares the propositions with the standards. See [Standards](docs/standards.md).
+- **Reading check:** Lyren proves that the rules read by the generator equal the rules in `spec/`.
+- **Output check:** Lyren compares the results of the generated code with the rules. See [Code generation](docs/code-generation.md).
 
 ## Check the proofs
 
@@ -71,8 +74,9 @@ The mutation tests print errors on purpose. The check passes if the last line is
 
 - [Properties](docs/properties.md): the model and the proven theorems
 - [Rules](docs/rules.md): the structure of the rules, replies and decisions
-- [Verification](docs/verification.md): the agreement check and the mutation tests
+- [Verification](docs/verification.md): the checks of the rules and the mutation tests
 - [Plugin verification](docs/plugin-verification.md): the model of storage methods, the requirements and the theorem
+- [Standards](docs/standards.md): the requirements of the standards, their propositions and the conformance tables
 - [Code generation](docs/code-generation.md): the generator and its checks
 - [TypeScript code generation](docs/code-generation-typescript.md): types, checks and regeneration
 - [Rust code generation](docs/code-generation-rust.md): API, checks and regeneration

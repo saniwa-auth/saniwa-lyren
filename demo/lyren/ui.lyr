@@ -1,0 +1,42 @@
+// Based on Lyren UI (lyren/std/web/ui, lyren-lang/lyren ff7b6fdf52385e844c0007b24d135873d273a4b84db4ec05ca7cf67d9786a24a).
+// Apache License 2.0: demo/worker/public/licenses/lyren.txt.
+// Changed: the button submits, has a quiet form and no id, and one submits no value of its own.
+// The input takes its type, autocomplete and value, has no placeholder, and names a hint only with an error.
+// The parts return strings that the caller escapes.
+let env.core.(
+  effect.(fail),
+  failure.(oom),
+  mem.(alloc),
+  text.(str, string),
+)
+
+let {pub} button : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button class=\"ly-button\" type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
+
+let {pub} quiet_button : str -> str -> str -> string / alloc, fail oom :=
+  | name value label ->
+    "<button class=\"ly-button ly-button-quiet\" type=\"submit\" name=\"${name}\" value=\"${value}\">${label}</button>"
+
+let {pub} submit : str -> string / alloc, fail oom :=
+  | label -> "<button class=\"ly-button\" type=\"submit\">${label}</button>"
+
+let {pub} input : str -> str -> str -> str -> str -> str -> str -> string / alloc, fail oom :=
+  | kind name autocomplete label value refusal hint ->
+    "<label class=\"ly-field\">${label}<input type=\"${kind}\" name=\"${name}\" autocomplete=\"${autocomplete}\"${value} required${refusal} autocapitalize=\"off\" spellcheck=\"false\">${hint}</label>"
+
+let {pub} filled : str -> string / alloc, fail oom :=
+  | ""    -> ""
+  | value -> " value=\"${value}\""
+
+let {pub} refusal : str -> string / alloc, fail oom :=
+  | described -> " aria-describedby=\"${described}\" aria-invalid=\"true\""
+
+let {pub} described : str -> string / alloc, fail oom :=
+  | by -> " aria-describedby=\"${by}\""
+
+let {pub} hint : str -> str -> string / alloc, fail oom :=
+  | id message -> "<span role=\"status\" id=\"${id}\">${message}</span>"
+
+let {pub} badge : str -> string / alloc, fail oom :=
+  | label -> "<span class=\"ly-badge\">${label}</span>"

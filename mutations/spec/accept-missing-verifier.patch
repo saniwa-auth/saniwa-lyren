@@ -1,0 +1,11 @@
+--- a/spec/redemption.lyr
++++ b/spec/redemption.lyr
+@@ -130,7 +130,7 @@
+         verifier_mismatch
+       ) (
+         // No standard names the error for a missing code_verifier. Treating it as a mismatch is our interpretation of RFC 7636 section 4.6.
+-        verifier_mismatch
++        verifier_allowed
+       ) v
+     ) (
+       elim (| (v0 : verifier_match) -> verifier_check) (

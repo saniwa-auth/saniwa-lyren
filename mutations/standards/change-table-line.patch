@@ -1,0 +1,12 @@
+diff --git a/generated/standards/conformance.md b/generated/standards/conformance.md
+--- a/generated/standards/conformance.md
++++ b/generated/standards/conformance.md
+@@ -546,7 +546,7 @@ What remains: The theorems show this for two examples and not for every state. T
+ - Maturity: Internet-Draft. This document is a draft, not a published standard.
+ - URL: <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-18.txt>
+ 
+-### Section 7.5.3, SHOULD NOT: `invalid_replay_keeps_tokens`
++### Section 7.5.3, MUST NOT: `invalid_replay_keeps_tokens`
+ 
+ > The authorization server SHOULD NOT revoke any issued tokens when receiving a replayed authorization code that contains invalid parameters.
+ 
