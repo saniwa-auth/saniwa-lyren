@@ -1,0 +1,13 @@
+let env.core.num.(nat)
+let env.login.(login_command)
+let env.logout.(logout_state)
+let env.login_endings.(finished_session_stays_finished)
+let env.browser_requests.(arrival, by_login)
+let env.browser_ended.(ended, ended_of, ended_slot)
+
+let {pub} login_keeps :
+  forall (s : nat) (o : logout_state) (a : arrival) -> ended s o ->
+    forall (c : login_command) -> ended s (by_login o a c) :=
+  opaque
+    | s o a held c ->
+      ended_of (finished_session_stays_finished a.world o.login a.limits c s (ended_slot s o held))

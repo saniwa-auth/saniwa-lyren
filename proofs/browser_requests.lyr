@@ -1,0 +1,33 @@
+let env.core.num.(nat)
+let env.core.proof.(elim)
+let env.core.universe.(type)
+let env.model.(state)
+let env.session.(session_limits)
+let env.login.(apply_login, login_command, login_rule, login_state)
+let env.logout.(apply_logout, logout_command, logout_rule, logout_state)
+
+let {pub} sent : type 0 := (
+  | to_login login_command
+  | to_logout logout_command
+)
+
+// The clock and the codes may change between two requests in any way, so each request has its own.
+let {pub} arrival : type 0 := (world : state, limits : session_limits, lifetime : nat, sent : sent)
+
+let {pub} by_login : logout_state -> arrival -> login_command -> logout_state :=
+  | o a c -> (login := apply_login o.login (login_rule a.world o.login a.limits c).effect, logouts := o.logouts)
+
+let {pub} by_logout : logout_state -> arrival -> logout_command -> logout_state :=
+  | o a c -> apply_logout o (logout_rule a.world o a.lifetime c)
+
+let {pub} arrive : logout_state -> arrival -> logout_state :=
+  | o a -> elim (| (y : sent) -> logout_state) (by_login o a) (by_logout o a) a.sent
+
+// The steps are variables, because the checker exceeds its capacity when it unfolds both rules in one case split.
+let {pub} sent_has :
+  forall (goal : logout_state -> type 0) (f : login_command -> logout_state) (g : logout_command -> logout_state) ->
+    (forall (c : login_command) -> goal (f c)) -> (forall (c : logout_command) -> goal (g c)) ->
+    forall (x : sent) -> goal (elim (| (y : sent) -> logout_state) f g x) :=
+  opaque
+    | goal f g logins logouts x ->
+      elim (| (z : sent) -> goal (elim (| (y : sent) -> logout_state) f g z)) logins logouts x

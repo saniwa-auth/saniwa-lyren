@@ -124,3 +124,14 @@ attempts_rule_examples.*: Part of the limit on sign-in attempts of this project.
 attempts_rules.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_steps.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
 attempts_windows.*: Part of the limit on sign-in attempts of this project. No declared requirement covers this limit yet.
+sequences.*: Lemmas for the model of browsers in docs/threat-model.md.
+browser_requests.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
+browser_ended.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
+browser_ended_login.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
+browser_ended_logout.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
+browser_ended_steps.*: Part of the model of browsers in docs/threat-model.md. It leads to browser_ended_sessions.
+browser_ended_sessions.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_ended_codes.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_ended_id_tokens.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_ended_tokens.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.
+browser_ended_examples.*: Part of the sign-out design of this project. The requirements of RP-Initiated Logout for it are not declared yet.

@@ -4,13 +4,13 @@ English | [日本語](ja/threat-model.md)
 
 This document describes the design of a model of attackers and browsers around the rules in `spec/`. The model covers a user with several tabs and an attacker who can send requests in any order. The purpose is to prove which attacks the rules prevent, and to state which attacks they leave to the client or the host.
 
-The model is a plan. `proofs/` does not contain it yet. [Trial of the design](#trial-of-the-design) describes what we have tried with the Lyren checker.
+Most of the model is a plan. `proofs/` contains the sequences of requests and the theorems about [old tabs after sign-out](#old-tabs-after-sign-out).
 
 ## Scope
 
 The model adds a sequence of requests and the knowledge of an attacker to the outside of the rules. It calls the functions in `spec/` and does not copy any rule.
 
-The following table shows the result for each property under the current rules. "Planned" means that we expect the property to hold and have not proved it. "Partly" means that only a part of the property is expected to hold.
+The following table shows the result for each property under the current rules. "Planned" means that we expect the result and have not proved it. "Partly" means that only a part of the property is expected to hold.
 
 | Property | Expected result | Proof |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The following table shows the result for each property under the current rules. 
 | [Consent](#consent) | Holds | Planned |
 | [Code of the attacker in the browser of the user](#code-of-the-attacker-in-the-browser-of-the-user) | Partly | Planned |
 | [Users in several tabs](#users-in-several-tabs) | Holds | Planned |
-| [Old tabs after sign-out](#old-tabs-after-sign-out) | Partly | Tried in part |
+| [Old tabs after sign-out](#old-tabs-after-sign-out) | Partly | Proved for this part |
 | [Old confirmation pages](#old-confirmation-pages) | Holds | Planned |
 
 [Properties that do not hold](#properties-that-do-not-hold) describes the counterexamples and the decisions.
@@ -169,7 +169,7 @@ After a sign-out, a request from an old tab does not resume the session and does
 
 - Basis: section 2 of [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout) requires the OP to log out the user who confirms the sign-out.
 - Existing: `finished_session_stays_finished` and `finished_session_stays_finished_after_logout` cover one command of each rule.
-- To prove: in every sequence that mixes both rules, a finished session stays finished, and the rules refuse the exchange of its codes and the use of its tokens.
+- Proved: in every sequence that mixes both rules, a finished session stays finished, and the rules refuse the exchange of its codes and the use of its tokens. [Properties](properties.md#requests-after-the-end-of-a-session) lists the theorems. They use the binding of the code after the sequence. [Users in several tabs](#users-in-several-tabs) adds that a binding never changes.
 - Does not hold in a wider sense: an old tab can start a new session. The tab can start a new session if the sign-out did not end the session that the sign-in of the tab opened, for example because the session had expired. See [Repeated password after sign-out](#repeated-password-after-sign-out).
 
 ### Old confirmation pages
@@ -313,16 +313,15 @@ The modules go into `proofs/`:
 - `attacker_*.lyr`: the theorems about codes
 - `*_examples.lyr`: the examples
 
-### Trial of the design
+### Capacity of the checker
 
-We tried the smallest property first: a finished session stays finished in every sequence that mixes `login_rule` and `logout_rule`. The proof passes the Lyren checker of `nightly-2027-01-02.1` with the limits of the [development container](development.md). The trial is not part of this repository yet.
+The first versions of the proof about [old tabs after sign-out](#old-tabs-after-sign-out) exceeded the capacity of the checker. The following forms passed, and the later proofs use them:
 
-The first versions exceeded the capacity. The following forms passed:
-
-- The step of each rule is proved in its own module.
+- The step of each rule is proved in its own module, with the existing theorems about one command.
 - The case split over the two rules takes the steps as variables.
 - The invariant is a type with a constructor, so that the checker does not compare two states by evaluating the rules.
-- The statement uses the same function for the sequence as the lemma of the induction. A new name for this function exceeded the capacity.
+- The proof about a sequence takes the step and the last state as variables. Only the last line names the real step.
+- Each conclusion about codes, ID Tokens and access tokens has its own module.
 
 ### Checks
 
