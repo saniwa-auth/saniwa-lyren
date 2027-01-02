@@ -1,5 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const USAGE = "usage: node codegen/mutate-readback.ts MUTATION READBACK";
@@ -81,6 +80,7 @@ const main = (args: readonly string[]): void => {
   writeFileSync(readback, mutate(readFileSync(readback, "utf8"), parseMutation(readFileSync(mutation, "utf8"))));
 };
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// Node resolves symbolic links in import.meta.url, but not in the argument.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2));
 }

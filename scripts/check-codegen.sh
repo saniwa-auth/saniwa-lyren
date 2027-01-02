@@ -84,6 +84,9 @@ for mutation in "$root"/mutations/readback/*.json; do
   cp "$work"/base/work/*.lyr "$dir/"
   node "$root/codegen/mutate-readback.ts" "$mutation" "$dir/readback.lyr" ||
     fail "$name: the mutation does not apply"
+  if cmp -s "$work/base/work/readback.lyr" "$dir/readback.lyr"; then
+    fail "$name changed nothing"
+  fi
   status=0
   (cd "$dir" && lyr check --dependent readback.lyr) >"$log" 2>&1 || status=$?
   cat "$log"

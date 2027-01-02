@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { mutate, parseMutation, type Mutation } from "./mutate-readback.ts";
 
 const directory = new URL("../mutations/readback/", import.meta.url);
@@ -101,5 +105,19 @@ test("a mutation that changes nothing or has another form fails", () => {
   assert.throws(() => mutate(readback(1), { ...swap, to: swap.from }), /changes nothing/);
   for (const json of ["{}", '{"kind":"drop","declarations":[]}', '{"kind":"replace","declaration":"a","from":"b"}']) {
     assert.throws(() => parseMutation(json), /unknown form/);
+  }
+});
+
+test("the command changes the file, also when the repository is opened through a symbolic link", (t) => {
+  const work = mkdtempSync(join(tmpdir(), "mutate-readback-"));
+  t.after(() => rmSync(work, { recursive: true }));
+  const linked = join(work, "repository");
+  symlinkSync(fileURLToPath(new URL("..", import.meta.url)), linked);
+  const file = join(work, "readback.lyr");
+  for (const root of [fileURLToPath(new URL("..", import.meta.url)), linked]) {
+    writeFileSync(file, readback(1));
+    const mutation = join(root, "mutations/readback/swap-branches.json");
+    execFileSync(process.execPath, [join(root, "codegen/mutate-readback.ts"), mutation, file]);
+    assert.equal(readFileSync(file, "utf8"), mutate(readback(1), swap));
   }
 });
