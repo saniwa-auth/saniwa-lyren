@@ -124,6 +124,23 @@ jobs:
           echo "$RUNNER_TEMP/lyren/lyren-linux-x86_64" >> "$GITHUB_PATH"
       - name: Check
         run: sh scripts/check-plugins.sh
+  plugins-typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Check the TypeScript plugin contract
+        run: sh scripts/check-plugins-typescript.sh
   plugins-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

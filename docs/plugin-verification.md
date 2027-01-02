@@ -15,6 +15,7 @@ For plugin verification, the repository contains the following:
 - the theorem
 - example storage methods and a check script
 - a [Rust contract](#rust-contract) for plugins, a PostgreSQL plugin and their checks
+- a [TypeScript contract](#typescript-contract) for plugins and its checks
 
 No check connects the model to the Rust contract.
 
@@ -249,6 +250,75 @@ The Rust contract has the following limitations:
 - The PostgreSQL plugin stores identifiers without encryption.
 - The PostgreSQL plugin needs PostgreSQL 12 or later. The checks run only on PostgreSQL 16.
 - The PostgreSQL plugin does not migrate existing tables.
+
+## TypeScript contract
+
+The directory `plugins/typescript/contract/` defines in TypeScript the same four operations as the Rust contract: `issue`, `find`, `exchange` and `revoke`. The operations return results and errors as values. The user of a plugin can choose the types of the attributes that the plugin attaches to a code and to an exchange. This version of the TypeScript contract writes no verification record, and the contract does not refuse a connection to unverified storage.
+
+### Operations and retries
+
+The host retries storage operations up to five times in total per request. After a conflict with another request, the host reads the code again up to three times.
+
+- The host retries every operation after a serialization failure.
+- The host retries `find` and `revoke` after a lost connection.
+- The host does not retry `issue` or `exchange` after a lost connection, because the result of the write is unknown.
+
+When the generated rules detect a replay of a code, the host does not return a refusal until the revocation of the token succeeds.
+
+The contract has two forms of storage:
+
+- `Storage`: the operations are asynchronous.
+- `TransactionStorage`: the operations run inside a synchronous transaction of the caller. If an operation returns an error, the caller must roll back the transaction.
+
+### Comparison with the Rust contract
+
+| Guarantee | Rust | TypeScript |
+| --- | --- | --- |
+| Results of the four operations | tested | tested |
+| Concurrent exchanges of one code | tested | tested |
+| Every order of the operations of two exchanges | not checked | tested |
+| Concurrent issues of one code | not checked | tested |
+| Transitions of the host | checked within bounds (Kani) | tested |
+| Conversion of every grant to its stored form | checked within bounds (Kani) | tested with samples |
+| Connection only with a record | yes | no |
+
+The TypeScript contract has no check that corresponds to the Kani harnesses. Every check of the TypeScript contract is a test on selected inputs, and no test confirms a property for all inputs. The documentation and the reports of results therefore describe the TypeScript guarantees as "tested", not as "checked". TypeScript does not check types at run time. Code that uses a type assertion or `any` can therefore bypass the types of the contract.
+
+### Conformance tests
+
+To run the conformance tests, pass to `conform` a function that opens a connection to the plugin and the conversion between a grant and the attributes of the plugin. The tests include the following:
+
+- the results of the operations
+- a comparison with the generated rules
+- concurrent issues of the same code
+- every order of the operations of two exchanges
+- concurrent exchanges
+- a replay during an exchange
+- the boundary of the expiry time, and reading again through another connection
+- identifiers with NUL, with non-ASCII text and with 5000 characters
+
+The tests of this repository confirm that the conformance tests detect the broken implementations in `plugins/typescript/contract/testing/broken.ts`.
+
+### Checks
+
+Run the following commands from the repository root. The checks need neither Lyren nor a database.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck
+sh scripts/check-plugins-typescript.sh
+```
+
+### Limits of the TypeScript contract
+
+The TypeScript contract has the following limits:
+
+- The test of every order covers only the orders in which one operation finishes before the next operation starts. Only the tests of concurrent issues and exchanges examine an interruption in the middle of an operation, and these tests do not examine every interruption.
+- A time is an integer up to 2^53-1.
+- The tests do not use identifiers that contain an unpaired surrogate. A plugin that converts identifiers to UTF-8 for storage can store different identifiers as the same value.
+- The conformance tests do not test a process or a database that stops in the middle of an operation.
+- The tests do not detect a malicious plugin.
+- No check connects the Lyren model to the TypeScript contract.
 
 ## Limitations
 
