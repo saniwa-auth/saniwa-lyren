@@ -21,10 +21,12 @@ let env.ir.(
   function_definition, matched, number_type, primitive, primitive_declared, program,
   record_declared, record_definition, record_field, record_made, record_type, successor,
   sum_declared, sum_definition, sum_type, table, table_read, table_type, time_literal, value_type,
+  number_next, zero_number,
 )
 let env.representation.(
   authorization_code, client_id, identified, identifier_match, operation, same_kind_match,
   table_update, time_before, time_meaning, token_id, user_id,
+  count_below, count_meaning, count_previous, round_meaning,
 )
 
 let one : a -> list a / alloc, fail oom :=
@@ -488,6 +490,108 @@ let starting : () -> expression / alloc, fail oom :=
     record_made (record_name_of "store", two (time_literal (time_value_of 0)) empty)
   )
 
+let made_count : () -> value_type / alloc, fail oom :=
+  | () -> number_type count_meaning
+
+let round_number : () -> value_type / alloc, fail oom :=
+  | () -> number_type round_meaning
+
+let room_check_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    summing "room_check" (two (bare "room_left") (bare "no_room"))
+
+let tally_type : () -> declaration / alloc, fail oom :=
+  | () ->
+    recording "tally" (two (holding "made" (made_count ())) (holding "round" (round_number ())))
+
+let room_under_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "room_under" (
+      count_below (constructor_name_of "room_left", constructor_name_of "no_room")
+    ) (some (summed "room_check"))
+
+let one_fewer_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    operating "one_fewer" count_previous (some (made_count ()))
+
+let tallied : expression -> expression -> expression / alloc, fail oom :=
+  | count round -> record_made (record_name_of "tally", two count round)
+
+let made_of : u32 -> expression / alloc, fail oom :=
+  | index -> member (arg index) "tally" "made"
+
+let round_of : u32 -> expression / alloc, fail oom :=
+  | index -> member (arg index) "tally" "round"
+
+let counted_once_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "counted_once" (one (recorded "tally")) (recorded "tally") (
+      tallied (number_next (count_meaning, made_of 0)) (round_of 0)
+    )
+
+let cleared_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "cleared" (one (recorded "tally")) (recorded "tally") (
+      tallied (zero_number count_meaning) (number_next (round_meaning, round_of 0))
+    )
+
+let taken_back_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "taken_back" (one (recorded "tally")) (recorded "tally") (
+      tallied (calling "one_fewer" (one (made_of 0)) (made_count ())) (round_of 0)
+    )
+
+let any_made_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "any_made" (one (recorded "tally")) (summed "room_check") (
+      calling "room_under" (two (zero_number count_meaning) (made_of 0)) (summed "room_check")
+    )
+
+let room_for_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "room_for" (two (recorded "tally") (made_count ())) (summed "room_check") (
+      calling "room_under" (two (made_of 0) (arg 1)) (summed "room_check")
+    )
+
+let same_round_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    defined "same_round" (two (recorded "tally") (round_number ())) (summed "number_match") (
+      calling "match_number" (two (round_of 0) (arg 1)) (summed "number_match")
+    )
+
+let first_tally_declaration : () -> declaration / alloc, fail oom :=
+  | () ->
+    fixed "first_tally" (recorded "tally") (
+      tallied (zero_number count_meaning) (zero_number round_meaning)
+    )
+
+let tally_declarations_1 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (room_check_type ())
+      |> followed (tally_type ())
+      |> followed (room_under_declaration ())
+      |> followed (one_fewer_declaration ())
+
+let tally_declarations_2 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (counted_once_declaration ())
+      |> followed (cleared_declaration ())
+      |> followed (taken_back_declaration ())
+      |> followed (any_made_declaration ())
+
+let tally_declarations_3 : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made
+      |> followed (room_for_declaration ())
+      |> followed (same_round_declaration ())
+      |> followed (first_tally_declaration ())
+
+let tally_declarations : list declaration -> list declaration / alloc, fail oom :=
+  | made ->
+    made |> tally_declarations_1 |> tally_declarations_2 |> tally_declarations_3
+
 let {pub} fixture_program : () -> program / alloc, fail oom :=
   | () -> program (
     declarations := types ()
@@ -495,7 +599,8 @@ let {pub} fixture_program : () -> program / alloc, fail oom :=
       |> table_functions
       |> other_functions
       |> holder_functions
-      |> constants,
+      |> constants
+      |> tally_declarations,
     tables := one (
       table (
         record := record_name_of "store",

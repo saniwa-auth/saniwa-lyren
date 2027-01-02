@@ -27,9 +27,11 @@ The generated file `generated/typescript/exchange.ts` contains the types of the 
 - `respond` and `applyResponse`: the function that decides the claims of an ID Token for an exchange and the application of the result
 - `initialIdentity`: the initial state with no nonces
 - `identityStateNoncesAt`: the function that reads one entry from the table of nonces
-- `matchNumber`: the function that tests whether two identifiers of one kind match
-- `authorizationCode`, `clientId`, `tokenId`, `nonceValue`, `sessionId`, `userId`, `loginId` and `browserId`: the functions that create identifiers
-- `time` and `duration`: the functions that create a time and a duration
+- `attemptRule`, `applyAttempt` and `initialAttempts`: the decision of the rules for the limit on sign-in attempts, the application of its verdict and the initial state
+- `attemptStateSourcesAt` and `attemptStatePairsAt`: the functions that read one entry from the tables of sign-in attempts
+- `matchNumber`: the function that tests whether two identifiers of one kind, or two rounds, match
+- `authorizationCode`, `clientId`, `tokenId`, `nonceValue`, `sessionId`, `userId`, `loginId`, `browserId`, `attemptSource` and `attemptPair`: the functions that create identifiers
+- `time`, `duration`, `count` and `round`: the functions that create a time, a duration, a count and a round
 - `stateCodesAt`: the function that reads one entry from the table of authorization codes
 - `stateTokensAt`: the function that reads one entry from the table of tokens
 - `accessStateTermsAt`: the function that reads one entry from the table of token terms
@@ -41,17 +43,19 @@ The file also exports the functions that these functions use and the implementat
 
 ## Branded types and integer times
 
-The generated TypeScript uses branded types for identifiers, times and durations:
+The generated TypeScript uses branded types for identifiers, times, durations, counts and rounds:
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId`: separate branded string types
-- `Time` and `Duration`: separate branded integer types
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId`, `BrowserId`, `AttemptSource` and `AttemptPair`: separate branded string types
+- `Time`, `Duration`, `Count` and `Round`: separate branded integer types
 
 A creation function validates a value and returns a result of type `Parsed`. The result is `{ kind: "ok", value }` for an accepted value and `{ kind: "rejected" }` for a rejected one. The functions reject the following values:
 
 - an empty string as an identifier
-- a time or a duration that is not a safe integer of 0 or more
+- a time, a duration, a count or a round that is not a safe integer of 0 or more
 
-`matchNumber` has one overload for each kind of identifier, so a call with two kinds, with a time or with a duration is a type error. `pnpm typecheck` also checks that mixing up identifiers, or a time and a duration, is a type error. `codegen/identifiers.types.ts` contains this check.
+`attemptRule` throws a `RangeError` when the end of a window, a count or a round would not be a safe integer.
+
+`matchNumber` has one overload for each kind of identifier and one for `Round`, so a call with two kinds, with a time, with a duration or with a count is a type error. `pnpm typecheck` also checks that mixing up identifiers, or a time and a duration, is a type error. `codegen/identifiers.types.ts` contains this check.
 
 ## Output check
 

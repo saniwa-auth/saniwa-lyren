@@ -1,0 +1,11 @@
+--- a/generated/typescript/exchange.ts
++++ b/generated/typescript/exchange.ts
+@@ -2202,7 +2202,7 @@
+           timelinessAt(attemptTally.until, attemptReturn.until),
+           timelinessAt(attemptReturn.until, attemptTally.until),
+         ),
+-        matchNumber(attemptTally.round, attemptReturn.round),
++        "numbers_match",
+         roomUnder(requireCount(0), attemptTally.made),
+         attemptReturn.pair,
+         attemptTally,

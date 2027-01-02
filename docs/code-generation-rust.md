@@ -14,14 +14,17 @@ The generator writes only `src/exchange.rs`. Developers write `Cargo.toml`, `rus
 
 ### Types
 
-- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId` and `BrowserId` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
+- `AuthorizationCode`, `ClientId`, `TokenId`, `NonceValue`, `SessionId`, `UserId`, `LoginId`, `LogoutId`, `BrowserId`, `AttemptSource` and `AttemptPair` are separate newtypes for identifiers. The `new` function of each type returns `Err(EmptyIdentifier)` for an empty string.
 - The `Debug` output of an identifier does not contain the value. The `as_str` method returns the value, so the caller must control where the caller writes the value.
-- `Time` and `Duration` are separate types, and each holds a `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds the range of `u64`.
+- `Time` and `Duration` are separate types, and each holds a `u64`.
 - `State` holds the clock and two `BTreeMap` tables. A missing key in `codes` means `CodeState::Absent`. A missing key in `tokens` means `TokenSlot::NoToken`. The functions `state_codes_at` and `state_tokens_at` read the tables with these defaults.
 - `AccessState` holds the terms of access tokens and the status of sessions in two `BTreeMap` tables. A missing key means `TermsSlot::NoTerms` or `SessionStatus::UnknownSession`.
 - The sum types of the rules are enums. The generated `match` expressions have no `_` arm, and the enums do not have `#[non_exhaustive]`. When the rules gain a value, a `match` without a `_` arm in the caller's code does not compile until the caller handles the new value.
 - `LoginState` holds the sessions, the logins and the code bindings in three `BTreeMap` tables. A `SessionRecord` holds the consents of a session in a `BTreeMap`. A missing key means `SessionSlot::NoSession`, `LoginSlot::NoLogin`, `BindingSlot::NoBinding` or `ConsentMark::NotConsented`.
-- The trait `Identifier` is implemented by the identifier types only.
+- `Count` and `Round` are separate types, and each holds a `u64`. Each type has the functions `new` and `get`.
+- `TimeOverflow` is the error type for a result outside the range of `u64`. `check_lifetime` and `grant_access` return `Err(TimeOverflow)` if the sum of a time and a duration exceeds this range. A function also returns `Err(TimeOverflow)` if adding 1 to a time, a `Count` or a `Round` gives a result outside this range. The name `TimeOverflow` does not mention counts or rounds.
+- `AttemptState` holds the records of sources and of pairs in two `BTreeMap` tables. A missing key means `TallySlot::NoTally`. The functions `attempt_state_sources_at` and `attempt_state_pairs_at` read the tables with this default.
+- The trait `Identifier` is implemented by the identifier types and by `Round` only.
 - The crate forbids `unsafe` code.
 
 ### Functions
@@ -36,7 +39,7 @@ The functions generated from the rules take references as arguments and return n
 - `rule` takes a state and a command. `rule` returns a `Verdict`, which holds a reply and at most one event.
 - `apply` takes a state and an event and returns a new state. `apply` returns `Err(TimeOverflow)` when the clock would exceed `u64::MAX`.
 - `initial` returns a state with the clock at zero and empty tables.
-- `match_number` takes two identifiers of one type and returns a `NumberMatch`. A call with two types of identifier, or with a `Time`, does not compile.
+- `match_number` takes two identifiers of one type, or two values of `Round`, and returns a `NumberMatch`. A call with two types of identifier, with a `Time` or with a `Count` does not compile.
 - `login_rule` takes a state, a sign-in state, the session limits and a login command and returns a `LoginVerdict`. `login_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
 - `apply_login` takes a sign-in state and a `LoginEffect` and returns a new sign-in state. `initial_login` returns a sign-in state with empty tables.
 - `logout_rule` takes a state, a sign-out state, the lifetime of a sign-out confirmation and a sign-out command and returns a `LogoutVerdict`. `logout_rule` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`.
@@ -45,6 +48,8 @@ The functions generated from the rules take references as arguments and return n
 - `issue_noted` takes a state and a `NotedIssuance` and returns a `NotedVerdict`, which holds the verdict and the nonce. `apply_noted` takes an identity state and a `NotedVerdict` and returns a new identity state.
 - `respond` takes an identity state, a sign-in state and an `IdentityRequest` and returns a `TokenResponse`. `respond` returns `Err(TimeOverflow)` when a time would exceed `u64::MAX`. `apply_response` takes an identity state and a `TokenResponse` and returns a new identity state.
 - `initial_identity` returns an identity state with an initial `State` and an empty `BTreeMap` of nonces. A missing key means `NonceSlot::NoNonce`.
+- `attempt_rule` takes a state, an attempt state, the `AttemptLimits` and an `AttemptCommand` and returns an `AttemptVerdict`. `attempt_rule` returns `Err(TimeOverflow)` when the end of a window, a count or a round would exceed `u64::MAX`.
+- `apply_attempt` takes an attempt state and an `AttemptVerdict` and returns a new attempt state. `initial_attempts` returns an attempt state with empty tables.
 
 ### Example
 

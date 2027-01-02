@@ -1,0 +1,6 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(nothing_returned, turned_down)
+
+let {pub} a_refusal_is_not_reported :
+  (turned_down 4).reply = nothing_returned := opaque refl

@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -185,7 +185,7 @@
+ let {pub} match_ends : timeliness -> timeliness -> number_match :=
+   | first second ->
+     elim (| (y : timeliness) -> number_match) numbers_differ (
+-      elim (| (z : timeliness) -> number_match) numbers_differ numbers_match second
++      numbers_match
+     ) first
+ 
+ let {pub} return_to : nat -> attempt_return -> tally_slot -> attempt_verdict :=

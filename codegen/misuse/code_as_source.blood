@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(state: saniwa_oauth.AttemptState, code: saniwa_oauth.AuthorizationCode) -> str {
+    "${saniwa_oauth.attempt_state_sources_at(state.sources, code)}"
+}

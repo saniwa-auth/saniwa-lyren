@@ -1,0 +1,8 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(admit_both, attempt_tally, source_unchanged)
+
+let empty : attempt_tally := (made := 0, until := 4, round := 0)
+
+let {pub} an_admitted_attempt_leaves_the_source :
+  (admit_both (source := 1, pair := 1) empty empty).from_source = source_unchanged := opaque refl

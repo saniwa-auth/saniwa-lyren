@@ -21,7 +21,8 @@ let env.ir.(
   value_type,
 )
 let env.representation.(
-  identified, identifier_match, operation, same_kind_match, table_update, time_before,
+  count_below, count_previous, identified, identifier_match, operation, same_kind_match,
+  table_update, time_before,
 )
 let env.rust_names.(fallible_names, listed_function)
 let env.walk.(meaning_name)
@@ -134,6 +135,13 @@ let operation_value : str -> ref operation -> string / alloc, fail oom :=
       (word "different" (constructor_view different))
   )
   | pad table_update -> object_of pad (cons (word "kind" "table_update", nil))
+  | pad (count_below (below, otherwise)) -> object_of pad (
+    three
+      (word "kind" "count_below")
+      (word "below" (constructor_view below))
+      (word "otherwise" (constructor_view otherwise))
+  )
+  | pad count_previous -> object_of pad (cons (word "kind" "count_previous", nil))
 
 let flag : bool -> str :=
   | true  -> "true"

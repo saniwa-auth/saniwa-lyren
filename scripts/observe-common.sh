@@ -13,7 +13,7 @@ claim_output() {
 
 write_observer() {
   node "$root/codegen/observe-$target.ts" program "$root/generated/program/exchange.json" \
-    "$root/$1" >"$out/build/$2"
+    "$root/$1" "$out/build/observer"
 }
 
 prove() {

@@ -8,11 +8,12 @@ saniwa-lyren is an experiment toward that goal. It writes the rules of an author
 
 ## Status
 
-The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions, sign-in with consent and sign-out, and the generator also generates code for these parts.
+The rules cover parts of OAuth: the decision to issue an authorization code, the exchange of the code for a token, the decision to accept an access token, and the judgement of client registrations and of the redirect of an authorization request. The decision to issue a code checks only whether PKCE can be omitted and whether the code is already in use. It does not check the rest of the authorization request. The handling of `redirect_uri` and whether PKCE can be omitted follow OAuth 2.0 or the OAuth 2.1 draft, as recorded when the code is issued. The rules also limit the lifetime of an access token. The rules also define sessions, sign-in with consent, sign-out and a limit on sign-in attempts, and the generator also generates code for these parts.
 
 Available now:
 
 - Rules for the issuance and the exchange of codes and for some claims of an ID token, and machine-checked proofs about them
+- Rules that limit sign-in attempts of a source and of a pair of a source and a user, and machine-checked proofs about them
 - TypeScript, Rust and Blood generated from the rules
 - Declarations of requirements from the standards, with propositions and proofs for some of them, and conformance tables generated from the declarations
 - A CLI that [checks client definitions](docs/client-definitions.md). You build it from source
@@ -39,6 +40,7 @@ The proofs apply to the Lyren rules, not to the generated code. The check script
 - An access token that is revoked, has expired or belongs to an ended session is refused.
 - An ended session never becomes ongoing again.
 - The sign-in rules allow no code without a signed-in user and that user's consent.
+- With a window of at least 1 and unchanged limits, the rules admit no more attempts of a source in one window than its limit.
 
 A separate model covers concurrent requests. In this model, at most one request succeeds in exchanging the same code for every storage method that meets the stated requirements. The model assumes that nothing interrupts a conditional update, and the proof does not cover storage implementations. See [Plugin verification](docs/plugin-verification.md).
 

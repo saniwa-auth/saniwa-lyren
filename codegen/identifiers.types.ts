@@ -1,6 +1,8 @@
 import {
   accessStateSessionsAt,
   accessStateTermsAt,
+  attemptStatePairsAt,
+  attemptStateSourcesAt,
   checkLifetime,
   identityStateNoncesAt,
   loginStateLoginsAt,
@@ -8,14 +10,19 @@ import {
   logoutStateLogoutsAt,
   matchClient,
   matchNumber,
+  roomUnder,
   sessionRecordConsentsAt,
   stateCodesAt,
   stateTokensAt,
   timelinessAt,
   type AccessState,
+  type AttemptPair,
+  type AttemptSource,
+  type AttemptState,
   type AuthorizationCode,
   type BrowserId,
   type ClientId,
+  type Count,
   type Duration,
   type IdentityState,
   type LoginId,
@@ -23,6 +30,7 @@ import {
   type LogoutId,
   type LogoutState,
   type NonceValue,
+  type Round,
   type SessionRecord,
   type SessionId,
   type State,
@@ -100,6 +108,39 @@ export const numberMixUps = (
 export const nonceMixUps = (nonce: NonceValue, state: IdentityState): void => {
   // @ts-expect-error
   identityStateNoncesAt(state.nonces, nonce);
+};
+
+export const attemptMixUps = (
+  state: AttemptState,
+  source: AttemptSource,
+  pair: AttemptPair,
+  code: AuthorizationCode,
+  made: Count,
+  round: Round,
+  time: Time,
+): void => {
+  matchNumber(source, source);
+  matchNumber(pair, pair);
+  matchNumber(round, round);
+  roomUnder(made, made);
+  attemptStateSourcesAt(state.sources, source);
+  attemptStatePairsAt(state.pairs, pair);
+  // @ts-expect-error
+  timelinessAt(made, time);
+  // @ts-expect-error
+  roomUnder(time, made);
+  // @ts-expect-error
+  roomUnder(1, made);
+  // @ts-expect-error
+  roomUnder(round, made);
+  // @ts-expect-error
+  matchNumber(made, made);
+  // @ts-expect-error
+  matchNumber(source, pair);
+  // @ts-expect-error
+  attemptStatePairsAt(state.pairs, source);
+  // @ts-expect-error
+  attemptStateSourcesAt(state.sources, code);
 };
 
 export const logoutMixUps = (state: LogoutState, login: LoginId, logout: LogoutId): void => {

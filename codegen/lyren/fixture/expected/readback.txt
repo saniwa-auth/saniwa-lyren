@@ -2,10 +2,10 @@ let env.core.num.(nat)
 let env.core.proof.(elim, refl)
 let env.core.universe.(type)
 let env.fixture_rules.(
-  empty_archive, expire, first_color, hold_for, holds, initial, is_held, lookup, match_number, match_owner, occupy, occupy_twice, paint, put, release, rematch, repaint, same_client, second_color, take_slot, timeliness_at, unwrapped,
+  any_made, cleared, counted_once, empty_archive, expire, first_color, first_tally, hold_for, holds, initial, is_held, lookup, match_number, match_owner, occupy, occupy_twice, one_fewer, paint, put, release, rematch, repaint, room_for, room_under, same_client, same_round, second_color, take_slot, taken_back, timeliness_at, unwrapped,
 )
 let env.fixture_types.(
-  archive, blue, color, green, held, held_by, holder, nobody_holds, number_match, numbers_differ, occupied, owner_match, red, slot, store, timeliness, vacant, wrapped,
+  archive, blue, color, green, held, held_by, holder, nobody_holds, number_match, numbers_differ, occupied, owner_match, red, room_check, slot, store, tally, timeliness, vacant, wrapped,
 )
 
 let {pub} gen_paint : color -> color :=
@@ -187,3 +187,56 @@ let {pub} gen_empty_archive : archive :=
   (kept := (clock := 0, slots := (| (k : nat) -> vacant)), latest := nobody_holds)
 
 let {pub} same_empty_archive : empty_archive = gen_empty_archive := opaque refl
+
+let {pub} gen_counted_once : tally -> tally :=
+  | x1 ->
+    (made := (x1.made + 1), round := x1.round)
+
+let {pub} same_counted_once :
+  forall (x1 : tally) -> counted_once x1 = gen_counted_once x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_cleared : tally -> tally :=
+  | x1 ->
+    (made := 0, round := (x1.round + 1))
+
+let {pub} same_cleared :
+  forall (x1 : tally) -> cleared x1 = gen_cleared x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_taken_back : tally -> tally :=
+  | x1 ->
+    (made := (one_fewer x1.made), round := x1.round)
+
+let {pub} same_taken_back :
+  forall (x1 : tally) -> taken_back x1 = gen_taken_back x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_any_made : tally -> room_check :=
+  | x1 ->
+    (room_under 0 x1.made)
+
+let {pub} same_any_made :
+  forall (x1 : tally) -> any_made x1 = gen_any_made x1 :=
+  opaque | x1 -> refl
+
+let {pub} gen_room_for : tally -> nat -> room_check :=
+  | x1 x2 ->
+    (room_under x1.made x2)
+
+let {pub} same_room_for :
+  forall (x1 : tally) (x2 : nat) -> room_for x1 x2 = gen_room_for x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_same_round : tally -> nat -> number_match :=
+  | x1 x2 ->
+    (match_number x1.round x2)
+
+let {pub} same_same_round :
+  forall (x1 : tally) (x2 : nat) -> same_round x1 x2 = gen_same_round x1 x2 :=
+  opaque | x1 x2 -> refl
+
+let {pub} gen_first_tally : tally :=
+  (made := 0, round := 0)
+
+let {pub} same_first_tally : first_tally = gen_first_tally := opaque refl

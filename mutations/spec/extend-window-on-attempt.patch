@@ -1,0 +1,13 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -88,7 +88,9 @@
+ let {pub} kept_tally : timeliness -> room_check -> attempt_tally -> attempt_tally -> attempt_tally :=
+   | t counted held fresh ->
+     elim (| (y : timeliness) -> attempt_tally) (
+-      elim (| (z : room_check) -> attempt_tally) held fresh counted
++      elim (| (z : room_check) -> attempt_tally) (
++        made := held.made, until := fresh.until, round := held.round
++      ) fresh counted
+     ) fresh t
+ 
+ let {pub} running_tally : nat -> nat -> tally_slot -> attempt_tally :=

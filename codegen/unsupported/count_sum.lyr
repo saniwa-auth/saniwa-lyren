@@ -1,0 +1,6 @@
+// expect: adding a duration to "count" is not supported
+let env.core.num.(nat)
+let env.attempts.(attempt_tally)
+
+let {pub} merged_tally : attempt_tally -> attempt_tally -> attempt_tally :=
+  | t u -> (made := t.made + u.made, until := t.until, round := t.round)

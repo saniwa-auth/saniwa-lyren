@@ -113,6 +113,36 @@ impl Time {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Count(u64);
+
+impl Count {
+    #[must_use]
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Round(u64);
+
+impl Round {
+    #[must_use]
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    #[must_use]
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct EmptyIdentifier;
 
@@ -125,6 +155,7 @@ impl Identifier for AuthorizationCode {}
 impl Identifier for ClientId {}
 impl Identifier for TokenId {}
 impl Identifier for UserId {}
+impl Identifier for Round {}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Color {
@@ -188,8 +219,28 @@ pub struct Archive {
     pub latest: Holder,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RoomCheck {
+    RoomLeft,
+    NoRoom,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Tally {
+    pub made: Count,
+    pub round: Round,
+}
+
 fn next_time(previous: &Time) -> Result<Time, TimeOverflow> {
     previous.0.checked_add(1).map(Time).ok_or(TimeOverflow)
+}
+
+fn next_count(previous: &Count) -> Result<Count, TimeOverflow> {
+    previous.0.checked_add(1).map(Count).ok_or(TimeOverflow)
+}
+
+fn next_round(previous: &Round) -> Result<Round, TimeOverflow> {
+    previous.0.checked_add(1).map(Round).ok_or(TimeOverflow)
 }
 
 #[must_use]
@@ -371,4 +422,51 @@ pub fn second_color() -> Color {
 #[must_use]
 pub fn empty_archive() -> Archive {
     Archive { kept: Store { clock: Time(0), slots: BTreeMap::new() }, latest: Holder::NobodyHolds }
+}
+
+#[must_use]
+pub fn room_under(current_count: &Count, limit: &Count) -> RoomCheck {
+    if current_count < limit {
+        RoomCheck::RoomLeft
+    } else {
+        RoomCheck::NoRoom
+    }
+}
+
+#[must_use]
+pub fn one_fewer(previous: &Count) -> Count {
+    Count(previous.0.saturating_sub(1))
+}
+
+pub fn counted_once(tally: &Tally) -> Result<Tally, TimeOverflow> {
+    Ok(Tally { made: next_count(&tally.made)?, round: tally.round })
+}
+
+pub fn cleared(tally: &Tally) -> Result<Tally, TimeOverflow> {
+    Ok(Tally { made: Count(0), round: next_round(&tally.round)? })
+}
+
+#[must_use]
+pub fn taken_back(tally: &Tally) -> Tally {
+    Tally { made: one_fewer(&tally.made), round: tally.round }
+}
+
+#[must_use]
+pub fn any_made(tally: &Tally) -> RoomCheck {
+    room_under(&Count(0), &tally.made)
+}
+
+#[must_use]
+pub fn room_for(tally: &Tally, current_count: &Count) -> RoomCheck {
+    room_under(&tally.made, current_count)
+}
+
+#[must_use]
+pub fn same_round(tally: &Tally, current_round: &Round) -> NumberMatch {
+    match_number(&tally.round, current_round)
+}
+
+#[must_use]
+pub fn first_tally() -> Tally {
+    Tally { made: Count(0), round: Round(0) }
 }

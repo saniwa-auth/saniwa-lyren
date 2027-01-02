@@ -1,0 +1,5 @@
+namespace consumer
+
+fn usage(made: saniwa_oauth.Count, time: saniwa_oauth.Time) -> str {
+    "${saniwa_oauth.timeliness_at(made, time)}"
+}

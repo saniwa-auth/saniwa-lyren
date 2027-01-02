@@ -1,0 +1,430 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.numbers.(at_most)
+let env.redemption.(expired, in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.maps.(put)
+let env.model.(state)
+let env.attempts.(
+  admit_both, apply_attempt, attempt_admitted, attempt_command, attempt_limits, attempt_request,
+  attempt_return, attempt_rule, attempt_state, attempt_tally, attempt_verdict, clear_failures,
+  cleared_tally, counted_once, fresh_tally, no_room, no_tally, reserve_attempt, return_attempt, room_check, room_left,
+  room_under, running_tally, taken_back, tally_held, tally_slot,
+)
+let env.access_lifetime.(expired_is_past)
+let env.reachable.(absurd, at_put, one_not_zero, put_here)
+let env.attempts_numbers.(
+  at_most_chain, room_cases, room_is_under, room_rank, time_cases, under_is_room,
+)
+let env.attempts_rules.(
+  a_return_counts_only_in_its_own_window, a_running_window_is_kept,
+  a_window_with_nothing_counted_starts_again,
+  an_admission_needs_room_on_both_sides, an_ended_window_starts_again, clearing_keeps_the_sources,
+  judged_cases, pair_now, returning_keeps_the_sources, room_on_both_sides_is_admitted, source_now,
+)
+
+let {pub} running_cases :
+  forall (now window : nat) (t : attempt_tally) (goal : attempt_tally -> type 0) ->
+    (t.until <= now -> goal (made := 0, until := now + window, round := t.round)) ->
+    (room_under 0 t.made = no_room -> goal (made := 0, until := now + window, round := t.round)) ->
+    (timeliness_at now t.until = in_time -> 1 <= t.made -> goal t) ->
+    goal (running_tally now window (tally_held t)) :=
+  opaque
+    | now window t goal ended empty kept ->
+      time_cases now t.until (
+        | (l : timeliness) ->
+          timeliness_at now t.until = l -> goal (running_tally now window (tally_held t))
+      ) (
+        | (early : timeliness_at now t.until = in_time)
+          (same : timeliness_at now t.until = in_time) ->
+          room_cases 0 t.made (
+            | (c : room_check) ->
+              room_under 0 t.made = c -> goal (running_tally now window (tally_held t))
+          ) (
+            | (some : room_under 0 t.made = room_left) (again : room_under 0 t.made = room_left) ->
+              elim (| (v : attempt_tally) (e : t = v) -> goal v) (
+                kept early (room_is_under 0 t.made some)
+              ) (symm (a_running_window_is_kept now window t early (room_is_under 0 t.made some)))
+          ) (
+            | (none : room_under 0 t.made = no_room) (again : room_under 0 t.made = no_room) ->
+              elim (
+                | (v : attempt_tally)
+                  (e : fresh_tally now window t.round = v) -> goal v
+              ) (empty none) (
+                symm (a_window_with_nothing_counted_starts_again now window t none)
+              )
+          ) refl
+      ) (
+        | (late : timeliness_at now t.until = expired)
+          (same : timeliness_at now t.until = expired) ->
+          elim (
+            | (v : attempt_tally)
+              (e : fresh_tally now window t.round = v) -> goal v
+          ) (ended (expired_is_past now t.until late)) (
+            symm (an_ended_window_starts_again now window t (expired_is_past now t.until late))
+          )
+      ) refl
+
+let nothing_counted_is_not_full :
+  forall (bound : nat) -> 1 <= bound -> room_under 0 bound = no_room -> 1 <= 0 :=
+  opaque
+    | bound some full ->
+      one_not_zero (cong room_rank (trans (symm (under_is_room 0 bound some)) full))
+
+let {pub} a_full_window_is_the_stored_one :
+  forall (now window : nat) (x : tally_slot) (bound : nat) -> 1 <= bound ->
+    room_under (running_tally now window x).made bound = no_room ->
+    x = tally_held (running_tally now window x) :=
+  opaque
+    | now window x bound some ->
+      elim (
+        | (y : tally_slot) ->
+          room_under (running_tally now window y).made bound = no_room ->
+            y = tally_held (running_tally now window y)
+      ) (
+        | (full : room_under 0 bound = no_room) ->
+          absurd (no_tally = tally_held (running_tally now window no_tally)) (
+            nothing_counted_is_not_full bound some full
+          )
+      ) (
+        | (t : attempt_tally) ->
+          running_cases now window t (
+            | (r : attempt_tally) ->
+              room_under r.made bound = no_room -> tally_held t = tally_held r
+          ) (
+            | (late : t.until <= now) (full : room_under 0 bound = no_room) ->
+              absurd (tally_held t = tally_held (made := 0, until := now + window, round := t.round)) (
+                nothing_counted_is_not_full bound some full
+              )
+          ) (
+            | (none : room_under 0 t.made = no_room) (full : room_under 0 bound = no_room) ->
+              absurd (tally_held t = tally_held (made := 0, until := now + window, round := t.round)) (
+                nothing_counted_is_not_full bound some full
+              )
+          ) (
+            | (early : timeliness_at now t.until = in_time) (counted : 1 <= t.made)
+              (full : room_under t.made bound = no_room) -> refl
+          )
+      ) x
+
+// The pair has to have room when the source is tried again, because its own window may still run.
+let {pub} a_source_limit_lifts_when_its_window_ends :
+  forall (w later : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    1 <= limits.source_limit ->
+    room_under (source_now w a limits q).made limits.source_limit = no_room ->
+    (source_now w a limits q).until <= later.clock ->
+    room_under (pair_now later a limits q).made limits.pair_limit = room_left ->
+    (attempt_rule later a limits (reserve_attempt q)).reply = attempt_admitted :=
+  opaque
+    | w later a limits q some full past room ->
+      cong (| (v : attempt_verdict) -> v.reply) (
+        room_on_both_sides_is_admitted limits q (source_now later a limits q) (
+          pair_now later a limits q
+        ) (ended_has_room later.clock limits.window (a.sources q.source) (
+          source_now w a limits q
+        ) limits.source_limit (
+          a_full_window_is_the_stored_one w.clock limits.window (a.sources q.source) (
+            limits.source_limit
+          ) some full
+        ) past some) room
+      )
+
+let {pub} a_pair_limit_lifts_when_its_window_ends :
+  forall (w later : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    1 <= limits.pair_limit ->
+    room_under (pair_now w a limits q).made limits.pair_limit = no_room ->
+    (pair_now w a limits q).until <= later.clock ->
+    room_under (source_now later a limits q).made limits.source_limit = room_left ->
+    (attempt_rule later a limits (reserve_attempt q)).reply = attempt_admitted :=
+  opaque
+    | w later a limits q some full past room ->
+      cong (| (v : attempt_verdict) -> v.reply) (
+        room_on_both_sides_is_admitted limits q (source_now later a limits q) (
+          pair_now later a limits q
+        ) room (ended_has_room later.clock limits.window (a.pairs q.pair) (
+          pair_now w a limits q
+        ) limits.pair_limit (
+          a_full_window_is_the_stored_one w.clock limits.window (a.pairs q.pair) (
+            limits.pair_limit
+          ) some full
+        ) past some)
+      )
+
+let ended_has_room :
+  forall (now window : nat) (x : tally_slot) (t : attempt_tally) (bound : nat) ->
+    x = tally_held t -> t.until <= now -> 1 <= bound ->
+    room_under (running_tally now window x).made bound = room_left :=
+  opaque
+    | now window x t bound stored past some ->
+      elim (
+        | (y : tally_slot) (e : tally_held t = y) ->
+          room_under (running_tally now window y).made bound = room_left
+      ) (
+        trans (
+          cong (| (r : attempt_tally) -> room_under r.made bound) (
+            an_ended_window_starts_again now window t past
+          )
+        ) (under_is_room 0 bound some)
+      ) (symm stored)
+
+let {pub} a_limit_of_zero_admits_nothing :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    limits.source_limit = 0 ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted -> 1 <= 0 :=
+  opaque
+    | w a limits q zero admitted ->
+      below_zero (source_now w a limits q).made limits.source_limit zero (
+        room_is_under (source_now w a limits q).made limits.source_limit (
+          an_admission_needs_room_on_both_sides w a limits q admitted
+        ).first
+      )
+
+let {pub} a_pair_limit_of_zero_admits_nothing :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    limits.pair_limit = 0 ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted -> 1 <= 0 :=
+  opaque
+    | w a limits q zero admitted ->
+      below_zero (pair_now w a limits q).made limits.pair_limit zero (
+        room_is_under (pair_now w a limits q).made limits.pair_limit (
+          an_admission_needs_room_on_both_sides w a limits q admitted
+        ).second
+      )
+
+let below_zero : forall (made bound : nat) -> bound = 0 -> made + 1 <= bound -> 1 <= 0 :=
+  opaque
+    | made bound zero under -> at_most_chain (made + 1) bound 0 under (at_most zero)
+
+let admitted_verdict :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    attempt_rule w a limits (reserve_attempt q) =
+      admit_both q (source_now w a limits q) (pair_now w a limits q) :=
+  opaque
+    | w a limits q admitted ->
+      room_on_both_sides_is_admitted limits q (source_now w a limits q) (pair_now w a limits q) (
+        an_admission_needs_room_on_both_sides w a limits q admitted
+      ).first (an_admission_needs_room_on_both_sides w a limits q admitted).second
+
+let {pub} an_admitted_attempt_writes_both_records :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (
+      first : (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).sources q.source =
+        tally_held (
+          made := (source_now w a limits q).made + 1,
+          until := (source_now w a limits q).until,
+          round := (source_now w a limits q).round
+        ),
+      second : (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).pairs q.pair =
+        tally_held (
+          made := (pair_now w a limits q).made + 1,
+          until := (pair_now w a limits q).until,
+          round := (pair_now w a limits q).round
+        )
+    ) :=
+  opaque
+    | w a limits q admitted ->
+      (
+        first := trans (
+          cong (| (v : attempt_verdict) -> (apply_attempt a v).sources q.source) (
+            admitted_verdict w a limits q admitted
+          )
+        ) (put_here a.sources q.source (tally_held (counted_once (source_now w a limits q)))),
+        second := trans (
+          cong (| (v : attempt_verdict) -> (apply_attempt a v).pairs q.pair) (
+            admitted_verdict w a limits q admitted
+          )
+        ) (put_here a.pairs q.pair (tally_held (counted_once (pair_now w a limits q))))
+      )
+
+let {pub} a_first_attempt_of_a_source_starts_its_window :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    a.sources q.source = no_tally ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).sources q.source =
+      tally_held (made := 1, until := w.clock + limits.window, round := 0) :=
+  opaque
+    | w a limits q missing admitted ->
+      trans (an_admitted_attempt_writes_both_records w a limits q admitted).first (
+        cong (
+          | (x : tally_slot) ->
+            tally_held (counted_once (running_tally w.clock limits.window x))
+        ) missing
+      )
+
+let {pub} a_first_attempt_of_a_pair_starts_its_window :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request) ->
+    a.pairs q.pair = no_tally ->
+    (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).pairs q.pair =
+      tally_held (made := 1, until := w.clock + limits.window, round := 0) :=
+  opaque
+    | w a limits q missing admitted ->
+      trans (an_admitted_attempt_writes_both_records w a limits q admitted).second (
+        cong (
+          | (x : tally_slot) ->
+            tally_held (counted_once (running_tally w.clock limits.window x))
+        ) missing
+      )
+
+let {pub} an_admission_counts_one_at_the_source :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request)
+    (t : attempt_tally) -> (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    a.sources q.source = tally_held t -> timeliness_at w.clock t.until = in_time -> 1 <= t.made ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).sources q.source =
+      tally_held (made := t.made + 1, until := t.until, round := t.round) :=
+  opaque
+    | w a limits q t admitted stored early some ->
+      trans (
+        cong (| (v : attempt_verdict) -> (apply_attempt a v).sources q.source) (
+          admitted_verdict w a limits q admitted
+        )
+      ) (
+        trans (
+          put_here a.sources q.source (tally_held (counted_once (source_now w a limits q)))
+        ) (
+          cong (| (r : attempt_tally) -> tally_held (counted_once r)) (
+            kept_window w.clock limits.window (a.sources q.source) t stored early some
+          )
+        )
+      )
+
+let {pub} an_admission_counts_one_at_the_pair :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (q : attempt_request)
+    (t : attempt_tally) -> (attempt_rule w a limits (reserve_attempt q)).reply = attempt_admitted ->
+    a.pairs q.pair = tally_held t -> timeliness_at w.clock t.until = in_time -> 1 <= t.made ->
+    (apply_attempt a (attempt_rule w a limits (reserve_attempt q))).pairs q.pair =
+      tally_held (made := t.made + 1, until := t.until, round := t.round) :=
+  opaque
+    | w a limits q t admitted stored early some ->
+      trans (
+        cong (| (v : attempt_verdict) -> (apply_attempt a v).pairs q.pair) (
+          admitted_verdict w a limits q admitted
+        )
+      ) (
+        trans (put_here a.pairs q.pair (tally_held (counted_once (pair_now w a limits q)))) (
+          cong (| (r : attempt_tally) -> tally_held (counted_once r)) (
+            kept_window w.clock limits.window (a.pairs q.pair) t stored early some
+          )
+        )
+      )
+
+let kept_window :
+  forall (now window : nat) (x : tally_slot) (t : attempt_tally) -> x = tally_held t ->
+    timeliness_at now t.until = in_time -> 1 <= t.made -> running_tally now window x = t :=
+  opaque
+    | now window x t stored early some ->
+      trans (cong (running_tally now window) stored) (
+        a_running_window_is_kept now window t early some
+      )
+
+let {pub} pair_of : attempt_command -> nat :=
+  | c ->
+    elim (| (y : attempt_command) -> nat) (| (q : attempt_request) -> q.pair) (
+      | (pair : nat) -> pair
+    ) (| (q : attempt_return) -> q.pair) c
+
+let {pub} other_sources_are_kept :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (c : attempt_command)
+    (s : nat) -> (forall (q : attempt_request) -> c = reserve_attempt q -> q.source = s -> 1 <= 0) ->
+    (apply_attempt a (attempt_rule w a limits c)).sources s = a.sources s :=
+  opaque
+    | w a limits c s ->
+      elim (
+        | (y : attempt_command) ->
+          (forall (q : attempt_request) -> y = reserve_attempt q -> q.source = s -> 1 <= 0) ->
+            (apply_attempt a (attempt_rule w a limits y)).sources s = a.sources s
+      ) (
+        | (q : attempt_request)
+          (other : forall (o : attempt_request) ->
+            reserve_attempt q = reserve_attempt o -> o.source = s -> 1 <= 0) ->
+          judged_cases limits q (source_now w a limits q) (pair_now w a limits q) (
+            | (v : attempt_verdict) -> (apply_attempt a v).sources s = a.sources s
+          ) (
+            | (first : room_under (source_now w a limits q).made limits.source_limit = room_left)
+              (second : room_under (pair_now w a limits q).made limits.pair_limit = room_left) ->
+              at_put a.sources q.source (tally_held (counted_once (source_now w a limits q))) s (
+                | (y : tally_slot) -> y = a.sources s
+              ) (
+                | (same : q.source = s) ->
+                  absurd (tally_held (counted_once (source_now w a limits q)) = a.sources s) (
+                    other q refl same
+                  )
+              ) (| (different : q.source = s -> 1 <= 0) -> refl)
+          ) (
+            | (full : room_under (source_now w a limits q).made limits.source_limit = no_room) ->
+              refl
+          ) (
+            | (full : room_under (pair_now w a limits q).made limits.pair_limit = no_room) -> refl
+          )
+      ) (
+        | (pair : nat)
+          (other : forall (o : attempt_request) ->
+            clear_failures pair = reserve_attempt o -> o.source = s -> 1 <= 0) ->
+          cong (| (f : nat -> tally_slot) -> f s) (clearing_keeps_the_sources w a limits pair)
+      ) (
+        | (q : attempt_return)
+          (other : forall (o : attempt_request) ->
+            return_attempt q = reserve_attempt o -> o.source = s -> 1 <= 0) ->
+          cong (| (f : nat -> tally_slot) -> f s) (returning_keeps_the_sources w a limits q)
+      ) c
+
+let {pub} other_pairs_are_kept :
+  forall (w : state) (a : attempt_state) (limits : attempt_limits) (c : attempt_command)
+    (p : nat) -> (pair_of c = p -> 1 <= 0) ->
+    (apply_attempt a (attempt_rule w a limits c)).pairs p = a.pairs p :=
+  opaque
+    | w a limits c p ->
+      elim (
+        | (y : attempt_command) ->
+          (pair_of y = p -> 1 <= 0) ->
+            (apply_attempt a (attempt_rule w a limits y)).pairs p = a.pairs p
+      ) (
+        | (q : attempt_request) (other : q.pair = p -> 1 <= 0) ->
+          judged_cases limits q (source_now w a limits q) (pair_now w a limits q) (
+            | (v : attempt_verdict) -> (apply_attempt a v).pairs p = a.pairs p
+          ) (
+            | (first : room_under (source_now w a limits q).made limits.source_limit = room_left)
+              (second : room_under (pair_now w a limits q).made limits.pair_limit = room_left) ->
+              at_put a.pairs q.pair (tally_held (counted_once (pair_now w a limits q))) p (
+                | (y : tally_slot) -> y = a.pairs p
+              ) (
+                | (same : q.pair = p) ->
+                  absurd (tally_held (counted_once (pair_now w a limits q)) = a.pairs p) (
+                    other same
+                  )
+              ) (| (different : q.pair = p -> 1 <= 0) -> refl)
+          ) (
+            | (full : room_under (source_now w a limits q).made limits.source_limit = no_room) ->
+              refl
+          ) (
+            | (full : room_under (pair_now w a limits q).made limits.pair_limit = no_room) -> refl
+          )
+      ) (
+        | (pair : nat) (other : pair = p -> 1 <= 0) ->
+          at_put a.pairs pair (tally_held (cleared_tally w.clock (a.pairs pair))) p (
+            | (y : tally_slot) -> y = a.pairs p
+          ) (
+            | (same : pair = p) ->
+              absurd (tally_held (cleared_tally w.clock (a.pairs pair)) = a.pairs p) (other same)
+          ) (| (different : pair = p -> 1 <= 0) -> refl)
+      ) (
+        | (q : attempt_return) (other : q.pair = p -> 1 <= 0) ->
+          a_return_counts_only_in_its_own_window w.clock q (a.pairs q.pair) (
+            | (v : attempt_verdict) -> (apply_attempt a v).pairs p = a.pairs p
+          ) refl (
+            | (held : attempt_tally) (e : a.pairs q.pair = tally_held held)
+              (running : timeliness_at w.clock held.until = in_time)
+              (same_end : held.until = q.until) (same_round : held.round = q.round)
+              (some : room_under 0 held.made = room_left) ->
+              at_put a.pairs q.pair (tally_held (taken_back held)) p (
+                | (y : tally_slot) -> y = a.pairs p
+              ) (
+                | (same : q.pair = p) ->
+                  absurd (tally_held (taken_back held) = a.pairs p) (other same)
+              ) (| (different : q.pair = p -> 1 <= 0) -> refl)
+          )
+      ) c

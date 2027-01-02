@@ -200,6 +200,50 @@ impl std.Show for BrowserId {
     }
 }
 
+@derive(Eq, Hash)
+pub struct AttemptSource {
+    priv text: str,
+}
+
+pub fn AttemptSource.new(text: str) -> AttemptSource fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    AttemptSource { text: text.clone() }
+}
+
+pub fn AttemptSource.as_str(identifier: AttemptSource) -> view str {
+    identifier.text
+}
+
+impl std.Show for AttemptSource {
+    fn show(identifier: AttemptSource, mut out: str) {
+        out.push("AttemptSource(..)")
+    }
+}
+
+@derive(Eq, Hash)
+pub struct AttemptPair {
+    priv text: str,
+}
+
+pub fn AttemptPair.new(text: str) -> AttemptPair fails { EmptyIdentifier } {
+    if text.is_empty() {
+        fail EmptyIdentifier {}
+    }
+    AttemptPair { text: text.clone() }
+}
+
+pub fn AttemptPair.as_str(identifier: AttemptPair) -> view str {
+    identifier.text
+}
+
+impl std.Show for AttemptPair {
+    fn show(identifier: AttemptPair, mut out: str) {
+        out.push("AttemptPair(..)")
+    }
+}
+
 @derive(Copy, Eq, Ord, Show)
 pub struct Time {
     priv value: u64,
@@ -226,6 +270,32 @@ pub fn Duration.get(duration: Duration) -> u64 {
     duration.value
 }
 
+@derive(Copy, Eq, Ord, Show)
+pub struct Count {
+    priv value: u64,
+}
+
+pub fn Count.new(value: u64) -> Count {
+    Count { value }
+}
+
+pub fn Count.get(count: Count) -> u64 {
+    count.value
+}
+
+@derive(Copy, Eq, Ord, Show)
+pub struct Round {
+    priv value: u64,
+}
+
+pub fn Round.new(value: u64) -> Round {
+    Round { value }
+}
+
+pub fn Round.get(round: Round) -> u64 {
+    round.value
+}
+
 @derive(Copy, Eq, Show)
 pub struct EmptyIdentifier {}
 
@@ -243,6 +313,9 @@ impl Identifier for UserId {}
 impl Identifier for LoginId {}
 impl Identifier for LogoutId {}
 impl Identifier for BrowserId {}
+impl Identifier for AttemptSource {}
+impl Identifier for AttemptPair {}
+impl Identifier for Round {}
 
 @derive(Copy, Eq, Show)
 pub enum ClientKind {
@@ -514,6 +587,163 @@ pub enum AccessReply {
 }
 
 @derive(Copy, Eq, Show)
+pub enum NumberMatch {
+    NumbersMatch,
+    NumbersDiffer,
+}
+
+@derive(Copy, Eq, Show)
+pub enum SessionProof {
+    SessionProven,
+    SessionUnproven,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ConsentMark {
+    NotConsented,
+    Consented,
+}
+
+@derive(Eq, Show)
+pub struct SessionLimits {
+    pub idle: Duration,
+    pub longest: Duration,
+    pub login_lifetime: Duration,
+}
+
+@derive(Eq, Show)
+pub struct SessionRecord {
+    pub user: UserId,
+    pub signed_in_at: Time,
+    pub idle_until: Time,
+    pub expires_at: Time,
+    pub consents: Map<ClientId, ConsentMark>,
+}
+
+@derive(Eq, Show)
+pub enum SessionSlot {
+    NoSession,
+    SessionRunning(SessionRecord),
+    SessionFinished,
+}
+
+@derive(Eq, Show)
+pub enum Presence {
+    Nobody,
+    SignedIn(SessionRecord),
+}
+
+@derive(Eq, Show)
+pub struct StoredSession {
+    pub session: SessionId,
+    pub record: SessionRecord,
+}
+
+@derive(Eq, Show)
+pub enum SessionChange {
+    SessionUnchanged,
+    SessionStored(StoredSession),
+}
+
+@derive(Eq, Show)
+pub enum Closing {
+    ClosesNothing,
+    ClosesSession(SessionId),
+}
+
+@derive(Eq, Show)
+pub struct AttemptLimits {
+    pub window: Duration,
+    pub source_limit: Count,
+    pub pair_limit: Count,
+}
+
+@derive(Eq, Show)
+pub struct AttemptTally {
+    pub made: Count,
+    pub until: Time,
+    pub round: Round,
+}
+
+@derive(Eq, Show)
+pub enum TallySlot {
+    NoTally,
+    TallyHeld(AttemptTally),
+}
+
+@derive(Eq, Show)
+pub struct AttemptState {
+    pub sources: Map<AttemptSource, TallySlot>,
+    pub pairs: Map<AttemptPair, TallySlot>,
+}
+
+@derive(Eq, Show)
+pub struct AttemptRequest {
+    pub source: AttemptSource,
+    pub pair: AttemptPair,
+}
+
+@derive(Eq, Show)
+pub struct AttemptReturn {
+    pub pair: AttemptPair,
+    pub until: Time,
+    pub round: Round,
+}
+
+@derive(Eq, Show)
+pub enum AttemptCommand {
+    ReserveAttempt(AttemptRequest),
+    ClearFailures(AttemptPair),
+    ReturnAttempt(AttemptReturn),
+}
+
+@derive(Eq, Show)
+pub enum AttemptReply {
+    AttemptAdmitted,
+    AttemptLimited(Time),
+    FailuresCleared,
+    AttemptReturned,
+    NothingReturned,
+}
+
+@derive(Eq, Show)
+pub struct StoredSource {
+    pub source: AttemptSource,
+    pub record: AttemptTally,
+}
+
+@derive(Eq, Show)
+pub enum SourceChange {
+    SourceUnchanged,
+    SourceStored(StoredSource),
+}
+
+@derive(Eq, Show)
+pub struct StoredPair {
+    pub pair: AttemptPair,
+    pub record: AttemptTally,
+}
+
+@derive(Eq, Show)
+pub enum PairChange {
+    PairUnchanged,
+    PairStored(StoredPair),
+}
+
+@derive(Eq, Show)
+pub struct AttemptVerdict {
+    pub reply: AttemptReply,
+    pub from_source: SourceChange,
+    pub from_pair: PairChange,
+}
+
+@derive(Copy, Eq, Show)
+pub enum RoomCheck {
+    RoomLeft,
+    NoRoom,
+}
+
+@derive(Copy, Eq, Show)
 pub enum HintSignature {
     SignatureVerified,
     SignatureUnverified,
@@ -604,71 +834,6 @@ pub enum Departure {
 pub enum DepartureCheck {
     DepartureRefused,
     DepartureAllowed(Departure),
-}
-
-@derive(Copy, Eq, Show)
-pub enum NumberMatch {
-    NumbersMatch,
-    NumbersDiffer,
-}
-
-@derive(Copy, Eq, Show)
-pub enum SessionProof {
-    SessionProven,
-    SessionUnproven,
-}
-
-@derive(Copy, Eq, Show)
-pub enum ConsentMark {
-    NotConsented,
-    Consented,
-}
-
-@derive(Eq, Show)
-pub struct SessionLimits {
-    pub idle: Duration,
-    pub longest: Duration,
-    pub login_lifetime: Duration,
-}
-
-@derive(Eq, Show)
-pub struct SessionRecord {
-    pub user: UserId,
-    pub signed_in_at: Time,
-    pub idle_until: Time,
-    pub expires_at: Time,
-    pub consents: Map<ClientId, ConsentMark>,
-}
-
-@derive(Eq, Show)
-pub enum SessionSlot {
-    NoSession,
-    SessionRunning(SessionRecord),
-    SessionFinished,
-}
-
-@derive(Eq, Show)
-pub enum Presence {
-    Nobody,
-    SignedIn(SessionRecord),
-}
-
-@derive(Eq, Show)
-pub struct StoredSession {
-    pub session: SessionId,
-    pub record: SessionRecord,
-}
-
-@derive(Eq, Show)
-pub enum SessionChange {
-    SessionUnchanged,
-    SessionStored(StoredSession),
-}
-
-@derive(Eq, Show)
-pub enum Closing {
-    ClosesNothing,
-    ClosesSession(SessionId),
 }
 
 @derive(Copy, Eq, Show)
@@ -1242,6 +1407,20 @@ priv fn time_after(start: Time, duration: Duration) -> Time fails { TimeOverflow
     Time { value }
 }
 
+priv fn next_count(previous: Count) -> Count fails { TimeOverflow } {
+    let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Count { value }
+}
+
+priv fn next_round(previous: Round) -> Round fails { TimeOverflow } {
+    let value = previous.value.checked_add(1) catch {
+        std.Overflow { .. } => fail TimeOverflow {},
+    }
+    Round { value }
+}
+
 pub fn state_codes_at(
     table: Map<AuthorizationCode, CodeState>,
     key: AuthorizationCode,
@@ -1266,6 +1445,17 @@ pub fn access_state_sessions_at(
 
 pub fn session_record_consents_at(table: Map<ClientId, ConsentMark>, key: ClientId) -> ConsentMark {
     table.get_cloned(key) ?? ConsentMark.NotConsented
+}
+
+pub fn attempt_state_sources_at(
+    table: Map<AttemptSource, TallySlot>,
+    key: AttemptSource,
+) -> TallySlot {
+    table.get_cloned(key) ?? TallySlot.NoTally
+}
+
+pub fn attempt_state_pairs_at(table: Map<AttemptPair, TallySlot>, key: AttemptPair) -> TallySlot {
+    table.get_cloned(key) ?? TallySlot.NoTally
 }
 
 pub fn login_state_sessions_at(table: Map<SessionId, SessionSlot>, key: SessionId) -> SessionSlot {
@@ -1862,6 +2052,440 @@ pub fn apply(state: State, event: Event) -> State fails { TimeOverflow } {
     }
 }
 
+pub fn match_number<Id: Identifier + std.Eq>(identifier1: Id, identifier2: Id) -> NumberMatch {
+    if identifier1 == identifier2 {
+        NumberMatch.NumbersMatch
+    } else {
+        NumberMatch.NumbersDiffer
+    }
+}
+
+pub fn status_of(session_slot: SessionSlot) -> SessionStatus {
+    match session_slot {
+        .NoSession => SessionStatus.UnknownSession,
+        .SessionRunning(_) => SessionStatus.SessionOngoing,
+        .SessionFinished => SessionStatus.SessionEnded,
+    }
+}
+
+pub fn start_session(
+    current_time: Time,
+    session_limits: SessionLimits,
+    user: UserId,
+) -> SessionRecord fails { TimeOverflow } {
+    SessionRecord {
+        user: user.clone(),
+        signed_in_at: current_time,
+        idle_until: time_after(current_time, session_limits.idle)?,
+        expires_at: time_after(current_time, session_limits.longest)?,
+        consents: Map.new(),
+    }
+}
+
+pub fn touch_session(
+    current_time: Time,
+    session_limits: SessionLimits,
+    session_record: SessionRecord,
+) -> SessionRecord fails { TimeOverflow } {
+    SessionRecord {
+        user: session_record.user.clone(),
+        signed_in_at: session_record.signed_in_at,
+        idle_until: time_after(current_time, session_limits.idle)?,
+        expires_at: session_record.expires_at,
+        consents: session_record.consents.clone(),
+    }
+}
+
+pub fn add_consent(session_record: SessionRecord, client: ClientId) -> SessionRecord {
+    SessionRecord {
+        user: session_record.user.clone(),
+        signed_in_at: session_record.signed_in_at,
+        idle_until: session_record.idle_until,
+        expires_at: session_record.expires_at,
+        consents: put(session_record.consents, client, ConsentMark.Consented),
+    }
+}
+
+pub fn both_in_time(timeliness1: Timeliness, timeliness2: Timeliness) -> Timeliness {
+    match timeliness1 {
+        .InTime => timeliness2,
+        .Expired => Timeliness.Expired,
+    }
+}
+
+pub fn session_standing(current_time: Time, session_record: SessionRecord) -> Timeliness {
+    both_in_time(
+        timeliness_at(current_time, session_record.idle_until),
+        timeliness_at(current_time, session_record.expires_at),
+    )
+}
+
+pub fn presented_slot(session_proof: SessionProof, session_slot: SessionSlot) -> SessionSlot {
+    match session_proof {
+        .SessionProven => session_slot.clone(),
+        .SessionUnproven => SessionSlot.NoSession,
+    }
+}
+
+pub fn presence_within(timeliness: Timeliness, session_record: SessionRecord) -> Presence {
+    match timeliness {
+        .InTime => Presence.SignedIn(session_record.clone()),
+        .Expired => Presence.Nobody,
+    }
+}
+
+pub fn presence_of(current_time: Time, session_slot: SessionSlot) -> Presence {
+    match session_slot {
+        .NoSession => Presence.Nobody,
+        .SessionRunning(session_record) => {
+            presence_within(session_standing(current_time, session_record), session_record)
+        },
+        .SessionFinished => Presence.Nobody,
+    }
+}
+
+pub fn presence_at(
+    current_time: Time,
+    session_proof: SessionProof,
+    session_slot: SessionSlot,
+) -> Presence {
+    presence_of(current_time, presented_slot(session_proof, session_slot))
+}
+
+pub fn finished_slot(session_slot: SessionSlot) -> SessionSlot {
+    match session_slot {
+        .NoSession => SessionSlot.NoSession,
+        .SessionRunning(_) => SessionSlot.SessionFinished,
+        .SessionFinished => SessionSlot.SessionFinished,
+    }
+}
+
+pub fn initial_attempts() -> AttemptState {
+    AttemptState { sources: Map.new(), pairs: Map.new() }
+}
+
+pub fn room_under(current_count: Count, limit: Count) -> RoomCheck {
+    if current_count < limit {
+        RoomCheck.RoomLeft
+    } else {
+        RoomCheck.NoRoom
+    }
+}
+
+pub fn one_fewer(previous: Count) -> Count {
+    if previous.value == 0 {
+        previous
+    } else {
+        Count { value: previous.value - 1 }
+    }
+}
+
+pub fn fresh_tally(
+    current_time: Time,
+    duration: Duration,
+    current_round: Round,
+) -> AttemptTally fails { TimeOverflow } {
+    AttemptTally {
+        made: Count.new(0),
+        until: time_after(current_time, duration)?,
+        round: current_round,
+    }
+}
+
+pub fn kept_tally(
+    timeliness: Timeliness,
+    room_check: RoomCheck,
+    attempt_tally1: AttemptTally,
+    attempt_tally2: AttemptTally,
+) -> AttemptTally {
+    match timeliness {
+        .InTime => match room_check {
+            .RoomLeft => attempt_tally1.clone(),
+            .NoRoom => attempt_tally2.clone(),
+        },
+        .Expired => attempt_tally2.clone(),
+    }
+}
+
+pub fn running_tally(
+    current_time: Time,
+    duration: Duration,
+    tally_slot: TallySlot,
+) -> AttemptTally fails { TimeOverflow } {
+    match tally_slot {
+        .NoTally => fresh_tally(current_time, duration, Round.new(0))?,
+        .TallyHeld(attempt_tally) => kept_tally(
+            timeliness_at(current_time, attempt_tally.until),
+            room_under(Count.new(0), attempt_tally.made),
+            attempt_tally,
+            fresh_tally(current_time, duration, attempt_tally.round)?,
+        ),
+    }
+}
+
+pub fn counted_once(attempt_tally: AttemptTally) -> AttemptTally fails { TimeOverflow } {
+    AttemptTally {
+        made: next_count(attempt_tally.made)?,
+        until: attempt_tally.until,
+        round: attempt_tally.round,
+    }
+}
+
+pub fn turned_down(current_time: Time) -> AttemptVerdict {
+    AttemptVerdict {
+        reply: AttemptReply.AttemptLimited(current_time),
+        from_source: SourceChange.SourceUnchanged,
+        from_pair: PairChange.PairUnchanged,
+    }
+}
+
+pub fn admit_both(
+    attempt_request: AttemptRequest,
+    attempt_tally1: AttemptTally,
+    attempt_tally2: AttemptTally,
+) -> AttemptVerdict fails { TimeOverflow } {
+    AttemptVerdict {
+        reply: AttemptReply.AttemptAdmitted,
+        from_source: SourceChange.SourceStored(StoredSource {
+            source: attempt_request.source.clone(),
+            record: counted_once(attempt_tally1)?,
+        }),
+        from_pair: PairChange.PairStored(
+            StoredPair { pair: attempt_request.pair.clone(), record: counted_once(attempt_tally2)? },
+        ),
+    }
+}
+
+pub fn judge_pair_room(
+    room_check: RoomCheck,
+    attempt_request: AttemptRequest,
+    attempt_tally1: AttemptTally,
+    attempt_tally2: AttemptTally,
+) -> AttemptVerdict fails { TimeOverflow } {
+    match room_check {
+        .RoomLeft => admit_both(attempt_request, attempt_tally1, attempt_tally2)?,
+        .NoRoom => turned_down(attempt_tally2.until),
+    }
+}
+
+pub fn judge_rooms(
+    room_check1: RoomCheck,
+    room_check2: RoomCheck,
+    attempt_request: AttemptRequest,
+    attempt_tally1: AttemptTally,
+    attempt_tally2: AttemptTally,
+) -> AttemptVerdict fails { TimeOverflow } {
+    match room_check1 {
+        .RoomLeft => judge_pair_room(room_check2, attempt_request, attempt_tally1, attempt_tally2)?,
+        .NoRoom => turned_down(attempt_tally1.until),
+    }
+}
+
+pub fn judge_attempt(
+    attempt_limits: AttemptLimits,
+    attempt_request: AttemptRequest,
+    attempt_tally1: AttemptTally,
+    attempt_tally2: AttemptTally,
+) -> AttemptVerdict fails { TimeOverflow } {
+    judge_rooms(
+        room_under(attempt_tally1.made, attempt_limits.source_limit),
+        room_under(attempt_tally2.made, attempt_limits.pair_limit),
+        attempt_request,
+        attempt_tally1,
+        attempt_tally2,
+    )?
+}
+
+pub fn cleared_tally(
+    current_time: Time,
+    tally_slot: TallySlot,
+) -> AttemptTally fails { TimeOverflow } {
+    match tally_slot {
+        .NoTally => AttemptTally { made: Count.new(0), until: current_time, round: Round.new(0) },
+        .TallyHeld(attempt_tally) => AttemptTally {
+            made: Count.new(0),
+            until: attempt_tally.until,
+            round: next_round(attempt_tally.round)?,
+        },
+    }
+}
+
+pub fn clear_pair(
+    current_time: Time,
+    pair: AttemptPair,
+    tally_slot: TallySlot,
+) -> AttemptVerdict fails { TimeOverflow } {
+    AttemptVerdict {
+        reply: AttemptReply.FailuresCleared,
+        from_source: SourceChange.SourceUnchanged,
+        from_pair: PairChange.PairStored(
+            StoredPair { pair: pair.clone(), record: cleared_tally(current_time, tally_slot)? },
+        ),
+    }
+}
+
+pub fn taken_back(attempt_tally: AttemptTally) -> AttemptTally {
+    AttemptTally {
+        made: one_fewer(attempt_tally.made),
+        until: attempt_tally.until,
+        round: attempt_tally.round,
+    }
+}
+
+pub fn return_one(pair: AttemptPair, attempt_tally: AttemptTally) -> AttemptVerdict {
+    AttemptVerdict {
+        reply: AttemptReply.AttemptReturned,
+        from_source: SourceChange.SourceUnchanged,
+        from_pair: PairChange.PairStored(StoredPair { pair: pair.clone(), record: taken_back(attempt_tally) }),
+    }
+}
+
+pub fn return_none() -> AttemptVerdict {
+    AttemptVerdict {
+        reply: AttemptReply.NothingReturned,
+        from_source: SourceChange.SourceUnchanged,
+        from_pair: PairChange.PairUnchanged,
+    }
+}
+
+pub fn return_matching(
+    timeliness: Timeliness,
+    number_match1: NumberMatch,
+    number_match2: NumberMatch,
+    room_check: RoomCheck,
+    pair: AttemptPair,
+    attempt_tally: AttemptTally,
+) -> AttemptVerdict {
+    match timeliness {
+        .InTime => match number_match1 {
+            .NumbersMatch => match number_match2 {
+                .NumbersMatch => match room_check {
+                    .RoomLeft => return_one(pair, attempt_tally),
+                    .NoRoom => AttemptVerdict {
+                        reply: AttemptReply.NothingReturned,
+                        from_source: SourceChange.SourceUnchanged,
+                        from_pair: PairChange.PairUnchanged,
+                    },
+                },
+                .NumbersDiffer => AttemptVerdict {
+                    reply: AttemptReply.NothingReturned,
+                    from_source: SourceChange.SourceUnchanged,
+                    from_pair: PairChange.PairUnchanged,
+                },
+            },
+            .NumbersDiffer => AttemptVerdict {
+                reply: AttemptReply.NothingReturned,
+                from_source: SourceChange.SourceUnchanged,
+                from_pair: PairChange.PairUnchanged,
+            },
+        },
+        .Expired => AttemptVerdict {
+            reply: AttemptReply.NothingReturned,
+            from_source: SourceChange.SourceUnchanged,
+            from_pair: PairChange.PairUnchanged,
+        },
+    }
+}
+
+pub fn match_ends(timeliness1: Timeliness, timeliness2: Timeliness) -> NumberMatch {
+    match timeliness1 {
+        .InTime => NumberMatch.NumbersDiffer,
+        .Expired => match timeliness2 {
+            .InTime => NumberMatch.NumbersDiffer,
+            .Expired => NumberMatch.NumbersMatch,
+        },
+    }
+}
+
+pub fn return_to(
+    current_time: Time,
+    attempt_return: AttemptReturn,
+    tally_slot: TallySlot,
+) -> AttemptVerdict {
+    match tally_slot {
+        .NoTally => AttemptVerdict {
+            reply: AttemptReply.NothingReturned,
+            from_source: SourceChange.SourceUnchanged,
+            from_pair: PairChange.PairUnchanged,
+        },
+        .TallyHeld(attempt_tally) => return_matching(
+            timeliness_at(current_time, attempt_tally.until),
+            match_ends(
+                timeliness_at(attempt_tally.until, attempt_return.until),
+                timeliness_at(attempt_return.until, attempt_tally.until),
+            ),
+            match_number(attempt_tally.round, attempt_return.round),
+            room_under(Count.new(0), attempt_tally.made),
+            attempt_return.pair,
+            attempt_tally,
+        ),
+    }
+}
+
+pub fn attempt_rule(
+    state: State,
+    attempt_state: AttemptState,
+    attempt_limits: AttemptLimits,
+    attempt_command: AttemptCommand,
+) -> AttemptVerdict fails { TimeOverflow } {
+    match attempt_command {
+        .ReserveAttempt(attempt_request) => judge_attempt(
+            attempt_limits,
+            attempt_request,
+            running_tally(
+                state.clock,
+                attempt_limits.window,
+                attempt_state_sources_at(attempt_state.sources, attempt_request.source),
+            )?,
+            running_tally(
+                state.clock,
+                attempt_limits.window,
+                attempt_state_pairs_at(attempt_state.pairs, attempt_request.pair),
+            )?,
+        )?,
+        .ClearFailures(pair) => {
+            clear_pair(state.clock, pair, attempt_state_pairs_at(attempt_state.pairs, pair))?
+        },
+        .ReturnAttempt(attempt_return) => return_to(
+            state.clock,
+            attempt_return,
+            attempt_state_pairs_at(attempt_state.pairs, attempt_return.pair),
+        ),
+    }
+}
+
+pub fn store_source(attempt_state: AttemptState, source_change: SourceChange) -> AttemptState {
+    match source_change {
+        .SourceUnchanged => attempt_state.clone(),
+        .SourceStored(stored_source) => AttemptState {
+            sources: put(
+                attempt_state.sources,
+                stored_source.source,
+                TallySlot.TallyHeld(stored_source.record.clone()),
+            ),
+            pairs: attempt_state.pairs.clone(),
+        },
+    }
+}
+
+pub fn store_pair(attempt_state: AttemptState, pair_change: PairChange) -> AttemptState {
+    match pair_change {
+        .PairUnchanged => attempt_state.clone(),
+        .PairStored(stored_pair) => AttemptState {
+            sources: attempt_state.sources.clone(),
+            pairs: put(
+                attempt_state.pairs,
+                stored_pair.pair,
+                TallySlot.TallyHeld(stored_pair.record.clone()),
+            ),
+        },
+    }
+}
+
+pub fn apply_attempt(attempt_state: AttemptState, attempt_verdict: AttemptVerdict) -> AttemptState {
+    store_pair(store_source(attempt_state, attempt_verdict.from_source), attempt_verdict.from_pair)
+}
+
 pub fn trust_audience(hint_audience: HintAudience) -> HintTrust {
     match hint_audience {
         .SingleAudience(client) => HintTrust.NamesClient(client.clone()),
@@ -1973,114 +2597,6 @@ pub fn depart(hint_trust: HintTrust, departure_request: DepartureRequest) -> Dep
 
 pub fn choose_departure(departure_request: DepartureRequest) -> DepartureCheck {
     depart(trust_hint(departure_request.hint), departure_request)
-}
-
-pub fn match_number<Id: Identifier + std.Eq>(identifier1: Id, identifier2: Id) -> NumberMatch {
-    if identifier1 == identifier2 {
-        NumberMatch.NumbersMatch
-    } else {
-        NumberMatch.NumbersDiffer
-    }
-}
-
-pub fn status_of(session_slot: SessionSlot) -> SessionStatus {
-    match session_slot {
-        .NoSession => SessionStatus.UnknownSession,
-        .SessionRunning(_) => SessionStatus.SessionOngoing,
-        .SessionFinished => SessionStatus.SessionEnded,
-    }
-}
-
-pub fn start_session(
-    current_time: Time,
-    session_limits: SessionLimits,
-    user: UserId,
-) -> SessionRecord fails { TimeOverflow } {
-    SessionRecord {
-        user: user.clone(),
-        signed_in_at: current_time,
-        idle_until: time_after(current_time, session_limits.idle)?,
-        expires_at: time_after(current_time, session_limits.longest)?,
-        consents: Map.new(),
-    }
-}
-
-pub fn touch_session(
-    current_time: Time,
-    session_limits: SessionLimits,
-    session_record: SessionRecord,
-) -> SessionRecord fails { TimeOverflow } {
-    SessionRecord {
-        user: session_record.user.clone(),
-        signed_in_at: session_record.signed_in_at,
-        idle_until: time_after(current_time, session_limits.idle)?,
-        expires_at: session_record.expires_at,
-        consents: session_record.consents.clone(),
-    }
-}
-
-pub fn add_consent(session_record: SessionRecord, client: ClientId) -> SessionRecord {
-    SessionRecord {
-        user: session_record.user.clone(),
-        signed_in_at: session_record.signed_in_at,
-        idle_until: session_record.idle_until,
-        expires_at: session_record.expires_at,
-        consents: put(session_record.consents, client, ConsentMark.Consented),
-    }
-}
-
-pub fn both_in_time(timeliness1: Timeliness, timeliness2: Timeliness) -> Timeliness {
-    match timeliness1 {
-        .InTime => timeliness2,
-        .Expired => Timeliness.Expired,
-    }
-}
-
-pub fn session_standing(current_time: Time, session_record: SessionRecord) -> Timeliness {
-    both_in_time(
-        timeliness_at(current_time, session_record.idle_until),
-        timeliness_at(current_time, session_record.expires_at),
-    )
-}
-
-pub fn presented_slot(session_proof: SessionProof, session_slot: SessionSlot) -> SessionSlot {
-    match session_proof {
-        .SessionProven => session_slot.clone(),
-        .SessionUnproven => SessionSlot.NoSession,
-    }
-}
-
-pub fn presence_within(timeliness: Timeliness, session_record: SessionRecord) -> Presence {
-    match timeliness {
-        .InTime => Presence.SignedIn(session_record.clone()),
-        .Expired => Presence.Nobody,
-    }
-}
-
-pub fn presence_of(current_time: Time, session_slot: SessionSlot) -> Presence {
-    match session_slot {
-        .NoSession => Presence.Nobody,
-        .SessionRunning(session_record) => {
-            presence_within(session_standing(current_time, session_record), session_record)
-        },
-        .SessionFinished => Presence.Nobody,
-    }
-}
-
-pub fn presence_at(
-    current_time: Time,
-    session_proof: SessionProof,
-    session_slot: SessionSlot,
-) -> Presence {
-    presence_of(current_time, presented_slot(session_proof, session_slot))
-}
-
-pub fn finished_slot(session_slot: SessionSlot) -> SessionSlot {
-    match session_slot {
-        .NoSession => SessionSlot.NoSession,
-        .SessionRunning(_) => SessionSlot.SessionFinished,
-        .SessionFinished => SessionSlot.SessionFinished,
-    }
 }
 
 pub fn prompt_asked(demand1: Demand, demand2: Demand) -> Prompt {

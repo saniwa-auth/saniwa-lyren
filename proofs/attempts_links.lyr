@@ -1,0 +1,316 @@
+let env.core.num.(nat)
+let env.core.proof.(elim, refl)
+let env.core.universe.(type)
+let env.std.proof.path.(cong, symm, trans)
+let env.std.proof.numbers.(at_least, at_most)
+let env.redemption.(in_time, timeliness)
+let env.rules.(timeliness_at)
+let env.session.(match_number, number_match, numbers_differ, numbers_match)
+let env.attempts.(
+  attempt_tally, cleared_tally, counted_once, fresh_tally, no_room, room_left, room_under,
+  running_tally, taken_back, tally_held, tally_slot,
+)
+let env.reachable.(absurd, one_not_zero)
+let env.attempts_numbers.(
+  at_most_chain, at_most_shifted, at_most_zero, no_room_is_full, number_cases,
+  one_fewer_and_one, room_is_under, room_rank, under_is_room,
+)
+let env.attempts_properties.(running_cases)
+let env.attempts_history.(fits)
+
+let {pub} period : type 0 := (until : nat, accepted : nat, returned : nat)
+
+let {pub} admitted_in : number_match -> nat -> period -> period :=
+  | m until h ->
+    elim (| (y : number_match) -> period) (
+      until := h.until,
+      accepted := h.accepted + 1,
+      returned := h.returned
+    ) (until := until, accepted := 1, returned := 0) m
+
+let {pub} count_admitted : nat -> period -> period :=
+  | until h -> admitted_in (match_number h.until until) until h
+
+let {pub} source_linked : tally_slot -> period -> type 0 :=
+  | x h ->
+    elim (| (y : tally_slot) -> type 0) (h.accepted = 0) (
+      | (t : attempt_tally) ->
+        (counted : t.made = h.accepted, ends : t.until = h.until, some : 1 <= t.made)
+    ) x
+
+let {pub} pair_linked : tally_slot -> period -> type 0 :=
+  | x h ->
+    elim (| (y : tally_slot) -> type 0) (first : h.accepted = 0, second : h.returned = 0) (
+      | (t : attempt_tally) -> (counted : t.made + h.returned = h.accepted, ends : t.until = h.until)
+    ) x
+
+let {pub} nothing_exceeds_itself : forall (x : nat) -> x + 1 <= x -> 1 <= 0 :=
+  opaque
+    | x ->
+      elim (| (m : nat) -> m + 1 <= m -> 1 <= 0) (| (over : 0 + 1 <= 0) -> over) (
+        | (m : nat) (r : m + 1 <= m -> 1 <= 0) (over : (m + 1) + 1 <= m + 1) -> r over
+      ) x
+
+let a_new_end_differs :
+  forall (now window old : nat) -> 1 <= window -> old <= now -> now + window = old -> 1 <= 0 :=
+  opaque
+    | now window old some late same ->
+      nothing_exceeds_itself now (
+        at_most_chain (now + 1) (now + window) now (at_most_shifted 1 window now some) (
+          at_most_chain (now + window) old now (at_most same) late
+        )
+      )
+
+let fresh_source_linked :
+  forall (until round : nat) (h : period) -> (h.until = until -> h.accepted = 0) ->
+    source_linked (tally_held (counted_once (fresh_tally 0 until round))) (
+      count_admitted until h
+    ) :=
+  opaque
+    | until round h unused ->
+      number_cases h.until until (
+        | (m : number_match) ->
+          source_linked (tally_held (counted_once (fresh_tally 0 until round))) (
+            admitted_in m until h
+          )
+      ) (
+        | (same : h.until = until) ->
+          (
+            counted := cong (| (n : nat) -> n + 1) (symm (unused same)),
+            ends := symm same,
+            some := refl
+          )
+      ) (| (other : h.until = until -> 1 <= 0) -> (counted := refl, ends := refl, some := refl))
+
+let kept_source_linked :
+  forall (t : attempt_tally) (h : period) -> source_linked (tally_held t) h ->
+    source_linked (tally_held (counted_once t)) (count_admitted t.until h) :=
+  opaque
+    | t h link ->
+      number_cases h.until t.until (
+        | (m : number_match) ->
+          source_linked (tally_held (counted_once t)) (admitted_in m t.until h)
+      ) (
+        | (same : h.until = t.until) ->
+          (
+            counted := cong (| (n : nat) -> n + 1) link.counted,
+            ends := link.ends,
+            some := refl
+          )
+      ) (
+        | (other : h.until = t.until -> 1 <= 0) ->
+          absurd (
+            source_linked (tally_held (counted_once t)) (admitted_in numbers_differ t.until h)
+          ) (other (symm link.ends))
+      )
+
+let {pub} admitted_source_linked :
+  forall (now window : nat) (x : tally_slot) (h : period) -> 1 <= window -> source_linked x h ->
+    source_linked (tally_held (counted_once (running_tally now window x))) (
+      count_admitted (counted_once (running_tally now window x)).until h
+    ) :=
+  opaque
+    | now window x h long ->
+      elim (
+        | (y : tally_slot) ->
+          source_linked y h ->
+            source_linked (tally_held (counted_once (running_tally now window y))) (
+              count_admitted (counted_once (running_tally now window y)).until h
+            )
+      ) (
+        | (link : h.accepted = 0) ->
+          fresh_source_linked (now + window) 0 h (
+            | (same : h.until = now + window) -> link
+          )
+      ) (
+        | (t : attempt_tally) (link : source_linked (tally_held t) h) ->
+          running_cases now window t (
+            | (r : attempt_tally) ->
+              source_linked (tally_held (counted_once r)) (
+                count_admitted (counted_once r).until h
+              )
+          ) (
+            | (late : t.until <= now) ->
+              fresh_source_linked (now + window) t.round h (
+                | (same : h.until = now + window) ->
+                  absurd (h.accepted = 0) (
+                    a_new_end_differs now window t.until long late (
+                      symm (trans link.ends same)
+                    )
+                  )
+              )
+          ) (
+            | (none : room_under 0 t.made = no_room) ->
+              absurd (
+                source_linked (
+                  tally_held (counted_once (fresh_tally now window t.round))
+                ) (count_admitted (now + window) h)
+              ) (
+                one_not_zero (
+                  cong room_rank (trans (symm (under_is_room 0 t.made link.some)) none)
+                )
+              )
+          ) (
+            | (early : timeliness_at now t.until = in_time) (counted : 1 <= t.made) ->
+              kept_source_linked t h link
+          )
+      ) x
+
+let fresh_pair_linked :
+  forall (until round : nat) (h : period) -> (h.until = until -> h.accepted = h.returned) ->
+    pair_linked (tally_held (counted_once (fresh_tally 0 until round))) (
+      count_admitted until h
+    ) :=
+  opaque
+    | until round h settled ->
+      number_cases h.until until (
+        | (m : number_match) ->
+          pair_linked (tally_held (counted_once (fresh_tally 0 until round))) (
+            admitted_in m until h
+          )
+      ) (
+        | (same : h.until = until) ->
+          (
+            counted := cong (| (n : nat) -> n + 1) (symm (settled same)),
+            ends := symm same
+          )
+      ) (| (other : h.until = until -> 1 <= 0) -> (counted := refl, ends := refl))
+
+let kept_pair_linked :
+  forall (t : attempt_tally) (h : period) -> pair_linked (tally_held t) h ->
+    pair_linked (tally_held (counted_once t)) (count_admitted t.until h) :=
+  opaque
+    | t h link ->
+      number_cases h.until t.until (
+        | (m : number_match) ->
+          pair_linked (tally_held (counted_once t)) (admitted_in m t.until h)
+      ) (
+        | (same : h.until = t.until) ->
+          (counted := cong (| (n : nat) -> n + 1) link.counted, ends := link.ends)
+      ) (
+        | (other : h.until = t.until -> 1 <= 0) ->
+          absurd (
+            pair_linked (tally_held (counted_once t)) (admitted_in numbers_differ t.until h)
+          ) (other (symm link.ends))
+      )
+
+let {pub} admitted_pair_linked :
+  forall (now window : nat) (x : tally_slot) (h : period) -> 1 <= window -> pair_linked x h ->
+    pair_linked (tally_held (counted_once (running_tally now window x))) (
+      count_admitted (counted_once (running_tally now window x)).until h
+    ) :=
+  opaque
+    | now window x h long ->
+      elim (
+        | (y : tally_slot) ->
+          pair_linked y h ->
+            pair_linked (tally_held (counted_once (running_tally now window y))) (
+              count_admitted (counted_once (running_tally now window y)).until h
+            )
+      ) (
+        | (link : (first : h.accepted = 0, second : h.returned = 0)) ->
+          fresh_pair_linked (now + window) 0 h (
+            | (same : h.until = now + window) -> trans link.first (symm link.second)
+          )
+      ) (
+        | (t : attempt_tally) (link : pair_linked (tally_held t) h) ->
+          running_cases now window t (
+            | (r : attempt_tally) ->
+              pair_linked (tally_held (counted_once r)) (count_admitted (counted_once r).until h)
+          ) (
+            | (late : t.until <= now) ->
+              fresh_pair_linked (now + window) t.round h (
+                | (same : h.until = now + window) ->
+                  absurd (h.accepted = h.returned) (
+                    a_new_end_differs now window t.until long late (
+                      symm (trans link.ends same)
+                    )
+                  )
+              )
+          ) (
+            | (none : room_under 0 t.made = no_room) ->
+              fresh_pair_linked (now + window) t.round h (
+                | (same : h.until = now + window) ->
+                  trans (symm link.counted) (
+                    cong (| (n : nat) -> n + h.returned) (
+                      at_most_zero t.made (no_room_is_full 0 t.made none)
+                    )
+                  )
+              )
+          ) (
+            | (early : timeliness_at now t.until = in_time) (counted : 1 <= t.made) ->
+              kept_pair_linked t h link
+          )
+      ) x
+
+let {pub} cleared_pair_linked :
+  forall (now : nat) (x : tally_slot) ->
+    pair_linked (tally_held (cleared_tally now x)) (
+      until := (cleared_tally now x).until,
+      accepted := 0,
+      returned := 0
+    ) :=
+  opaque
+    | now x ->
+      elim (
+        | (y : tally_slot) ->
+          pair_linked (tally_held (cleared_tally now y)) (
+            until := (cleared_tally now y).until,
+            accepted := 0,
+            returned := 0
+          )
+      ) (counted := refl, ends := refl) (
+        | (t : attempt_tally) -> (counted := refl, ends := refl)
+      ) x
+
+let {pub} returned_pair_linked :
+  forall (t : attempt_tally) (h : period) -> room_under 0 t.made = room_left ->
+    pair_linked (tally_held t) h ->
+    pair_linked (tally_held (taken_back t)) (
+      until := h.until,
+      accepted := h.accepted,
+      returned := h.returned + 1
+    ) :=
+  opaque
+    | t h some link ->
+      (
+        counted := trans (
+          cong (| (n : nat) -> n + h.returned) (
+            one_fewer_and_one t.made (room_is_under 0 t.made some)
+          )
+        ) link.counted,
+        ends := link.ends
+      )
+
+let {pub} accepted_from_source_link :
+  forall (x : tally_slot) (h : period) (bound : nat) -> source_linked x h -> fits bound x ->
+    h.accepted <= bound :=
+  opaque
+    | x h bound ->
+      elim (
+        | (y : tally_slot) -> source_linked y h -> fits bound y -> h.accepted <= bound
+      ) (
+        | (link : h.accepted = 0) (within : 0 <= 0) ->
+          at_most_chain h.accepted 0 bound (at_most link) refl
+      ) (
+        | (t : attempt_tally) (link : source_linked (tally_held t) h) (within : t.made <= bound) ->
+          at_most_chain h.accepted t.made bound (at_least link.counted) within
+      ) x
+
+let {pub} accepted_from_pair_link :
+  forall (x : tally_slot) (h : period) (bound : nat) -> pair_linked x h -> fits bound x ->
+    h.accepted <= bound + h.returned :=
+  opaque
+    | x h bound ->
+      elim (
+        | (y : tally_slot) ->
+          pair_linked y h -> fits bound y -> h.accepted <= bound + h.returned
+      ) (
+        | (link : (first : h.accepted = 0, second : h.returned = 0)) (within : 0 <= 0) ->
+          at_most_chain h.accepted 0 (bound + h.returned) (at_most link.first) refl
+      ) (
+        | (t : attempt_tally) (link : pair_linked (tally_held t) h) (within : t.made <= bound) ->
+          at_most_chain h.accepted (t.made + h.returned) (bound + h.returned) (
+            at_least link.counted
+          ) (at_most_shifted t.made bound h.returned within)
+      ) x

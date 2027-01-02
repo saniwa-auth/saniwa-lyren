@@ -1,0 +1,7 @@
+let env.core.num.(nat)
+let env.core.proof.(refl)
+let env.attempts.(attempt_tally, running_tally, tally_held)
+
+let full : attempt_tally := (made := 2, until := 4, round := 0)
+
+let {pub} an_ended_window_still_counts : running_tally 4 5 (tally_held full) = full := opaque refl

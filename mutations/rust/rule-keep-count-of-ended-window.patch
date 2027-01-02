@@ -1,0 +1,11 @@
+--- a/generated/rust/src/exchange.rs
++++ b/generated/rust/src/exchange.rs
+@@ -2299,7 +2299,7 @@
+             RoomCheck::RoomLeft => attempt_tally1.clone(),
+             RoomCheck::NoRoom => attempt_tally2.clone(),
+         },
+-        Timeliness::Expired => attempt_tally2.clone(),
++        Timeliness::Expired => attempt_tally1.clone(),
+     }
+ }
+ 

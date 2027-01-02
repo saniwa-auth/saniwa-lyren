@@ -39,7 +39,7 @@ let env.lower_parts.(
   branches_in_order, sum_named, record_named, constructor_called, read_from, record_of_values,
   refused_successor, counts_match, refused_methods, refused_taking, refused_lambdas, function_of,
   constant_of, from_argument, from_binding, applied_argument, require_readable, read_types,
-  wanted_record, require_one, require_time, lambda_parts, require_methods, motive_types, is_number,
+  wanted_record, require_one, stepped_value, lambda_parts, require_methods, motive_types, is_number,
   is_duration, other_operand, matches_kinds, require_identifier, reduced_update, added_number,
 )
 
@@ -243,10 +243,9 @@ let lower_successor : ref entry -> ref node_id -> ref node_id -> ref (option val
     require_one found right file;
     let open := none;
     let (subject, type, next) := lower_expression left (ref open) scope limit held file made;
-    require_time found (ref type);
-    let result := number_type time_meaning;
+    let (expression, result) := stepped_value found (ref type) subject;
     checked found expected (ref result);
-    (successor subject, result, next)
+    (expression, result, next)
   )
 
 let time_sum : bool -> expression -> expression -> expression / alloc, fail oom :=

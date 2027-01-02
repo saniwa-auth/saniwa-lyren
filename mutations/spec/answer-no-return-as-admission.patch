@@ -1,0 +1,11 @@
+--- a/spec/attempts.lyr
++++ b/spec/attempts.lyr
+@@ -164,7 +164,7 @@
+     )
+
+ let {pub} return_none : attempt_verdict := (
+-  reply := nothing_returned,
++  reply := attempt_admitted,
+   from_source := source_unchanged,
+   from_pair := pair_unchanged
+ )

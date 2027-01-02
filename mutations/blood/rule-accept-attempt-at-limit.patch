@@ -1,0 +1,11 @@
+--- a/generated/blood/exchange.blood
++++ b/generated/blood/exchange.blood
+@@ -2165,7 +2165,7 @@
+ }
+ 
+ pub fn room_under(current_count: Count, limit: Count) -> RoomCheck {
+-    if current_count < limit {
++    if current_count <= limit {
+         RoomCheck.RoomLeft
+     } else {
+         RoomCheck.NoRoom
